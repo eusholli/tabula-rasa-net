@@ -1,0 +1,16 @@
+# OS / editor junk
+.DS_Store
+
+# Python bytecode
+**/__pycache__/
+
+# secrets
+.env
+
+# Claude Code runtime state
+.claude/scheduled_tasks.lock
+
+# company-instance data — this is the generic template repo; no company's data is ever committed here
+company_specification.md
+company_specification.pdf
+research/

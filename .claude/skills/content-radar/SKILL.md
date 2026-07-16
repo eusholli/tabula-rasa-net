@@ -1,0 +1,104 @@
+---
+name: content-radar
+description: Sweep earned media, press, community discussion and competitor/own activity against company_specification.md to find content gaps and draft category-owning content. Use when the user asks for content strategy, competitive content gaps, "what should we publish", press/media monitoring, or an earned-media sweep.
+---
+
+# Content radar
+
+Reads `company_specification.md` as the single source of company truth, sweeps for earned media,
+press releases, community discussion and competitor + own activity, and drafts findings plus
+content to help own the category. **Every invocation is a fresh sweep** — manually triggered, no
+bootstrap/revisit branching, no cron. If `company_specification.md` doesn't exist yet, stop and
+point the user at the `company-spec` skill first; there is nothing to sweep against without it.
+
+Run everything with `uv run` (deps auto-install; no venv, no setup):
+
+```bash
+G=".claude/shared/scripts/gtm.py"
+uv run $G <command>
+```
+
+## Phase 1 — Load context
+
+Read `company_specification.md` in full, with particular attention to:
+
+- **§7 Competitive Landscape** — who to watch, and where each one is genuinely strong (a content
+  gap analysis that ignores a competitor's real strengths produces content that gets laughed at)
+- **§5 Ecosystem & Communities** — where to watch, including which forums are a known dead end; if
+  the spec already recorded the community channel as empty, don't re-spend a sweep's worth of
+  effort rediscovering that
+- **§6 Positioning & Messaging** — our voice, the three pillars, and what to stop saying
+- **§8 Strategic Growth Vectors & GTM Motion** — the category and channels we're trying to dominate
+- **§4 ICP Search Behaviors** — the queries content should be findable for, including answer-engine
+  (AEO) queries
+
+## Phase 2 — Sweep
+
+```bash
+uv run $G harvest --pages 10 --competitors 8
+uv run $G voices
+uv run $G diff
+```
+
+`harvest` refreshes competitor pages **and** the focus company's own site automatically — no
+separate step needed. `voices` mines HN/Reddit; if §5 already found the community channel empty,
+still worth a periodic recheck (a new subreddit or a shifted regulatory climate can open a
+previously empty channel), but don't expect signal — and don't manufacture sentiment from adjacent
+noise if it stays empty. `diff` reports exactly which pages changed since the last sweep —
+competitor pricing pages, new customer logos, a repositioned homepage. **Re-analyse only what
+changed.**
+
+## Phase 3 — Gap-fill (targeted, not exhaustive)
+
+`gtm.py`'s harvest is httpx+trafilatura text-page extraction — it has **no video/audio transcript
+ingestion**. Press releases, conference talks, interviews and video content always need manual
+`WebSearch`/`WebFetch` gap-fill; the scripts cannot reach them. Grade every source per
+`.claude/shared/references/evidence-rules.md` — Tier D SEO mills (wiseguyreports,
+marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate "recent developments" and
+are never citable.
+
+## Phase 4 — Analyze
+
+Cross-reference what's new or changed against:
+
+- the positioning pillars (§6) — is a competitor claiming ground we own, or ground we've conceded?
+- the target category (§8) — is anyone else trying to define this category, and are we visible in
+  the conversation?
+- anticipated search queries (§4) — is there a buyer question with no answer anywhere on the web,
+  ours or a competitor's? An answer engine cannot cite a page that doesn't exist.
+
+The output of this phase is a short list of **concrete** content gaps — specific enough to draft
+against — not a general summary of "what's happening."
+
+## Phase 5 — Draft
+
+Write a findings digest and draft content pieces to `research/content/<date>/`, and update a
+`latest` symlink pointing at it. Any source discovered mid-sweep that isn't already in
+`company_specification.md`'s Source Ledger gets appended there **before** it's cited in a draft —
+the same coupling discipline as everywhere else in this repo. Drafts don't carry their own embedded
+ledger; citations resolve against the spec's ledger.
+
+## Phase 6 — Gate
+
+Every factual claim in every draft — the findings digest included — carries `[S#]`, `[Inferred]`,
+or `[Assumption]`. Run, per substantive draft:
+
+```bash
+uv run $G verify --file research/content/<date>/<piece>.md --links
+```
+
+Fix what it reports before presenting anything. Do not route around it.
+
+## Phase 7 — Present
+
+Summarize: what changed since the last sweep, the sharpest content gap found, the drafts produced,
+and whether each passed `verify`. Give file paths. Flag any verify failures that still need fixing
+rather than silently omitting the piece.
+
+---
+
+## Reporting back
+
+Report the measured token saving from the harvest stderr, not an estimate. Be explicit about which
+findings came from the scripted sweep vs. manual gap-fill `WebSearch`/`WebFetch` — the user should
+be able to tell which parts are cheap and repeatable versus which required a judgment call.

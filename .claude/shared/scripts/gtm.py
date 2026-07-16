@@ -1,0 +1,1362 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0"]
+# ///
+"""gtm.py — shared local I/O engine for the mkt-agents skills.
+
+Everything expensive happens here, on disk, at zero model-token cost. Fetching,
+extraction, search and community mining never put raw content into an LLM
+context. The model reads only the bounded digests these commands print, and
+greps the cache when it genuinely needs a detail.
+
+  init      scaffold company_specification.md
+  validate  parse company_specification.md -> facts.json, flag gaps
+  discover  find competitors via search API (or emit queries for WebSearch fallback)
+  harvest   fetch + extract + content-hash + cache pages; print compact digest
+  voices    mine HN (no key) and Reddit for real buyer language
+  verify    citation gate: fail on unsourced claims, dead refs
+  diff      what changed since the last run
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import dataclasses
+import hashlib
+import json
+import os
+import re
+import sys
+import textwrap
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+from urllib.parse import urljoin, urlparse
+
+import httpx
+import trafilatura
+import yaml
+from selectolax.parser import HTMLParser
+
+UA = "Mozilla/5.0 (compatible; gtm-research/1.0; +https://github.com/) research-bot"
+TIMEOUT = 20.0
+MAX_WORKERS = 8
+
+# Rough token estimate. Good enough for budgeting; we are not billing on it.
+CHARS_PER_TOKEN = 4
+
+
+def est_tokens(s: str) -> int:
+    return len(s) // CHARS_PER_TOKEN
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def eprint(*a: Any) -> None:
+    print(*a, file=sys.stderr)
+
+
+# ---------------------------------------------------------------- paths
+
+
+class Paths:
+    def __init__(self, root: Path, slug: str = "company"):
+        self.root = root
+        self.research = root / "research"
+        self.spec_md = self.root / "company_specification.md"
+        self.cache = self.research / ".cache"
+        self.pages = self.cache / "pages"
+        self.slug = slug
+
+    @property
+    def out(self) -> Path:
+        return self.research / self.slug
+
+    @property
+    def work(self) -> Path:
+        return self.out / "work"
+
+    def ensure(self) -> None:
+        for p in (self.pages, self.work):
+            p.mkdir(parents=True, exist_ok=True)
+
+
+def find_root() -> Path:
+    """Walk up for a dir containing research/ or .git, else cwd."""
+    cur = Path.cwd().resolve()
+    for cand in [cur, *cur.parents]:
+        if (cand / "research").is_dir() or (cand / ".git").is_dir():
+            return cand
+    return cur
+
+
+# ---------------------------------------------------------------- company_specification.md
+
+
+SPEC_TEMPLATE = """\
+---
+company: ACME Corp
+slug: acme
+website: https://www.example.com/
+hq: City, Country
+founded: 2020
+category: What market you are in, in plain words
+retrieved: {today}
+last_reviewed: {today}
+spec_version: 1
+---
+
+# ACME — Strategic Company Specification
+
+> **Evidence key.** `[S#]` = sourced (URL in the Source Ledger). `[Inferred]` = reasoned
+> from sourced facts, reasoning stated. `[Assumption]` = unvalidated, with a stated way to
+> validate it cheaply. Tag every claim — untagged claims are treated as assumptions by the
+> tooling, and `verify` fails on an untagged statistic.
+
+## 1. Company Overview
+One paragraph. What you sell, to whom, and what it replaces.
+
+### Leadership
+Who runs it. Sales-leadership shape tells downstream agents what GTM motion is plausible.
+
+## 2. Core Purpose & Differentiation
+The **verbatim claims** you make publicly — quantified claims are the ones buyers test, so
+list them exactly as written. Then the true, durable differentiator: what's structurally
+true of you and not of the alternatives, and why it's hard to copy.
+
+## 3. Market & Audience
+
+### ICP Hypotheses — mark as [Assumption] until validated
+Who buys, who champions, who blocks.
+
+### Reference Base / Customer Evidence
+| Customer | Evidence strength | Basis |
+|---|---|---|
+| Name | Strong / Weak — logo only | Press release, case study, or nothing |
+
+Be honest here. A logo wall is not a reference base, and downstream agents will
+build strategy on whatever this table claims.
+
+## 4. ICP Search Behaviors
+What each ICP from §3 actually searches and asks — AI-search / AEO query patterns, and the
+anxiety-force questions (JTBD) that stall a deal if left unanswered.
+
+## 5. Ecosystem & Communities
+
+### GTM & Channel Partners
+Who you go to market with. Flag anyone who is also a competitor.
+
+### Communities & Forums
+Where buyers actually discuss this category — or the honest finding that they don't
+(see `voices`).
+
+### Media, Analysts & Influence Hubs
+Trade press, analysts, standards bodies, conferences that shape the category narrative.
+
+## 6. Positioning & Messaging
+The full positioning statement (competitive alternatives → unique attributes → value →
+who cares) and the messaging hierarchy: narrative → positioning → pillars → proof → gaps.
+Name proof gaps explicitly — a claim with nothing behind it is usually the most valuable
+line in this document.
+
+## 7. Competitive Landscape
+
+### Competitor Seed List
+Tier 1 — incumbents:
+Tier 2 — direct challengers:
+Tier 3 — specialists / adjacent:
+Tier 4 — DIY / open source / build-it-yourself:
+Tier 5 — the status quo (do nothing):
+
+<!-- One "### SWOT — <Competitor>" subsection per named competitor goes below this line.
+     Concede where they are genuinely better — a battlecard that wins on every axis gets
+     the rep laughed out of the room. -->
+
+## 8. Strategic Growth Vectors & GTM Motion
+Motion-to-channel mapping, Bullseye prioritization (inner/outer ring channels), and pricing
+signals gathered from harvest.
+
+## 9. Friction Points & Mitigations
+Top buyer objections and the counter-narrative for each. Anti-ICP: who to refuse, and what
+to say when they arrive inbound anyway.
+
+## Open Questions
+The questions that would most change the strategy if answered.
+
+## Quarantine
+Claims seen but not yet validated enough to promote into the sections above.
+
+## Source Ledger
+| ID | Source | URL | Retrieved |
+|---|---|---|---|
+| S1 | | | |
+
+## Review History
+| Date | Investigated | Sections Touched | Notes |
+|---|---|---|---|
+"""
+
+
+@dataclasses.dataclass
+class Facts:
+    company: str
+    slug: str
+    website: str
+    category: str = ""
+    hq: str = ""
+    founded: str = ""
+    competitors: list[str] = dataclasses.field(default_factory=list)
+    body: str = ""
+    sources: list[dict] = dataclasses.field(default_factory=list)
+
+    def to_json(self) -> dict:
+        d = dataclasses.asdict(self)
+        d.pop("body")
+        return d
+
+
+def parse_spec_md(path: Path) -> Facts:
+    if not path.exists():
+        die(f"{path} not found. Run: gtm.py init")
+    raw = path.read_text(encoding="utf-8")
+    fm: dict = {}
+    body = raw
+    if raw.startswith("---"):
+        end = raw.find("\n---", 3)
+        if end != -1:
+            try:
+                fm = yaml.safe_load(raw[3:end]) or {}
+            except yaml.YAMLError as e:
+                die(f"Bad YAML frontmatter in {path}: {e}")
+            body = raw[end + 4 :]
+
+    name = str(fm.get("company", "")).strip()
+    website = str(fm.get("website", "")).strip()
+    slug = str(fm.get("slug") or slugify(name or "company")).strip()
+
+    # Competitors: pull proper-noun-ish names from the competitive-set section.
+    competitors = extract_competitors(body)
+    sources = extract_ledger(body)
+
+    return Facts(
+        company=name,
+        slug=slug,
+        website=website,
+        category=str(fm.get("category", "")).strip(),
+        hq=str(fm.get("hq", "")).strip(),
+        founded=str(fm.get("founded", "")).strip(),
+        competitors=competitors,
+        body=body,
+        sources=sources,
+    )
+
+
+def extract_competitors(body: str) -> list[str]:
+    """Grab names from the '### Competitor Seed List' subsection.
+
+    Falls back to any heading containing 'competit' for older-style documents. The scan
+    must stop at the first heading of ANY level (not just '## ') because the current
+    template holds '### SWOT — <Competitor>' prose in the same '##' section right after
+    the seed list — without that, capitalized words from SWOT sentences leak into the
+    competitor list.
+    """
+    lines = body.splitlines()
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.startswith("#") and "seed list" in ln.lower():
+            start = i + 1
+            break
+    if start is None:
+        for i, ln in enumerate(lines):
+            if ln.startswith("#") and "competit" in ln.lower():
+                start = i + 1
+                break
+    if start is None:
+        return []
+    chunk: list[str] = []
+    for ln in lines[start:]:
+        if ln.startswith("#"):
+            break
+        chunk.append(ln)
+
+    names: list[str] = []
+    for ln in chunk:
+        # Skip headings, blockquotes, tier labels themselves
+        s = ln.strip().lstrip("*-• ").strip()
+        if not s or s.startswith(">") or s.startswith("#"):
+            continue
+        s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)  # unbold
+        s = re.sub(r"\*(.+?)\*", r"\1", s)  # unitalic
+        s = re.sub(r"\(.*?\)", "", s)  # drop parentheticals
+        s = re.sub(r"\[.*?\]", "", s)  # drop [Inferred] etc
+        # Tier lines look like "Tier 2 — cloud-native challengers"; names follow on
+        # the next line separated by ' · ' or ','.
+        if re.match(r"(?i)^tier\s*\d", s):
+            s = s.split("—", 1)[-1] if "—" in s else ""
+        for part in re.split(r"·|,|\s+/\s+|\|", s):
+            n = part.strip(" .:;")
+            if not n or len(n) < 3 or len(n) > 40:
+                continue
+            if n.lower().startswith(("self-build", "do nothing", "the status", "for a ")):
+                continue
+            # Require it to look like a name: starts uppercase, few words
+            if not n[0].isupper() or len(n.split()) > 4:
+                continue
+            if n not in names:
+                names.append(n)
+    return names
+
+
+def extract_ledger(body: str) -> list[dict]:
+    """Parse the Source Ledger markdown table into [{id,url,...}]."""
+    out: list[dict] = []
+    for m in re.finditer(
+        r"^\|\s*(S\d+)\s*\|([^|]*)\|\s*(https?://\S+?)\s*\|([^|]*)\|", body, re.M
+    ):
+        out.append(
+            {
+                "id": m.group(1),
+                "title": m.group(2).strip(),
+                "url": m.group(3).strip(),
+                "retrieved": m.group(4).strip(),
+            }
+        )
+    return out
+
+
+def slugify(s: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return s or "company"
+
+
+def die(msg: str, code: int = 1) -> None:
+    eprint(f"error: {msg}")
+    sys.exit(code)
+
+
+# ---------------------------------------------------------------- fetch + cache
+
+
+def cache_key(url: str) -> str:
+    return hashlib.sha1(url.encode()).hexdigest()[:16]
+
+
+@dataclasses.dataclass
+class Page:
+    url: str
+    ok: bool
+    status: int = 0
+    fetched_at: str = ""
+    content_hash: str = ""
+    title: str = ""
+    description: str = ""
+    text: str = ""
+    signals: dict = dataclasses.field(default_factory=dict)
+    error: str = ""
+    changed: bool = True  # vs previous cached copy
+
+
+def extract_signals(html: str, url: str, text: str) -> dict:
+    """Structured signals a strategist actually needs, pulled without an LLM."""
+    tree = HTMLParser(html)
+    sig: dict[str, Any] = {}
+
+    def attr(sel: str, a: str) -> str:
+        n = tree.css_first(sel)
+        return (n.attributes.get(a) or "").strip() if n else ""
+
+    sig["title"] = (tree.css_first("title").text().strip() if tree.css_first("title") else "")[:200]
+    sig["description"] = attr('meta[name="description"]', "content")[:300] or attr(
+        'meta[property="og:description"]', "content"
+    )[:300]
+
+    sig["headings"] = [
+        h.text().strip()[:120]
+        for h in tree.css("h1, h2")
+        if h.text() and h.text().strip()
+    ][:25]
+
+    # Quantified claims are the ones buyers test and rivals attack.
+    claims = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n", text):
+        s = sent.strip()
+        if 15 < len(s) < 220 and re.search(r"\d+\s*(%|x\b|MB|GB|ms|hours?|minutes?|weeks?)", s):
+            claims.append(s)
+    sig["quantified_claims"] = dedupe(claims)[:15]
+
+    # Pricing signals
+    price_hits = re.findall(
+        r"(?:[$€£]\s?\d[\d,.]*(?:\s?/\s?\w+)?|\b\d+\s?(?:USD|EUR|GBP)\b)", text
+    )
+    sig["price_mentions"] = dedupe(price_hits)[:15]
+    sig["has_pricing_page"] = bool(
+        re.search(r"(?i)\b(pricing|plans?|per (month|user|seat)|free tier)\b", text)
+    )
+
+    # Social proof / logo hints
+    proof = []
+    for img in tree.css("img"):
+        alt = (img.attributes.get("alt") or "").strip()
+        if alt and 2 < len(alt) < 40 and re.search(r"(?i)logo|customer|client|partner", alt):
+            proof.append(re.sub(r"(?i)\s*logo\s*", "", alt).strip())
+    sig["logo_alts"] = dedupe(proof)[:30]
+
+    # Calls to action reveal the motion (demo call vs. self-serve signup)
+    ctas = [
+        a.text().strip()
+        for a in tree.css("a, button")
+        if a.text()
+        and 2 < len(a.text().strip()) < 40
+        and re.search(
+            r"(?i)^(get|start|try|book|request|talk|contact|demo|sign up|buy|schedule)",
+            a.text().strip(),
+        )
+    ]
+    sig["ctas"] = dedupe(ctas)[:10]
+
+    return sig
+
+
+def dedupe(xs: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for x in xs:
+        k = x.strip().lower()
+        if k and k not in seen:
+            seen.add(k)
+            out.append(x.strip())
+    return out
+
+
+def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page:
+    cpath = paths.pages / f"{cache_key(url)}.json"
+    prev: dict | None = None
+    if cpath.exists():
+        try:
+            prev = json.loads(cpath.read_text())
+        except json.JSONDecodeError:
+            prev = None
+
+    try:
+        r = client.get(url, follow_redirects=True)
+        status = r.status_code
+        if status >= 400:
+            return Page(url=url, ok=False, status=status, error=f"HTTP {status}")
+        html = r.text
+    except Exception as e:  # network, TLS, DNS, redirect loops
+        if prev:  # serve stale rather than lose the page
+            p = Page(**{k: v for k, v in prev.items() if k in Page.__annotations__})
+            p.changed = False
+            p.error = f"refetch failed ({type(e).__name__}), served cached"
+            return p
+        return Page(url=url, ok=False, error=f"{type(e).__name__}: {e}")
+
+    text = trafilatura.extract(html, include_comments=False, include_tables=True) or ""
+    chash = hashlib.sha256(text.encode()).hexdigest()[:16]
+    changed = not prev or prev.get("content_hash") != chash
+
+    if not changed and not force:
+        p = Page(**{k: v for k, v in prev.items() if k in Page.__annotations__})
+        p.changed = False
+        return p
+
+    sig = extract_signals(html, url, text)
+    page = Page(
+        url=url,
+        ok=True,
+        status=status,
+        fetched_at=now_iso(),
+        content_hash=chash,
+        title=sig.get("title", ""),
+        description=sig.get("description", ""),
+        text=text,
+        signals=sig,
+        changed=changed,
+    )
+    cpath.write_text(json.dumps(dataclasses.asdict(page), ensure_ascii=False, indent=1))
+    return page
+
+
+def fetch_many(urls: list[str], paths: Paths, force: bool = False) -> list[Page]:
+    urls = dedupe(urls)
+    headers = {"User-Agent": UA, "Accept-Language": "en"}
+    pages: list[Page] = []
+    with httpx.Client(headers=headers, timeout=TIMEOUT, follow_redirects=True) as client:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            futs = {ex.submit(fetch_one, client, u, paths, force): u for u in urls}
+            for f in concurrent.futures.as_completed(futs):
+                try:
+                    pages.append(f.result())
+                except Exception as e:
+                    pages.append(Page(url=futs[f], ok=False, error=str(e)))
+    return pages
+
+
+# Rank pages by how much GTM signal they carry, rather than hard-filtering.
+# Scoring beats a whitelist: it always fills the page budget with the best
+# available pages, and it catches the customer-win press releases that live
+# under /blog/ and would otherwise be discarded.
+URL_SCORES: list[tuple[str, int]] = [
+    (r"/(pricing|plans|packages)", 100),
+    (r"/(compare|comparison|vs-|-vs-|alternatives?)", 98),
+    (r"/(customers?|case-stud|success-stor|clients?|testimonial)", 95),
+    (r"/(products?|solutions?|platform|services|technology)", 90),
+    (r"/(partners?|alliances|ecosystem|integrations?)", 86),
+    # Customer wins and partnerships are announced on the blog, not the product pages.
+    (r"/(blog|news|press)/.*\b(selects?|chooses?|selected|launches?|taps|deploys?|wins?|partners-with|goes-live)\b", 84),
+    (r"/(why-|benefits|use-cases?|industries)", 78),
+    (r"/(about|company|team|leadership)", 74),
+    (r"/(whitepapers?|resources?|library|learning-center|docs?|documentation)", 62),
+    (r"/(careers?|jobs)", 55),  # hiring reveals strategy before marketing does
+    (r"/(blog|news|press|insights)/", 35),
+]
+URL_EXCLUDE = re.compile(
+    r"(?i)/(privacy|impressum|legal|terms|cookie|imprint|gdpr|search|login|sign-?in|"
+    r"brand-resources|sitemap|rss|feed|tag/|category/|author/)|\.(pdf|jpg|png|zip|xml)$"
+)
+# Employer-brand and culture posts carry no GTM signal and will otherwise
+# devour the page budget, because they are the bulk of most company blogs.
+URL_NOISE = re.compile(
+    r"(?i)(employee-spotlight|shares?-(her|his|their)-journey|joining-|joins-(us|ng|the)|"
+    r"culture|diversity|dei\b|inclusion|wellness|benefits-at|iwd|women|hybrid-remote|"
+    r"offer-letter|life-at|meet-the-team|internship|onboarding|new-hire|tells-us-about)"
+)
+# Cap how much of the budget any one page-class can take, so a big blog can't
+# crowd out the pricing, customers and partners pages.
+CLASS_CAPS: list[tuple[str, float]] = [(r"/(blog|news|press|insights)/", 0.45)]
+# Pages that announce a named customer or partner win.
+WIN_PAGE = re.compile(
+    r"(?i)/(blog|news|press)/.*\b(selects?|selected|chooses?|launches?|taps|deploys?|"
+    r"wins?|partners-with|partnership|goes-live|join-forces)\b"
+)
+
+
+def score_url(u: str, base: str) -> int:
+    if u.rstrip("/") == base.rstrip("/"):
+        return 1000  # homepage is always the anchor
+    if URL_EXCLUDE.search(u) or URL_NOISE.search(u):
+        return -1
+    path = urlparse(u).path.lower()
+    best = 0
+    for pat, sc in URL_SCORES:
+        if re.search(pat, path):
+            best = max(best, sc)
+    # Deep paths are usually less canonical.
+    return best - min(path.count("/") * 2, 10) if best else 0
+
+
+def _sitemap_urls(c: httpx.Client, base: str) -> list[str]:
+    locs: list[str] = []
+    for sm in ("/sitemap.xml", "/sitemap_index.xml"):
+        try:
+            r = c.get(base + sm, follow_redirects=True)
+            if r.status_code >= 400:
+                continue
+        except Exception:
+            continue
+        found = re.findall(r"<loc>\s*([^<]+?)\s*</loc>", r.text)
+        # A sitemap index points at further sitemaps.
+        nested = [l for l in found if l.endswith(".xml")]
+        for s in nested[:5]:
+            try:
+                rr = c.get(s, follow_redirects=True)
+                found += re.findall(r"<loc>\s*([^<]+?)\s*</loc>", rr.text)
+            except Exception:
+                pass
+        locs += [l for l in found if not l.endswith(".xml")]
+        if locs:
+            break
+
+    if not locs:  # robots.txt may point elsewhere
+        try:
+            r = c.get(base + "/robots.txt", follow_redirects=True)
+            for s in re.findall(r"(?i)^sitemap:\s*(\S+)", r.text, re.M)[:3]:
+                rr = c.get(s, follow_redirects=True)
+                locs += [
+                    l for l in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", rr.text)
+                    if not l.endswith(".xml")
+                ]
+        except Exception:
+            pass
+    return locs
+
+
+def discover_urls(site: str, limit: int = 8) -> list[str]:
+    """Pick the pages that actually carry GTM signal, ranked by value."""
+    base = site.rstrip("/")
+    locs: list[str] = []
+    try:
+        with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+            locs = _sitemap_urls(c, base)
+    except Exception:
+        pass
+
+    if not locs:  # no usable sitemap: fall back to conventional paths
+        locs = [base] + [
+            base + g
+            for g in ("/pricing", "/products", "/solutions", "/customers",
+                      "/about", "/about-us", "/partners", "/compare")
+        ]
+
+    host = urlparse(base).netloc.replace("www.", "")
+    scored = [
+        (score_url(u, base), u)
+        for u in dedupe(locs)
+        if host in urlparse(u).netloc  # stay on-site
+    ]
+    scored = [(s, u) for s, u in scored if s > 0]
+    scored.sort(key=lambda x: (-x[0], len(x[1])))
+
+    picked: list[str] = []
+    used: dict[str, int] = {}
+    for s, u in scored:
+        if len(picked) >= limit:
+            break
+        cls = next((p for p, _ in CLASS_CAPS if re.search(p, urlparse(u).path.lower())), None)
+        if cls:
+            cap = max(1, int(limit * dict(CLASS_CAPS)[cls]))
+            if used.get(cls, 0) >= cap:
+                continue
+            used[cls] = used.get(cls, 0) + 1
+        picked.append(u)
+    return picked if picked else [base]
+
+
+# ---------------------------------------------------------------- search providers
+
+
+def search_provider() -> tuple[str, str] | tuple[None, None]:
+    for env, name in (
+        ("EXA_API_KEY", "exa"),
+        ("BRAVE_API_KEY", "brave"),
+        ("SERPER_API_KEY", "serper"),
+    ):
+        k = os.environ.get(env)
+        if k:
+            return name, k
+    return None, None
+
+
+def web_search(query: str, n: int = 8) -> list[dict]:
+    name, key = search_provider()
+    if not name:
+        return []
+    try:
+        with httpx.Client(timeout=TIMEOUT) as c:
+            if name == "brave":
+                r = c.get(
+                    "https://api.search.brave.com/res/v1/web/search",
+                    params={"q": query, "count": n},
+                    headers={"X-Subscription-Token": key, "Accept": "application/json"},
+                )
+                r.raise_for_status()
+                return [
+                    {"title": w.get("title", ""), "url": w.get("url", ""),
+                     "snippet": re.sub(r"<[^>]+>", "", w.get("description", ""))}
+                    for w in r.json().get("web", {}).get("results", [])
+                ]
+            if name == "serper":
+                r = c.post(
+                    "https://google.serper.dev/search",
+                    json={"q": query, "num": n},
+                    headers={"X-API-KEY": key},
+                )
+                r.raise_for_status()
+                return [
+                    {"title": w.get("title", ""), "url": w.get("link", ""),
+                     "snippet": w.get("snippet", "")}
+                    for w in r.json().get("organic", [])
+                ]
+            if name == "exa":
+                r = c.post(
+                    "https://api.exa.ai/search",
+                    json={"query": query, "numResults": n, "contents": {"text": False}},
+                    headers={"x-api-key": key, "Content-Type": "application/json"},
+                )
+                r.raise_for_status()
+                return [
+                    {"title": w.get("title", ""), "url": w.get("url", ""),
+                     "snippet": w.get("text", "") or ""}
+                    for w in r.json().get("results", [])
+                ]
+    except Exception as e:
+        eprint(f"  search '{query[:40]}...' failed: {type(e).__name__}: {e}")
+    return []
+
+
+def query_pack(f: Facts) -> list[str]:
+    """Deterministic. The model should not spend tokens brainstorming these."""
+    c, cat = f.company, f.category or "software"
+    qs = [
+        f"{c} competitors",
+        f"{c} alternatives",
+        f"best {cat} vendors",
+        f"{cat} vendor comparison",
+        f"top {cat} companies",
+        f"{c} vs",
+        f"{c} review",
+        f"{c} pricing",
+    ]
+    for comp in f.competitors[:6]:
+        qs.append(f"{c} vs {comp}")
+        qs.append(f"{comp} alternatives")
+    return dedupe(qs)
+
+
+VENDOR_STOP = {
+    "wikipedia", "linkedin", "crunchbase", "youtube", "facebook", "twitter", "x.com",
+    "reddit", "medium", "github", "glassdoor", "indeed", "bloomberg", "reuters",
+    "gartner", "forrester", "g2", "capterra", "trustradius", "getapp", "softwareadvice",
+    "tracxn", "pitchbook", "cbinsights", "owler", "zoominfo", "getlatka", "apollo",
+}
+
+
+def domain_of(url: str) -> str:
+    try:
+        h = urlparse(url).netloc.lower()
+        return h[4:] if h.startswith("www.") else h
+    except Exception:
+        return ""
+
+
+def brand_of(domain: str) -> str:
+    return domain.split(".")[0] if domain else ""
+
+
+# ---------------------------------------------------------------- commands
+
+
+def cmd_init(args, paths: Paths) -> None:
+    paths.research.mkdir(parents=True, exist_ok=True)
+    if paths.spec_md.exists() and not args.force:
+        die(f"{paths.spec_md} already exists (use --force to overwrite)")
+    paths.spec_md.write_text(SPEC_TEMPLATE.format(today=today()))
+    print(f"wrote {paths.spec_md}")
+    print("Fill it in, then run: gtm.py validate")
+
+
+def cmd_validate(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+
+    gaps: list[str] = []
+    if not f.company:
+        gaps.append("company name (frontmatter `company:`)")
+    if not f.website:
+        gaps.append("website URL (frontmatter `website:`)")
+    if not f.category:
+        gaps.append("category — without it, competitor discovery queries are weak")
+    if len(f.competitors) < 3:
+        gaps.append(f"competitive seed list is thin ({len(f.competitors)} found) — `discover` will have less to anchor on")
+    if not f.sources:
+        gaps.append("Source Ledger is empty — every claim will be treated as an assumption")
+
+    body_low = f.body.lower()
+    if "[assumption]" not in body_low and "[inferred]" not in body_low:
+        gaps.append("no [Inferred]/[Assumption] tags — is every claim really sourced?")
+
+    (paths.work / "facts.json").write_text(json.dumps(f.to_json(), indent=2))
+
+    print(f"company:     {f.company}")
+    print(f"slug:        {f.slug}")
+    print(f"website:     {f.website}")
+    print(f"category:    {f.category or '(missing)'}")
+    print(f"competitors: {len(f.competitors)} seeded — {', '.join(f.competitors[:10]) or '(none)'}")
+    print(f"sources:     {len(f.sources)} in ledger")
+    if gaps:
+        print("\ngaps to fix (each one degrades the report):")
+        for g in gaps:
+            print(f"  - {g}")
+    else:
+        print("\nno gaps found.")
+    print(f"\nfacts -> {paths.work / 'facts.json'}")
+
+
+def cmd_discover(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+
+    provider, _ = search_provider()
+    queries = query_pack(f)
+
+    if not provider:
+        # No key: hand the query pack to the model to run through WebSearch.
+        out = {"provider": None, "queries": queries, "candidates": []}
+        (paths.work / "discover.json").write_text(json.dumps(out, indent=2))
+        print("no search API key found (set EXA_API_KEY, BRAVE_API_KEY or SERPER_API_KEY).")
+        print("FALLBACK: run these queries with the WebSearch tool, then re-run harvest with --urls:\n")
+        for q in queries:
+            print(f"  {q}")
+        return
+
+    print(f"searching via {provider}: {len(queries)} queries", file=sys.stderr)
+    hits: dict[str, dict] = {}
+    own = domain_of(f.website)
+    known = {c.lower() for c in f.competitors}
+
+    for q in queries:
+        for r in web_search(q, n=args.per_query):
+            d = domain_of(r["url"])
+            if not d or d == own or any(s in d for s in VENDOR_STOP):
+                continue
+            e = hits.setdefault(
+                d, {"domain": d, "brand": brand_of(d), "n": 0, "queries": [], "titles": []}
+            )
+            e["n"] += 1  # co-occurrence across queries == signal
+            if q not in e["queries"]:
+                e["queries"].append(q)
+            if r["title"] and len(e["titles"]) < 3:
+                e["titles"].append(r["title"][:100])
+
+    ranked = sorted(hits.values(), key=lambda x: -x["n"])
+    for e in ranked:
+        e["already_known"] = any(k in e["brand"] or e["brand"] in k for k in known)
+
+    out = {
+        "provider": provider,
+        "queries": queries,
+        "candidates": ranked[: args.limit],
+        "generated": now_iso(),
+    }
+    (paths.work / "discover.json").write_text(json.dumps(out, indent=2))
+
+    new = [e for e in ranked[: args.limit] if not e["already_known"]]
+    print(f"\n{len(ranked)} domains seen across {len(queries)} queries. Top {min(args.limit, len(ranked))}:\n")
+    for e in ranked[: args.limit]:
+        tag = "known" if e["already_known"] else "NEW  "
+        print(f"  [{tag}] {e['n']:>2}x  {e['domain']}")
+    print(f"\n{len(new)} candidate(s) NOT in your seed list.")
+    print(f"full -> {paths.work / 'discover.json'}")
+
+
+def cmd_harvest(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+
+    targets: dict[str, list[str]] = {}
+
+    if args.urls:
+        targets["(explicit)"] = args.urls
+    else:
+        if f.website:
+            targets[f.company] = discover_urls(f.website, limit=args.pages)
+        dj = paths.work / "discover.json"
+        if dj.exists():
+            d = json.loads(dj.read_text())
+            for e in d.get("candidates", [])[: args.competitors]:
+                targets[e["brand"]] = discover_urls(f"https://{e['domain']}", limit=args.pages)
+
+    all_urls = [u for us in targets.values() for u in us]
+    if not all_urls:
+        die("nothing to harvest. Run `discover` first, or pass --urls.")
+
+    t0 = time.time()
+    print(f"fetching {len(all_urls)} pages across {len(targets)} entities...", file=sys.stderr)
+    pages = fetch_many(all_urls, paths, force=args.force)
+    by_url = {p.url: p for p in pages}
+
+    ok = [p for p in pages if p.ok]
+    changed = [p for p in ok if p.changed]
+    raw_chars = sum(len(p.text) for p in ok)
+
+    # ---- the digest: the ONLY thing that should reach a model context
+    lines: list[str] = []
+    lines.append(f"# Harvest digest — {f.company} — {today()}")
+    lines.append("")
+    for entity, urls in targets.items():
+        ps = [by_url[u] for u in urls if u in by_url and by_url[u].ok]
+        if not ps:
+            lines.append(f"## {entity}\n  (no pages fetched)\n")
+            continue
+        lines.append(f"## {entity}")
+        home = ps[0]
+        if home.description:
+            lines.append(f"- **Positioning (meta):** {home.description}")
+        heads = dedupe([h for p in ps for h in p.signals.get("headings", [])])[:8]
+        if heads:
+            lines.append(f"- **Headlines:** {' | '.join(heads)}")
+        claims = dedupe([c for p in ps for c in p.signals.get("quantified_claims", [])])[:5]
+        if claims:
+            lines.append("- **Quantified claims:**")
+            for c in claims:
+                lines.append(f"    - {c}")
+        prices = dedupe([m for p in ps for m in p.signals.get("price_mentions", [])])[:8]
+        lines.append(f"- **Pricing:** {', '.join(prices) if prices else 'no public pricing found'}")
+        logos = dedupe([l for p in ps for l in p.signals.get("logo_alts", [])])[:12]
+        if logos:
+            lines.append(f"- **Logos/proof:** {', '.join(logos)}")
+        # Named-win pages are the difference between a logo wall and a citable
+        # reference. Surface them as URLs so they can be cited directly.
+        wins = [p for p in ps if WIN_PAGE.search(p.url)]
+        if wins:
+            lines.append("- **Customer-evidence pages (citable — a logo alone is not a reference):**")
+            for w in wins[:8]:
+                lines.append(f"    - {w.title[:80] or '(untitled)'} — {w.url}")
+        ctas = dedupe([c for p in ps for c in p.signals.get("ctas", [])])[:5]
+        if ctas:
+            lines.append(f"- **CTAs (reveals motion):** {', '.join(ctas)}")
+        lines.append(f"- **Pages cached:** {len(ps)}  ({sum(1 for p in ps if p.changed)} changed)")
+        lines.append(f"- **Cache:** grep research/.cache/pages/ — full text is on disk, not in context")
+        lines.append("")
+
+    digest = "\n".join(lines)
+    (paths.work / "harvest-digest.md").write_text(digest)
+    (paths.work / "harvest-index.json").write_text(
+        json.dumps(
+            {
+                "generated": now_iso(),
+                "entities": {
+                    k: [
+                        {"url": u, "hash": by_url[u].content_hash, "ok": by_url[u].ok,
+                         "changed": by_url[u].changed, "cache": f"research/.cache/pages/{cache_key(u)}.json"}
+                        for u in v if u in by_url
+                    ]
+                    for k, v in targets.items()
+                },
+            },
+            indent=2,
+        )
+    )
+
+    print(digest)
+    dt = time.time() - t0
+    saved = est_tokens("x" * raw_chars) - est_tokens(digest)
+    eprint("")
+    eprint(f"--- {len(ok)}/{len(pages)} pages ok, {len(changed)} changed, {dt:.1f}s")
+    eprint(f"--- raw extracted text : ~{est_tokens('x' * raw_chars):,} tokens (stayed on disk)")
+    eprint(f"--- digest to context  : ~{est_tokens(digest):,} tokens")
+    eprint(f"--- kept out of context: ~{saved:,} tokens")
+    for p in pages:
+        if not p.ok:
+            eprint(f"    ! {p.url} — {p.error}")
+
+
+STOPWORD_BRANDS = {
+    # Brand names that are also common words. Searching these bare returns noise.
+    "oracle", "maven", "apex", "atlas", "nova", "prime", "core", "vantage",
+}
+
+
+# Words that sound domain-specific but match half the internet. A gate built on
+# these is no gate at all: 'cloud' + 'native' happily matches any DevOps thread.
+GENERIC_TECH = {
+    "cloud", "native", "core", "platform", "software", "service", "services",
+    "solution", "solutions", "data", "network", "networks", "api", "saas", "tech",
+    "system", "systems", "digital", "enterprise", "open", "source", "mobile", "web",
+    "app", "apps", "tool", "tools", "server", "infrastructure", "voice", "based",
+    "and", "the", "for", "with",
+}
+
+
+def domain_terms(f: Facts) -> list[str]:
+    """Words that must co-occur with a brand for a hit to be about this market.
+
+    Without this gate, 'Mavenir' matches Java Maven threads and 'Nokia' matches
+    GameStop. But the gate only works if the terms are *distinctive* — keeping
+    'cloud' and 'native' lets every DevOps thread through, which is worse than
+    no gate at all because the noise then looks like signal.
+    """
+    raw = f"{f.category}".lower()
+    toks = [t for t in re.split(r"[^a-z0-9+]+", raw) if len(t) > 2]
+    return dedupe([t for t in toks if t not in GENERIC_TECH])
+
+
+def cmd_voices(args, paths: Paths) -> None:
+    """Real buyer language — and an honest verdict when the channel is empty.
+
+    HN needs no key. Reddit is free. But for many B2B markets (telco
+    infrastructure, defence, industrial) the buyers simply are not on these
+    platforms, and pretending otherwise poisons the report. When the signal is
+    thin, this says so and names where to look instead.
+    """
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+
+    terms = dedupe([f.company, *(f.competitors[:5]), *(args.terms or [])])
+    if f.category:
+        terms.append(f.category.split("/")[0].strip())
+
+    dterms = args.require or domain_terms(f)
+    # Word boundaries matter: bare 'ims' otherwise matches inside "claims",
+    # "times", "systems" — which is how the noise crept back in.
+    dpat = (
+        re.compile(r"\b(" + "|".join(re.escape(t) for t in dterms) + r")\b", re.I)
+        if dterms
+        else None
+    )
+
+    items: list[dict] = []
+    rejected = 0
+
+    # --- Hacker News (Algolia) — public, no key, ever.
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for t in terms:
+            try:
+                r = c.get(
+                    "https://hn.algolia.com/api/v1/search",
+                    params={"query": t, "tags": "(story,comment)", "hitsPerPage": 20},
+                )
+                r.raise_for_status()
+                for h in r.json().get("hits", []):
+                    txt = (h.get("comment_text") or h.get("story_text") or h.get("title") or "")
+                    txt = re.sub(r"<[^>]+>", " ", txt)
+                    txt = re.sub(r"\s+", " ", txt).strip()
+                    if len(txt) < 60:
+                        continue
+                    # Relevance gate: the brand alone is not enough.
+                    if dpat and not dpat.search(txt):
+                        rejected += 1
+                        continue
+                    items.append({
+                        "src": "hn", "term": t, "text": txt[:600],
+                        "url": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
+                        "points": h.get("points") or 0,
+                        "date": (h.get("created_at") or "")[:10],
+                    })
+            except Exception as e:
+                eprint(f"  hn '{t}': {type(e).__name__}")
+
+    # --- Reddit: OAuth if creds present, else public JSON.
+    rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
+    token = None
+    if rid and rsec:
+        try:
+            tr = httpx.post(
+                "https://www.reddit.com/api/v1/access_token",
+                data={"grant_type": "client_credentials"},
+                auth=(rid, rsec),
+                headers={"User-Agent": UA},
+                timeout=TIMEOUT,
+            )
+            tr.raise_for_status()
+            token = tr.json().get("access_token")
+        except Exception as e:
+            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
+
+    base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
+    hdrs = {"User-Agent": UA}
+    if token:
+        hdrs["Authorization"] = f"bearer {token}"
+
+    with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
+        for t in terms:
+            try:
+                r = c.get(
+                    f"{base}/search{'' if token else '.json'}",
+                    params={"q": t, "limit": 15, "sort": "relevance", "t": "year"},
+                    follow_redirects=True,
+                )
+                if r.status_code == 429:
+                    eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
+                    break
+                r.raise_for_status()
+                for ch in r.json().get("data", {}).get("children", []):
+                    d = ch.get("data", {})
+                    txt = re.sub(r"\s+", " ", f"{d.get('title','')} {d.get('selftext','')}").strip()
+                    if len(txt) < 60:
+                        continue
+                    if dpat and not dpat.search(txt):
+                        rejected += 1
+                        continue
+                    items.append({
+                        "src": f"r/{d.get('subreddit','?')}", "term": t, "text": txt[:600],
+                        "url": f"https://reddit.com{d.get('permalink','')}",
+                        "points": d.get("score") or 0,
+                        "date": datetime.fromtimestamp(
+                            d.get("created_utc", 0), timezone.utc
+                        ).strftime("%Y-%m-%d"),
+                    })
+            except Exception as e:
+                eprint(f"  reddit '{t}': {type(e).__name__}")
+
+    # Classify by intent. Crude but deterministic, and it costs nothing.
+    PAT = {
+        "question": r"(?i)\b(how do|how can|what is|which|anyone (used|tried)|recommend|vs\.?|alternative|should (i|we))\b|\?$",
+        "complaint": r"(?i)\b(expensive|overpriced|painful|nightmare|broke|outage|lock-?in|terrible|awful|hate|frustrat|slow|buggy|regret)\b",
+        "praise": r"(?i)\b(love|great|excellent|works well|solid|impressed|best|recommend)\b",
+    }
+    for it in items:
+        it["intent"] = next((k for k, p in PAT.items() if re.search(p, it["text"])), "mention")
+
+    items.sort(key=lambda x: -(x["points"] or 0))
+    (paths.work / "voices.json").write_text(json.dumps(items, indent=2, ensure_ascii=False))
+
+    substantive = [i for i in items if i["intent"] != "mention"]
+    thin = len(substantive) < args.min_signal
+
+    lines = [f"# Voice of customer — {f.company} — {today()}", ""]
+    lines.append(
+        f"Searched HN + Reddit for {len(terms)} terms, gated on domain relevance "
+        f"({', '.join(dterms[:6]) or 'none'}). Kept {len(items)}, rejected {rejected} as off-topic."
+    )
+    lines.append("")
+
+    if thin:
+        # This is a finding, not a failure. Reporting an empty channel as empty
+        # is the whole point; inventing buyer sentiment from adjacent noise is
+        # how these reports go wrong.
+        lines.append("## ⚠️ VERDICT: community signal is ABSENT for this market")
+        lines.append("")
+        lines.append(
+            f"Only **{len(substantive)}** relevant substantive items (threshold {args.min_signal}). "
+            "Treat this as a **finding about the market, not a gap in the research**:"
+        )
+        lines.append("")
+        lines.append(
+            "- The buyers in this category **do not discuss purchases on HN or Reddit.** "
+            "Do not synthesise 'voice of customer' from what little turned up — it will be "
+            "adjacent noise (e.g. a brand name that is also a common word)."
+        )
+        lines.append("- **Where the signal actually lives for this kind of buyer — go here instead:**")
+        lines.append("    - Trade press and analyst commentary for the category")
+        lines.append("    - Industry conferences, standards bodies and working groups")
+        lines.append("    - LinkedIn posts/comments by named practitioners at target accounts")
+        lines.append("    - Vendor RFP/tender documents, which state requirements verbatim")
+        lines.append("    - **Direct customer interviews — for this market there is no substitute**")
+        lines.append(
+            "- **[Assumption]** Any buyer-language claim in the report is therefore *unvalidated* "
+            "until interviews are done. Mark it as such."
+        )
+        lines.append("")
+
+    shown = substantive if thin else items
+    for intent in ("complaint", "question", "praise", "mention"):
+        sel = [i for i in shown if i["intent"] == intent][: args.per_intent]
+        if not sel:
+            continue
+        lines.append(f"## {intent.title()}s ({sum(1 for i in shown if i['intent']==intent)} kept)")
+        for i in sel:
+            lines.append(f'- **[{i["src"]}, {i["date"]}, {i["points"]}pts]** "{i["text"][:220]}…" — {i["url"]}')
+        lines.append("")
+
+    if not thin:
+        lines.append(f"Full text: `research/{f.slug}/work/voices.json` (not in context).")
+
+    digest = "\n".join(lines)
+    (paths.work / "voices-digest.md").write_text(digest)
+    print(digest)
+
+    raw = sum(len(i["text"]) for i in items)
+    eprint("")
+    eprint(f"--- kept {len(items)} ({len(substantive)} substantive), rejected {rejected} off-topic")
+    eprint(f"--- ~{est_tokens('x'*raw):,} tokens raw -> ~{est_tokens(digest):,} in digest")
+    if thin:
+        eprint("--- VERDICT: community channel is empty for this market (this is a finding, not an error)")
+    if not (rid and rsec):
+        eprint("--- tip: REDDIT_CLIENT_ID/SECRET (free script app) lifts the Reddit rate limit")
+
+
+def cmd_verify(args, paths: Paths) -> None:
+    """The quality gate. Exits non-zero so it can't be politely ignored."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    target = Path(args.file) if args.file else paths.spec_md
+    if not target.exists():
+        die(f"{target} not found")
+
+    doc = target.read_text()
+    ledger_ids = {s["id"] for s in extract_ledger(doc)} or {s["id"] for s in f.sources}
+    problems: list[str] = []
+    warnings: list[str] = []
+
+    # 1. Every [S#] cited must exist in the ledger.
+    cited = set(re.findall(r"\[(S\d+)\]", doc))
+    dangling = cited - ledger_ids
+    for d in sorted(dangling):
+        problems.append(f"citation [{d}] does not resolve to any Source Ledger entry")
+
+    # 2. Factual-looking claims need a tag. A number in a sentence with no
+    #    [S#]/[Inferred]/[Assumption] nearby is exactly how slop gets in.
+    for sec in re.split(r"\n---\n", doc):
+        head = (re.search(r"^## (.+)$", sec, re.M) or [None, "?"])[1]
+        if head in ("Contents", "Source Ledger", "?"):
+            continue
+        for ln in sec.splitlines():
+            s = ln.strip()
+            if not s or s.startswith(("|", ">", "#", "```")):
+                continue
+            has_stat = re.search(r"\b\d+(\.\d+)?\s?(%|x\b|million|billion|k\b|M\b|B\b)", s)
+            tagged = re.search(r"\[S\d+\]|\[Inferred\]|\[Assumption\]", s)
+            if has_stat and not tagged:
+                problems.append(f'untagged statistic in "{head}": {s[:90]}…')
+
+    # 3. Recommendations need a kill criterion.
+    exec_sec = re.search(r"## Execution Plan.*?(?=\n---\n|\Z)", doc, re.S)
+    if exec_sec:
+        body = exec_sec.group(0)
+        if not re.search(r"(?i)kill criterion|kill if|stop if|abandon if", body):
+            problems.append("Execution Plan has no kill criteria — every experiment needs one")
+        if not re.search(r"(?i)owner", body):
+            warnings.append("Execution Plan names no owners")
+
+    # 4. Slop detector.
+    SLOP = [
+        r"(?i)\bleverage synerg", r"(?i)\bbest-in-class\b", r"(?i)\bgame[- ]chang",
+        r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
+        r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
+    ]
+    # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours — and a check
+    # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines only.
+    prose = "\n".join(
+        ln for ln in doc.splitlines()
+        if not ln.lstrip().startswith(("|", ">")) and "http" not in ln
+    )
+    for pat in SLOP:
+        for m in re.finditer(pat, prose):
+            warnings.append(f"slop phrase: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+
+    # 5. Proof gaps and unknowns must actually be populated.
+    if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
+        problems.append("Risks/Unknowns section is empty — the most-skipped and most-valuable section")
+
+    # 6. Link liveness (opt-in; it's a network call per source).
+    if args.links:
+        urls = [s["url"] for s in extract_ledger(doc)]
+        with httpx.Client(headers={"User-Agent": UA}, timeout=15.0, follow_redirects=True) as c:
+            for u in urls:
+                try:
+                    r = c.head(u)
+                    if r.status_code >= 400:
+                        r = c.get(u)  # some hosts refuse HEAD
+                    if r.status_code >= 400:
+                        problems.append(f"dead source link ({r.status_code}): {u}")
+                except Exception as e:
+                    warnings.append(f"unreachable source ({type(e).__name__}): {u}")
+
+    print(f"verify: {target}")
+    print(f"  citations used: {len(cited)}   ledger entries: {len(ledger_ids)}")
+    if warnings:
+        print(f"\n  {len(warnings)} warning(s):")
+        for w in warnings[:20]:
+            print(f"    ~ {w}")
+    if problems:
+        print(f"\n  {len(problems)} PROBLEM(S) — report is not publishable:")
+        for p in problems[:40]:
+            print(f"    ✗ {p}")
+        sys.exit(1)
+    print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present.")
+
+
+def cmd_diff(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    idx = paths.work / "harvest-index.json"
+    if not idx.exists():
+        die("no harvest-index.json — run harvest first")
+
+    prev_path = paths.work / "harvest-index.prev.json"
+    cur = json.loads(idx.read_text())
+    if not prev_path.exists():
+        prev_path.write_text(idx.read_text())
+        print("no previous harvest to compare against; baseline saved.")
+        return
+
+    prev = json.loads(prev_path.read_text())
+    pmap = {
+        p["url"]: p["hash"]
+        for ent in prev.get("entities", {}).values()
+        for p in ent
+    }
+
+    changed: list[tuple[str, str]] = []
+    added: list[tuple[str, str]] = []
+    for ent, ps in cur.get("entities", {}).items():
+        for p in ps:
+            if p["url"] not in pmap:
+                added.append((ent, p["url"]))
+            elif pmap[p["url"]] != p["hash"]:
+                changed.append((ent, p["url"]))
+
+    prev_ents = set(prev.get("entities", {}))
+    new_ents = set(cur.get("entities", {})) - prev_ents
+
+    print(f"# Change report — {f.company} — {today()}\n")
+    if new_ents:
+        print(f"## New entities in the competitive set ({len(new_ents)})")
+        for e in sorted(new_ents):
+            print(f"  + {e}")
+        print()
+    if changed:
+        print(f"## Pages that changed ({len(changed)}) — these are the ONLY ones worth re-reading")
+        for e, u in changed:
+            print(f"  ~ [{e}] {u}")
+            print(f"      cache: research/.cache/pages/{cache_key(u)}.json")
+        print()
+    if added:
+        print(f"## New pages ({len(added)})")
+        for e, u in added:
+            print(f"  + [{e}] {u}")
+        print()
+    if not (changed or added or new_ents):
+        print("Nothing changed since the last harvest. Re-analysis cost: zero tokens.")
+
+    prev_path.write_text(idx.read_text())
+
+
+# ---------------------------------------------------------------- cli
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        prog="gtm.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--root", default=None, help="project root (default: auto-detect)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("init", help="scaffold company_specification.md")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_init)
+
+    p = sub.add_parser("validate", help="parse company_specification.md, flag gaps")
+    p.set_defaults(fn=cmd_validate)
+
+    p = sub.add_parser("discover", help="find competitors via search API")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--per-query", type=int, default=8)
+    p.set_defaults(fn=cmd_discover)
+
+    p = sub.add_parser("harvest", help="fetch + extract + cache; print digest")
+    p.add_argument("--urls", nargs="*", help="explicit URLs instead of auto-discovery")
+    p.add_argument("--pages", type=int, default=6, help="pages per entity")
+    p.add_argument("--competitors", type=int, default=8, help="how many discovered competitors")
+    p.add_argument("--force", action="store_true", help="re-extract even if unchanged")
+    p.set_defaults(fn=cmd_harvest)
+
+    p = sub.add_parser("voices", help="mine HN + Reddit for buyer language")
+    p.add_argument("--terms", nargs="*", help="extra search terms")
+    p.add_argument("--require", nargs="*", help="domain words a hit must also contain "
+                   "(default: derived from category). Stops 'Mavenir' matching Java Maven.")
+    p.add_argument("--per-intent", type=int, default=8)
+    p.add_argument("--min-signal", type=int, default=6,
+                   help="below this many substantive items, report the channel as empty")
+    p.set_defaults(fn=cmd_voices)
+
+    p = sub.add_parser("verify", help="citation gate; exits 1 on failure")
+    p.add_argument("--file", help="file to check (default: company_specification.md)")
+    p.add_argument("--links", action="store_true", help="also check every source URL is live")
+    p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("diff", help="what changed since last harvest")
+    p.set_defaults(fn=cmd_diff)
+
+    args = ap.parse_args()
+    root = Path(args.root).resolve() if args.root else find_root()
+    paths = Paths(root)
+    args.fn(args, paths)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,15 @@
+# OS / editor junk
+.DS_Store
+
+# Python bytecode
+**/__pycache__/
+
+# secrets
+.env
+
+# Claude Code runtime state
+.claude/scheduled_tasks.lock
+
+# gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
+research/.cache/
+research/*/work/

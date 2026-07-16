@@ -1,0 +1,199 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+`mkt-agents` is not an application — it is a **host for two Claude Code skills that share one
+engine**, built permanently around a single focus company:
+
+- **`company-spec`** (`.claude/skills/company-spec/`) maintains `company_specification.md` — a
+  living strategic digital twin of the company, revisited and debated with the user session over
+  session (weekly early on, quarterly once the category settles), never regenerated from scratch.
+- **`content-radar`** (`.claude/skills/content-radar/`) reads that specification as the single
+  source of company truth and sweeps earned media, press, community discussion and competitor/own
+  activity to find content gaps and draft category-owning content.
+
+Both are **manually invoked** — there is no cron automation, because review cadence is a judgment
+call that shifts as the company and category mature, and a scripted run can't hold the "we debate,
+we update" conversation `company-spec` depends on.
+
+There is no build, no test suite and no linter. The only executable is the shared
+`.claude/shared/scripts/gtm.py`, and the only "test" that matters is `gtm.py verify`, which gates
+every document either skill produces.
+
+## Commands
+
+Everything runs through one CLI, shared by both skills. `uv` auto-installs deps from PEP 723 inline
+metadata — no venv, no `pip install`, no `requirements.txt`.
+
+```bash
+G=".claude/shared/scripts/gtm.py"
+
+uv run $G validate                            # parse company_specification.md -> work/facts.json, list gaps
+uv run $G discover --limit 20                 # rank competitor domains (needs a search key)
+uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints the digest
+uv run $G voices                              # mine HN (no key) + Reddit for buyer language
+uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
+uv run $G diff                                # which cached pages changed since the last harvest
+uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
+```
+
+`verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
+document instead — e.g. a `content-radar` draft under `research/content/<date>/`.
+
+## Setting up a new company clone
+
+This repo is the generic template — cloned once per managed company. Its own `.gitignore` keeps
+`company_specification.{md,pdf}` and `research/` out of *this* repo's history entirely, so the
+template stays clean and generic forever.
+
+1. `git clone <this-repo-url> <company-slug> && cd <company-slug>`
+2. `git remote rename origin upstream` — this repo is now the upstream source of engine
+   improvements, not the company's own origin.
+3. `git remote add origin <new-per-company-remote>` (if/when a dedicated remote exists for this
+   company).
+4. `mv .gitignore.company .gitignore` — switches this clone from "template mode" (ignore all
+   company data) to "instance mode": tracks `company_specification.{md,pdf}` and dated `research/`
+   output, while still ignoring `gtm.py`'s regenerable `research/.cache/` and `research/*/work/`
+   intermediates.
+5. `uv run .claude/shared/scripts/gtm.py init`, fill in the spec, then
+   `git add .gitignore company_specification.md && git commit`.
+
+To pull later engine improvements into an existing company clone: `git fetch upstream && git merge
+upstream/main`. Upstream's history never touches `company_specification.md`/`research/`, so this
+merges cleanly; the one place it can conflict is `.gitignore` itself if upstream ever changes the
+universal-junk lines — resolve by keeping the instance-mode ignore list with any new universal lines
+merged in.
+
+## Architecture — the two invariants
+
+Both exist for a reason. Undoing either quietly destroys the point of the tool.
+
+### 1. Bulk I/O lives in `gtm.py`, never in the model's context
+
+Fetching dozens of competitor pages with `WebFetch` costs 200K+ tokens *and* runs a summarisation
+model pass per page. `gtm.py` fetches with `httpx` + `trafilatura`, content-hashes, and caches to
+`research/.cache/pages/<hash>.json` at **zero model-token cost**, then prints a bounded digest. This
+cache is shared across both skills and across every future run — it is keyed by content hash, not
+by which skill triggered the fetch.
+
+**Read the digest. Do not re-fetch what is already cached** — `grep` the cache when a section needs a
+specific detail. Measured on the first harvest run: 76 pages, ~61.7K raw tokens on disk, ~2.6K into
+context (23.7x). Content-hashing is what makes a refresh nearly free: `diff` names the pages that
+actually changed, and only those need re-analysis.
+
+Reach for `WebSearch`/`WebFetch` only for what the scripts genuinely cannot reach — corroborating an
+acquisition, a paywalled analyst note, a trade-press account of a customer win, or (for
+`content-radar` specifically) video/audio content, since harvest has no transcript ingestion.
+
+### 2. `verify` is a hard gate, not a lint
+
+It exits non-zero and must not be routed around. Prompting a model to "be rigorous" does not produce
+rigour; a failing check does. It fails the build on:
+
+- an **untagged statistic** — a number with no `[S#]`, `[Inferred]` or `[Assumption]` on the line
+- a **dangling citation** — `[S#]` that resolves to no Source Ledger row
+- an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
+  such heading, so this can't fire against it — it still applies to anything that does have one)
+- an empty Risks section (same caveat as above)
+- **slop vocabulary** ("leverage synergies", "best-in-class", "game-changing", …)
+- with `--links`, any **dead source URL**
+
+## The data flow, and the coupling that will bite you
+
+```
+company_specification.md     ← the living digital twin — permanent, root-level, hand-debated
+        │  slug: <slug> ────────────────────────► routes every command's output
+        ▼
+research/<slug>/work/        ← intermediates (gitignored)
+        facts.json           ← from `validate`
+        discover.json        ← from `discover`
+        harvest-index.json   ← content hashes; `diff` reads this
+research/content/<date>/     ← content-radar's findings digest + drafts
+research/content/latest      ← symlink to the newest dated dir
+```
+
+There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
+`competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
+report pipeline. `company-spec` edits `company_specification.md` **in place**; `content-radar`
+writes dated findings/drafts to `research/content/<date>/` that cite back into the spec's ledger.
+
+**The coupling:** every document's citations resolve against a Source Ledger. `company_specification.md`
+carries its own embedded `## Source Ledger` table — `verify` reads it directly from the file being
+checked. A `content-radar` draft normally has no embedded ledger of its own, so its citations fall
+back to resolving against `company_specification.md`'s ledger. Either way: **when you discover a new
+source mid-session, append it to the relevant Source Ledger before citing it anywhere else** — an
+`[S#]` with no ledger row is a dangling citation and `verify` fails the whole document.
+
+## Writing sections — the four things that get skipped
+
+Each skill's `SKILL.md` is the phase-by-phase orchestrator; `.claude/shared/references/*.md` are
+loaded on demand (`evidence-rules.md` applies to everything). The rest is detail, but these four are
+what separate the work from expensive slop, and an eager writer will skip all of them:
+
+- **Concede.** Name where each competitor is genuinely better. A battlecard or comparison page that
+  wins on every axis gets the rep — or the reader — laughed out of the room.
+- **Proof gaps.** For every claim the company makes, what artifact backs it? The ones with nothing
+  behind them are usually the most valuable finding in the document.
+- **Anti-ICP.** Who to *refuse*, and what to say when they arrive inbound.
+- **Kill criteria.** Every experiment states the result that would make you stop.
+
+## Evidence rules (non-negotiable)
+
+Three tags: `[S#]` sourced · `[Inferred]` reasoned from sourced facts · `[Assumption]` unvalidated,
+with a stated way to validate it cheaply.
+
+Source tiers: **A** primary/vendor · **B** reputable trade press · **C** aggregators (Tracxn, getlatka,
+PitchBook — *estimates*, never fact) · **D** SEO market-research mills (wiseguyreports,
+marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) — **never cite these; they fabricate
+"recent developments" and market sizes.** If a fact appears only in Tier D, it is not a fact.
+
+Grade customer evidence: customer-confirmed > independent trade press > vendor first-party > a logo on
+a wall. No top-down TAM — build bottom-up with every input labelled and the arithmetic visible.
+
+**When a channel turns up nothing, report the emptiness as a finding.** If `voices` says the community
+signal is empty, say so, tag buyer-language claims `[Assumption]`, and route the effort to customer
+interviews. Never synthesise sentiment from adjacent noise.
+
+## Gotchas that have already cost time
+
+1. **`verify`'s untagged-statistic check is per _physical line_, not per sentence.** A wrapped
+   paragraph whose number lands on one line and whose `[S#]` lands on the next **fails**. Keep each
+   number and its tag on the same line. Lines starting with `|`, `>`, `#` or ``` ``` ``` are skipped.
+2. **No search API key? Do not use `harvest --urls`** — it lumps every page under a single
+   `(explicit)` entity and you lose the per-competitor digest. Instead run the queries `discover`
+   prints via `WebSearch`, then hand-write `research/<slug>/work/discover.json`:
+   `{"candidates":[{"domain":"…","brand":"…","n":1,"queries":[],"titles":[]}]}`. `harvest
+   --competitors N` reads it and keeps entities separate.
+3. **The incumbents block scrapers.** Some vendors return HTTP 403, others 301-redirect, and apex
+   domains may not resolve where `www.` does. Expect zero first-party harvest from the giants, source
+   their dossiers from trade press, and **say so in the document** rather than papering over it.
+4. **The harvest digest can surface false signals.** It once reported a competitor's "pricing" that
+   was actually a customer's legacy maintenance cost quoted in a case study. Check the cache before
+   repeating a number from the digest.
+5. **A YAML-frontmatter document splits `verify`'s per-section labelling at the frontmatter boundary,
+   and again at any bare `---` line in the body.** Harmless for the tagging check itself (a
+   mislabelled section still gets scanned), but avoid bare `---` horizontal rules in section bodies —
+   they fragment which `##` heading a problem gets attributed to in `verify`'s output, making failures
+   harder to locate.
+
+## Roadmap — named, not built
+
+Two satellite agents are anticipated but deliberately out of scope until `company_specification.md`
+has proven itself through real revisit cycles:
+
+- **SEO/GEO performance analysis** — would read §4 ICP Search Behaviors, §6 Positioning & Messaging
+  and §5 Ecosystem & Communities to assess actual search/answer-engine visibility against the spec's
+  claims.
+- **Website updates** — would read §2 Core Purpose & Differentiation, §6 Positioning & Messaging and
+  §9 Friction Points & Mitigations to propose concrete site copy changes.
+
+Do not build either speculatively; the section contracts above are the intended integration points
+when the time comes.
+
+## Keys
+
+All optional, all free-tier, all degrade gracefully (see `.env.example`). `EXA_API_KEY` /
+`BRAVE_API_KEY` / `SERPER_API_KEY` enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` raise the Reddit
+rate limit. Hacker News never needs a key.

@@ -1,0 +1,114 @@
+---
+name: company-spec
+description: Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to "revisit the spec", "update the company spec", "review our positioning", etc.
+---
+
+# Company specification maintainer
+
+Maintains `company_specification.md` at the repo root — the living strategic digital twin of the
+one company this repo is built around. Not a one-shot report: a document you **debate and revise
+with the user**, session over session, as understanding matures. Cadence is manual and flexible
+(weekly early on, quarterly once the category settles) — never invoke this on a timer, and never
+run it unattended.
+
+**The one rule that matters.** Never silently regenerate a section. Every change to
+`company_specification.md` happens because you and the user discussed it *this session*. If you're
+not sure what changed or why, ask — don't guess, and don't overwrite quietly.
+
+Run everything with `uv run` (deps auto-install; no venv, no setup):
+
+```bash
+G=".claude/shared/scripts/gtm.py"
+uv run $G <command>
+```
+
+## Phase 0 — Locate, then branch
+
+Check whether `company_specification.md` exists at the repo root. What you do next depends entirely
+on that.
+
+### Bootstrap (file doesn't exist — first run)
+
+There is no `company.md` to seed silently from. Interview the user directly for:
+- **identity** — company name, website, HQ, founded, category
+- **an initial competitor seed list** — tiered, if they already have a view
+- **rough ICP hypotheses** — segments they believe they win, even unvalidated
+
+Then:
+1. `uv run $G init` — scaffolds the 9-section template plus trailing Open Questions / Quarantine /
+   Source Ledger / Review History.
+2. Fill in the interview answers directly (§1 Overview, §7 Competitor Seed List, §3 ICP Hypotheses).
+3. `uv run $G validate` — confirms the frontmatter parses and lists gaps. Tell the user what each
+   gap will cost the document before proceeding — a missing category makes discovery guess, an
+   empty ledger means every claim starts as an assumption.
+4. `uv run $G discover --limit 20` — ranks competitor domains. Flag anything **NEW** vs. the seed
+   list explicitly; finding a competitor the user didn't name is one of the most valuable things
+   this tool does. No search key? The command prints the query pack — run it via `WebSearch`, then
+   hand-write `work/discover.json` (`harvest --urls` lumps everything under one `(explicit)` entity
+   and loses the per-competitor digest — don't use it here).
+5. `uv run $G harvest --pages 10 --competitors 8` — read the digest; it's the only thing that
+   should enter your context. Don't re-fetch what's already cached in `research/.cache/pages/`.
+6. `uv run $G voices` — mines HN (no key needed) and Reddit. If it comes back empty, that's a
+   finding, not a failure — say so in §5, and mark every buyer-language claim `[Assumption]` until
+   customer interviews validate it.
+7. Targeted `WebSearch`/`WebFetch` only for what the scripts genuinely can't reach — a paywalled
+   analyst note, a trade-press account of a win, an acquisition.
+8. Draft all 9 sections plus the trailing sections. Load `.claude/shared/references/evidence-rules.md`
+   before writing a single line — every claim is `[S#]`, `[Inferred]`, or `[Assumption]`, no
+   exceptions.
+
+### Revisit (file exists — every later run)
+
+1. Read `company_specification.md` in full.
+2. **Ask the user what's being investigated this session** — a new competitor, a positioning
+   debate, a quarterly refresh, a single customer win, a new objection sales is hearing. Never
+   silently pick a scope.
+3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
+   changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
+4. Depending on the topic, optionally re-`discover` or re-`voices`.
+5. Draft a short "what changed / what's up for debate" briefing scoped to the implicated `##`
+   sections only.
+6. **Hold the conversation live — this is the point of the skill.** Debate, don't dictate. Surface
+   disagreement rather than resolving it silently in the vendor's favor.
+7. Apply **precision edits** confined to the sections actually discussed. If a new source is cited
+   mid-conversation, append it to the Source Ledger **before** citing it anywhere else in the
+   document — an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file.
+8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
+   (`Date | Investigated | Sections Touched | Notes`).
+
+## Generate / Update
+
+Always a direct in-place edit to the single file. There is no `work/sections/*.md` + assemble
+step — that pattern belonged to the retired one-shot report pipeline. A continuously-current
+document doesn't need to be stitched together from parts.
+
+## Verify — the hard gate, every session
+
+```bash
+uv run $G verify --file company_specification.md --links
+```
+
+Fails on: an untagged statistic, a dangling citation, slop vocabulary, and (with `--links`) a dead
+source URL. **Fix what it reports. Do not route around it, and do not skip `--links` just to get a
+pass** — a dead link in a living document is a real problem, since it will be cited from memory in
+a future session long after this one ends.
+
+**Gotcha:** the untagged-statistic check is per physical *line*, not per sentence. Keep a number and
+its `[S#]`/`[Inferred]`/`[Assumption]` tag on the same line — a wrapped paragraph that splits them
+across two lines fails. Table rows (`|`), blockquotes (`>`) and headings (`#`) are exempt.
+
+## Review & Prompt
+
+Summarize what changed this session in plain sentences — which sections moved, what's now
+better- or worse-evidenced, any new open questions. Then end every session, verbatim:
+
+> "Are you happy to finalize this version, or would you like to continue the interview and research
+> loop to refine it further?"
+
+---
+
+## Reporting back
+
+Tell the user, concretely: what changed and why, any new `[Assumption]`s that need validating and
+how cheaply, whether `verify` passed, and the measured token saving from the harvest stderr if a
+harvest ran — not an estimate.

@@ -1,0 +1,185 @@
+---
+name: geo-audit
+description: Audit whether the company gets cited in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across its buyer personas, funnel stages and target regions, and log results to a dashboard-ready citation-report.json. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for "the ten-minute monthly check" from company_specification.md §4.
+---
+
+# GEO audit
+
+Turns the manual "ask ChatGPT/Claude/Perplexity and eyeball it" check that
+`company_specification.md` §4 describes into a repeatable, logged sweep: generate a matrix of buyer
+queries from the spec, run them directly against native web-search-enabled provider APIs (Anthropic,
+OpenAI, Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot
+has no public API and stays a manual check) with the query's region applied where the engine supports
+it, check whether the company's own domain gets cited, and append every result to a growing
+`citation-report.json` time series. **Every invocation is a fresh sweep, manually
+triggered** — no cron, no bootstrap/revisit branching. This document defines outcomes, not an
+implementation — no programming language is prescribed; pick whatever's available in the working
+environment (Python + `httpx`/`requests` is a safe default given this repo already uses `uv run`
+elsewhere) and reuse a working implementation across runs rather than rewriting it from scratch each
+time.
+
+## Phase 1 — Ingest context
+
+Read `company_specification.md` in the working directory. If it does not exist, **do not abort** —
+generate a clearly-labelled mock version with placeholder data for all four dimensions below (mark
+every value as `MOCK` so a real run is never confused with test output), and proceed using that.
+
+Parse the spec's `slug:` frontmatter field — the same field `.claude/shared/scripts/gtm.py` keys
+every other command's output path on. If the spec is mocked, use `slug: mock-company`.
+
+Extract four dimensions. These rules are outcome-based, not a rigid parser tied to one company's
+exact headings — a spec revision or a different company's spec will phrase things differently:
+
+- **Search terms.** Prefer an explicit buyer-question / search-behavior table if the spec has one
+  (§4's "AI-search query map" and "Tracked metric" sections are exactly this — their verbatim
+  questions are hand-authored, higher-signal than anything synthesized, and should be pulled in as-is
+  in Phase 2 rather than only used as a seed). Otherwise derive candidate terms from the company's
+  stated product category and core differentiation claims.
+- **ICP personas.** From an ICP/persona/segment table, or the row labels of a persona × funnel-stage
+  matrix if present.
+- **Pipeline stages.** From the column labels of a persona × funnel-stage matrix if present (e.g.
+  Problem-aware / Evaluating / Justifying / Deciding). If no such matrix exists, default to a generic
+  Awareness / Evaluation / Decision set — and flag it in the digest as a default, not something
+  derived from the spec.
+- **Target regions.** From explicit sales-territory, market or customer-geography signals (regional
+  sales leadership, named customer countries, a stated market-focus section). Resolve any broad
+  multi-country label (APAC, EMEA, CALA, etc.) to a small representative set of ISO 3166-1 alpha-2
+  country codes rather than treating it as one opaque string — each engine's localization (where
+  supported, see Phase 3) takes a single country per call, so a region label that silently collapses
+  to one arbitrary country loses coverage. If the spec has no geographic signal at all, default to
+  the company's HQ country plus one generic global fallback, flagged as a default.
+
+## Phase 2 — Generate the query matrix
+
+Combine the four extracted dimensions into natural-language questions, e.g.:
+*"What are the best [Search Term] solutions for [ICP Persona] evaluating options in [Region]?"*
+
+Fold in any verbatim spec-authored queries found in Phase 1 alongside the synthesized ones.
+
+Write `matrix.json` with an `"engines"` array naming which of `anthropic` / `openai` / `google` /
+`perplexity` to dispatch to (plain engine names, not model slugs — model choice is a deployment-time
+env var, see Phase 3) and the `"queries"` array.
+
+**Before dispatching anything**, run `run_audit.py --plan-only` and read its stderr summary: it
+reports both the raw requested count (queries × requested engines) and the active count (queries ×
+engines that actually have a key configured — see Phase 3's skip behavior). The **active** count is
+what matters for the budget: if it exceeds 40, stop and get explicit confirmation to proceed, or
+narrow scope (fewer terms/personas/regions, or restrict to the spec's own verbatim tracked queries)
+— these are paid, rate-limited APIs; never fire an unbounded cartesian product silently.
+
+## Phase 3 — Localize and execute via native provider APIs
+
+Dispatch each (query, engine, region) combination directly to that engine's own API — no aggregator.
+Four engines have a native web-search-tool API; **Microsoft Copilot does not** (the consumer product
+has no public API — the only programmatic approximation, Azure AI Foundry "Grounding with Bing
+Search," requires provisioning a paid Azure resource and audits a different product surface than
+copilot.microsoft.com, not a drop-in substitute). Copilot is therefore never dispatched by this
+script — track it as a permanent manual check against copilot.microsoft.com, same as the original
+monthly check this skill automates for the other four.
+
+**Every engine is independently optional, gated on a key in `.env`.** `run_audit.py` resolves this
+once per run, before any calls: a requested engine with no key set is skipped with a one-line notice
+to stderr (`SKIP <engine>: <KEY_ENV> not set`) and the run proceeds with whatever engines remain — a
+missing key never aborts the whole sweep. Only if *zero* requested engines have a key does the run
+refuse outright.
+
+| Engine | Endpoint | Auth | Trigger | Region support | Citation extraction |
+|---|---|---|---|---|---|
+| Anthropic | `POST api.anthropic.com/v1/messages` | `x-api-key` + `anthropic-version` | `web_search_20250305` tool — agentic, model decides whether to search | ✅ `user_location.country` | `content[].citations[].url` on text blocks |
+| OpenAI | `POST api.openai.com/v1/responses` | `Authorization: Bearer` | `web_search` tool — agentic | ✅ `user_location` on the tool | `output[]` message → `content[]` output_text → `annotations[]` `url_citation` |
+| Google Gemini | `POST generativelanguage.googleapis.com/.../generateContent` | `x-goog-api-key` | `google_search` tool — agentic | ❌ no location parameter exists on this API | `candidates[0].groundingMetadata.groundingChunks[].web.title` (bare domain — see caveat below, **not** `.uri`) |
+| Perplexity (Sonar) | `POST api.perplexity.ai/v1/sonar` | `Authorization: Bearer` | none needed — Sonar always searches, no agentic ambiguity | ✅ `web_search_options.user_location.country` | `citations[]`, else `search_results[].url` |
+
+**Gemini-specific trap (confirmed by a live test run, undocumented by Google):**
+`groundingChunks[].web.uri` is an opaque `vertexaisearch.cloud.google.com/grounding-api-redirect/...`
+wrapper, not the cited page's real URL — it never matches any real domain, so extracting from it
+silently zeroes out every Google citation. `web.title` is reliably the bare registrable domain
+instead (e.g. `"ng-voice.com"`, not a page title) — `parse_google` wraps it as `https://<title>` so
+the shared `normalize_domain`/`domain_matches` logic keeps working unchanged. If Google ever starts
+returning genuine page titles instead, this will need revisiting.
+
+Model selection is an env var (`ANTHROPIC_MODEL`/`OPENAI_MODEL`/`GOOGLE_MODEL`/`PERPLEXITY_MODEL`),
+not something regenerated per run — `run_audit.py` falls back to a built-in current-generation
+default per engine when unset. Model IDs drift; if results look stale, check the env var is pointing
+at a current model before assuming the citation logic is broken.
+
+**Localization is CRITICAL and must not rely on a local VPN** — every engine's search runs
+server-side, so a client-side VPN has no effect. Three of the four engines localize via a
+`user_location` country parameter (see table); **Google Gemini has no location parameter at all** —
+its results reflect whatever region Google's own infrastructure infers, not the query's target
+region. `run_audit.py` tags every output row with `region_localized: true|false` and the digest
+lists `region_localization_unsupported` so this gap stays visible rather than silently conflated
+with a true regional miss.
+
+**Caveat to design around:** Anthropic, OpenAI and Gemini's search tools are agentic — the model
+decides autonomously whether a search is needed, so a result with no citations is ambiguous between
+"searched, not cited" and "never searched." Phrase generated queries to naturally invite a live
+lookup (e.g. include "currently" / "right now" / "today") so invocation is reliable, and note the
+ambiguity in the Phase 4 output either way. **Perplexity Sonar has no such ambiguity** — it always
+searches — which makes it the most reliable single signal in the sweep when in doubt.
+
+**Keep this out of the model's context.** Implement the dispatch loop as a single standalone
+script/program invoked as one subprocess call — not as a sequence of individual per-query tool calls
+inside the conversation. Only a bounded digest (call counts, citation rate, notable examples, which
+engines ran vs. were skipped) should come back into context; raw HTTP request/response payloads stay
+in the script's own working files.
+
+## Phase 4 — Extract and verify citations
+
+Each engine's `parse_*` function (Phase 3's table) normalizes its provider-specific response shape
+down to a flat `extracted_urls: list[str]` before the shared domain-matching logic runs — the
+per-provider parsing differences never leak past that boundary.
+
+Resolve the target company domain and pass it explicitly via `--domain` (or leave it to
+`run_audit.py`'s own `GEO_AUDIT_TARGET_DOMAIN` env-var fallback), in this order: a user-supplied
+`--domain` argument wins if given; otherwise the env var; otherwise — since the script hard-fails
+with neither — resolve it yourself from the most-cited Tier-A (first-party/vendor) domain in the
+spec's own Source Ledger and pass it explicitly as `--domain`.
+
+Match citations by normalized registrable domain (strip scheme, `www.`, and path/query) rather than
+exact string equality, since a cited URL is almost always a deep link into a subpage, not the bare
+domain — this logic is shared and provider-agnostic, applied identically after every engine's
+`parse_*` step.
+
+## Phase 5 — Write dashboard-ready output
+
+Append — never overwrite — to `research/<slug>/geo-audit/citation-report.json` (create the file and
+its parent directory if absent). This mirrors where every other `gtm.py` command already routes
+its output (keyed off the same `slug:` field), keeping it inside this company's data tree rather than
+inside the skill's own engine folder — `.claude/` is shared/versioned across every company clone via
+`git fetch upstream`, and a growing per-company log doesn't belong there.
+
+Each new entry in the JSON array must match exactly:
+
+```json
+{
+  "timestamp": "<ISO 8601>",
+  "engine": "<anthropic|openai|google|perplexity>",
+  "model": "<model slug actually used>",
+  "pipeline_stage": "<stage>",
+  "region": "<region label>",
+  "region_localized": true,
+  "persona": "<persona>",
+  "query_text": "<the exact query sent>",
+  "citation_success": true,
+  "extracted_urls": ["https://..."]
+}
+```
+
+**Schema note:** this replaces the previous single `"model_used": "<openrouter slug>"` field with
+separate `engine`/`model` fields plus `region_localized`. This is an append-only historical log, not
+a regenerable intermediate — old rows are never migrated, so a downstream reader (dashboard, script)
+needs to handle both the old `model_used` shape and the new `engine`/`model`/`region_localized` shape
+coexisting in the same file. Unlike `research/*/work/`, this file is not gitignored.
+
+## Reporting back
+
+Summarize: total queries run vs. the matrix size computed in Phase 2 (so a capped run is visible as
+capped), which engines actually ran vs. were skipped for a missing key (`engines_skipped` in the
+digest — call each one out by name, not just a count), overall citation rate, the sharpest misses
+(queries where a competitor was cited and the company wasn't) and any wins worth repeating, and the
+output file path. Call out explicitly any dimension that fell back to a default (Phase 1) rather than
+being derived from the spec, any query where zero citations is ambiguous per the Phase 3 caveat, and
+remind the user that Microsoft Copilot is never included in this automated sweep — it stays a manual
+check against copilot.microsoft.com. There is no `gtm.py verify` gate for this output —
+`citation-report.json` is structured data, not prose with claims to tag.

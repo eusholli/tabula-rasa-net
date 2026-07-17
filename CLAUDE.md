@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for two Claude Code skills that share one
+`mkt-agents` is not an application — it is a **host for three Claude Code skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.claude/skills/company-spec/`) maintains `company_specification.md` — a
@@ -13,10 +13,16 @@ engine**, built permanently around a single focus company:
 - **`content-radar`** (`.claude/skills/content-radar/`) reads that specification as the single
   source of company truth and sweeps earned media, press, community discussion and competitor/own
   activity to find content gaps and draft category-owning content.
+- **`geo-audit`** (`.claude/skills/geo-audit/`) automates §4's manual "ten-minute monthly check":
+  it generates a matrix of buyer queries from the spec's ICP personas, funnel stages and target
+  regions, runs them directly against native web-search-enabled provider APIs (Anthropic, OpenAI,
+  Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot has no
+  public API and stays a manual check), checks whether the company's own domain gets cited, and logs
+  results to a dashboard-ready `research/<slug>/geo-audit/citation-report.json`.
 
-Both are **manually invoked** — there is no cron automation, because review cadence is a judgment
-call that shifts as the company and category mature, and a scripted run can't hold the "we debate,
-we update" conversation `company-spec` depends on.
+All three are **manually invoked** — there is no cron automation, because review cadence is a
+judgment call that shifts as the company and category mature, and a scripted run can't hold the
+"we debate, we update" conversation `company-spec` depends on.
 
 There is no build, no test suite and no linter. The only executable is the shared
 `.claude/shared/scripts/gtm.py`, and the only "test" that matters is `gtm.py verify`, which gates
@@ -180,20 +186,25 @@ interviews. Never synthesise sentiment from adjacent noise.
 
 ## Roadmap — named, not built
 
-Two satellite agents are anticipated but deliberately out of scope until `company_specification.md`
-has proven itself through real revisit cycles:
+The SEO/GEO performance-analysis satellite originally named here has been built as
+**`geo-audit`** (`.claude/skills/geo-audit/`) — it reads §4 ICP Search Behaviors, §6 Positioning &
+Messaging and §5 Ecosystem & Communities to assess actual search/answer-engine visibility against
+the spec's claims.
 
-- **SEO/GEO performance analysis** — would read §4 ICP Search Behaviors, §6 Positioning & Messaging
-  and §5 Ecosystem & Communities to assess actual search/answer-engine visibility against the spec's
-  claims.
+One satellite agent remains anticipated but deliberately out of scope:
+
 - **Website updates** — would read §2 Core Purpose & Differentiation, §6 Positioning & Messaging and
   §9 Friction Points & Mitigations to propose concrete site copy changes.
 
-Do not build either speculatively; the section contracts above are the intended integration points
-when the time comes.
+Do not build it speculatively; the section contracts above are the intended integration point when
+the time comes.
 
 ## Keys
 
-All optional, all free-tier, all degrade gracefully (see `.env.example`). `EXA_API_KEY` /
-`BRAVE_API_KEY` / `SERPER_API_KEY` enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` raise the Reddit
-rate limit. Hacker News never needs a key.
+All optional, all degrade gracefully (see `.env.example`). `EXA_API_KEY` / `BRAVE_API_KEY` /
+`SERPER_API_KEY` (free-tier) enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` (free) raise the Reddit
+rate limit. Hacker News never needs a key. `geo-audit`'s four LLM-provider keys —
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` — are paid, unlike
+the free-tier keys above, but each is independently optional: a missing key skips just that engine
+(a one-line stderr notice), never the whole audit. Microsoft Copilot has no public API for the
+consumer product and is never automated — it stays a manual check.

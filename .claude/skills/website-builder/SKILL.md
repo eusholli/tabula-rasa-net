@@ -1,0 +1,328 @@
+---
+name: website-builder
+description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — from company_specification.md (§2/§3/§4/§6/§7/§9) and research/<slug>/brand-kit/brand-kit.json, with GEO/SEO built into every page, a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+---
+
+# website-builder
+
+Scaffolds and iteratively maintains the focus company's real, running marketing website — the only
+skill in this repo that writes application source code and manages a long-running local process,
+rather than producing a document. Positioning and messaging come from `company_specification.md`;
+look and feel come from `research/<slug>/brand-kit/brand-kit.json`; content persistence is
+**git-native, never a database** — [Keystatic](https://keystatic.com) in GitHub mode stores every
+page and setting as a plain MDX/YAML file under `website/content/`, edited through a real Admin UI,
+committed via git like everything else in this repo. This supersedes the smaller "website updates"
+satellite CLAUDE.md's Roadmap section once anticipated (copy-change proposals only) — this skill
+builds and runs the actual site.
+
+**No `gtm.py` involvement** — this is TypeScript/Next.js application territory, not Python
+harvest/verify territory. **No `gtm.py verify` gate on generated content** — see Phase 6 and Open
+risk #4 below for the procedural substitute.
+
+**Keystatic is a smaller, newer project than most of what this repo otherwise touches.** Before
+Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
+(install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
+via `WebFetch`/`WebSearch` rather than trusting this document's API sketches from memory — they are
+structural guidance, not a pinned API contract. Note any drift in Reporting back.
+
+## Phase 1 — Gather context
+
+Hard-require `company_specification.md` at repo root. **Unlike `geo-audit`, there is no MOCK
+fallback** — a website is the highest-stakes place in this repo to avoid inventing positioning. If
+it's missing, stop and point the user at the `company-spec` skill.
+
+Read §1–§9 directly and in full — not brand-kit's thin pointer-only excerpt. A website genuinely
+needs the full section text (pillar Proof/Proof-gap/Fix, comparison-matrix rows, objection
+answers/proof-gaps), a deliberate, documented departure from brand-kit's "pointer, never copy" rule.
+Parse the `slug:` frontmatter field — the same field every other command in this repo keys its
+output path on.
+
+Locate `research/<slug>/brand-kit/brand-kit.json`. If missing, offer to invoke the `brand-kit` skill
+now; if the user declines, proceed with Tailwind's neutral default palette and flag this plainly in
+Reporting back — **never guess a brand color**.
+
+Optionally read `research/<slug>/geo-audit/citation-report.json` if present. Handle both row shapes
+that coexist in that file (legacy `model_used` field vs. newer `engine`/`model`/`region_localized`
+fields). Its `citation_success:false` rows' `query_text` values are real, engine-tested buyer
+phrasing — higher-signal than anything synthesized fresh for `AnswerSnippetBlock` seeds.
+
+## Phase 2 — Detect existing site: scaffold vs. iterate
+
+Check for `website/` at repo root.
+
+- **Absent** → full scaffold path (Phase 4).
+- **Present** → iterate path: inventory existing content by listing `website/content/**`, check
+  `git status`/`git diff` on `website/**` for uncommitted work already sitting from a prior session,
+  and diff this run's changes against that baseline. **Never regenerate the whole tree on an iterate
+  run** — only Phase 3's newly-identified gaps get scaffolded; everything else is left alone.
+
+## Phase 3 — Plan the site: IA and content mapping
+
+Build a concrete page/block plan from the mapping table in "Spec/brand-kit → website mapping" below,
+plus brand-kit's voice descriptors (style guidance for drafting only — never a stored field).
+Cross-reference §4's "Exists? No" rows and any `citation_success:false` geo-audit misses into a
+concrete list of pages/`AnswerSnippetBlock`s to create.
+
+**Present this plan to the user before writing any content.** This is the one place in this skill
+closest to `company-spec`'s "never silently regenerate" doctrine — it decides what the site publicly
+says about the company.
+
+Suggested default IA — adjust to what the spec can actually honestly support, never force a page the
+evidence doesn't back:
+
+| Route | Content |
+|---|---|
+| `/` | Hero + Pillars + FeatureGrid + CTA |
+| `/product` | Core product narrative |
+| `/solutions/<segment>` | One per primary ICP segment from §3 |
+| `/compare` | §7 comparison matrix, `ComparisonTable` block |
+| `/customers` | Proof/testimonials, graded by `evidenceTier` |
+| `/faq` | §9 objections, `FAQ` + `AnswerSnippetBlock`s |
+| `/about` | §1/§5 overview, partners |
+| `/contact` | — |
+| *(as flagged)* | Any page §4 marks missing (e.g. pricing-approach, TCO) — only if the spec has enough honest material |
+
+## Phase 4 — Scaffold or extend the codebase
+
+**Scaffold** (no `website/` yet): create it as Next.js 15 App Router + `src/` + TypeScript strict +
+Tailwind CSS + Keystatic, following Keystatic's current official Next.js quickstart (confirm exact
+commands per this file's header note) and then layering the structure below on top.
+
+**Iterate** (`website/` exists): extend only what Phase 3 identified as new. Leave existing
+hand-edited files untouched.
+
+Apply brand tokens with an **explicit human-confirmation checkpoint** before writing `logo.primary`
+or the top-ranked font family into source — `brand-kit.json` itself documents false-positive risk on
+both (a customer-logo-wall scrape can rank above the real logo; the top font is often a generic
+platform default, not a real brand typeface).
+
+Configure `keystatic.config.ts` so **local dev never depends on the GitHub App**:
+
+```ts
+storage: {
+  kind: process.env.NODE_ENV === 'development' ? 'local' : 'github',
+  repo: { owner: '<owner>', name: '<repo>' }, // github mode only
+}
+```
+
+(Verify this shape against current Keystatic docs — see header note.) Local dev writes straight to
+`website/content/**` on disk; only the deployed `/keystatic` route needs the GitHub App (Phase 9).
+
+### Directory layout
+
+```
+website/
+├── keystatic.config.ts           # collections, singleton, componentBlocks, storage mode
+├── .env.example                  # KEYSTATIC_GITHUB_CLIENT_ID / _SECRET, KEYSTATIC_SECRET
+├── package.json / pnpm-lock.yaml / next.config.mjs / tailwind.config.ts / tsconfig.json
+├── vercel.json                   # prep-only, see Phase 9
+├── DEPLOYMENT.md                 # incl. one-time GitHub App setup instructions
+├── content/
+│   ├── pages/<slug>/             # one Keystatic entry per page (content.mdoc + local fields)
+│   └── siteSettings/             # singleton: organization, brand, header, footer
+├── public/{favicon.ico, llms.txt, llms-full.txt, brand/}
+├── scripts/
+│   ├── generate-llms-txt.ts      # prebuild step, Keystatic reader — pure filesystem, no DB
+│   └── seed.ts                   # Phase 6 helper, built on Keystatic's reader/writer utilities
+└── src/
+    ├── app/
+    │   ├── keystatic/[[...params]]/page.tsx      # Admin UI mount (verify route at impl time)
+    │   ├── api/keystatic/[...params]/route.ts    # Admin UI backend (verify route at impl time)
+    │   ├── layout.tsx, globals.css
+    │   ├── [[...slug]]/page.tsx      # catch-all public site, generateMetadata() per page
+    │   ├── sitemap.ts
+    │   └── robots.ts
+    ├── blocks/{Hero,FeatureGrid,Pillars,ComparisonTable,CTA,Testimonial,FAQ,TechSpecBlock,StatHighlightBlock,AnswerSnippetBlock}/Component.tsx
+    ├── components/{SchemaInjector.tsx, RenderContent.tsx, Header.tsx, Footer.tsx}
+    └── lib/{keystatic.ts, seo.ts}
+```
+
+Each `blocks/<Name>/Component.tsx` renders one Keystatic `componentBlock`; its schema lives in
+`keystatic.config.ts` (or a colocated `schema.ts`), per the field table below rather than
+enumerated file-by-file here.
+
+### Keystatic schema (concrete fields)
+
+- **`pages` collection** — `title` (text), `slug` (from entry path), `seo` (object: `title`,
+  `description`, `canonicalURL`, `ogImage` → `fields.image()`), `content` (`fields.document()` with
+  all ten block schemas below registered as `componentBlocks` — Keystatic's equivalent of Payload's
+  blocks-array field, the closest match available).
+- **`siteSettings` singleton** — `organization` (object → schema.org Organization: `legalName`,
+  `url`, `logo` → `fields.image()`, `sameAs` array, `foundingDate`, `address`), `brand` (object:
+  `primaryColor`/`secondaryColor`/`accentColor` text, `fontHeading`/`fontBody` text,
+  `logoLight`/`logoDark` → `fields.image()` — seeded from `brand-kit.json`, editable afterward via
+  `/keystatic`), `header` (nav array, CTA), `footer` (columns, legal/social links).
+- **No `Media`/`Users` collections.** Images are inline `fields.image()` values stored as files
+  under a configured directory (e.g. `public/brand/`, referenced by relative path). Auth is
+  GitHub-account-based via the GitHub App in production, filesystem-only (no auth) in local dev — no
+  separate auth schema needed.
+- **GEO component blocks** (verbatim from the original technical brief):
+  - `TechSpecBlock` — `functionName`, `protocolStandard`, `displayAs: definitionList|table`,
+    `specs[]`. Renders `<dl>/<dt>/<dd>` or a table.
+  - `StatHighlightBlock` — `primaryMetric`, `descriptor`, `context`, `sourceLabel`. Renders
+    `<figure><data>…</data><figcaption>…</figcaption></figure>`.
+  - `AnswerSnippetBlock` — `userQuery`, `directAnswer`. **Validate 40–60 words in the block's
+    `schema` validation function** and self-count before writing rather than relying on the editor
+    to catch it. Feeds `SchemaInjector`'s FAQPage JSON-LD.
+- **Baseline marketing blocks** (needed beyond the 3 GEO blocks for a real site): `Hero`,
+  `FeatureGrid`, `Pillars` (a `note` field carries proof-gap caveats, never hidden),
+  `ComparisonTable` (losing-axis-first row order, a `note` framing the concession), `CTA`,
+  `Testimonial` (an internal `evidenceTier: A|B|C` field mirroring `evidence-rules.md`'s source
+  tiers), `FAQ`.
+
+### Spec/brand-kit → website mapping
+
+| Source | Artifact | Note |
+|---|---|---|
+| §6 positioning statement | Homepage `Hero` headline/subhead | Full text from the spec, not brand-kit's excerpt |
+| §6 pillars (Proof/Proof-gap/Fix) | `Pillars` block | Proof-gaps carried into `note`, never omitted |
+| §4 "Exists? No" rows + geo-audit misses | New pages + `AnswerSnippetBlock` seeds | Prefer real engine-tested `query_text` phrasing where available |
+| §7 comparison matrix | `/compare`, `ComparisonTable` | Row order preserved (losing axis first) |
+| §9 objections | `FAQ` block | Honest-answer + proof-gap text carried through |
+| §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
+| §1/§5 overview, partners | `About`/`Partners` | Never publish a "dead"/resolved-as-non-competitor partner as a live logo |
+| brand-kit `colors.palette` | `tailwind.config.ts` + `siteSettings.brand` | Filter `confidence:"confirmed"` first, fall back down the tier list |
+| brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` | Human-confirm — often a generic platform default, not a real brand face |
+| brand-kit `logo.primary` | `fields.image()` on `siteSettings.brand.logo*`, copied into `public/brand/` | Human-confirm — documented false-positive-candidate risk |
+| brand-kit `voice.descriptors` | Drafting-style guidance only | Never a stored field |
+
+Two-tier brand config is deliberate, don't collapse it later: Tailwind config (build-time) seeds
+sensible defaults; `siteSettings.brand` (runtime, via CSS custom properties) is what a content editor
+tweaks without a rebuild.
+
+## Phase 5 — Start the dev server and open it live
+
+No database step. Simply:
+
+```bash
+pnpm --dir website dev          # Bash run_in_background: true
+```
+
+Monitor-tail the backgrounded process for Next's "Ready in"/"started server on" banner, **then**:
+
+```bash
+open http://localhost:3000      # macOS
+```
+
+Never open the browser before the ready signal.
+
+## Phase 6 — Author and seed content
+
+Draft real copy directly — headlines, pillar proof text, FAQ answers, 40–60-word
+`AnswerSnippetBlock` answers — using Phase 3's plan and brand-kit voice descriptors. This is a
+judgment call, not a mechanical transform, so it stays in the agent's own authoring rather than a
+script. **Proof-gap/caveat language from §6/§9 is carried into each block's note/context field,
+never quietly dropped** — there is no `gtm.py verify` gate on this content, so this is the only
+honesty check it gets.
+
+Write content as Keystatic entries under `website/content/pages/<slug>/` — either via a small
+`website/scripts/seed.ts` helper built on Keystatic's own reader/writer utilities (safer than
+hand-authoring the component-block serialization format from scratch — verify the exact format at
+implementation time), or, for one-off edits during iteration, directly via Write/Edit like any other
+file in this repo. New pages are new files; edits to an existing page are an ordinary working-tree
+diff — reviewed identically via `git diff` in Phase 8, no separate draft/publish mechanism.
+
+Track skill-generated vs. hand-edited entries in a gitignored `website/.seed-manifest.json` so a
+re-run never overwrites a page a human editor changed via the live `/keystatic` route without saying
+so.
+
+## Phase 7 — Live iteration loop
+
+The dev server stays running between turns — most content and component edits go live via direct
+file writes + Next Fast Refresh, no restart needed. At the start of each new turn, re-check
+liveness (`curl -sf http://localhost:3000`) before assuming the server is still up. Restart only on:
+dependency changes, `keystatic.config.ts` schema changes (new/changed component blocks or fields),
+or a dead process.
+
+**The loop ends only when the user says they're done.** Keep proposing/making changes and checking
+back for direction until then.
+
+## Phase 8 — Mark changes for review
+
+One unified surface — a real simplification versus a database-backed CMS: `git status`/`git diff` on
+`website/**` covers code, layout, config, *and* content, since a Keystatic entry is just a file.
+Report code/component diffs and content diffs **separately in prose** for readability, but there is
+only one mechanical review path underneath — no draft-vs-published split to keep straight. Never
+auto-commit; leave everything in the working tree for the user's own review.
+
+## Phase 9 — Deployment prep only
+
+Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
+
+- The one-time, manual, human step of creating a GitHub App for Keystatic's GitHub-mode storage
+  (the skill cannot do this — it requires the user's own GitHub account/org settings) and the env
+  vars it produces (`KEYSTATIC_GITHUB_CLIENT_ID`, `KEYSTATIC_GITHUB_CLIENT_SECRET`,
+  `KEYSTATIC_SECRET` — verify exact names at implementation time).
+- That no database/`DATABASE_URL` is needed at all.
+
+**Never run `vercel deploy`, `vercel --prod`, or any deploy command.**
+
+## GEO/SEO implementation
+
+- `SchemaInjector` (RSC) — `Organization` JSON-LD once in root `layout.tsx` from `siteSettings`;
+  per-page `WebPage` JSON-LD from `pages.<slug>.seo`; `FAQPage` JSON-LD auto-built by walking a
+  page's `content` document for every `AnswerSnippetBlock`/`FAQ` item.
+- `scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
+  equivalent — verify exact API at implementation time) directly against the filesystem, wired as
+  `"prebuild"` in `package.json`; reads all `pages` entries, writes `public/llms.txt` (ToC) +
+  `public/llms-full.txt` (concatenated). No database means no "unreachable at build time" failure
+  mode to guard against — a plain, reliable filesystem read.
+- `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
+  explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
+  both read the same Keystatic reader.
+- `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
+  auto-derived description if SEO fields are empty.
+
+## Open risks / tradeoffs
+
+1. **Keystatic API/config currency.** A smaller, newer project than most prior art here; verify the
+   exact current config shape against live docs at implementation time (see header note) rather than
+   trusting this file's API sketches.
+2. **GitHub App creation is a manual, one-time human step** the skill cannot automate — document it
+   clearly in `DEPLOYMENT.md`; local dev must never depend on it (Phase 4's `NODE_ENV`-conditional
+   `storage.kind`).
+3. **Images committed to git.** `fields.image()` stores images as real files in the repo; a
+   large/growing media library will bloat repo size over time. Acceptable for a marketing site at
+   this stage; Git LFS is a future option if it becomes a problem, out of scope now.
+4. **No mechanical honesty gate on generated content.** Unlike every other skill's output,
+   `website/content/**` isn't `gtm.py verify`-gated. Mitigate procedurally: Phase 6 must carry
+   proof-gap/caveat text into each block's note/context field, and Reporting back must list every
+   generated-copy claim traceable to a flagged proof-gap for human review before publish.
+5. **Seed-script idempotency.** Both scaffold and iterate paths write content; must upsert by slug
+   (never duplicate) and track skill-generated vs. hand-edited entries (`.seed-manifest.json`) so a
+   re-run never silently overwrites a page a human edited via `/keystatic`.
+6. **First JS/Node precedent in this repo** — no existing lint/format/CI convention to inherit;
+   scaffold ESLint/Prettier by default (standard for a Next.js app).
+7. **Logo/font auto-trust risk** — both the logo top-score pick and the top font in
+   `brand-kit.json`'s `typography.font_families` carry documented false-positive/uncertainty risk;
+   Phase 4's human-confirmation checkpoint exists specifically to catch this.
+
+## Verification
+
+1. `pnpm --version`; Node ≥20 — confirm prerequisites before Phase 4. No Docker/Postgres
+   prerequisite.
+2. After scaffold: `pnpm --dir website build` succeeds (catches TS/config errors before any
+   dev-server work).
+3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
+   brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
+   collection and `siteSettings` singleton.
+4. Spot-check GEO output: view-source or `curl` a page for `Organization`/`WebPage`/`FAQPage`
+   `<script type="application/ld+json">` blocks; `curl localhost:3000/llms.txt`, `/llms-full.txt`,
+   `/sitemap.xml`, `/robots.txt`.
+5. Resize the browser (or DevTools responsive mode) across mobile/tablet/desktop breakpoints on the
+   homepage and one content-heavy page (`/compare`) to confirm responsiveness.
+6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
+   running, confirm it appears without a restart, and confirm `git status` shows the corresponding
+   content file as changed — validates the unified Phase 8 review mechanic.
+7. Re-run the skill a second time against the now-existing site and confirm it takes the iterate
+   path (Phase 2) rather than re-scaffolding, and that unpublished hand-edits under `website/**`
+   survive untouched.
+
+## Reporting back
+
+Summarize: scaffold vs. iterate; what changed (a single `git diff --stat` covering code and content
+together, described in plain sentences); which brand assets were applied vs. flagged for human
+confirmation; GEO/SEO artifacts written; dev server URL and whether it's still running; every
+generated-copy claim traceable to a spec-flagged proof gap, for a sanity check before publishing. If
+Keystatic's live API diverged from this document's sketches, say so explicitly so the divergence gets
+noticed rather than silently baked in.

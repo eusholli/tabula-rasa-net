@@ -13,3 +13,8 @@
 # gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
 research/.cache/
 research/*/work/
+
+# website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
+website/node_modules/
+website/.next/
+website/.env

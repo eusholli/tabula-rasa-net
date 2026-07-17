@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for four Claude Code skills that share one
+`mkt-agents` is not an application — it is a **host for five Claude Code skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.claude/skills/company-spec/`) maintains `company_specification.md` — a
@@ -24,14 +24,21 @@ engine**, built permanently around a single focus company:
   against §2 Core Purpose & Differentiation and §6 Positioning & Messaging, and writes a reusable
   `brand-kit.json`/`brand-kit.md` snapshot to `research/<slug>/brand-kit/` for downstream
   design/content/website work.
+- **`website-builder`** (`.claude/skills/website-builder/`) generates or iterates on the company's
+  actual marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in
+  `website/` — from `company_specification.md`'s positioning and `brand-kit.json`'s look and feel,
+  with GEO/SEO built into every page and a live local dev server for continuous iteration with the
+  user. Supersedes the smaller "website updates" satellite this file once roadmapped as
+  copy-change-proposals-only; this skill builds and runs the real site instead.
 
-All four are **manually invoked** — there is no cron automation, because review cadence is a
+All five are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on.
 
-There is no build, no test suite and no linter. The only executable is the shared
-`.claude/shared/scripts/gtm.py`, and the only "test" that matters is `gtm.py verify`, which gates
-every document either skill produces.
+There is no build, no test suite and no linter — except inside `website/`, the one Next.js/
+TypeScript codebase this repo hosts (see `website-builder`'s `SKILL.md` for its build/verification
+steps). Everywhere else, the only executable is the shared `.claude/shared/scripts/gtm.py`, and the
+only "test" that matters is `gtm.py verify`, which gates every document a skill produces.
 
 ## Commands
 
@@ -123,6 +130,11 @@ research/<slug>/work/        ← intermediates (gitignored)
         harvest-index.json   ← content hashes; `diff` reads this
 research/content/<date>/     ← content-radar's findings digest + drafts
 research/content/latest      ← symlink to the newest dated dir
+research/<slug>/brand-kit/brand-kit.json        ← from `brand-kit`
+research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
+        │
+        ▼
+website/                     ← website-builder: Next.js 15 + Keystatic, git-native content, no DB
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
@@ -188,22 +200,6 @@ interviews. Never synthesise sentiment from adjacent noise.
    mislabelled section still gets scanned), but avoid bare `---` horizontal rules in section bodies —
    they fragment which `##` heading a problem gets attributed to in `verify`'s output, making failures
    harder to locate.
-
-## Roadmap — named, not built
-
-The SEO/GEO performance-analysis satellite originally named here has been built as
-**`geo-audit`** (`.claude/skills/geo-audit/`) — it reads §4 ICP Search Behaviors, §6 Positioning &
-Messaging and §5 Ecosystem & Communities to assess actual search/answer-engine visibility against
-the spec's claims.
-
-One satellite agent remains anticipated but deliberately out of scope:
-
-- **Website updates** — would read §2 Core Purpose & Differentiation, §6 Positioning & Messaging and
-  §9 Friction Points & Mitigations to propose concrete site copy changes, applying the logo/color/
-  voice assets in `research/<slug>/brand-kit/brand-kit.json` (see `brand-kit` above) consistently.
-
-Do not build it speculatively; the section contracts above are the intended integration point when
-the time comes.
 
 ## Keys
 

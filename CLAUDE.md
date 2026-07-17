@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for three Claude Code skills that share one
+`mkt-agents` is not an application — it is a **host for four Claude Code skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.claude/skills/company-spec/`) maintains `company_specification.md` — a
@@ -19,8 +19,13 @@ engine**, built permanently around a single focus company:
   Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot has no
   public API and stays a manual check), checks whether the company's own domain gets cited, and logs
   results to a dashboard-ready `research/<slug>/geo-audit/citation-report.json`.
+- **`brand-kit`** (`.claude/skills/brand-kit/`) extracts the company's visual identity (logo, color
+  palette, typography) and tone-of-voice writing style from its live website, cross-referenced
+  against §2 Core Purpose & Differentiation and §6 Positioning & Messaging, and writes a reusable
+  `brand-kit.json`/`brand-kit.md` snapshot to `research/<slug>/brand-kit/` for downstream
+  design/content/website work.
 
-All three are **manually invoked** — there is no cron automation, because review cadence is a
+All four are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on.
 
@@ -194,7 +199,8 @@ the spec's claims.
 One satellite agent remains anticipated but deliberately out of scope:
 
 - **Website updates** — would read §2 Core Purpose & Differentiation, §6 Positioning & Messaging and
-  §9 Friction Points & Mitigations to propose concrete site copy changes.
+  §9 Friction Points & Mitigations to propose concrete site copy changes, applying the logo/color/
+  voice assets in `research/<slug>/brand-kit/brand-kit.json` (see `brand-kit` above) consistently.
 
 Do not build it speculatively; the section contracts above are the intended integration point when
 the time comes.

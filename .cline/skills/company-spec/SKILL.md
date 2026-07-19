@@ -18,7 +18,7 @@ not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
 ```bash
-G=".claude/shared/scripts/gtm.py"
+G=".cline/shared/scripts/gtm.py"
 uv run $G <command>
 ```
 
@@ -43,7 +43,7 @@ Then:
    empty ledger means every claim starts as an assumption.
 4. `uv run $G discover --limit 20` — ranks competitor domains. Flag anything **NEW** vs. the seed
    list explicitly; finding a competitor the user didn't name is one of the most valuable things
-   this tool does. No search key? The command prints the query pack — run it via `WebSearch`, then
+   this tool does. No search key? The command prints the query pack — run it via a web search tool (e.g. `fetch_web_content`), then
    hand-write `work/discover.json` (`harvest --urls` lumps everything under one `(explicit)` entity
    and loses the per-competitor digest — don't use it here).
 5. `uv run $G harvest --pages 10 --competitors 8` — read the digest; it's the only thing that
@@ -51,9 +51,10 @@ Then:
 6. `uv run $G voices` — mines HN (no key needed) and Reddit. If it comes back empty, that's a
    finding, not a failure — say so in §5, and mark every buyer-language claim `[Assumption]` until
    customer interviews validate it.
-7. Targeted `WebSearch`/`WebFetch` only for what the scripts genuinely can't reach — a paywalled
+7. Targeted web search/fetch (`fetch_web_content`, browser tools) only for what the scripts
+   genuinely can't reach — a paywalled
    analyst note, a trade-press account of a win, an acquisition.
-8. Draft all 9 sections plus the trailing sections. Load `.claude/shared/references/evidence-rules.md`
+8. Draft all 9 sections plus the trailing sections. Load `.cline/shared/references/evidence-rules.md`
    before writing a single line — every claim is `[S#]`, `[Inferred]`, or `[Assumption]`, no
    exceptions.
 

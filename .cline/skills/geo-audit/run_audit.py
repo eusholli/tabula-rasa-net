@@ -13,7 +13,8 @@ engines remain — never abort the whole sweep over one missing key. Microsoft C
 public API for the consumer product and is never dispatched here; see SKILL.md Phase 3.
 
 Bulk I/O (the provider calls and their raw JSON payloads) stays entirely inside this script, per
-CLAUDE.md's "bulk I/O never in the model's context" invariant — only a bounded digest is printed
+the project rules' "bulk I/O never in the model's context" invariant (.clinerules/01-project.md) —
+only a bounded digest is printed
 to stdout for the invoking agent to read back.
 
 Usage:

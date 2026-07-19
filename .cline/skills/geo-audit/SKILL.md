@@ -24,7 +24,7 @@ Read `company_specification.md` in the working directory. If it does not exist, 
 generate a clearly-labelled mock version with placeholder data for all four dimensions below (mark
 every value as `MOCK` so a real run is never confused with test output), and proceed using that.
 
-Parse the spec's `slug:` frontmatter field — the same field `.claude/shared/scripts/gtm.py` keys
+Parse the spec's `slug:` frontmatter field — the same field `.cline/shared/scripts/gtm.py` keys
 every other command's output path on. If the spec is mocked, use `slug: mock-company`.
 
 Extract four dimensions. These rules are outcome-based, not a rigid parser tied to one company's
@@ -146,7 +146,7 @@ domain — this logic is shared and provider-agnostic, applied identically after
 Append — never overwrite — to `research/<slug>/geo-audit/citation-report.json` (create the file and
 its parent directory if absent). This mirrors where every other `gtm.py` command already routes
 its output (keyed off the same `slug:` field), keeping it inside this company's data tree rather than
-inside the skill's own engine folder — `.claude/` is shared/versioned across every company clone via
+inside the skill's own engine folder — `.cline/` is shared/versioned across every company clone via
 `git fetch upstream`, and a growing per-company log doesn't belong there.
 
 Each new entry in the JSON array must match exactly:

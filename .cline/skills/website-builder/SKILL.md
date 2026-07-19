@@ -12,7 +12,7 @@ look and feel come from `research/<slug>/brand-kit/brand-kit.json`; content pers
 **git-native, never a database** — [Keystatic](https://keystatic.com) in GitHub mode stores every
 page and setting as a plain MDX/YAML file under `website/content/`, edited through a real Admin UI,
 committed via git like everything else in this repo. This supersedes the smaller "website updates"
-satellite CLAUDE.md's Roadmap section once anticipated (copy-change proposals only) — this skill
+satellite the project roadmap once anticipated (copy-change proposals only) — this skill
 builds and runs the actual site.
 
 **No `gtm.py` involvement** — this is TypeScript/Next.js application territory, not Python
@@ -22,7 +22,8 @@ risk #4 below for the procedural substitute.
 **Keystatic is a smaller, newer project than most of what this repo otherwise touches.** Before
 Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
-via `WebFetch`/`WebSearch` rather than trusting this document's API sketches from memory — they are
+via web fetch/search tools (`fetch_web_content`, browser) rather than trusting this document's API
+sketches from memory — they are
 structural guidance, not a pinned API contract. Note any drift in Reporting back.
 
 ## Phase 1 — Gather context

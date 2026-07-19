@@ -40,7 +40,7 @@ naturally reconciles.
 Run `extract_brand.py`:
 
 ```bash
-uv run .claude/skills/brand-kit/extract_brand.py \
+uv run .cline/skills/brand-kit/extract_brand.py \
   --url "<resolved URL>" --slug "<slug>" --out "research/<slug>/brand-kit" \
   [--max-stylesheets 5] [--no-fonts] [--no-logo-sample] [--plan-only]
 ```
@@ -75,7 +75,7 @@ No new fetch code — reuse `gtm.py harvest`'s existing cache for the target dom
   text directly from `research/.cache/pages/<hash>.json` (per the index's `cache` field) — do not
   re-fetch.
 - If nothing is cached yet, **say so explicitly** to the user, then either wait for them to run
-  `uv run .claude/shared/scripts/gtm.py harvest` first, or run a small scoped harvest yourself
+  `uv run .cline/shared/scripts/gtm.py harvest` first, or run a small scoped harvest yourself
   (`--pages 6`) covering just the homepage and a handful of discovered on-site pages — voice only
   needs a sample of on-site writing, not a full competitive harvest.
 
@@ -122,7 +122,7 @@ verbal-identity excerpt a pointer never a paraphrase) without running the mechan
 ## Known gaps (read before running against an unfamiliar site)
 
 - **Scraper-blocking incumbents.** Some sites 403 or redirect-loop `httpx` (same risk as
-  `CLAUDE.md`'s gotcha #3 for `gtm.py`). Expect zero extraction from bot-defended marketing sites —
+  gotcha #3 for `gtm.py` in `.clinerules/01-project.md`). Expect zero extraction from bot-defended marketing sites —
   degrade with a warning, never fabricate a fallback palette.
 - **JS-rendered sites.** `httpx` fetches raw server HTML only, no headless browser. A React/Vue SPA
   injecting its logo/colors client-side (CSS-in-JS with no static stylesheet) yields a legitimately

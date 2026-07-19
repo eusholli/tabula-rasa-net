@@ -12,7 +12,7 @@ greps the cache when it genuinely needs a detail.
 
   init      scaffold company_specification.md
   validate  parse company_specification.md -> facts.json, flag gaps
-  discover  find competitors via search API (or emit queries for WebSearch fallback)
+  discover  find competitors via search API (or emit queries for agent-run web-search fallback)
   harvest   fetch + extract + content-hash + cache pages; print compact digest
   voices    mine HN (no key) and Reddit for real buyer language
   verify    citation gate: fail on unsourced claims, dead refs
@@ -791,11 +791,11 @@ def cmd_discover(args, paths: Paths) -> None:
     queries = query_pack(f)
 
     if not provider:
-        # No key: hand the query pack to the model to run through WebSearch.
+        # No key: hand the query pack to the agent to run through a web search tool.
         out = {"provider": None, "queries": queries, "candidates": []}
         (paths.work / "discover.json").write_text(json.dumps(out, indent=2))
         print("no search API key found (set EXA_API_KEY, BRAVE_API_KEY or SERPER_API_KEY).")
-        print("FALLBACK: run these queries with the WebSearch tool, then re-run harvest with --urls:\n")
+        print("FALLBACK: run these queries with your web search tool, then re-run harvest with --urls:\n")
         for q in queries:
             print(f"  {q}")
         return

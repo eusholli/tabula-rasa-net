@@ -14,7 +14,7 @@ point the user at the `company-spec` skill first; there is nothing to sweep agai
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
 ```bash
-G=".claude/shared/scripts/gtm.py"
+G=".cline/shared/scripts/gtm.py"
 uv run $G <command>
 ```
 
@@ -52,8 +52,8 @@ changed.**
 
 `gtm.py`'s harvest is httpx+trafilatura text-page extraction — it has **no video/audio transcript
 ingestion**. Press releases, conference talks, interviews and video content always need manual
-`WebSearch`/`WebFetch` gap-fill; the scripts cannot reach them. Grade every source per
-`.claude/shared/references/evidence-rules.md` — Tier D SEO mills (wiseguyreports,
+web search/fetch gap-fill (`fetch_web_content`, browser tools); the scripts cannot reach them.
+Grade every source per `.cline/shared/references/evidence-rules.md` — Tier D SEO mills (wiseguyreports,
 marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate "recent developments" and
 are never citable.
 
@@ -100,5 +100,5 @@ rather than silently omitting the piece.
 ## Reporting back
 
 Report the measured token saving from the harvest stderr, not an estimate. Be explicit about which
-findings came from the scripted sweep vs. manual gap-fill `WebSearch`/`WebFetch` — the user should
+findings came from the scripted sweep vs. manual gap-fill web search/fetch — the user should
 be able to tell which parts are cheap and repeatable versus which required a judgment call.

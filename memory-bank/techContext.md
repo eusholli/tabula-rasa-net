@@ -1,0 +1,35 @@
+# Tech Context — mkt-agents
+
+## Engine & scripts
+
+- **Python 3.12**, run via **`uv run`** with PEP 723 inline dependency metadata — no venv, no
+  `pip install`, no `requirements.txt`.
+- `gtm.py` deps: `httpx` + `trafilatura` (fetch/extract), plus optional search/Reddit APIs.
+- `brand-kit/extract_brand.py`: CSS/HTML parsing + Pillow pixel-sampling; no LLM calls.
+- `geo-audit/run_audit.py`: provider API dispatch (Anthropic/OpenAI/Google/Perplexity), each
+  independently optional by key; bounded digest to stdout, raw payloads stay in script files.
+
+## Website (`website/`, only in company clones / local working copies)
+
+- **Next.js 15** (App Router) + **Keystatic** (git-native CMS, no database; GitHub mode in prod,
+  local `storage.kind` in dev) + **Tailwind CSS**.
+- **pnpm**, **Node ≥ 20**. Verify with `pnpm --dir website build`, dev server on `:3000`,
+  admin UI at `/keystatic`.
+- Conditional rule `.clinerules/02-website.md` + `website/AGENTS.md`: read
+  `website/node_modules/next/dist/docs/` before writing Next.js code — do not trust training data.
+
+## Keys (all optional, all degrade gracefully — see `.env.example`)
+
+- `EXA_API_KEY` / `BRAVE_API_KEY` / `SERPER_API_KEY` (free tier) → `discover`; without one, run the
+  printed query pack via a web search tool and hand-write `work/discover.json` (never `harvest
+  --urls`).
+- `REDDIT_CLIENT_ID`/`_SECRET` → higher Reddit rate limit; HN needs no key.
+- `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` → geo-audit
+  engines; a missing key skips just that engine. Microsoft Copilot: no public API, manual check only.
+
+## Constraints & conventions
+
+- No build, test suite, or linter outside `website/` — `gtm.py verify` is the only "test".
+- Agent: **Cline** (migrated from Claude Code 2026-07-19; tag `final-claude-code`). Rules in
+  `.clinerules/`, skills in `.cline/skills/`, engine in `.cline/shared/`.
+- `.env` and all company data are gitignored; `.cline/` is versioned (no runtime state written there).

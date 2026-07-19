@@ -1,0 +1,47 @@
+# System Patterns — mkt-agents
+
+## The two invariants (do not undo)
+
+1. **Bulk I/O lives in `gtm.py` (and skill scripts), never in the model's context.** Fetching with
+   `httpx` + `trafilatura`, content-hashing, caching to `research/.cache/pages/<hash>.json`, and
+   printing a bounded digest keeps model-token cost near zero. Read the digest; grep the cache for
+   details; never re-fetch what's cached. Web search/fetch tools (`fetch_web_content`, browser) are
+   only for what scripts can't reach (paywalled notes, video/audio, corroboration).
+2. **`verify` is a hard gate, not a lint.** It exits non-zero and must not be routed around — no
+   skipping `--links` to get a pass.
+
+## Data flow (keyed off the spec's `slug:` frontmatter)
+
+```
+company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
+                          →  research/content/<date>/ (+ latest symlink)     [content-radar]
+                          →  research/<slug>/brand-kit/brand-kit.json        [brand-kit]
+                          →  research/<slug>/geo-audit/citation-report.json  [geo-audit, append-only]
+                          →  website/                                        [website-builder]
+```
+
+**Source Ledger coupling:** every document's `[S#]` citations resolve against a ledger —
+`company_specification.md` embeds its own; drafts fall back to it. New sources are appended to the
+ledger *before* being cited, or `verify` fails the document.
+
+## Skill structure pattern
+
+- Each skill = `.cline/skills/<name>/SKILL.md` (YAML frontmatter `name` == directory, `description`
+  drives Cline's auto-matching) + optional bundled scripts (`extract_brand.py`, `run_audit.py`).
+- SKILL.md files are phase-by-phase orchestrators; `.cline/shared/references/*.md` are loaded on
+  demand (`evidence-rules.md` applies to everything).
+- `company-spec` branches bootstrap-vs-revisit; the others are fresh sweeps that refresh in place
+  (brand-kit) or append (geo-audit). Scripts never cross-import `gtm.py`.
+
+## Template/instance repo model
+
+- Template mode (this repo): `.gitignore` excludes `company_specification.{md,pdf}`, `research/`,
+  `website/`. Instance mode (company clone): `mv .gitignore.company .gitignore` tracks them.
+- Engine improvements flow template → clones via `git fetch upstream && git merge upstream/main`.
+
+## Cline layout (post-migration)
+
+- `.clinerules/01-project.md` — always-on project rules (the former `CLAUDE.md`).
+- `.clinerules/02-website.md` — conditional rule (`paths: ["website/**"]`) with the Next.js warning.
+- `.cline/skills/`, `.cline/shared/` — skills + engine (Cline-recommended locations, versioned).
+- `memory-bank/` — this memory bank (per the user's global Cline instructions).

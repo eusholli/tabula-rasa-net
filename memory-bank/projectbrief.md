@@ -1,0 +1,36 @@
+# Project Brief — mkt-agents
+
+## What this repo is
+
+`mkt-agents` is not an application — it is a **host for five Cline skills that share one engine**
+(`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
+template repo*, cloned once per managed company; company data never enters this repo's history.
+
+## The five skills (`.cline/skills/`)
+
+1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
+   debated and revised with the user session over session (never regenerated from scratch).
+2. **content-radar** — sweeps earned media/press/community/competitors against the spec to find
+   content gaps and draft category-owning content.
+3. **geo-audit** — runs buyer-query matrices against web-search-enabled LLM APIs (Anthropic,
+   OpenAI, Gemini, Perplexity) and logs whether the company's domain gets cited
+   (`research/<slug>/geo-audit/citation-report.json`).
+4. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
+   live website into `research/<slug>/brand-kit/`.
+5. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
+   (git-native CMS, no DB) in `website/`, from the spec's positioning and brand-kit's look and feel.
+
+All five are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation.
+
+## Core requirements
+
+- `gtm.py verify` is a hard gate on every document a skill produces (untagged statistics, dangling
+  citations, slop vocabulary, dead links with `--links`).
+- Bulk I/O never enters the model's context — it lives in scripts that print bounded digests.
+- Every factual claim carries `[S#]` / `[Inferred]` / `[Assumption]`; citations resolve against a
+  Source Ledger.
+
+## History
+
+Created by Claude Code (4 commits). Migrated to Cline on 2026-07-19; the pre-migration state is
+preserved at annotated git tag **`final-claude-code`** (= commit `c56b1b3`).

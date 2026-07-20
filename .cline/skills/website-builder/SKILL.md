@@ -1,14 +1,17 @@
 ---
 name: website-builder
-description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — from company_specification.md (§2/§3/§4/§6/§7/§9) and research/<slug>/brand-kit/brand-kit.json, with GEO/SEO built into every page, a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
 ---
 
 # website-builder
 
 Scaffolds and iteratively maintains the focus company's real, running marketing website — the only
 skill in this repo that writes application source code and manages a long-running local process,
-rather than producing a document. Positioning and messaging come from `company_specification.md`;
-look and feel come from `research/<slug>/brand-kit/brand-kit.json`; content persistence is
+rather than producing a document. Primary direction — positioning, messaging, information
+architecture and page priorities — comes from `strategy.md` when it exists (the decision of
+record); `company_specification.md` supplies the market research and evidence underneath it (ICP
+segments, competitor dossiers, proof points, graded customer evidence, objection answers); look and
+feel come from `research/<slug>/brand-kit/brand-kit.json`; content persistence is
 **git-native, never a database** — [Keystatic](https://keystatic.com) in GitHub mode stores every
 page and setting as a plain MDX/YAML file under `website/content/`, edited through a real Admin UI,
 committed via git like everything else in this repo. This supersedes the smaller "website updates"
@@ -40,10 +43,11 @@ output path on.
 
 Locate `strategy.md` at repo root. **When present, it is the decision of record** for positioning,
 messaging and page priorities: take the positioning statement and message house from its §2–§3 and
-the IA/priority-page build list from its §4, rather than re-deriving them from the spec's §6/§4 —
-the spec remains the evidence base for proof points, citations and graded customer evidence. When
-absent, derive from the spec as before and note in Reporting back that no committed strategy exists
-yet.
+the IA/priority-page build list and fix-first list from its §4, rather than re-deriving them from
+the spec's §6/§4 — the spec remains the market-research and evidence base (ICP segments, competitor
+dossiers, proof points, citations, graded customer evidence) every claim on the site must trace
+back to. When absent, derive from the spec as before and note in Reporting back that no committed
+strategy exists yet.
 
 Locate `research/<slug>/brand-kit/brand-kit.json`. If missing, offer to invoke the `brand-kit` skill
 now; if the user declines, proceed with Tailwind's neutral default palette and flag this plainly in
@@ -63,6 +67,12 @@ Check for `website/` at repo root.
   `git status`/`git diff` on `website/**` for uncommitted work already sitting from a prior session,
   and diff this run's changes against that baseline. **Never regenerate the whole tree on an iterate
   run** — only Phase 3's newly-identified gaps get scaffolded; everything else is left alone.
+  Then run the **strategy-drift check**: if `strategy.md` exists, compare its `version`/
+  `last_reviewed` frontmatter and committed decisions against what the live site currently says
+  (hero, pillars, IA, page set). Where the strategy has moved past the site, the drift items —
+  together with `strategy.md` §4's Fix-first list and any §5 measurement findings that demand copy
+  changes — become the highest-priority work of this run, ahead of any new-page scaffolding.
+  Report drift found (or "no drift") in Reporting back.
 
 ## Phase 3 — Plan the site: IA and content mapping
 
@@ -179,13 +189,13 @@ enumerated file-by-file here.
   `Testimonial` (an internal `evidenceTier: A|B|C` field mirroring `evidence-rules.md`'s source
   tiers), `FAQ`.
 
-### Spec/brand-kit → website mapping
+### Strategy/spec/brand-kit → website mapping
 
 | Source | Artifact | Note |
 |---|---|---|
-| §6 positioning statement | Homepage `Hero` headline/subhead | Full text from the spec, not brand-kit's excerpt |
-| §6 pillars (Proof/Proof-gap/Fix) | `Pillars` block | Proof-gaps carried into `note`, never omitted |
-| §4 "Exists? No" rows + geo-audit misses | New pages + `AnswerSnippetBlock` seeds | Prefer real engine-tested `query_text` phrasing where available |
+| `strategy.md` §2 positioning statement (spec §6 when no strategy yet) | Homepage `Hero` headline/subhead | Full text from the source document, not brand-kit's excerpt |
+| `strategy.md` §3 message-house pillars (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into `note`, never omitted |
+| `strategy.md` §4 priority pages ↔ query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | Prefer real engine-tested `query_text` phrasing where available |
 | §7 comparison matrix | `/compare`, `ComparisonTable` | Row order preserved (losing axis first) |
 | §9 objections | `FAQ` block | Honest-answer + proof-gap text carried through |
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
@@ -201,10 +211,12 @@ tweaks without a rebuild.
 
 ## Phase 5 — Start the dev server and open it live
 
-No database step. Simply:
+No database step. Detect the package manager from the lockfile first (`pnpm-lock.yaml` → pnpm,
+`package-lock.json` → npm — existing scaffolds may use either) and use it consistently for every
+command. Simply:
 
 ```bash
-pnpm --dir website dev          # Bash run_in_background: true
+pnpm --dir website dev          # or: npm --prefix website run dev — Bash run_in_background: true
 ```
 
 Monitor-tail the backgrounded process for Next's "Ready in"/"started server on" banner, **then**:
@@ -220,9 +232,9 @@ Never open the browser before the ready signal.
 Draft real copy directly — headlines, pillar proof text, FAQ answers, 40–60-word
 `AnswerSnippetBlock` answers — using Phase 3's plan and brand-kit voice descriptors. This is a
 judgment call, not a mechanical transform, so it stays in the agent's own authoring rather than a
-script. **Proof-gap/caveat language from §6/§9 is carried into each block's note/context field,
-never quietly dropped** — there is no `gtm.py verify` gate on this content, so this is the only
-honesty check it gets.
+script. **Proof-gap/caveat language from `strategy.md` §3's pillars and the spec's §6/§9 is carried
+into each block's note/context field, never quietly dropped** — there is no `gtm.py verify` gate on
+this content, so this is the only honesty check it gets.
 
 Write content as Keystatic entries under `website/content/pages/<slug>/` — either via a small
 `website/scripts/seed.ts` helper built on Keystatic's own reader/writer utilities (safer than
@@ -308,10 +320,11 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 
 ## Verification
 
-1. `pnpm --version`; Node ≥20 — confirm prerequisites before Phase 4. No Docker/Postgres
+1. Node ≥20 — confirm before Phase 4, plus the package manager matching the lockfile
+   (`pnpm-lock.yaml` → `pnpm --version`; `package-lock.json` → `npm --version`). No Docker/Postgres
    prerequisite.
-2. After scaffold: `pnpm --dir website build` succeeds (catches TS/config errors before any
-   dev-server work).
+2. After scaffold: the build succeeds (`pnpm --dir website build`, or `npm --prefix website run
+   build` per the lockfile) — catches TS/config errors before any dev-server work.
 3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
    brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
    collection and `siteSettings` singleton.

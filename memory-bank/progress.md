@@ -6,13 +6,17 @@
   with the shared `gtm.py` engine — migrated to `.cline/` and path references updated.
 - `gtm.py` commands: `init`, `validate`, `discover`, `harvest`, `voices`, `verify`, `diff`.
 - Cline rules: `.clinerules/01-project.md` (always-on) + `02-website.md` (conditional).
-- Local instance (gitignored): ng-voice spec, research tree, Next.js website with Keystatic.
+- Template/instance lifecycle: documented in root `README.md` and dress-rehearsed end-to-end in
+  /tmp (instance setup, upstream merges incl. the expected `.gitignore` conflict + resolution,
+  cherry-pick and format-patch back-flows, guardrail audit — all passed).
+- Local working copy holds one gitignored company instance: spec, research tree, Next.js website
+  with Keystatic.
 
 ## Current status
 
-- Migration complete and verified: zero stale `.claude`/`CLAUDE.md`/`WebSearch`/`WebFetch`
-  references in tracked files; skill frontmatter valid; `gtm.py validate` runs clean from its new
-  path. Tag `final-claude-code` marks the last Claude Code commit (`c56b1b3`).
+- Template repo verified clean: `git status` empty, ignored set exactly as designed, history
+  contains zero company-data paths, no company-name strings in tracked files.
+- Template has **no git remote yet** — the clone-per-company flow has only been rehearsed locally.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 
@@ -27,6 +31,7 @@
 
 ## What's left to build
 
-- Nothing pending from the migration.
+- Give the template a remote; create the first real per-company clone (README §"Create a company
+  instance").
 - Roadmap items live in the skill docs themselves (e.g. geo-audit dashboarding, brand-kit JS-render
   ceiling, Git LFS for website media if the library grows).

@@ -1,9 +1,11 @@
 # mkt-agents
 
-An agentic marketing team for a single tech company, built as five [Cline](https://cline.bot)
+An agentic marketing team for a single tech company, built as six [Cline](https://cline.bot)
 skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
+- **strategy** — turns the spec's evidence into `strategy.md`, the committed category/positioning/
+  messaging/website strategy, via an interview that challenges your assumptions
 - **content-radar** — sweeps press/community/competitors against the spec; drafts content
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
 - **brand-kit** — extracts visual identity + tone of voice from the live site
@@ -22,6 +24,7 @@ clones are managed, including how engine improvements flow in both directions.
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
 | `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
+| `strategy.{md,pdf}` | ignored | **tracked** — the committed market-strategy doc |
 | `research/` findings, brand kit, geo-audit reports | ignored | **tracked** |
 | `research/.cache/`, `research/*/work/` | ignored | ignored (regenerable intermediates) |
 | `website/` | ignored | **tracked** — the real site, minus `node_modules/`, `.next/`, env files |
@@ -76,8 +79,8 @@ Notes:
 
 ## Working in an instance: commit discipline
 
-- **Company data** (`company_specification.md`, `research/`, `website/`, content drafts): commit
-  freely, at any granularity.
+- **Company data** (`company_specification.md`, `strategy.md`, `research/`, `website/`, content
+  drafts): commit freely, at any granularity.
 - **Engine improvements** (anything under `.cline/` or `.clinerules/`, plus `README.md`,
   `.env.example`, `.gitignore.company`): make them their **own atomic commits**, never mixed with
   company data in the same commit. These commits are the candidates to send back upstream — a
@@ -200,7 +203,7 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work) |
-| The five skills | `.cline/skills/<name>/SKILL.md` |
+| The six skills | `.cline/skills/<name>/SKILL.md` |
 | Shared engine + references | `.cline/shared/` |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |

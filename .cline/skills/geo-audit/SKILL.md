@@ -30,11 +30,13 @@ every other command's output path on. If the spec is mocked, use `slug: mock-com
 Extract four dimensions. These rules are outcome-based, not a rigid parser tied to one company's
 exact headings — a spec revision or a different company's spec will phrase things differently:
 
-- **Search terms.** Prefer an explicit buyer-question / search-behavior table if the spec has one
+- **Search terms.** If `strategy.md` exists at repo root, its §4 "GEO/SEO targets" list
+  supersedes everything below — those are the committed queries to win; pull them verbatim.
+  Otherwise prefer an explicit buyer-question / search-behavior table if the spec has one
   (§4's "AI-search query map" and "Tracked metric" sections are exactly this — their verbatim
   questions are hand-authored, higher-signal than anything synthesized, and should be pulled in as-is
-  in Phase 2 rather than only used as a seed). Otherwise derive candidate terms from the company's
-  stated product category and core differentiation claims.
+  in Phase 2 rather than only used as a seed). If neither exists, derive candidate terms from the
+  company's stated product category and core differentiation claims.
 - **ICP personas.** From an ICP/persona/segment table, or the row labels of a persona × funnel-stage
   matrix if present.
 - **Pipeline stages.** From the column labels of a persona × funnel-stage matrix if present (e.g.

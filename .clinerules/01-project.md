@@ -5,12 +5,17 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for five Cline skills that share one
+`mkt-agents` is not an application — it is a **host for six Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
   living strategic digital twin of the company, revisited and debated with the user session over
   session (weekly early on, quarterly once the category settles), never regenerated from scratch.
+- **`strategy`** (`.cline/skills/strategy/`) turns the spec's evidence into `strategy.md` at the
+  repo root — the committed market strategy (category decision, positioning, message house, website
+  direction), built through an iterative interview that challenges the user against the spec's
+  evidence. It is the guiding document `website-builder`, `content-radar` and `geo-audit` execute
+  against: the spec stays the evidence twin, `strategy.md` is the decision of record.
 - **`content-radar`** (`.cline/skills/content-radar/`) reads that specification as the single
   source of company truth and sweeps earned media, press, community discussion and competitor/own
   activity to find content gaps and draft category-owning content.
@@ -32,7 +37,7 @@ engine**, built permanently around a single focus company:
   user. Supersedes the smaller "website updates" satellite this file once roadmapped as
   copy-change-proposals-only; this skill builds and runs the real site instead.
 
-All five are **manually invoked** — there is no cron automation, because review cadence is a
+All six are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on.
 
@@ -43,7 +48,7 @@ only "test" that matters is `gtm.py verify`, which gates every document a skill 
 
 ## Commands
 
-Everything runs through one CLI, shared by all five skills. `uv` auto-installs deps from PEP 723
+Everything runs through one CLI, shared by all six skills. `uv` auto-installs deps from PEP 723
 inline metadata — no venv, no `pip install`, no `requirements.txt`.
 
 ```bash
@@ -133,6 +138,9 @@ rigour; a failing check does. It fails the build on:
 company_specification.md     ← the living digital twin — permanent, root-level, hand-debated
         │  slug: <slug> ────────────────────────► routes every command's output
         ▼
+strategy.md                  ← strategy skill: committed category/positioning/messaging/website
+        │                      direction — the decision of record for the execution skills below
+        ▼
 research/<slug>/work/        ← intermediates (gitignored)
         facts.json           ← from `validate`
         discover.json        ← from `discover`
@@ -148,13 +156,15 @@ website/                     ← website-builder: Next.js 15 + Keystatic, git-na
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
-report pipeline. `company-spec` edits `company_specification.md` **in place**; `content-radar`
+report pipeline. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
+`strategy.md` **in place** the same way, every section debated with the user first; `content-radar`
 writes dated findings/drafts to `research/content/<date>/` that cite back into the spec's ledger.
 
 **The coupling:** every document's citations resolve against a Source Ledger.
 `company_specification.md` carries its own embedded `## Source Ledger` table — `verify` reads it
-directly from the file being checked. A `content-radar` draft normally has no embedded ledger of its
-own, so its citations fall back to resolving against `company_specification.md`'s ledger. Either
+directly from the file being checked. A `content-radar` draft or `strategy.md` normally has no
+embedded ledger of its own, so its citations fall back to resolving against
+`company_specification.md`'s ledger. Either
 way: **when you discover a new source mid-session, append it to the relevant Source Ledger before
 citing it anywhere else** — an `[S#]` with no ledger row is a dangling citation and `verify` fails
 the whole document.

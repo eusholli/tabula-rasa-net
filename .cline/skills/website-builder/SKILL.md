@@ -38,6 +38,13 @@ answers/proof-gaps), a deliberate, documented departure from brand-kit's "pointe
 Parse the `slug:` frontmatter field — the same field every other command in this repo keys its
 output path on.
 
+Locate `strategy.md` at repo root. **When present, it is the decision of record** for positioning,
+messaging and page priorities: take the positioning statement and message house from its §2–§3 and
+the IA/priority-page build list from its §4, rather than re-deriving them from the spec's §6/§4 —
+the spec remains the evidence base for proof points, citations and graded customer evidence. When
+absent, derive from the spec as before and note in Reporting back that no committed strategy exists
+yet.
+
 Locate `research/<slug>/brand-kit/brand-kit.json`. If missing, offer to invoke the `brand-kit` skill
 now; if the user declines, proceed with Tailwind's neutral default palette and flag this plainly in
 Reporting back — **never guess a brand color**.
@@ -61,8 +68,9 @@ Check for `website/` at repo root.
 
 Build a concrete page/block plan from the mapping table in "Spec/brand-kit → website mapping" below,
 plus brand-kit's voice descriptors (style guidance for drafting only — never a stored field).
-Cross-reference §4's "Exists? No" rows and any `citation_success:false` geo-audit misses into a
-concrete list of pages/`AnswerSnippetBlock`s to create.
+Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page ↔ query-map list,
+which supersedes when present) and any `citation_success:false` geo-audit misses into a concrete
+list of pages/`AnswerSnippetBlock`s to create.
 
 **Present this plan to the user before writing any content.** This is the one place in this skill
 closest to `company-spec`'s "never silently regenerate" doctrine — it decides what the site publicly

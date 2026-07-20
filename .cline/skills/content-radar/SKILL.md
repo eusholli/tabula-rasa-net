@@ -20,7 +20,12 @@ uv run $G <command>
 
 ## Phase 1 — Load context
 
-Read `company_specification.md` in full, with particular attention to:
+Read `company_specification.md` in full. If `strategy.md` exists at repo root, read it first: it is
+the committed category POV, positioning and message house that every draft must speak from — judge
+gaps against its §1 category decision and §3 message house, and treat its §4 GEO/SEO targets as the
+query list that matters. The spec remains the evidence base for citations and proof. If it doesn't
+exist yet, note in the final report that content was drafted against the spec's uncommitted §6
+derivation. Spec sections to mine, with particular attention to:
 
 - **§7 Competitive Landscape** — who to watch, and where each one is genuinely strong (a content
   gap analysis that ignores a competitor's real strengths produces content that gets laughed at)

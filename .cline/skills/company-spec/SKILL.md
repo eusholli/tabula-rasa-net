@@ -15,6 +15,12 @@ run it unattended.
 `company_specification.md` happens because you and the user discussed it *this session*. If you're
 not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 
+**Relationship to the `strategy` skill.** This document is the *evidence twin* — what is true.
+`strategy.md` (owned by the `strategy` skill) is the *decision document* — what the company says
+and does, derived from this evidence. Keep §6's analysis honest and current, but positioning and
+messaging *decisions* are committed there, not here — when a strategy session contradicts §6/§8,
+note the divergence and let the strategy skill's reconcile step propose the edit with the user.
+
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
 ```bash

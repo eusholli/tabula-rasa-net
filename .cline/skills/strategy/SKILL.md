@@ -1,0 +1,211 @@
+---
+name: strategy
+description: Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to "challenge my assumptions".
+---
+
+# Strategy — category, positioning, messaging, website direction
+
+Builds `strategy.md` at the repo root: the **committed market strategy** — the category we play in
+(or create), the positioning we ship, the message house everyone speaks from, and the website
+direction the execution skills realize. Not an analysis document: the analysis already lives in
+`company_specification.md`. This skill turns that evidence into *decisions*, through an iterative
+interview that challenges the user at every step. Manually invoked, never unattended — the
+interview IS the skill.
+
+## The evidence/decision split — read before anything else
+
+| | `company_specification.md` | `strategy.md` |
+|---|---|---|
+| Role | Evidence twin — what is *true* | Decision document — what we *say and do* |
+| Owner skill | `company-spec` | `strategy` (this skill) |
+| Consumed by | this skill, all others | `website-builder`, `content-radar`, `geo-audit` |
+
+Three rules keep the two from drifting:
+
+1. **No new facts in `strategy.md`.** Every factual claim cites the spec's Source Ledger (the doc
+   carries no ledger of its own — `verify` falls back to the spec's, same as content-radar
+   drafts). A fact discovered mid-interview gets appended to the *spec's* ledger first, then cited.
+2. **`strategy.md` is the decision of record.** Where it and the spec's §6/§8 diverge, the
+   strategy wins for execution — and Phase 8 proposes the spec edit to the user, never silently.
+3. **Decisions carry falsifiers.** Evidence is tagged `[S#]`/`[Inferred]`/`[Assumption]` per
+   `evidence-rules.md`; a *decision* is tagged with its rationale and the evidence that would
+   overturn it ("what would change our mind").
+
+**The one rule that matters** (same as company-spec): never silently regenerate a section. Every
+line of `strategy.md` exists because you and the user debated it *this session*.
+
+## Phase 0 — Preconditions, load, branch
+
+1. Hard-require `company_specification.md` at repo root. Missing → stop, point at `company-spec`.
+   No MOCK fallback: strategy invented without evidence is the exact failure mode this repo exists
+   to prevent.
+2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
+   (always), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
+   `buyer-questions.md` (Phases 4–5).
+3. Branch:
+   - **Bootstrap** — no `strategy.md` yet: run Phases 1–7 in order.
+   - **Revisit** — `strategy.md` exists: read it in full, then **ask the user what's being
+     re-litigated this session** (a pillar underperforming, a competitor move, a new proof point, a
+     quarterly refresh). Scope the work to that; never re-open everything by default. Then run only
+     the implicated phases, and re-run Phase 7's gate at the end.
+
+## Phase 1 — Evidence briefing (the challenge baseline)
+
+Present a tight digest, no more than a screen: what the spec's evidence actually supports; the
+current §6 derivation in one paragraph; the proof gaps that constrain what we may claim; the open
+questions that would change the strategy if answered. This is the ground the interview stands on —
+the user corrects the digest before anything gets drafted on top of it.
+
+## Phase 2 — Category interview (Play Bigger)
+
+Load `category-design.md`. First question, always, re-litigated rather than rubber-stamped even if
+the spec already answered it: **create a new category, or win the existing one on a different
+axis?** Apply the three-part test (genuinely new problem / years of runway / market power to make
+others adopt your language). Record the verdict and its rationale in `strategy.md` §1 — including
+a creation verdict's cost, or a winning verdict's axis.
+
+Then, per the verdict, work: the contrarian **POV** (must name a problem the incumbent cannot say
+out loud; must be publicly disagreeable), the **blueprint** (is / isn't / rules / economics), and
+**lightning strikes** — or their explicit, reasoned rejection.
+
+Run the challenge patterns (category-design.md) here and in every later phase: contradiction check
+against the spec, devil's-advocate pass, concede-first, falsifier per decision.
+
+## Phase 3 — Positioning interview (Dunford, in order)
+
+Load `positioning.md`. Work the five components **in sequence** — skipping to the statement is how
+you get a slogan nobody believes:
+
+1. Competitive alternatives — including the status quo and DIY, or the position aims at the wrong
+   enemy. Test against the spec's §7 dossiers.
+2. Unique attributes — each through the **true? / durable?** filter, with the artifact named.
+3. Value — "so what?" three deep, until the answer touches the buyer's P&L.
+4. Who cares a lot — cross-check against the spec's §3 scored segments and anti-ICP.
+5. Market frame — pick A/B/C explicitly, name the rivals it puts us against, state what it costs.
+
+Output: the positioning statement in Dunford's shape, plus a one-sentence seller version. Both go
+through the contradiction check against the spec before they're written down.
+
+## Phase 4 — Message house
+
+Per `category-design.md`: the roof (one umbrella claim), exactly three pillars, and per pillar the
+proof artifact *and the stated proof gap*. Then render per persona — economic buyer, technical
+buyer, and the justifying champion alone in the room (`buyer-questions.md`) — and write the
+**"what we stopped saying"** list, cross-checked against the spec's §6 stop-saying entries and
+anything still live on the site.
+
+## Phase 5 — Website direction
+
+The handoff contract to `website-builder`, `content-radar` and `geo-audit`:
+
+- **Information architecture** — the page map, adjusted to what the evidence honestly supports;
+  never force a page the spec can't back.
+- **Priority pages ↔ buyer query map** — take the spec's §4 AI-search query map; per question:
+  asset, owner, exists?. The "no" rows are the build list, in priority order.
+- **GEO/SEO targets** — the queries to win and which page answers each. This is the list
+  `geo-audit` measures against.
+- **Conversion paths** — per segment, what the site asks the visitor to do; check it matches the
+  sales motion the spec's §8 describes.
+- **Fix-first list** — anything currently live that actively damages trust.
+
+## Phase 6 — Validation & measurement
+
+Ship nothing without a validation plan (`positioning.md`): cheapest tests first, each with an
+owner, a cost, and a **kill criterion**. Minimum set: the five-customer-calls test, the sales-call
+transcript test, and a measurement loop — `geo-audit` against Phase 5's query targets, run on the
+cadence the user commits to. Every strategic bet in the document gets a falsifier here.
+
+## Phase 7 — Write strategy.md and run the gate
+
+Bootstrap: scaffold from the template below. Revisit: precision edits confined to the sections
+actually debated. Then:
+
+```bash
+uv run .cline/shared/scripts/gtm.py verify --file strategy.md
+```
+
+The gate: every statistic tagged, every `[S#]` resolving against the spec's ledger (`strategy.md`
+carries none of its own), no slop vocabulary. `--links` is deliberately not repeated here — link
+liveness is checked on the spec's own verify run, since the shared ledger lives there;
+re-checking the same URLs from every downstream document buys nothing. Fix what it reports; do
+not route around it.
+
+Two gotchas apply directly (`.clinerules/01-project.md`): keep every number and its tag on the
+**same physical line** (verify checks per line, not per sentence), and no bare `---` rules in
+section bodies.
+
+### strategy.md template
+
+```markdown
+---
+company: <name>
+slug: <slug>
+status: draft        # draft | committed
+version: 1
+derived_from: company_specification.md @ <spec last_reviewed>
+last_reviewed: <date>
+---
+
+# <company> — Market Strategy
+
+> Decision document, debated and committed via the `strategy` skill. Evidence lives in
+> `company_specification.md`; citations here resolve against its Source Ledger. Every decision
+> records its rationale and its falsifier ("what would change our mind").
+
+## 1. Market Category
+### The decision — create or win
+### Category POV
+### Blueprint — is / isn't / rules / economics
+### Lightning strikes (or explicit rejection, with reasons)
+
+## 2. Positioning
+### Competitive alternatives (incl. status quo & DIY)
+### Unique attributes — true?/durable? verdicts
+### Value
+### Who cares a lot
+### Market frame — choice, rivals, cost
+### Positioning statement
+### One-liner
+
+## 3. Message House
+### Roof
+### Pillars — proof artifact + proof gap each
+### Per-persona renders
+### What we stopped saying
+
+## 4. Website Direction
+### Information architecture
+### Priority pages ↔ buyer query map
+### GEO/SEO targets
+### Conversion paths
+### Fix-first list
+
+## 5. Validation & Measurement
+### Tests — owner, cost, kill criterion each
+### Measurement loop & cadence
+
+## 6. Decision Log & Open Questions
+```
+
+## Phase 8 — Reconcile & handoff
+
+1. **Divergence check.** Diff the committed decisions against the spec's §6/§8. Where they moved,
+   propose the spec edits to the user — the spec stays the evidence of record and its analysis
+   should not contradict the committed decision, but edits to it happen with the user's explicit
+   assent (company-spec's rule), typically in the next `company-spec` session or immediately if
+   the user asks.
+2. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
+   `content-radar` takes §1–§3; `geo-audit` measures §4's targets.
+3. Summarize what changed and end every session, verbatim:
+
+> "Are you happy to finalize this version, or would you like to continue the interview and research
+> loop to refine it further?"
+
+---
+
+## Reporting back
+
+Tell the user concretely: which framework stage was worked, which decisions were committed vs.
+left open (with their falsifiers), which contradictions with the spec surfaced and how they were
+resolved, whether `verify` passed, and what the next session should re-litigate. Never report a
+section as "done" that the user hasn't actually debated.

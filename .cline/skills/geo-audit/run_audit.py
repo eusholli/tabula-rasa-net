@@ -19,7 +19,7 @@ to stdout for the invoking agent to read back.
 
 Usage:
   uv run run_audit.py --matrix matrix.json --output citation-report.json \
-      [--domain ng-voice.com] [--plan-only]
+      [--domain acme.com] [--plan-only]
 
 matrix.json shape:
   {
@@ -246,7 +246,7 @@ def main() -> int:
     ap.add_argument("--matrix", required=True, type=Path)
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--domain", default=None,
-                     help="target company domain, e.g. ng-voice.com "
+                     help="target company domain, e.g. acme.com "
                           "(falls back to GEO_AUDIT_TARGET_DOMAIN env var if omitted)")
     ap.add_argument("--plan-only", action="store_true",
                      help="print the computed matrix size and exit; no API calls")

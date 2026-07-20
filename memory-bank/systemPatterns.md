@@ -36,7 +36,9 @@ ledger *before* being cited, or `verify` fails the document.
 ## Template/instance repo model
 
 - Template mode (this repo): `.gitignore` excludes `company_specification.{md,pdf}`, `research/`,
-  `website/`. Instance mode (company clone): `mv .gitignore.company .gitignore` tracks them.
+  `website/`. Instance mode (company clone): `cp .gitignore.company .gitignore` tracks them
+  (`cp`, not `mv`, so `.gitignore.company` stays tracked and upstream ignore improvements keep
+  merging into clones). Full lifecycle: root `README.md`.
 - Engine improvements flow template → clones via `git fetch upstream && git merge upstream/main`.
 
 ## Cline layout (post-migration)

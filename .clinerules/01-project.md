@@ -72,18 +72,25 @@ template stays clean and generic forever.
    improvements, not the company's own origin.
 3. `git remote add origin <new-per-company-remote>` (if/when a dedicated remote exists for this
    company).
-4. `mv .gitignore.company .gitignore` — switches this clone from "template mode" (ignore all
-   company data) to "instance mode": tracks `company_specification.{md,pdf}` and dated `research/`
-   output, while still ignoring `gtm.py`'s regenerable `research/.cache/` and `research/*/work/`
-   intermediates.
+4. `cp .gitignore.company .gitignore` (cp, NOT mv — the file stays tracked, so upstream
+   ignore-rule improvements keep merging into it) — switches this clone from "template mode"
+   (ignore all company data) to "instance mode": tracks `company_specification.{md,pdf}` and
+   dated `research/` output, while still ignoring `gtm.py`'s regenerable `research/.cache/` and
+   `research/*/work/` intermediates.
 5. `uv run .cline/shared/scripts/gtm.py init`, fill in the spec, then
    `git add .gitignore company_specification.md && git commit`.
 
 To pull later engine improvements into an existing company clone: `git fetch upstream && git merge
 upstream/main`. Upstream's history never touches `company_specification.md`/`research/`, so this
-merges cleanly; the one place it can conflict is `.gitignore` itself if upstream ever changes the
-universal-junk lines — resolve by keeping the instance-mode ignore list with any new universal lines
-merged in.
+merges cleanly; the two places it can conflict are `.gitignore` (if upstream ever changes the
+universal-junk lines — resolve by keeping the instance-mode ignore list with any new universal
+lines merged in) and `memory-bank/` (both sides update it — keep the instance's version, port any
+template notes by hand).
+
+To send a generic improvement made in a clone back to the template: cherry-pick or format-patch
+the specific commits — NEVER merge or push an instance branch into the template (its history
+contains company data). The full user-facing lifecycle (setup, both improvement flows, conflict
+resolution, guardrails) is documented in `README.md`.
 
 ## Architecture — the two invariants
 

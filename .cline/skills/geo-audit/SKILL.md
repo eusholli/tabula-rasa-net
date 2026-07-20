@@ -94,7 +94,7 @@ refuse outright.
 `groundingChunks[].web.uri` is an opaque `vertexaisearch.cloud.google.com/grounding-api-redirect/...`
 wrapper, not the cited page's real URL — it never matches any real domain, so extracting from it
 silently zeroes out every Google citation. `web.title` is reliably the bare registrable domain
-instead (e.g. `"ng-voice.com"`, not a page title) — `parse_google` wraps it as `https://<title>` so
+instead (e.g. `"acme.com"`, not a page title) — `parse_google` wraps it as `https://<title>` so
 the shared `normalize_domain`/`domain_matches` logic keeps working unchanged. If Google ever starts
 returning genuine page titles instead, this will need revisiting.
 

@@ -1,8 +1,10 @@
 # OS / editor junk
 .DS_Store
 
-# Python bytecode
+# Python bytecode / local tooling state
 **/__pycache__/
+.venv/
+.python-version
 
 # secrets
 .env
@@ -12,6 +14,9 @@ research/.cache/
 research/*/work/
 
 # website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
+# NOTE: website/.env.example must stay tracked — it documents the Keystatic keys
 website/node_modules/
 website/.next/
 website/.env
+website/.env.local
+website/.env.*.local

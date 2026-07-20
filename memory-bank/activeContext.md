@@ -18,6 +18,14 @@ working tree.
 
 ## Recent changes
 
+- **website-builder proof-ledger doctrine ported (2026-07-20):** cherry-pick `d7011e5`→`6810a42`
+  from the ng-voice instance. Proof points are now recorded in
+  `research/<slug>/website/proof-points.md` (internal, refreshed in place each run, gated with
+  `gtm.py verify --file`) and **never rendered** on the public site; the visible proof apparatus
+  (Pillars `note` fields, `Testimonial.evidenceTier`, /customers grading) is removed from the
+  skill's schema/mapping guidance; open risk #4 rewritten (the ledger IS gated, rendered copy is
+  not); Verification gains the ledger gate + a rendered-HTML leak check. `.clinerules` data flow
+  records the artifact. User decision instance-side, generic part flowed back same-day.
 - **First inbound port from the instance (2026-07-20):** the `strategy` skill (built in ng-voice)
   arrived via cherry-pick (`ec17e11`→`1e20733`, `07c5d66`→`8fa4588`) — six skills now. Also ported
   with it: `category-design.md` shared reference and the strategy.md-aware Phase-1 updates to

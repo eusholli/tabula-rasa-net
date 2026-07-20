@@ -44,10 +44,33 @@ line of `strategy.md` exists because you and the user debated it *this session*.
    `buyer-questions.md` (Phases 4–5).
 3. Branch:
    - **Bootstrap** — no `strategy.md` yet: run Phases 1–7 in order.
-   - **Revisit** — `strategy.md` exists: read it in full, then **ask the user what's being
-     re-litigated this session** (a pillar underperforming, a competitor move, a new proof point, a
+   - **Revisit** — `strategy.md` exists: read it in full, plus the interview archive (at
+     minimum the most recent file and everything since the last `strategy.md` commit), then **ask
+     the user what's being re-litigated this session** (a pillar underperforming, a competitor move, a new proof point, a
      quarterly refresh). Scope the work to that; never re-open everything by default. Then run only
      the implicated phases, and re-run Phase 7's gate at the end.
+4. **Open the interview archive** (below) — every session writes one.
+
+## Interview archive — the session record
+
+Every session keeps a dated archive at `research/<slug>/strategy/interviews/YYYY-MM-DD.md` (add a
+topic suffix for a second session the same day). It exists so both the user and a future agent
+session can reconstruct not just what was decided, but *why* — the user's own words, not a
+paraphrase.
+
+- **Append after every substantive user input, before moving on** — not at the end of the
+  session. If the session dies mid-phase, nothing is lost.
+- **User input is archived verbatim** (formatting cleanup only, no editorializing). Each entry gets
+  a short agent note: which phase it affects, what it changed, which challenge pattern was applied
+  and how the user responded.
+- **Decisions and falsifiers** are recorded in the entry when committed, and mirrored into
+  `strategy.md`'s Decision Log at Phase 7.
+- The archive is company data: it lives under `research/<slug>/` (tracked in instance mode, like
+  every other per-company artifact) — never inside `.cline/`.
+- The archive is **not `verify`-gated** — verbatim input cannot be held to tag discipline (same
+  reasoning as geo-audit's `citation-report.json`); `strategy.md` is the gated artifact.
+- **Revisit sessions read the archive before Phase 1**, so a re-litigation starts from what was
+  actually said, not from a summary of a summary.
 
 ## Phase 1 — Evidence briefing (the challenge baseline)
 

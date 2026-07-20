@@ -1,4 +1,4 @@
-# Progress — mkt-agents
+# Progress — mkt-agents (template)
 
 ## What works
 
@@ -6,17 +6,14 @@
   with the shared `gtm.py` engine — migrated to `.cline/` and path references updated.
 - `gtm.py` commands: `init`, `validate`, `discover`, `harvest`, `voices`, `verify`, `diff`.
 - Cline rules: `.clinerules/01-project.md` (always-on) + `02-website.md` (conditional).
-- Template/instance lifecycle: documented in root `README.md` and dress-rehearsed end-to-end in
-  /tmp (instance setup, upstream merges incl. the expected `.gitignore` conflict + resolution,
-  cherry-pick and format-patch back-flows, guardrail audit — all passed).
-- Local working copy holds one gitignored company instance: spec, research tree, Next.js website
-  with Keystatic.
+- Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
+  /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 
 ## Current status
 
-- Template repo verified clean: `git status` empty, ignored set exactly as designed, history
-  contains zero company-data paths, no company-name strings in tracked files.
-- Template has **no git remote yet** — the clone-per-company flow has only been rehearsed locally.
+- Template verified clean: 25 tracked files, `git status` empty, ignored set exactly as designed,
+  history contains zero company-data paths, no company-name strings in tracked files.
+- No git remote (deliberate — see activeContext). First real instance: `/Users/eusholli/dev/ng-voice`.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 
@@ -31,7 +28,6 @@
 
 ## What's left to build
 
-- Give the template a remote; create the first real per-company clone (README §"Create a company
-  instance").
+- Give the template a remote when one exists.
 - Roadmap items live in the skill docs themselves (e.g. geo-audit dashboarding, brand-kit JS-render
   ceiling, Git LFS for website media if the library grows).

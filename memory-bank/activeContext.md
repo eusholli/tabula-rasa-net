@@ -1,41 +1,37 @@
-# Active Context — mkt-agents
+# Active Context — mkt-agents (template)
 
 ## Current work focus
 
-**Template/instance lifecycle documented, hardened, and dress-rehearsed (2026-07-20).**
+**ng-voice instance split off (2026-07-20).** The former working copy (which held ng-voice's
+gitignored data) is now `/Users/eusholli/dev/ng-voice` — the first real company instance. THIS
+repo is a clean re-clone at the original path: the generic template again, no company data in its
+working tree.
 
-- Root `README.md` created: the full user-facing management guide — the two repo modes, instance
-  setup, commit discipline, pulling template improvements into a clone, contributing generic
-  improvements back (cherry-pick/format-patch only; NEVER merge an instance branch into the
-  template), guardrail audit commands, optional `.gitattributes`/pre-commit hardening.
-- Setup instruction fixed everywhere: `cp .gitignore.company .gitignore` (not `mv`) so the file
-  stays tracked in clones and upstream ignore-rule improvements keep merging into it.
-- `.gitignore` + `.gitignore.company`: added `.venv/`, `.python-version`; the company file also
-  covers `website/.env.local` / `website/.env.*.local` (but never `website/.env.example` — it
-  documents the Keystatic keys).
-- Company-name examples genericized to `acme.com` in `run_audit.py` help text and geo-audit
-  `SKILL.md` (historical commits still contain the old name — accepted trace, no history rewrite).
-- Stale `website/CLAUDE.md` (pre-migration working-copy leftover, gitignored) deleted.
-- The whole lifecycle was dress-rehearsed in /tmp against a bare copy of the real template before
-  committing: instance setup, clean upstream merges, the expected `.gitignore` conflict +
-  documented resolution, cherry-pick and format-patch back-flows, and the final guardrail audit
-  (zero company paths in template history). All phases passed.
+- Remotes: **none** (the clone's `origin` → instance was removed deliberately — never fetch from
+  an instance into the template except transiently for cherry-pick, per README §"Contribute
+  improvements back"). Add a real template remote when one exists.
+- The ng-voice instance has `upstream` → this repo (local path).
+- Pre-split safety backup of the old working copy (incl. all company data):
+  `/Users/eusholli/dev/mkt-agents.safety-backup` — user deletes it when confident.
+- The old website-dev repo ("ng-voice.com clone" project) was moved aside by the user to
+  `~/Downloads/ng-voice`; an errant clone of it sits in `/tmp/mkt-agents-ERRANT-website-clone`.
 
 ## Recent changes
 
-Two commits on `main`: `c7d8598` (README + ignore/rule hardening) and the memory-bank update for
-this work. Prior: Claude Code → Cline migration (2026-07-19, tag `final-claude-code` = `c56b1b3`).
+- Split executed and verified: template = 25 tracked generic files, zero company paths in
+  history; instance = initial company commit (86 files: spec, research tree, website).
+- Prior: README template/instance lifecycle guide + ignore hardening (`c7d8598`), memory-bank
+  bootstrap, Claude Code → Cline migration (tag `final-claude-code`).
 
 ## Next steps
 
-- Give the template a remote when one exists (README §"One-time"), then create the first real
-  company clone per README §"Create a company instance".
-- Use the skills from Cline: auto-matched by description, or `/company-spec`, `/content-radar`,
-  `/geo-audit`, `/brand-kit`, `/website-builder`.
-- Keep this memory bank current (per the user's global Cline instructions) after significant work.
+- Receive generic improvements from the ng-voice instance via cherry-pick/format-patch (README).
+- When a template remote exists: `git remote add origin <url> && git push -u origin main --tags`,
+  and tell the ng-voice instance to `git remote set-url upstream <url>`.
+- Keep this memory bank current after significant work.
 
 ## Important notes
 
-- This working copy holds **a company instance's gitignored data** (`company_specification.md`,
-  `research/<slug>/`, `website/`) — the repo itself stays the generic template.
-- `website/AGENTS.md` remains and is read natively by Cline when a `website/` tree exists.
+- This working copy contains NO company data — `gtm.py init` would scaffold a fresh placeholder
+  spec here; do that only if testing template behavior, never commit the result.
+- `website/` no longer exists here; website work happens in the instance clones.

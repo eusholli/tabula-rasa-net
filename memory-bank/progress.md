@@ -2,8 +2,11 @@
 
 ## What works
 
-- All five skills (`company-spec`, `content-radar`, `geo-audit`, `brand-kit`, `website-builder`)
-  with the shared `gtm.py` engine — migrated to `.cline/` and path references updated.
+- All six skills (`company-spec`, `strategy`, `content-radar`, `geo-audit`, `brand-kit`,
+  `website-builder`) with the shared `gtm.py` engine — migrated to `.cline/` and path references
+  updated. The sixth, `strategy` (+ `.cline/shared/references/category-design.md`), was built in
+  the ng-voice instance and ported back by cherry-pick on 2026-07-20; template-mode `.gitignore`
+  now ignores `strategy.{md,pdf}`.
 - `gtm.py` commands: `init`, `validate`, `discover`, `harvest`, `voices`, `verify`, `diff`.
 - Cline rules: `.clinerules/01-project.md` (always-on) + `02-website.md` (conditional).
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in

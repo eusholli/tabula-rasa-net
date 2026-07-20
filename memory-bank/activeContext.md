@@ -18,6 +18,11 @@ working tree.
 
 ## Recent changes
 
+- **First inbound port from the instance (2026-07-20):** the `strategy` skill (built in ng-voice)
+  arrived via cherry-pick (`ec17e11`→`1e20733`, `07c5d66`→`8fa4588`) — six skills now. Also ported
+  with it: `category-design.md` shared reference and the strategy.md-aware Phase-1 updates to
+  company-spec/content-radar/geo-audit/website-builder. Template `.gitignore` gained
+  `strategy.{md,pdf}` (company decision docs never enter template history).
 - Split executed and verified: template = 25 tracked generic files, zero company paths in
   history; instance = initial company commit (86 files: spec, research tree, website).
 - Prior: README template/instance lifecycle guide + ignore hardening (`c7d8598`), memory-bank

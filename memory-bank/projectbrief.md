@@ -2,25 +2,29 @@
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for five Cline skills that share one engine**
+`mkt-agents` is not an application — it is a **host for six Cline skills that share one engine**
 (`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
 template repo*, cloned once per managed company; company data never enters this repo's history.
 
-## The five skills (`.cline/skills/`)
+## The six skills (`.cline/skills/`)
 
 1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
    debated and revised with the user session over session (never regenerated from scratch).
-2. **content-radar** — sweeps earned media/press/community/competitors against the spec to find
+2. **strategy** — turns the spec's evidence into `strategy.md` at the repo root: the committed
+   market strategy (category decision, positioning, message house, website direction), built through
+   an iterative interview that challenges the user against the spec's evidence. Decision of record
+   for the execution skills below.
+3. **content-radar** — sweeps earned media/press/community/competitors against the spec to find
    content gaps and draft category-owning content.
-3. **geo-audit** — runs buyer-query matrices against web-search-enabled LLM APIs (Anthropic,
+4. **geo-audit** — runs buyer-query matrices against web-search-enabled LLM APIs (Anthropic,
    OpenAI, Gemini, Perplexity) and logs whether the company's domain gets cited
    (`research/<slug>/geo-audit/citation-report.json`).
-4. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
+5. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
    live website into `research/<slug>/brand-kit/`.
-5. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
+6. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
    (git-native CMS, no DB) in `website/`, from the spec's positioning and brand-kit's look and feel.
 
-All five are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation.
+All six are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation.
 
 ## Core requirements
 

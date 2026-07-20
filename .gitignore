@@ -12,5 +12,7 @@
 # company-instance data — this is the generic template repo; no company's data is ever committed here
 company_specification.md
 company_specification.pdf
+strategy.md
+strategy.pdf
 research/
 website/

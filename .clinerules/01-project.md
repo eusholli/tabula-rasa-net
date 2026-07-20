@@ -33,8 +33,9 @@ engine**, built permanently around a single focus company:
 - **`website-builder`** (`.cline/skills/website-builder/`) generates or iterates on the company's
   actual marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in
   `website/` — from `company_specification.md`'s positioning and `brand-kit.json`'s look and feel,
-  with GEO/SEO built into every page and a live local dev server for continuous iteration with the
-  user. Supersedes the smaller "website updates" satellite this file once roadmapped as
+  with GEO/SEO built into every page, every claim's proof points recorded in
+  `research/<slug>/website/proof-points.md` (verify-gated, never rendered), and a live local dev
+  server for continuous iteration with the user. Supersedes the smaller "website updates" satellite this file once roadmapped as
   copy-change-proposals-only; this skill builds and runs the real site instead.
 
 All six are **manually invoked** — there is no cron automation, because review cadence is a
@@ -149,6 +150,7 @@ research/content/<date>/     ← content-radar's findings digest + drafts
 research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.json        ← from `brand-kit`
 research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
+research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
         │
         ▼
 website/                     ← website-builder: Next.js 15 + Keystatic, git-native content, no DB

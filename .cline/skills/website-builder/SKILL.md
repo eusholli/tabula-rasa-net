@@ -1,6 +1,6 @@
 ---
 name: website-builder
-description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
 ---
 
 # website-builder
@@ -18,9 +18,17 @@ committed via git like everything else in this repo. This supersedes the smaller
 satellite the project roadmap once anticipated (copy-change proposals only) — this skill
 builds and runs the actual site.
 
-**No `gtm.py` involvement** — this is TypeScript/Next.js application territory, not Python
-harvest/verify territory. **No `gtm.py verify` gate on generated content** — see Phase 6 and Open
-risk #4 below for the procedural substitute.
+**Proof points are recorded, never rendered.** Every claim published on the site traces to a
+proof point, and that mapping lives in `research/<slug>/website/proof-points.md` — an internal,
+verify-gated ledger refreshed in place every run (Phase 6). No proof-level labels, evidence
+tiers, or proof-gap caveats are rendered on the public site, in its JSON-LD, or in its
+llms.txt: the site makes only claims the ledger backs, and the ledger is where the evidence —
+and the gaps — are kept.
+
+**No `gtm.py` involvement in the site itself** — this is TypeScript/Next.js application
+territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is the proof
+ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
+gated — see Phase 6 and Open risk #4 below.
 
 **Keystatic is a smaller, newer project than most of what this repo otherwise touches.** Before
 Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
@@ -57,6 +65,9 @@ Optionally read `research/<slug>/geo-audit/citation-report.json` if present. Han
 that coexist in that file (legacy `model_used` field vs. newer `engine`/`model`/`region_localized`
 fields). Its `citation_success:false` rows' `query_text` values are real, engine-tested buyer
 phrasing — higher-signal than anything synthesized fresh for `AnswerSnippetBlock` seeds.
+
+On iterate runs, read `research/<slug>/website/proof-points.md` if present — the previous run's
+claim→proof map. New claims must be added to it and changed claims updated (Phase 6).
 
 ## Phase 2 — Detect existing site: scaffold vs. iterate
 
@@ -95,7 +106,7 @@ evidence doesn't back:
 | `/product` | Core product narrative |
 | `/solutions/<segment>` | One per primary ICP segment from §3 |
 | `/compare` | §7 comparison matrix, `ComparisonTable` block |
-| `/customers` | Proof/testimonials, graded by `evidenceTier` |
+| `/customers` | Named references + sourced quotes — evidence grading lives in the proof ledger, not on the page |
 | `/faq` | §9 objections, `FAQ` + `AnswerSnippetBlock`s |
 | `/about` | §1/§5 overview, partners |
 | `/contact` | — |
@@ -184,20 +195,20 @@ enumerated file-by-file here.
     `schema` validation function** and self-count before writing rather than relying on the editor
     to catch it. Feeds `SchemaInjector`'s FAQPage JSON-LD.
 - **Baseline marketing blocks** (needed beyond the 3 GEO blocks for a real site): `Hero`,
-  `FeatureGrid`, `Pillars` (a `note` field carries proof-gap caveats, never hidden),
-  `ComparisonTable` (losing-axis-first row order, a `note` framing the concession), `CTA`,
-  `Testimonial` (an internal `evidenceTier: A|B|C` field mirroring `evidence-rules.md`'s source
-  tiers), `FAQ`.
+  `FeatureGrid`, `Pillars`, `ComparisonTable` (losing-axis-first row order, with visible copy
+  framing the concession), `CTA`, `Testimonial`, `FAQ`. **No proof-apparatus fields** — no
+  proof-gap `note` fields, no `evidenceTier`: proof points, evidence tiers and gaps live in the
+  proof ledger (Phase 6), never in rendered content.
 
 ### Strategy/spec/brand-kit → website mapping
 
 | Source | Artifact | Note |
 |---|---|---|
 | `strategy.md` §2 positioning statement (spec §6 when no strategy yet) | Homepage `Hero` headline/subhead | Full text from the source document, not brand-kit's excerpt |
-| `strategy.md` §3 message-house pillars (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into `note`, never omitted |
+| `strategy.md` §3 message-house pillars (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into the proof ledger, never omitted — never rendered |
 | `strategy.md` §4 priority pages ↔ query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | Prefer real engine-tested `query_text` phrasing where available |
 | §7 comparison matrix | `/compare`, `ComparisonTable` | Row order preserved (losing axis first) |
-| §9 objections | `FAQ` block | Honest-answer + proof-gap text carried through |
+| §9 objections | `FAQ` block | Honest answers public; proof-gap text carried into the proof ledger |
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
 | §1/§5 overview, partners | `About`/`Partners` | Never publish a "dead"/resolved-as-non-competitor partner as a live logo |
 | brand-kit `colors.palette` | `tailwind.config.ts` + `siteSettings.brand` | Filter `confidence:"confirmed"` first, fall back down the tier list |
@@ -229,12 +240,21 @@ Never open the browser before the ready signal.
 
 ## Phase 6 — Author and seed content
 
-Draft real copy directly — headlines, pillar proof text, FAQ answers, 40–60-word
+Draft real copy directly — headlines, pillar copy, FAQ answers, 40–60-word
 `AnswerSnippetBlock` answers — using Phase 3's plan and brand-kit voice descriptors. This is a
 judgment call, not a mechanical transform, so it stays in the agent's own authoring rather than a
-script. **Proof-gap/caveat language from `strategy.md` §3's pillars and the spec's §6/§9 is carried
-into each block's note/context field, never quietly dropped** — there is no `gtm.py verify` gate on
-this content, so this is the only honesty check it gets.
+script.
+
+**Then write the proof ledger: `research/<slug>/website/proof-points.md`.** Every claim the site
+publishes maps to a row: page/section → the claim → the proof point or artifact behind it →
+`[S#]` source or `[Inferred]`/`[Assumption]` tag → evidence tier → status (**backed** or **gap**,
+with the fix named for each gap). Proof-gap/caveat language from `strategy.md` §3's pillars and
+the spec's §6/§9 is carried into this ledger, never quietly dropped — and never rendered on the
+site. Citations resolve against `company_specification.md`'s Source Ledger (the standard
+fallback), so append any new source there before citing it. Refresh the ledger in place every
+run: added claims get rows, removed claims lose theirs. Gate it before Phase 8:
+`uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/website/proof-points.md` must
+exit 0.
 
 Write content as Keystatic entries under `website/content/pages/<slug>/` — either via a small
 `website/scripts/seed.ts` helper built on Keystatic's own reader/writer utilities (safer than
@@ -305,10 +325,10 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 3. **Images committed to git.** `fields.image()` stores images as real files in the repo; a
    large/growing media library will bloat repo size over time. Acceptable for a marketing site at
    this stage; Git LFS is a future option if it becomes a problem, out of scope now.
-4. **No mechanical honesty gate on generated content.** Unlike every other skill's output,
-   `website/content/**` isn't `gtm.py verify`-gated. Mitigate procedurally: Phase 6 must carry
-   proof-gap/caveat text into each block's note/context field, and Reporting back must list every
-   generated-copy claim traceable to a flagged proof-gap for human review before publish.
+4. **No mechanical honesty gate on rendered content.** The proof ledger IS `verify`-gated
+   (Phase 6), but the rendered copy itself is not. Mitigate procedurally: every rendered claim
+   must trace to a ledger row, and Reporting back must list every rendered claim whose ledger
+   row is a flagged proof-gap, for human review before publish.
 5. **Seed-script idempotency.** Both scaffold and iterate paths write content; must upsert by slug
    (never duplicate) and track skill-generated vs. hand-edited entries (`.seed-manifest.json`) so a
    re-run never silently overwrites a page a human edited via `/keystatic`.
@@ -339,12 +359,17 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 7. Re-run the skill a second time against the now-existing site and confirm it takes the iterate
    path (Phase 2) rather than re-scaffolding, and that unpublished hand-edits under `website/**`
    survive untouched.
+8. Confirm the proof ledger gates: `uv run .cline/shared/scripts/gtm.py verify --file
+   research/<slug>/website/proof-points.md` exits 0.
+9. Confirm no proof apparatus renders: `curl` (or view-source) the built pages and grep for
+   ledger-only markers — "Proof level", `evidenceTier`, evidence-tier labels — plus the JSON-LD
+   blocks and `/llms.txt`/`/llms-full.txt`. Any hit is a leak; fix it before Phase 8.
 
 ## Reporting back
 
 Summarize: scaffold vs. iterate; what changed (a single `git diff --stat` covering code and content
 together, described in plain sentences); which brand assets were applied vs. flagged for human
-confirmation; GEO/SEO artifacts written; dev server URL and whether it's still running; every
-generated-copy claim traceable to a spec-flagged proof gap, for a sanity check before publishing. If
-Keystatic's live API diverged from this document's sketches, say so explicitly so the divergence gets
-noticed rather than silently baked in.
+confirmation; GEO/SEO artifacts written; dev server URL and whether it's still running; the proof
+ledger path and its `verify` result; every rendered claim traceable to a ledger-flagged proof gap,
+for a sanity check before publishing. If Keystatic's live API diverged from this document's
+sketches, say so explicitly so the divergence gets noticed rather than silently baked in.

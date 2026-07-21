@@ -25,6 +25,13 @@ tiers, or proof-gap caveats are rendered on the public site, in its JSON-LD, or 
 llms.txt: the site makes only claims the ledger backs, and the ledger is where the evidence —
 and the gaps — are kept.
 
+**Internal framing is direction, never copy.** Strategy/spec working names — page codenames
+("the definitional page"), framing devices ("Door 1 / Door 2"), delivery-model tags ("fully
+managed"), breadcrumb annotations ("Solutions · MVNO") — guide the builder; they are never
+rendered on the public site as eyebrow/kicker/overline labels above headings. Genuine public
+message copy (a pillar name the visitor should actually read) belongs in a heading or body
+text, never in a small uppercase annotation strip.
+
 **No `gtm.py` involvement in the site itself** — this is TypeScript/Next.js application
 territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is the proof
 ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
@@ -198,7 +205,10 @@ enumerated file-by-file here.
   `FeatureGrid`, `Pillars`, `ComparisonTable` (losing-axis-first row order, with visible copy
   framing the concession), `CTA`, `Testimonial`, `FAQ`. **No proof-apparatus fields** — no
   proof-gap `note` fields, no `evidenceTier`: proof points, evidence tiers and gaps live in the
-  proof ledger (Phase 6), never in rendered content.
+  proof ledger (Phase 6), never in rendered content. **No label fields either** — no
+  `eyebrow`/`kicker`/`overline` text fields on any block schema: annotation labels restating
+  internal framing are never rendered (doctrine above), and the schema is where that is
+  enforced structurally.
 
 ### Strategy/spec/brand-kit → website mapping
 
@@ -361,9 +371,13 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
    survive untouched.
 8. Confirm the proof ledger gates: `uv run .cline/shared/scripts/gtm.py verify --file
    research/<slug>/website/proof-points.md` exits 0.
-9. Confirm no proof apparatus renders: `curl` (or view-source) the built pages and grep for
-   ledger-only markers — "Proof level", `evidenceTier`, evidence-tier labels — plus the JSON-LD
-   blocks and `/llms.txt`/`/llms-full.txt`. Any hit is a leak; fix it before Phase 8.
+9. Confirm no proof apparatus or internal framing renders: `curl` (or view-source) the built
+   pages and grep for ledger-only markers — "Proof level", `evidenceTier`, evidence-tier
+   labels — plus the JSON-LD blocks and `/llms.txt`/`/llms-full.txt`. Also grep the rendered
+   HTML for internal-framing vocabulary from strategy.md/the spec — page codenames
+   ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
+   ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
+   `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
 
 ## Reporting back
 

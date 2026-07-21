@@ -1,6 +1,6 @@
 ---
 name: website-builder
-description: Generate or iterate on the company's marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+description: Generate or iterate on the company's marketing website — a Next.js (App Router) + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
 ---
 
 # website-builder
@@ -92,6 +92,30 @@ Check for `website/` at repo root.
   changes — become the highest-priority work of this run, ahead of any new-page scaffolding.
   Report drift found (or "no drift") in Reporting back.
 
+### GEO/SEO baseline audit (iterate path)
+
+A site that predates this skill — or one assembled before the GEO/SEO implementation section was
+followed — can be missing the baseline entirely, and every iterate run then builds pages on an
+unchecked foundation. On **every iterate run**, audit the baseline before any content work. Missing
+items are **baseline debt**: fix them first, ahead of new pages, and list them in Reporting back.
+
+Checklist:
+
+- [ ] `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) present and covering every public route.
+- [ ] `app/robots.ts` (`MetadataRoute.Robots`) with explicit `Allow` for the AI answer engines:
+      `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`.
+- [ ] `llms.txt` (table-of-contents) and `llms-full.txt` (concatenated) served and reachable.
+- [ ] `Organization` JSON-LD in the root layout (from `siteSettings`).
+- [ ] Per-page `WebPage` JSON-LD, and the page-type schema table (below) applied.
+- [ ] `FAQPage` JSON-LD wherever visible FAQ content exists.
+
+**Decouple the baseline from the CMS.** The llms.txt generator and sitemap/robots below read the
+Keystatic `pages` collection — but the baseline must never wait for Keystatic to exist. If the site
+has no CMS (or a hand-rolled one), provide a **no-CMS fallback**: a static route manifest for
+`sitemap.ts`/`robots.ts` and static `public/llms.txt`/`llms-full.txt` files, kept in sync by hand
+until Keystatic lands. Never leave the GEO baseline absent because the CMS isn't installed yet —
+that is precisely the failure mode this audit exists to catch.
+
 ## Phase 3 — Plan the site: IA and content mapping
 
 Build a concrete page/block plan from the mapping table in "Spec/brand-kit → website mapping" below,
@@ -121,7 +145,7 @@ evidence doesn't back:
 
 ## Phase 4 — Scaffold or extend the codebase
 
-**Scaffold** (no `website/` yet): create it as Next.js 15 App Router + `src/` + TypeScript strict +
+**Scaffold** (no `website/` yet): create it as a current Next.js App Router app + `src/` + TypeScript strict +
 Tailwind CSS + Keystatic, following Keystatic's current official Next.js quickstart (confirm exact
 commands per this file's header note) and then layering the structure below on top.
 
@@ -132,6 +156,40 @@ Apply brand tokens with an **explicit human-confirmation checkpoint** before wri
 or the top-ranked font family into source — `brand-kit.json` itself documents false-positive risk on
 both (a customer-logo-wall scrape can rank above the real logo; the top font is often a generic
 platform default, not a real brand typeface).
+
+### Visual composition — defect detection, not taste
+
+Premium, modern, scannable output is a requirement, and its absence is a detectable defect — not a
+matter of preference. Apply these on every page you build or touch:
+
+- **No wall-of-cards monotony.** More than two consecutive sections built from the *same* flat card
+  pattern (same fill, same padding, a heading over a dense paragraph) is a defect. Vary the rhythm:
+  alternate card grids, full-bleed dark panels, stat strips and split layouts so the page has visual
+  cadence.
+- **Synthesize prose into scannable components.** Dense paragraphs become bento grids, icon-led
+  feature cards, stat nuggets or concise answer nuggets — never delete a core value proposition,
+  reformat it into a punchier component.
+- **Progressive disclosure for depth.** Secondary detail (long FAQs, objection answers, deep specs)
+  goes into an accordion (`<details>`/`<summary>`, crawlable with no client JS) so the primary page
+  stays scannable while the depth stays reachable and indexable.
+- **Iconography over ornament.** Use the installed icon set (e.g. `react-icons`) for feature
+  markers and bullets — never stock-photo filler or meaningless decoration.
+- **Whitespace and hierarchy.** Generous section spacing, one typographic scale, a strict
+  heading-by-heading information hierarchy. If a screenshot of the page reads as a uniform grey
+  document, it fails this bar.
+
+### Accent color — scarcity and roles
+
+Map `brand-kit.json`'s palette onto explicit roles: **primary** (the main brand color), **neutral**
+(backgrounds/surfaces/text) and, where the palette supports it, a single **accent** for energy and
+eye-direction. Apply a **60-30-10 discipline**: ~60% neutral, ~30% primary, ≤10% accent. The accent
+is scarce by design — icon markers, one emphasized stat per strip, interactive/focus states — and
+never large fills, never body text, at most a couple of sightings per viewport; the moment it is
+everywhere it stops directing attention. Choose the accent through the same human-confirmation
+checkpoint as the logo and font (extraction confidence is low for palette colors; a complementary
+hue — e.g. a warm orange against a blue primary — gives the strongest eye-pull). A site may also
+deliberately *adopt* a new accent as a brand decision; record that decision and apply it as a single
+design token (e.g. `--color-accent`) so it stays disciplined.
 
 Configure `keystatic.config.ts` so **local dev never depends on the GitHub App**:
 
@@ -313,14 +371,32 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 - `SchemaInjector` (RSC) — `Organization` JSON-LD once in root `layout.tsx` from `siteSettings`;
   per-page `WebPage` JSON-LD from `pages.<slug>.seo`; `FAQPage` JSON-LD auto-built by walking a
   page's `content` document for every `AnswerSnippetBlock`/`FAQ` item.
+- **Schema by page type.** Every page ships at least one entity-level JSON-LD beyond a bare
+  `WebPage`, chosen by what the page is:
+
+  | Page type | JSON-LD |
+  |---|---|
+  | Homepage | `Organization` + `WebSite` |
+  | Definitional / POV page ("What is X?") | `FAQPage` + `BreadcrumbList` |
+  | Service page (a thing the company runs/sells) | `Service` (+ `BusinessAudience`) + `FAQPage` + `BreadcrumbList` |
+  | Segment / solution page | `FAQPage` + `BreadcrumbList` |
+  | Comparison page | `WebPage` (+ `ItemList` where it honestly fits) |
+  | Every indexable page | `BreadcrumbList` |
+
+- **Answer-nugget rule.** Every page's H1 is immediately followed by a self-contained, quotable
+  definition of ~40–60 words (the unit AI answer engines lift). Write every heading as a direct
+  topic or a buyer's question — never a vague fragment ("The service outline", "Overview") — and
+  prefer geo-audit's engine-tested `query_text` phrasing for FAQ questions where it exists.
 - `scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
   equivalent — verify exact API at implementation time) directly against the filesystem, wired as
   `"prebuild"` in `package.json`; reads all `pages` entries, writes `public/llms.txt` (ToC) +
   `public/llms-full.txt` (concatenated). No database means no "unreachable at build time" failure
-  mode to guard against — a plain, reliable filesystem read.
+  mode to guard against — a plain, reliable filesystem read. If Keystatic is not installed, ship
+  static `public/llms.txt`/`llms-full.txt` by hand instead (see the baseline audit's no-CMS
+  fallback) — never omit them.
 - `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
   explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
-  both read the same Keystatic reader.
+  both read the same Keystatic reader, or the static route manifest on a no-CMS site.
 - `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
   auto-derived description if SEO fields are empty.
 
@@ -360,9 +436,18 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
    collection and `siteSettings` singleton.
 4. Spot-check GEO output: view-source or `curl` a page for `Organization`/`WebPage`/`FAQPage`
    `<script type="application/ld+json">` blocks; `curl localhost:3000/llms.txt`, `/llms-full.txt`,
-   `/sitemap.xml`, `/robots.txt`.
+   `/sitemap.xml`, `/robots.txt`. **Assert the page-type schema table, not just the presence of any
+   `ld+json`:** each page carries the entity-level type its page type requires (a service page has a
+   `Service` block, a definitional page a `FAQPage`, every indexable page a `BreadcrumbList`).
 5. Resize the browser (or DevTools responsive mode) across mobile/tablet/desktop breakpoints on the
    homepage and one content-heavy page (`/compare`) to confirm responsiveness.
+5a. **Heading-semantics check.** View-source each touched page: exactly one `<h1>`, no skipped
+   heading levels, and every heading reads as a parseable topic or buyer question (no vague
+   fragments like "The service outline").
+5b. **Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
+   capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
+   "most text-dense sections" pass: identify the densest walls of copy and confirm they were
+   synthesised into scannable components per the visual-composition rules.
 6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
    running, confirm it appears without a restart, and confirm `git status` shows the corresponding
    content file as changed — validates the unified Phase 8 review mechanic.

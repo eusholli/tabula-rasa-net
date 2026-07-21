@@ -1,0 +1,78 @@
+# Writing style — read this before writing deliverable prose
+
+This file governs every prose deliverable in this repo: `company_specification.md`,
+`strategy.md`, research documents, content-radar drafts, website copy, proof ledgers,
+brand-kit notes. It does not govern chat replies, code, shell commands, file paths, or
+technical vocabulary. Swap in everyday words only where precision survives: never rename a
+3GPP term, a protocol, a product name, or a competitor's feature to satisfy a rule below.
+
+`evidence-rules.md` decides what you may claim. This file decides how the prose reads. Both
+apply to every deliverable.
+
+## The base layer — Orwell, 1946
+
+Six rules from *Politics and the English Language*. They govern all deliverable prose.
+
+1. Never use a metaphor, simile or other figure of speech which you are used to seeing in print.
+2. Never use a long word where a short one will do.
+3. If it is possible to cut a word out, always cut it out.
+4. Never use the passive where you can use the active.
+5. Never use a foreign phrase, a scientific word or a jargon word if you can think of an
+   everyday English equivalent.
+6. Break any of these rules sooner than say anything outright barbarous.
+
+## Rule 7 — no em-dash splices
+
+Do not use the em dash (U+2014) to stitch clauses together. It is the single most
+recognizable AI sentence shape. Rewrite as two sentences, a colon, or a comma:
+
+- Bad: "Voice is a utility — priced like one." Good: "Voice is a utility. It is priced like one."
+- Bad: "Three pages ship first — the definitional page." Good: "Three pages ship first: the
+  definitional page, the managed-service page, the customers fix."
+
+Exempt: a dash used as a symbol rather than a splice (a table cell where a dash means
+"none"), and verbatim quoted source text. Numeric ranges keep their en dash (40–60).
+
+## Rule 8 — no recognizable AI patterns
+
+Banned vocabulary in deliverable prose: delve, tapestry, realm, landscape (as metaphor),
+unlock, unleash, harness, elevate, supercharge, empower, utilize, robust, comprehensive,
+holistic, pivotal, transformative, seamless(ly), leverage (as a verb meaning "use"),
+cutting-edge, state-of-the-art, ever-evolving.
+
+Banned constructions:
+
+- "It's not just X, it's Y" and "not just X, but Y"
+- "Whether you're a X or a Y"
+- "In today's fast-paced world" (already gated as slop)
+- "Look no further", "Here's the kicker", "Let's dive in", "In conclusion",
+  "It's important to note"
+- Rhetorical-question openers and rule-of-three padding ("faster, simpler, cheaper")
+- Bolded-lead bullet walls, "Key takeaways" sections, and paragraphs of uniform rhythm
+
+`evidence-rules.md` already bans hedge-everything prose and slop vocabulary. This list adds
+the patterns that mark text as machine-written even when every claim in it is true.
+
+## The company voice layer
+
+Craft rules are the floor. For public-facing copy (website, content drafts) load the company
+voice before drafting, in this order:
+
+1. `strategy.md` §3 message house: what we say. The decision of record.
+2. `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors`: how it sounds. Each
+   descriptor is backed by a verbatim quote from the live site. Match the register; do not
+   copy the quotes.
+3. These craft rules: how clean the prose is.
+
+Where they conflict, technical vocabulary stays (rule 5's own carve-out), and a documented
+voice trait wins on register: if the brand voice is flat guarantees, write "will", not
+"can". Never let a craft rule flatten a voice trait.
+
+## Mechanical enforcement
+
+`gtm.py verify` fails on an em dash or a conservative subset of rule-8 vocabulary (delve,
+tapestry, ever-evolving, "it's important to note", "look no further", "in conclusion",
+"not just … but", supercharge, unleash) in prose lines. Table rows, blockquotes, URLs and
+fenced code are exempt, same as the slop check. The broader lists above stay prompt-level on
+purpose: a gate that cries wolf gets ignored. Review every prose output against all eight
+rules before delivering.

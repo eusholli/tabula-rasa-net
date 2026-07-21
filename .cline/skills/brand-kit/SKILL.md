@@ -85,6 +85,11 @@ source URL**. This is `evidence-rules.md`'s discipline applied informally: no de
 quote backing it, and if the cached text is too thin to support a confident read, say so rather than
 guessing.
 
+Write the descriptor notes per `.cline/shared/references/writing-style.md`: no em-dash
+splices, no AI-tell vocabulary. The quotes stay verbatim, dashes and all. These descriptors
+are the company voice layer that `writing-style.md` tells downstream skills (website-builder,
+content-radar) to load before drafting public copy.
+
 ## Phase 4 — Cross-reference verbal identity (pointer, not copy)
 
 Read `company_specification.md` §2 (Core Purpose & Differentiation) and §6 (Positioning &

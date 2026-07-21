@@ -1208,15 +1208,41 @@ def cmd_verify(args, paths: Paths) -> None:
         r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
         r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
     ]
-    # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours — and a check
-    # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines only.
-    prose = "\n".join(
-        ln for ln in doc.splitlines()
-        if not ln.lstrip().startswith(("|", ">")) and "http" not in ln
-    )
+    # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours: a check
+    # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines
+    # only: no table rows, no blockquotes, no URLs, no fenced code.
+    in_fence = False
+    prose_lines: list[str] = []
+    for ln in doc.splitlines():
+        if ln.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or ln.lstrip().startswith(("|", ">")) or "http" in ln:
+            continue
+        prose_lines.append(ln)
+    prose = "\n".join(prose_lines)
     for pat in SLOP:
         for m in re.finditer(pat, prose):
             warnings.append(f"slop phrase: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+
+    # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
+    # deliberately conservative list: an em dash is unambiguous, and these phrases are
+    # near-certain AI tells. The broader vocabulary list stays prompt-level.
+    STYLE = [
+        r"\u2014",
+        r"(?i)\bdelve[ds]?\b",
+        r"(?i)\btapestry\b",
+        r"(?i)\bever-evolving\b",
+        r"(?i)\bit(?:'|’)s important to note\b",
+        r"(?i)\blook no further\b",
+        r"(?i)\bin conclusion\b",
+        r"(?i)\bnot just\b[^.]{0,80}?\bbut\b",
+        r"(?i)\bsupercharg",
+        r"(?i)\bunleash",
+    ]
+    for pat in STYLE:
+        for m in re.finditer(pat, prose):
+            problems.append(f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
 
     # 5. Proof gaps and unknowns must actually be populated.
     if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
@@ -1247,7 +1273,7 @@ def cmd_verify(args, paths: Paths) -> None:
         for p in problems[:40]:
             print(f"    ✗ {p}")
         sys.exit(1)
-    print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present.")
+    print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
 
 
 def cmd_diff(args, paths: Paths) -> None:

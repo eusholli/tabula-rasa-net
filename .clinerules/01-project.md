@@ -131,6 +131,9 @@ rigour; a failing check does. It fails the build on:
   such heading, so this can't fire against it — it still applies to anything that does have one)
 - an empty Risks section (same caveat as above)
 - **slop vocabulary** ("leverage synergies", "best-in-class", "game-changing", …)
+- **style violations**: an em dash or gated AI-tell vocabulary (delve, "look no further",
+  "not just … but", …) in prose lines. The full system is
+  `.cline/shared/references/writing-style.md`
 - with `--links`, any **dead source URL**
 
 ## The data flow, and the coupling that will bite you
@@ -174,7 +177,7 @@ the whole document.
 ## Writing sections — the four things that get skipped
 
 Each skill's `SKILL.md` is the phase-by-phase orchestrator; `.cline/shared/references/*.md` are
-loaded on demand (`evidence-rules.md` applies to everything). The rest is detail, but these four are
+loaded on demand (`evidence-rules.md` and `writing-style.md` apply to everything). The rest is detail, but these four are
 what separate the work from expensive slop, and an eager writer will skip all of them:
 
 - **Concede.** Name where each competitor is genuinely better. A battlecard or comparison page that

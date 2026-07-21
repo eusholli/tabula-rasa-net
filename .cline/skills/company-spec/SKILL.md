@@ -61,7 +61,8 @@ Then:
    genuinely can't reach — a paywalled
    analyst note, a trade-press account of a win, an acquisition.
 8. Draft all 9 sections plus the trailing sections. Load `.cline/shared/references/evidence-rules.md`
-   before writing a single line — every claim is `[S#]`, `[Inferred]`, or `[Assumption]`, no
+   and `.cline/shared/references/writing-style.md` before writing a single line: every claim
+   is `[S#]`, `[Inferred]`, or `[Assumption]`, and the prose follows the style rules, no
    exceptions.
 
 ### Revisit (file exists — every later run)
@@ -80,6 +81,8 @@ Then:
 7. Apply **precision edits** confined to the sections actually discussed. If a new source is cited
    mid-conversation, append it to the Source Ledger **before** citing it anywhere else in the
    document — an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file.
+   Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
+   or AI-tell vocabulary the style gate would catch.
 8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
    (`Date | Investigated | Sections Touched | Notes`).
 
@@ -95,8 +98,8 @@ document doesn't need to be stitched together from parts.
 uv run $G verify --file company_specification.md --links
 ```
 
-Fails on: an untagged statistic, a dangling citation, slop vocabulary, and (with `--links`) a dead
-source URL. **Fix what it reports. Do not route around it, and do not skip `--links` just to get a
+Fails on: an untagged statistic, a dangling citation, slop vocabulary, style violations (em
+dash, gated AI-tell vocabulary per `writing-style.md`), and (with `--links`) a dead source URL. **Fix what it reports. Do not route around it, and do not skip `--links` just to get a
 pass** — a dead link in a living document is a real problem, since it will be cited from memory in
 a future session long after this one ends.
 

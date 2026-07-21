@@ -32,6 +32,11 @@ rendered on the public site as eyebrow/kicker/overline labels above headings. Ge
 message copy (a pillar name the visitor should actually read) belongs in a heading or body
 text, never in a small uppercase annotation strip.
 
+**All rendered copy follows `.cline/shared/references/writing-style.md`.** Site copy is public
+prose: Orwell base rules, no em-dash splices, no AI-tell vocabulary, written in the company
+voice (`strategy.md` §3 decides what we say, brand-kit `voice.descriptors` decides how it
+sounds). Load the reference before drafting any copy in Phase 6.
+
 **No `gtm.py` involvement in the site itself** — this is TypeScript/Next.js application
 territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is the proof
 ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
@@ -119,7 +124,8 @@ that is precisely the failure mode this audit exists to catch.
 ## Phase 3 — Plan the site: IA and content mapping
 
 Build a concrete page/block plan from the mapping table in "Spec/brand-kit → website mapping" below,
-plus brand-kit's voice descriptors (style guidance for drafting only — never a stored field).
+plus brand-kit's voice descriptors (the company voice layer, required for drafting per
+`writing-style.md`; never a stored field).
 Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page ↔ query-map list,
 which supersedes when present) and any `citation_success:false` geo-audit misses into a concrete
 list of pages/`AnswerSnippetBlock`s to create.
@@ -282,7 +288,7 @@ enumerated file-by-file here.
 | brand-kit `colors.palette` | `tailwind.config.ts` + `siteSettings.brand` | Filter `confidence:"confirmed"` first, fall back down the tier list |
 | brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` | Human-confirm — often a generic platform default, not a real brand face |
 | brand-kit `logo.primary` | `fields.image()` on `siteSettings.brand.logo*`, copied into `public/brand/` | Human-confirm — documented false-positive-candidate risk |
-| brand-kit `voice.descriptors` | Drafting-style guidance only | Never a stored field |
+| brand-kit `voice.descriptors` | Company voice layer for all copy drafting (per `writing-style.md`) | Never a stored field |
 
 Two-tier brand config is deliberate, don't collapse it later: Tailwind config (build-time) seeds
 sensible defaults; `siteSettings.brand` (runtime, via CSS custom properties) is what a content editor
@@ -308,10 +314,11 @@ Never open the browser before the ready signal.
 
 ## Phase 6 — Author and seed content
 
-Draft real copy directly — headlines, pillar copy, FAQ answers, 40–60-word
-`AnswerSnippetBlock` answers — using Phase 3's plan and brand-kit voice descriptors. This is a
-judgment call, not a mechanical transform, so it stays in the agent's own authoring rather than a
-script.
+Draft real copy directly: headlines, pillar copy, FAQ answers, 40–60-word
+`AnswerSnippetBlock` answers, using Phase 3's plan and brand-kit voice descriptors, and
+following `.cline/shared/references/writing-style.md` in full (no em-dash splices, no AI-tell
+vocabulary, company voice precedence). This is a judgment call, not a mechanical transform, so
+it stays in the agent's own authoring rather than a script.
 
 **Then write the proof ledger: `research/<slug>/website/proof-points.md`.** Every claim the site
 publishes maps to a row: page/section → the claim → the proof point or artifact behind it →
@@ -463,6 +470,12 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
    ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
    ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
    `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
+10. **Style-grep the rendered output.** `curl` (or view-source) each touched page plus
+    `/llms.txt`/`/llms-full.txt` and grep for the em dash (U+2014) and the gated AI-tell
+    vocabulary from `writing-style.md` (delve, tapestry, ever-evolving, "it's important to
+    note", "look no further", "in conclusion", "not just … but", supercharge, unleash). Any
+    hit in visible copy, meta descriptions, JSON-LD text or llms.txt files is a leak; fix it
+    before Phase 8. Verbatim customer quotes are the only exempt hits.
 
 ## Reporting back
 

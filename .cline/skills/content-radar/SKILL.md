@@ -25,7 +25,9 @@ the committed category POV, positioning and message house that every draft must 
 gaps against its §1 category decision and §3 message house, and treat its §4 GEO/SEO targets as the
 query list that matters. The spec remains the evidence base for citations and proof. If it doesn't
 exist yet, note in the final report that content was drafted against the spec's uncommitted §6
-derivation. Spec sections to mine, with particular attention to:
+derivation. Also load `.cline/shared/references/writing-style.md`: every draft this skill
+produces is public-facing prose, and Phase 5 drafts in the company voice it defines. Spec
+sections to mine, with particular attention to:
 
 - **§7 Competitive Landscape** — who to watch, and where each one is genuinely strong (a content
   gap analysis that ignores a competitor's real strengths produces content that gets laughed at)
@@ -82,6 +84,11 @@ Write a findings digest and draft content pieces to `research/content/<date>/`, 
 `company_specification.md`'s Source Ledger gets appended there **before** it's cited in a draft —
 the same coupling discipline as everywhere else in this repo. Drafts don't carry their own embedded
 ledger; citations resolve against the spec's ledger.
+
+Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
+`research/<slug>/brand-kit/brand-kit.json` `voice.descriptors` decides how it sounds (when a
+brand-kit exists), and the craft rules keep the prose clean. No em-dash splices, no AI-tell
+vocabulary. Phase 6's gate enforces the mechanical subset.
 
 ## Phase 6 — Gate
 

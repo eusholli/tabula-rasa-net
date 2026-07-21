@@ -40,7 +40,8 @@ line of `strategy.md` exists because you and the user debated it *this session*.
    No MOCK fallback: strategy invented without evidence is the exact failure mode this repo exists
    to prevent.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
-   (always), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
+   (always), `.cline/shared/references/writing-style.md` (always: governs every line of
+   `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
    `buyer-questions.md` (Phases 4–5).
 3. Branch:
    - **Bootstrap** — no `strategy.md` yet: run Phases 1–7 in order.
@@ -148,7 +149,8 @@ uv run .cline/shared/scripts/gtm.py verify --file strategy.md
 ```
 
 The gate: every statistic tagged, every `[S#]` resolving against the spec's ledger (`strategy.md`
-carries none of its own), no slop vocabulary. `--links` is deliberately not repeated here — link
+carries none of its own), no slop vocabulary, no style violations (em dash, gated AI-tell
+vocabulary per `writing-style.md`). `--links` is deliberately not repeated here — link
 liveness is checked on the spec's own verify run, since the shared ledger lives there;
 re-checking the same URLs from every downstream document buys nothing. Fix what it reports; do
 not route around it.

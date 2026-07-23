@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "last_checked": "2026-07-23",
+  "dependencies": [
+    {
+      "name": "no-ai-slop",
+      "type": "github-files",
+      "repo": "petergyang/no-ai-slop",
+      "branch": "main",
+      "pinned_sha": "61c21c351da4dcb40946a11fead978f2078a2c65",
+      "pinned_date": "2026-07-22",
+      "vendored_to": ".cline/shared/vendor/no-ai-slop/",
+      "check": "GET https://api.github.com/repos/petergyang/no-ai-slop/commits?per_page=1 and compare [0].sha against pinned_sha",
+      "on_drift": "Re-vendor SKILL.md/eval.md/LICENSE at the new SHA, refresh writing-style.md rule 9 and the gtm.py STYLE gate against the new upstream text, re-run verify on every gated doc, bump pinned_sha here and in PIN.json. One atomic commit."
+    },
+    {
+      "name": "next",
+      "type": "npm",
+      "current": "16.2.10",
+      "manifest": "website/package.json",
+      "check": "GET https://registry.npmjs.org/next/latest and compare version",
+      "on_drift": "Report only, never auto-upgrade. Read website/node_modules/next/dist/docs/ and the release notes first; a major line change is its own planned website-builder run."
+    },
+    {
+      "name": "react",
+      "type": "npm",
+      "current": "19.2.4",
+      "manifest": "website/package.json",
+      "check": "GET https://registry.npmjs.org/react/latest",
+      "on_drift": "Report only; upgrade together with next/react-dom when the Next.js line calls for it."
+    },
+    {
+      "name": "tailwindcss",
+      "type": "npm",
+      "current": "^4",
+      "manifest": "website/package.json",
+      "check": "GET https://registry.npmjs.org/tailwindcss/latest",
+      "on_drift": "Report only; any bump goes through a website build plus a visual check."
+    },
+    {
+      "name": "@vercel/speed-insights",
+      "type": "npm",
+      "current": "see website/package.json",
+      "manifest": "website/package.json",
+      "check": "GET https://registry.npmjs.org/@vercel%2fspeed-insights/latest",
+      "on_drift": "Report only; bump with a website build."
+    },
+    {
+      "name": "keystatic",
+      "type": "npm",
+      "current": null,
+      "note": "Not yet installed (website-builder target). Start checking once it lands in website/package.json.",
+      "check": "GET https://registry.npmjs.org/@keystatic%2fcore/latest",
+      "on_drift": "Report only until installed."
+    },
+    {
+      "name": "httpx",
+      "type": "pypi",
+      "current": ">=0.27 (PEP 723 floors in gtm.py / extract_brand.py / run_audit.py)",
+      "check": "GET https://pypi.org/pypi/httpx/json and read info.version",
+      "on_drift": "Report only. uv resolves the latest compatible release per run; raise a floor only for a security fix or a breaking API change."
+    },
+    {
+      "name": "trafilatura",
+      "type": "pypi",
+      "current": ">=1.12 (gtm.py)",
+      "check": "GET https://pypi.org/pypi/trafilatura/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "selectolax",
+      "type": "pypi",
+      "current": ">=0.3.21 (gtm.py, extract_brand.py)",
+      "check": "GET https://pypi.org/pypi/selectolax/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "pyyaml",
+      "type": "pypi",
+      "current": ">=6.0 (gtm.py)",
+      "check": "GET https://pypi.org/pypi/pyyaml/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "Pillow",
+      "type": "pypi",
+      "current": ">=10.0 (brand-kit/extract_brand.py)",
+      "check": "GET https://pypi.org/pypi/Pillow/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "template-upstream",
+      "type": "git",
+      "remote": "upstream",
+      "check": "git fetch upstream && git log --oneline HEAD..upstream/main",
+      "on_drift": "Merge per the README lifecycle (engine improvements flow template to instance)."
+    }
+  ]
+}

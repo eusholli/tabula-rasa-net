@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for six Cline skills that share one
+`mkt-agents` is not an application — it is a **host for seven Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -43,8 +43,13 @@ engine**, built permanently around a single focus company:
   `research/<slug>/website/proof-points.md` (verify-gated, never rendered), and a live local dev
   server for continuous iteration with the user. Supersedes the smaller "website updates" satellite this file once roadmapped as
   copy-change-proposals-only; this skill builds and runs the real site instead.
+- **`update-check`** (`.cline/skills/update-check/`) checks every external dependency for
+  upstream drift against `.cline/shared/dependencies.json` — the vendored no-ai-slop writing
+  rules (pinned GitHub commit under `.cline/shared/vendor/`), npm packages, Python PEP 723
+  floors, the template upstream remote — and reports a digest with proposals, never
+  auto-upgrading.
 
-All six are **manually invoked** — there is no cron automation, because review cadence is a
+All seven are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on.
 
@@ -55,7 +60,7 @@ only "test" that matters is `gtm.py verify`, which gates every document a skill 
 
 ## Commands
 
-Everything runs through one CLI, shared by all six skills. `uv` auto-installs deps from PEP 723
+Everything runs through one CLI, shared across the skills. `uv` auto-installs deps from PEP 723
 inline metadata — no venv, no `pip install`, no `requirements.txt`.
 
 ```bash

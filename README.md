@@ -1,6 +1,6 @@
 # mkt-agents
 
-An agentic marketing team for a single tech company, built as six [Cline](https://cline.bot)
+An agentic marketing team for a single tech company, built as seven [Cline](https://cline.bot)
 skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -10,6 +10,8 @@ skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
 - **brand-kit** — extracts visual identity + tone of voice from the live site
 - **website-builder** — builds/iterates the real Next.js + Keystatic marketing site
+- **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream)
+  for drift and proposes follow-ups; run it weekly or whenever
 
 **This repo is the generic template.** It is cloned once per managed company; each clone becomes
 that company's own repo. Company data never enters this template's history — the `.gitignore`
@@ -203,7 +205,7 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work) |
-| The six skills | `.cline/skills/<name>/SKILL.md` |
+| The seven skills | `.cline/skills/<name>/SKILL.md` |
 | Shared engine + references | `.cline/shared/` |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |

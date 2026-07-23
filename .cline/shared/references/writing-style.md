@@ -53,6 +53,74 @@ Banned constructions:
 `evidence-rules.md` already bans hedge-everything prose and slop vocabulary. This list adds
 the patterns that mark text as machine-written even when every claim in it is true.
 
+## Rule 9 — no AI-slop patterns (vendored no-ai-slop)
+
+This taxonomy comes from the MIT-licensed `no-ai-slop` skill by Peter Yang, vendored
+verbatim at `.cline/shared/vendor/no-ai-slop/` (pinned commit recorded in `PIN.json`
+there; the `update-check` skill watches upstream for drift). Where it overlaps rules 7
+and 8, the stricter reading wins: our em-dash ban stays absolute, and the upstream
+allowance of one or two em dashes in longer drafts does not apply here.
+
+### Words to cut (extending rule 8)
+
+Banned outright: foster, facilitate, streamline, meticulous(ly), intricate, paramount,
+multifaceted, beacon, embark, "this is huge", "this changes everything". Upstream also
+bans leverage and utilize outright; rule 8 already covers those.
+
+Often-empty adverbs: just, literally, honestly, simply, actually, truly, fundamentally,
+importantly, crucially, inherently, inevitably. Cut them when they add nothing. Keep
+them when they carry real emphasis, uncertainty, contrast, or the writer's spoken
+rhythm.
+
+Often-empty phrases: "it's worth noting", "at the end of the day", "when it comes to",
+"at its core", "in today's world", "in the age of", "the reality is", "the truth is",
+"in terms of", "with regard to", "in order to", "going forward", "in this article",
+"let's dive in". Cut them when they delay the point.
+
+### Patterns to cut
+
+- **Binary contrasts.** "This is not X. It's Y." / "The question isn't X, it's Y."
+  State Y directly.
+- **Throat-clearing openers.** "Here's the thing," "Let me be clear," "I'll be honest."
+  Cut and state the point.
+- **Faux-insight setups.** "What most people get wrong," "Here's what nobody tells
+  you." Cut the setup and let the claim stand on its own.
+- **Colon reveals.** A noun phrase, a colon, then a dramatic reveal: "The best part:
+  it learns." Rewrite as a plain sentence. Colons for lists, labels and quotes stay
+  fine.
+- **Superficial analysis.** Trailing "-ing" clauses that pretend to explain:
+  "highlighting," "underscoring," "showcasing." Say what actually happened instead.
+- **Importance puffery.** "Marks a pivotal moment," "plays a vital role," "stands as a
+  testament." State the fact and let the reader judge whether it matters.
+- **Weasel attribution.** "Experts agree," "studies show," "widely regarded as." Name
+  the source or cut the claim. Unsourced, it also violates `evidence-rules.md`.
+- **Fake-strong verbs.** "Serves as a centralized hub for X." Prefer "is" and "has",
+  or the direct verb.
+- **Synonym cycling.** Rotating "the agent", "the assistant", "the tool" for one
+  thing. Repeat the clear word.
+- **Negative listing.** "Not a X. Not a Y. A Z." Just say Z.
+- **Dramatic fragmentation.** "That's it. That's the whole thing." Use complete
+  sentences.
+- **Robotic rhythm.** Repeated sentence shapes, identical paragraph structures,
+  stacked punchy fragments. Vary the shape only when it helps the point.
+- **Rhetorical setups.** "What if I told you...", "Plot twist:", self-answered
+  "Question? Answer." pairs. Make the point instead.
+- **Fake-profound kickers.** The final "deep" line that turns the point into a cute
+  metaphor or mic-drop sentence. Delete it and end on the clearest concrete sentence.
+- **Summary-recap endings.** "In conclusion," "Ultimately," a final paragraph that
+  restates the piece. End on the last concrete point, takeaway, or next action.
+- **Formatting slop.** Emoji in headings, decorative bold mid-sentence, bullets where
+  two sentences of prose read better, headers over two-sentence sections. (On the
+  website, the visual-composition rules in website-builder already enforce this.)
+
+### Editing self-check
+
+After drafting or editing prose against this rule, check the result against the
+vendored `.cline/shared/vendor/no-ai-slop/eval.md`: voice preserved, minimum effective
+edit, no invented claims, concrete facts protected, no robotic symmetry. The company
+voice layer below still decides register; rule 9 only removes machine-sounding
+patterns.
+
 ## The company voice layer
 
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company
@@ -70,9 +138,14 @@ voice trait wins on register: if the brand voice is flat guarantees, write "will
 
 ## Mechanical enforcement
 
-`gtm.py verify` fails on an em dash or a conservative subset of rule-8 vocabulary (delve,
-tapestry, ever-evolving, "it's important to note", "look no further", "in conclusion",
-"not just … but", supercharge, unleash) in prose lines. Table rows, blockquotes, URLs and
-fenced code are exempt, same as the slop check. The broader lists above stay prompt-level on
-purpose: a gate that cries wolf gets ignored. Review every prose output against all eight
-rules before delivering.
+`gtm.py verify` fails on an em dash or a conservative subset of rule-8 and rule-9
+material in prose lines. Table rows, blockquotes, URLs and fenced code are exempt,
+same as the slop check. The gated list: delve, tapestry, ever-evolving, "it's
+important to note", "look no further", "in conclusion", "not just … but",
+supercharge, unleash; and from rule 9: "it's worth noting", "at the end of the day",
+"here's the thing", "what nobody tells you", "what most people get wrong", "experts
+agree", "studies show", "widely regarded as", "marks a pivotal moment", "plays a
+vital role", "stands as a testament", meticulous(ly), intricate, paramount,
+multifaceted, embark. Everything else in rules 8 and 9 stays prompt-level on purpose:
+a gate that cries wolf gets ignored. Review every prose output against all nine rules
+before delivering.

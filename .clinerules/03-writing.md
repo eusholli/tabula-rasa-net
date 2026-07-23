@@ -24,6 +24,15 @@ House rules:
    supercharge, "not just X, but Y", "whether you're", "look no further", "it's important
    to note", "in conclusion", "ever-evolving", rhetorical-question openers, bolded-lead
    bullet walls.
+9. No AI-slop patterns (vendored from petergyang/no-ai-slop, pinned in
+   `.cline/shared/vendor/no-ai-slop/`): no throat-clearing openers, faux-insight
+   setups, colon reveals, trailing "-ing" analysis clauses, importance puffery
+   ("marks a pivotal moment"), weasel attribution ("experts agree", "studies show"),
+   fake-strong verbs ("serves as a hub"), synonym cycling, negative listing,
+   fake-profound kickers, summary-recap endings; cut often-empty adverbs and phrases
+   ("it's worth noting", "at the end of the day") and the added banned vocabulary
+   (foster, facilitate, streamline, meticulous, intricate, paramount, multifaceted,
+   beacon, embark).
 
 Company voice for public copy: `strategy.md` §3 decides what we say, the brand-kit voice
 descriptors decide how it sounds, these rules decide how clean the prose is. `gtm.py verify`

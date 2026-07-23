@@ -1228,6 +1228,8 @@ def cmd_verify(args, paths: Paths) -> None:
     # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
     # deliberately conservative list: an em dash is unambiguous, and these phrases are
     # near-certain AI tells. The broader vocabulary list stays prompt-level.
+    # The second block comes from rule 9 (vendored no-ai-slop, see
+    # .cline/shared/vendor/no-ai-slop/PIN.json) — same conservatism applies.
     STYLE = [
         r"\u2014",
         r"(?i)\bdelve[ds]?\b",
@@ -1239,6 +1241,23 @@ def cmd_verify(args, paths: Paths) -> None:
         r"(?i)\bnot just\b[^.]{0,80}?\bbut\b",
         r"(?i)\bsupercharg",
         r"(?i)\bunleash",
+        # Rule 9 (no-ai-slop) additions:
+        r"(?i)\bit(?:'|’)s worth noting\b",
+        r"(?i)\bat the end of the day\b",
+        r"(?i)\bhere(?:'|’)s the thing\b",
+        r"(?i)\bwhat (?:nobody|no one) tells you\b",
+        r"(?i)\bwhat most people get wrong\b",
+        r"(?i)\bexperts agree\b",
+        r"(?i)\bstudies show\b",
+        r"(?i)\bwidely regarded as\b",
+        r"(?i)\bmarks? a pivotal moment\b",
+        r"(?i)\bplays? a vital role\b",
+        r"(?i)\bstands? as a testament\b",
+        r"(?i)\bmeticulous(?:ly)?\b",
+        r"(?i)\bintricate\b",
+        r"(?i)\bparamount\b",
+        r"(?i)\bmultifaceted\b",
+        r"(?i)\bembark(?:s|ed|ing)?\b",
     ]
     for pat in STYLE:
         for m in re.finditer(pat, prose):

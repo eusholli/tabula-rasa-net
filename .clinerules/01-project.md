@@ -138,8 +138,10 @@ rigour; a failing check does. It fails the build on:
 - an empty Risks section (same caveat as above)
 - **slop vocabulary** ("leverage synergies", "best-in-class", "game-changing", …)
 - **style violations**: an em dash or gated AI-tell vocabulary (delve, "look no further",
-  "not just … but", …) in prose lines. The full system is
-  `.cline/shared/references/writing-style.md`
+  "not just … but", "experts agree", "marks a pivotal moment", …) in prose lines. The full
+  system is `.cline/shared/references/writing-style.md`; its rule 9 is vendored from
+  petergyang/no-ai-slop under `.cline/shared/vendor/no-ai-slop/` (pinned; `update-check`
+  watches for upstream drift)
 - with `--links`, any **dead source URL**
 
 ## The data flow, and the coupling that will bite you

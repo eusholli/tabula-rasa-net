@@ -24,7 +24,13 @@ engine**, built permanently around a single focus company:
   regions, runs them directly against native web-search-enabled provider APIs (Anthropic, OpenAI,
   Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot has no
   public API and stays a manual check), checks whether the company's own domain gets cited, and logs
-  results to a dashboard-ready `research/<slug>/geo-audit/citation-report.json`.
+  results to a dashboard-ready `research/<slug>/geo-audit/citation-report.json`. Each row also
+  scores brand/competitor mentions in the answer text (framing excerpts included; full payloads
+  stay in a gitignored `raw/` sidecar). Optional layers: multi-turn belief probes
+  (`belief-report.json`) that show which vendor a model routes a constrained buyer to, a key-gated
+  Plausible AI-referral pull (`ai-referral-report.json`; lower bound only, no crawler
+  visibility), and a `--summarize` trend reader. Trend claims come only from the frozen verbatim
+  query spine across runs; single-run shifts are sampling noise.
 - **`brand-kit`** (`.cline/skills/brand-kit/`) extracts the company's visual identity (logo, color
   palette, typography) and tone-of-voice writing style from its live website, cross-referenced
   against §2 Core Purpose & Differentiation and §6 Positioning & Messaging, and writes a reusable
@@ -236,4 +242,5 @@ rate limit. Hacker News never needs a key. `geo-audit`'s four LLM-provider keys 
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` — are paid, unlike
 the free-tier keys above, but each is independently optional: a missing key skips just that engine
 (a one-line stderr notice), never the whole audit. Microsoft Copilot has no public API for the
-consumer product and is never automated — it stays a manual check.
+consumer product and is never automated — it stays a manual check. `PLAUSIBLE_API_KEY` (optional)
+enables geo-audit's AI-referral pull; the Plausible site entry and goal must exist first.

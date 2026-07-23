@@ -1,6 +1,6 @@
 ---
 name: geo-audit
-description: Audit whether the company gets cited in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across its buyer personas, funnel stages and target regions, and log results to a dashboard-ready citation-report.json. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for "the ten-minute monthly check" from company_specification.md §4.
+description: Audit whether the company gets cited and how it gets described in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across buyer personas, funnel stages and target regions, logging to a dashboard-ready citation-report.json with brand/competitor mention scoring, optional multi-turn belief probes, an optional Plausible AI-referral pull, and a trend reader. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for "the ten-minute monthly check" from company_specification.md §4.
 ---
 
 # GEO audit
@@ -11,7 +11,15 @@ queries from the spec, run them directly against native web-search-enabled provi
 OpenAI, Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot
 has no public API and stays a manual check) with the query's region applied where the engine supports
 it, check whether the company's own domain gets cited, and append every result to a growing
-`citation-report.json` time series. **Every invocation is a fresh sweep, manually
+`citation-report.json` time series. The sweep captures more than citations: every row also records
+whether the brand was named in the answer text, a bounded excerpt of how the model framed it, and
+which competitors were mentioned. Two optional layers extend the sweep. Belief probes (matrix
+`probes`) run short multi-turn persona conversations whose follow-up turns add the constraints the
+strategy says decide the deal, logging which vendor each model routes the buyer to once
+constraints land (`belief-report.json`). The Plausible layer (key-gated) pulls real human
+click-throughs from AI assistants into `ai-referral-report.json`, closing the loop between what
+models say and what buyers click. A `--summarize` mode reads the log back as a trend digest.
+**Every invocation is a fresh sweep, manually
 triggered** — no cron, no bootstrap/revisit branching. This document defines outcomes, not an
 implementation — no programming language is prescribed; pick whatever's available in the working
 environment (Python + `httpx`/`requests` is a safe default given this repo already uses `uv run`
@@ -37,6 +45,12 @@ exact headings — a spec revision or a different company's spec will phrase thi
   questions are hand-authored, higher-signal than anything synthesized, and should be pulled in as-is
   in Phase 2 rather than only used as a seed). If neither exists, derive candidate terms from the
   company's stated product category and core differentiation claims.
+- **Brand aliases.** The name variants a model might use in prose (e.g. "Acme-Corp", "Acme Corp",
+  "AcmeCorp"). They drive mention scoring in Phase 4; if absent, the matrix defaults to the target
+  domain.
+- **Competitor table.** Name, text aliases and domains per competitor, from the spec's
+  competitive section and/or `research/<slug>/work/discover.json`. Powers competitor-mention
+  scoring and the share-of-citation digest.
 - **ICP personas.** From an ICP/persona/segment table, or the row labels of a persona × funnel-stage
   matrix if present.
 - **Pipeline stages.** From the column labels of a persona × funnel-stage matrix if present (e.g.
@@ -58,13 +72,29 @@ Combine the four extracted dimensions into natural-language questions, e.g.:
 
 Fold in any verbatim spec-authored queries found in Phase 1 alongside the synthesized ones.
 
+Tag every query with its role via an optional `"kind"` field. The **trend spine** is the fixed set
+of verbatim tracked queries (strategy.md §4 GEO/SEO targets plus the spec's own tracked-metric
+questions) that runs identically every sweep and is the only legitimate basis for trend claims.
+The **exploration set** (the synthesized persona × stage × region matrix) may rotate freely.
+Entries without `"kind"` default to `"exploration"`. This split exists because single-run citation
+rates are unstable: prompt wording alone can move measured share of voice by double digits (see
+"Reading trends" below), so only a stable spine supports run-over-run comparison.
+
+`matrix.json` may also carry `"brand_aliases"` and `"competitors"` (both from Phase 1) plus
+`"probes"`. A probe is a persona, an optional region, and an ordered list of turns: open with the
+buyer's category question, then add the constraints the strategy says decide the deal (strategy.md's
+doors, its killer objections and the build-vs-buy alternative are the sources). Each probe turn
+counts as one call against the budget below, and `--plan-only` reports probe turns separately from
+queries.
+
 Write `matrix.json` with an `"engines"` array naming which of `anthropic` / `openai` / `google` /
 `perplexity` to dispatch to (plain engine names, not model slugs — model choice is a deployment-time
 env var, see Phase 3) and the `"queries"` array.
 
 **Before dispatching anything**, run `run_audit.py --plan-only` and read its stderr summary: it
-reports both the raw requested count (queries × requested engines) and the active count (queries ×
-engines that actually have a key configured — see Phase 3's skip behavior). The **active** count is
+reports both the raw requested count ((queries + probe turns) × requested engines) and the active
+count ((queries + probe turns) × engines that actually have a key configured — see Phase 3's skip
+behavior). The **active** count is
 what matters for the budget: if it exceeds 40, stop and get explicit confirmation to proceed, or
 narrow scope (fewer terms/personas/regions, or restrict to the spec's own verbatim tracked queries)
 — these are paid, rate-limited APIs; never fire an unbounded cartesian product silently.
@@ -120,6 +150,12 @@ lookup (e.g. include "currently" / "right now" / "today") so invocation is relia
 ambiguity in the Phase 4 output either way. **Perplexity Sonar has no such ambiguity** — it always
 searches — which makes it the most reliable single signal in the sweep when in doubt.
 
+**Probes run as fresh multi-turn conversations**, one per probe × engine, turns in order.
+Anthropic, Gemini and Perplexity take accumulated message history natively; OpenAI's Responses
+API chains server-side via `previous_response_id` (the search tool and region parameters are
+re-sent on every turn). If a turn errors, that probe stops there: a broken conversation state
+makes later turns meaningless, and the partial record is kept with the error noted.
+
 **Keep this out of the model's context.** Implement the dispatch loop as a single standalone
 script/program invoked as one subprocess call — not as a sequence of individual per-query tool calls
 inside the conversation. Only a bounded digest (call counts, citation rate, notable examples, which
@@ -143,6 +179,12 @@ exact string equality, since a cited URL is almost always a deep link into a sub
 domain — this logic is shared and provider-agnostic, applied identically after every engine's
 `parse_*` step.
 
+The same pass scores the answer text (schema v3): `brand_mentioned`, a bounded `mention_excerpt`
+(the first sentence naming the brand: the framing worth reading run over run), and
+`competitors_mentioned` from the Phase 1 table. Full raw responses never enter the committed
+report or the model's context: they land in a gitignored sidecar `<output dir>/raw/<run>.json`,
+so a later belief-reading pass costs zero re-calls and zero tokens.
+
 ## Phase 5 — Write dashboard-ready output
 
 Append — never overwrite — to `research/<slug>/geo-audit/citation-report.json` (create the file and
@@ -163,25 +205,78 @@ Each new entry in the JSON array must match exactly:
   "region_localized": true,
   "persona": "<persona>",
   "query_text": "<the exact query sent>",
+  "query_kind": "trend|exploration",
   "citation_success": true,
-  "extracted_urls": ["https://..."]
+  "extracted_urls": ["https://..."],
+  "brand_mentioned": true,
+  "mention_excerpt": "<first sentence naming the brand, bounded>",
+  "competitors_mentioned": ["Contoso", "Fabrikam"]
 }
 ```
 
-**Schema note:** this replaces the previous single `"model_used": "<openrouter slug>"` field with
-separate `engine`/`model` fields plus `region_localized`. This is an append-only historical log, not
+**Schema note:** the v2 shape replaced the single `"model_used": "<openrouter slug>"` field with
+separate `engine`/`model` fields plus `region_localized`; v3 adds `query_kind`, `brand_mentioned`,
+`mention_excerpt` and `competitors_mentioned`. This is an append-only historical log, not
 a regenerable intermediate — old rows are never migrated, so a downstream reader (dashboard, script)
-needs to handle both the old `model_used` shape and the new `engine`/`model`/`region_localized` shape
-coexisting in the same file. Unlike `research/*/work/`, this file is not gitignored.
+needs to handle all three generations coexisting in the same file. Unlike `research/*/work/`, this
+file is not gitignored. Two append-only siblings live in the same directory: `belief-report.json`
+(one record per probe × engine: persona, region, and per-turn brand/competitor/routing excerpts)
+and `ai-referral-report.json` (one Plausible summary row per run). The `raw/` sidecar holding full
+provider payloads IS gitignored (`research/*/geo-audit/raw/`).
+
+## Reading trends: `--summarize` and the noise rule
+
+`uv run run_audit.py --output research/<slug>/geo-audit/citation-report.json --summarize
+[--matrix matrix.json]` reads the append-only log and prints a trend digest: per query × engine
+cited-runs across runs, overall and brand-mention rates, competitor rankings by cited domain and
+by text mention, and a trend flag per query. It handles every schema generation in the file
+(passing `--matrix` supplies the competitor table for domain mapping).
+
+The noise rule, grounded in measured sampling instability: a single synonym swap in a prompt moved
+a brand's measured share of voice by up to ~17 percentage points and changed a third of the
+vendors a model recommended (unusual.ai, 2026: https://www.unusual.ai/blog/ai-brand-monitoring and
+https://www.unusual.ai/blog/every-aeo-geo-tool-on-the-market). Consequences: read single-run
+changes as sampling noise, act only on shifts that hold across two or more consecutive runs (the
+digest's SUSTAINED flags), never make trend claims from fewer than three runs, and keep the trend
+spine's wording frozen. Cadence stays monthly, or after significant site/content releases,
+manually triggered.
+
+## Plausible AI-referral layer
+
+When `PLAUSIBLE_API_KEY` is set, every sweep also pulls the last 30 days of human click-throughs
+from AI assistants from the Plausible Stats API (`POST https://plausible.io/api/v2/query`,
+filtered to Plausible's "AI Assistants" channel: ChatGPT, Claude, Perplexity, Gemini, Copilot and
+others), broken down by source and entry page plus the conversion goal's count from that segment,
+and appends a summary row to `ai-referral-report.json`. `--plausible-only` runs just this pull;
+`--no-plausible` skips it. This is the real-world counterpart of the synthetic sweep: the sweep
+samples what models say, Plausible shows what buyers clicked. The channel also covers Microsoft
+Copilot, giving the one engine the sweep can never automate a passive data source.
+
+Hard limits, always repeated when reporting: (1) the referral layer is a lower bound. Much
+AI-answer consumption is zero-click and leaves no referral, so absence of referrals is not
+absence of visibility; report emptiness as a finding, per house rules. (2) JavaScript analytics
+sees no AI crawlers (GPTBot/ClaudeBot never execute it), so "what the models are reading" still
+needs server-side logs (Vercel access logs, a manual check). (3) Plausible flags the Stats API
+as a Business-plan feature; create the key in account settings under API Keys, and the site entry
+plus (for goal attribution) a conversion goal must exist first. `PLAUSIBLE_GOAL` names the goal;
+when it is unset, the goal query is skipped. `PLAUSIBLE_SITE_ID` defaults to the target domain. If the API rejects the
+`visit:channel` filter, the script falls back to filtering `visit:source` against a built-in list
+of known AI referrers and records the fallback in the report row.
 
 ## Reporting back
 
-Summarize: total queries run vs. the matrix size computed in Phase 2 (so a capped run is visible as
-capped), which engines actually ran vs. were skipped for a missing key (`engines_skipped` in the
-digest — call each one out by name, not just a count), overall citation rate, the sharpest misses
-(queries where a competitor was cited and the company wasn't) and any wins worth repeating, and the
-output file path. Call out explicitly any dimension that fell back to a default (Phase 1) rather than
+Summarize: total queries and probe turns run vs. the matrix size computed in Phase 2 (so a capped
+run is visible as capped), which engines actually ran vs. were skipped for a missing key
+(`engines_skipped` in the digest — call each one out by name, not just a count), overall citation
+rate, brand-mention rate, the sharpest misses (queries where a competitor was cited and the
+company wasn't) and any wins worth repeating, the competitor share-of-citation ranking, and the
+output file paths. Add the belief-probe routing outcomes per persona (which vendor each engine
+hands a constrained buyer to in the final turn, with the framing excerpts worth quoting) and the
+Plausible highlights with the lower-bound caveat. Call out explicitly any dimension that fell back
+to a default (Phase 1) rather than
 being derived from the spec, any query where zero citations is ambiguous per the Phase 3 caveat, and
 remind the user that Microsoft Copilot is never included in this automated sweep — it stays a manual
-check against copilot.microsoft.com. There is no `gtm.py verify` gate for this output —
+check against copilot.microsoft.com (its referrals do show up passively in the Plausible layer).
+Read single-run changes as sampling noise per the Reading trends section: trends come only from the
+frozen spine across runs. There is no `gtm.py verify` gate for this output —
 `citation-report.json` is structured data, not prose with claims to tag.

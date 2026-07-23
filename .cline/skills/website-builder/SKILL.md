@@ -113,6 +113,13 @@ Checklist:
 - [ ] `Organization` JSON-LD in the root layout (from `siteSettings`).
 - [ ] Per-page `WebPage` JSON-LD, and the page-type schema table (below) applied.
 - [ ] `FAQPage` JSON-LD wherever visible FAQ content exists.
+- [ ] Per-page metadata beyond a bare title: a real `description`, `alternates.canonical`,
+      and OpenGraph/Twitter card fields on every public route, plus an OG image (file
+      convention or generated).
+- [ ] Every `<img>`/`Image` carries a meaningful `alt` (purely decorative images use an
+      empty alt).
+- [ ] Analytics mounted in the root layout per the Analytics & measurement section below,
+      and the privacy page accurately describes what runs (no stale "no trackers" claims).
 
 **Decouple the baseline from the CMS.** The llms.txt generator and sitemap/robots below read the
 Keystatic `pages` collection — but the baseline must never wait for Keystatic to exist. If the site
@@ -406,6 +413,38 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
   both read the same Keystatic reader, or the static route manifest on a no-CMS site.
 - `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
   auto-derived description if SEO fields are empty.
+- **Full social/canonical metadata on every page.** Beyond title/description:
+  `alternates.canonical` (absolute, from the same site-origin constant the sitemap uses),
+  `openGraph` (title, description, url, siteName, type) and `twitter` (card type), plus one
+  OG image via the `opengraph-image` file convention (a static asset or an
+  `ImageResponse`-generated one; the root-level file covers every page that does not
+  override it). Build this through one shared helper so no route ships a bare title.
+- **Keep llms.txt aligned.** Any run that adds or removes a route updates
+  `llms.txt`/`llms-full.txt` in the same diff.
+
+### Analytics & measurement
+
+Ship measurement with the site, never as an afterthought, and keep it compatible with the
+company's privacy posture:
+
+- **Default stack: cookieless and GDPR-clean.** For an EU company, prefer an EU-hosted,
+  cookieless analytics tool (e.g. Plausible) plus the deployment platform's real-user
+  performance monitoring (on Vercel: `@vercel/speed-insights`, Core Web Vitals from real
+  visits). Neither sets cookies or tracks individuals, so neither forces a consent
+  banner. GA4 is a valid choice only behind a consent-management platform; do not wire it
+  in without one, and expect ad-blocker attrition either way.
+- **Mount in the root layout, production-only** (`NODE_ENV === 'production'`), so local
+  dev does not pollute stats. Keep the analytics domain configurable via env
+  (`NEXT_PUBLIC_*`), documented in `website/.env.example` and `DEPLOYMENT.md`.
+- **Measure the one conversion that matters.** Fire a custom event on the primary CTA
+  (the demo-booking form submit) and register it as a goal in the analytics dashboard
+  (manual step, documented in DEPLOYMENT.md).
+- **The privacy page must tell the truth.** Whatever runs must be described there
+  accurately: which tool, where it is hosted, that it sets no cookies and collects no
+  personal data (when that is the case). A stale "no analytics" claim on a site that runs
+  analytics is a defect on par with a broken page.
+- **Search Console is not analytics.** Verify the property and submit the sitemap
+  (manual, documented in DEPLOYMENT.md) regardless of which analytics stack ships.
 
 ## Open risks / tradeoffs
 
@@ -473,9 +512,18 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 10. **Style-grep the rendered output.** `curl` (or view-source) each touched page plus
     `/llms.txt`/`/llms-full.txt` and grep for the em dash (U+2014) and the gated AI-tell
     vocabulary from `writing-style.md` (delve, tapestry, ever-evolving, "it's important to
-    note", "look no further", "in conclusion", "not just … but", supercharge, unleash). Any
-    hit in visible copy, meta descriptions, JSON-LD text or llms.txt files is a leak; fix it
+    note", "look no further", "in conclusion", "not just … but", supercharge, unleash; and
+    the rule-9 additions: "it's worth noting", "at the end of the day", "here's the thing",
+    "what nobody tells you", "what most people get wrong", "experts agree", "studies show",
+    "widely regarded as", "marks a pivotal moment", "plays a vital role", "stands as a
+    testament", meticulous(ly), intricate, paramount, multifaceted, embark). Any hit in
+    visible copy, meta descriptions, JSON-LD text or llms.txt files is a leak; fix it
     before Phase 8. Verbatim customer quotes are the only exempt hits.
+11. **Metadata and analytics spot-check.** `curl` (or view-source) the homepage and two
+    touched pages: assert a `<link rel="canonical">`, `og:title`/`og:description`/
+    `og:image` and `twitter:card` tags, the analytics snippet (production builds only),
+    and no `<img>` without an `alt` attribute. `curl -sI localhost:3000/llms.txt` returns
+    200. Any miss is baseline debt; fix it before Phase 8.
 
 ## Reporting back
 

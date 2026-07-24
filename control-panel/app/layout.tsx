@@ -4,18 +4,12 @@ import { COMPANY_NAME } from "@/server/paths";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `${COMPANY_NAME} CMO Control`,
-  description: "Internal control panel for the marketing agent team",
+  title: `${COMPANY_NAME} CMO Status`,
+  description: "Read-only status dashboard over the marketing skill team's artifacts",
   robots: { index: false, follow: false },
 };
 
-const NAV = [
-  { href: "/", label: "Overview" },
-  { href: "/runs", label: "Runs" },
-  { href: "/actions", label: "Approvals" },
-  { href: "/investigations", label: "Investigations" },
-  { href: "/agent", label: "Agent" },
-];
+const NAV = [{ href: "/", label: "Overview" }];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -27,7 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="rounded-md bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">
                 {COMPANY_NAME}
               </span>
-              <span className="font-semibold">CMO Control</span>
+              <span className="font-semibold">CMO Status</span>
             </div>
             <nav className="flex gap-4 text-sm text-gray-600">
               {NAV.map((n) => (

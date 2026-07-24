@@ -1,11 +1,22 @@
-// CLI: npm run import:artifacts
-// Imports existing research artifacts into the metrics table without executing
-// anything. Safe to re-run: metrics is append-only, latest-per-key wins.
+// The panel's only write path besides the seed: re-import repo artifacts into
+// the metrics projection. Idempotent (the importer's file-signature gate skips
+// unchanged artifacts), local, and free of LLM calls. Used by the CLI below and
+// by POST /api/sync; the dashboard route also calls it on every read so the
+// panel is always current with whatever the Cline sessions produced.
 import { importGeoAuditArtifacts } from "./artifacts";
 
-const { keys } = importGeoAuditArtifacts(null);
-console.log(
-  keys.length > 0
-    ? `[import] recorded metric snapshots: ${keys.join(", ")}`
-    : "[import] no geo-audit artifacts found, nothing recorded",
-);
+export function syncArtifacts(): { keys: string[]; skipped: boolean } {
+  return importGeoAuditArtifacts();
+}
+
+// CLI: npm run import:artifacts
+if (process.argv[1]?.endsWith("import.ts")) {
+  const { keys, skipped } = syncArtifacts();
+  console.log(
+    skipped
+      ? "[sync] artifacts unchanged since last import, nothing recorded"
+      : keys.length > 0
+        ? `[sync] recorded metric snapshots: ${keys.join(", ")}`
+        : "[sync] no artifacts found, nothing recorded",
+  );
+}

@@ -3,14 +3,13 @@ import { db, schema } from "../db/client";
 import type { PerfFlag } from "../db/schema";
 
 export function recordMetric(
-  runId: number | null,
   key: string,
   value: number,
   unit?: string,
   meta?: Record<string, unknown>,
 ) {
   db.insert(schema.metrics)
-    .values({ runId, key, value, unit, meta, capturedAt: new Date() })
+    .values({ key, value, unit, meta, capturedAt: new Date() })
     .run();
 }
 
@@ -49,8 +48,9 @@ export function getTargets() {
   return db.select().from(schema.targets).all();
 }
 
-// Performance flag derivation: the second status axis. Execution state lives on
-// runs; flags live here and are pure functions of metric vs target.
+// Performance flag derivation: a pure function of metric vs target. Targets are
+// seeded from the shared kpi-targets.json, so these flags are definitionally the
+// same ones the cmo skill computes.
 export function flagFor(
   value: number,
   t?: { target: number; direction: "gte" | "lte" },

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { paths } from "../paths";
 import type { PerfFlag } from "../db/schema";
 import { flagFor, getTargets, latestMetrics } from "./metrics";
+import { readTargetsFile } from "./targetsFile";
 
 export interface Kpi {
   key: string;
@@ -14,20 +15,15 @@ export interface Kpi {
   capturedAt?: string;
 }
 
-const KPI_LABELS: Record<string, string> = {
-  "geo.citation_rate.overall": "GEO citation rate",
-  "geo.citation_rate.openai": "Citation rate: OpenAI",
-  "geo.citation_rate.anthropic": "Citation rate: Anthropic",
-  "geo.citation_rate.google": "Citation rate: Gemini",
-  "geo.citation_rate.perplexity": "Citation rate: Perplexity",
-  "geo.brand_mention_rate.overall": "Brand mention rate",
-};
-
+// Freshness bands come from the shared kpi-targets.json (fallback 30/90) so the
+// dashboard and the cmo skill age spec/strategy identically.
 function freshnessKpi(key: string, label: string, file: string): Kpi {
+  const { freshDays } = readTargetsFile();
   const days = fs.existsSync(file)
     ? Math.floor((Date.now() - fs.statSync(file).mtimeMs) / 86_400_000)
     : 9999;
-  const flag: PerfFlag = days <= 30 ? "on_track" : days <= 90 ? "watch" : "alert";
+  const flag: PerfFlag =
+    days <= freshDays.onTrack ? "on_track" : days <= freshDays.watch ? "watch" : "alert";
   return { key, label, display: `${days}d`, value: days, unit: "days", flag };
 }
 
@@ -39,7 +35,7 @@ export function computeKpis(): Kpi[] {
     const t = tmap.get(m.key);
     kpis.push({
       key: m.key,
-      label: KPI_LABELS[m.key] ?? m.key,
+      label: t?.label ?? m.key,
       display: m.unit === "ratio" ? `${(m.value * 100).toFixed(0)}%` : String(m.value),
       value: m.value,
       unit: m.unit ?? undefined,

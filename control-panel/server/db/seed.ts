@@ -1,82 +1,36 @@
 import { db, schema } from "./client";
+import { readTargetsFile } from "../state/targetsFile";
 
-// The seven repo skills. adapter "none" means the skill is conversational (no script):
-// the control panel tracks it, but only scripted skills get executable runs.
-const skillRows: (typeof schema.skills.$inferInsert)[] = [
-  {
-    id: "geo-audit",
-    name: "GEO Audit",
-    adapter: "geo-audit",
-    description:
-      "Buyer-query matrix against web-search-enabled LLM APIs; citation and belief tracking.",
-  },
-  {
-    id: "gtm",
-    name: "GTM Engine",
-    adapter: "gtm",
-    description: "Shared engine: validate / discover / harvest / voices / verify / diff.",
-  },
-  {
-    id: "brand-kit",
-    name: "Brand Kit",
-    adapter: "brand-kit",
-    description: "Visual identity and tone-of-voice extraction from the live site.",
-  },
-  {
-    id: "content-radar",
-    name: "Content Radar",
-    adapter: "none",
-    description: "Earned-media sweep, content gaps, category-owning drafts (conversational).",
-  },
-  {
-    id: "company-spec",
-    name: "Company Spec",
-    adapter: "none",
-    description: "Living strategic digital twin, debated and revised in place.",
-  },
-  {
-    id: "strategy",
-    name: "Strategy",
-    adapter: "none",
-    description: "strategy.md interview loop; the decision of record for execution skills.",
-  },
-  {
-    id: "website-builder",
-    name: "Website Builder",
-    adapter: "none",
-    description: "Next.js marketing site scaffold and iteration.",
-  },
-  {
-    id: "update-check",
-    name: "Update Check",
-    adapter: "none",
-    description: "External dependency drift digest; never auto-upgrades.",
-  },
+// Targets come from the shared research/<slug>/kpi-targets.json so the dashboard
+// and the cmo skill evaluate status against the same definition. The fallback
+// keeps a fresh template (no research/ tree) seedable.
+const FALLBACK_TARGETS: { key: string; label: string; target: number; direction: "gte" | "lte" }[] = [
+  { key: "geo.citation_rate.overall", label: "GEO citation rate", target: 0.5, direction: "gte" },
+  { key: "geo.citation_rate.openai", label: "Citation rate: OpenAI", target: 0.5, direction: "gte" },
+  { key: "geo.citation_rate.anthropic", label: "Citation rate: Anthropic", target: 0.5, direction: "gte" },
+  { key: "geo.citation_rate.google", label: "Citation rate: Gemini", target: 0.5, direction: "gte" },
+  { key: "geo.citation_rate.perplexity", label: "Citation rate: Perplexity", target: 0.5, direction: "gte" },
+  { key: "geo.brand_mention_rate.overall", label: "Brand mention rate", target: 0.5, direction: "gte" },
 ];
 
-const targetRows: { key: string; target: number; direction: "gte" | "lte" }[] = [
-  { key: "geo.citation_rate.overall", target: 0.5, direction: "gte" },
-  { key: "geo.citation_rate.openai", target: 0.5, direction: "gte" },
-  { key: "geo.citation_rate.anthropic", target: 0.5, direction: "gte" },
-  { key: "geo.citation_rate.google", target: 0.5, direction: "gte" },
-  { key: "geo.citation_rate.perplexity", target: 0.5, direction: "gte" },
-  { key: "geo.brand_mention_rate.overall", target: 0.5, direction: "gte" },
-];
+const fromFile = readTargetsFile().targets;
+const rows = (fromFile.length > 0 ? fromFile : FALLBACK_TARGETS).map((t) => ({
+  key: t.key,
+  label: t.label ?? null,
+  target: t.target,
+  direction: t.direction,
+}));
 
-for (const s of skillRows) {
-  db.insert(schema.skills)
-    .values(s)
-    .onConflictDoUpdate({ target: schema.skills.id, set: s })
-    .run();
-}
-for (const t of targetRows) {
+for (const t of rows) {
   db.insert(schema.targets)
     .values({ ...t, updatedAt: new Date() })
     .onConflictDoUpdate({
       target: schema.targets.key,
-      set: { target: t.target, direction: t.direction, updatedAt: new Date() },
+      set: { label: t.label, target: t.target, direction: t.direction, updatedAt: new Date() },
     })
     .run();
 }
 
-console.log(`[db] seeded ${skillRows.length} skills, ${targetRows.length} targets`);
+console.log(
+  `[db] seeded ${rows.length} targets (${fromFile.length > 0 ? "from kpi-targets.json" : "fallback defaults"})`,
+);

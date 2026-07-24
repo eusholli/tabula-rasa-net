@@ -1,35 +1,18 @@
-import { eq } from "drizzle-orm";
-import { db, schema } from "@/server/db/client";
-import { listActions } from "@/server/state/actions";
+import { artifactStatus } from "@/server/state/artifactStatus";
 import { computeKpis } from "@/server/state/kpis";
-import { lastRunPerSkill, listRuns } from "@/server/state/runs";
+import { syncArtifacts } from "@/server/skills/import";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // One aggregated payload for the overview page; the client polls it with SWR.
+// The sync is idempotent and cheap (a file-signature gate, not a re-parse), so
+// the panel is always current with whatever the Cline sessions produced.
 export async function GET() {
-  const lastRuns = lastRunPerSkill();
-  const skills = db
-    .select()
-    .from(schema.skills)
-    .all()
-    .map((s) => ({ ...s, lastRun: lastRuns.get(s.id) ?? null }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const activeRun = db
-    .select()
-    .from(schema.runs)
-    .where(eq(schema.runs.status, "running"))
-    .limit(1)
-    .get();
-
+  const sync = syncArtifacts();
   return Response.json({
     kpis: computeKpis(),
-    skills,
-    activeRun: activeRun ?? null,
-    approvals: listActions("proposed"),
-    recentActions: listActions(undefined, 10),
-    recentRuns: listRuns({ limit: 10 }),
+    artifacts: artifactStatus(),
+    sync: { ...sync, syncedAt: new Date().toISOString() },
   });
 }

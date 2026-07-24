@@ -1,30 +1,58 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
-import { ApprovalCard } from "@/components/ApprovalCard";
+import { ArtifactCard } from "@/components/ArtifactCard";
 import { KpiCard } from "@/components/KpiCard";
-import { SkillCard } from "@/components/SkillCard";
-import { StatusBadge } from "@/components/StatusBadge";
-import { fetcher } from "@/lib/api";
-import type { DashboardData } from "@/lib/types";
+import { fetcher, postJson } from "@/lib/api";
+import type { DashboardData, SyncInfo } from "@/lib/types";
 
+// Read-only status dashboard. The only action here is "Sync now", which
+// re-imports repo artifacts into the metrics projection (idempotent, local).
+// Everything else is computed from research/<slug>/ on every poll.
 export default function OverviewPage() {
   const { data, mutate } = useSWR<DashboardData>("/api/dashboard", fetcher, {
-    refreshInterval: 3000,
+    refreshInterval: 5000,
   });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!data) return <div className="text-sm text-gray-400">loading…</div>;
 
+  const syncNow = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson<SyncInfo>("/api/sync", {});
+      await mutate();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const imported = data.sync.skipped
+    ? "artifacts unchanged"
+    : data.sync.keys.length > 0
+      ? `imported: ${data.sync.keys.join(", ")}`
+      : "no artifacts found";
+
   return (
     <div className="space-y-6">
-      {data.activeRun && (
-        <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">
-          🟢 run #{data.activeRun.id} ({data.activeRun.skillId}) is active —{" "}
-          <a className="underline" href="/runs">
-            watch the log
-          </a>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-gray-400">
+          last checked {new Date(data.sync.syncedAt).toLocaleTimeString()} · {imported}
+          {error && <span className="text-red-600"> · {error}</span>}
         </div>
-      )}
+        <button
+          onClick={syncNow}
+          disabled={busy}
+          className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50 disabled:opacity-50"
+        >
+          {busy ? "Syncing…" : "Sync now"}
+        </button>
+      </div>
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-700">Key performance flags</h2>
@@ -33,68 +61,26 @@ export default function OverviewPage() {
             <KpiCard key={k.key} kpi={k} />
           ))}
         </div>
+        <p className="mt-2 text-xs text-gray-400">
+          Flags come from research/&lt;slug&gt;/kpi-targets.json, the same file the cmo skill
+          reads. Trend claims need 3+ frozen-spine sweeps; a single-run shift is sampling noise.
+        </p>
       </section>
 
-      {data.approvals.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold text-gray-700">
-            Pending approvals ({data.approvals.length})
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {data.approvals.map((a) => (
-              <ApprovalCard key={a.id} action={a} onChange={() => mutate()} />
-            ))}
-          </div>
-        </section>
-      )}
-
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Skill status</h2>
+        <h2 className="mb-2 text-sm font-semibold text-gray-700">Artifact status</h2>
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {data.skills.map((s) => (
-            <SkillCard key={s.id} skill={s} onChange={() => mutate()} />
+          {data.artifacts.map((a) => (
+            <ArtifactCard key={a.id} a={a} />
           ))}
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Recent runs</h2>
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs text-gray-500">
-              <tr>
-                <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">Skill</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Trigger</th>
-                <th className="px-3 py-2">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recentRuns.map((r) => (
-                <tr key={r.id} className="border-t border-gray-100">
-                  <td className="px-3 py-2 text-gray-400">{r.id}</td>
-                  <td className="px-3 py-2">{r.skillId}</td>
-                  <td className="px-3 py-2">
-                    <StatusBadge s={r.status} />
-                  </td>
-                  <td className="px-3 py-2 text-gray-500">{r.trigger}</td>
-                  <td className="px-3 py-2 text-gray-500">
-                    {new Date(r.createdAt).toLocaleString()}
-                  </td>
-                </tr>
-              ))}
-              {data.recentRuns.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-3 py-4 text-center text-gray-400">
-                    no runs yet
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <p className="text-xs text-gray-400">
+        Read-only by design: all interaction, analysis and execution happen in Cline sessions.
+        Ask the cmo skill (/cmo) what to do next; it reads the same artifacts and targets
+        shown here.
+      </p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # mkt-agents
 
-An agentic marketing team for a single tech company, built as seven [Cline](https://cline.bot)
+An agentic marketing team for a single tech company, built as eight [Cline](https://cline.bot)
 skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -12,6 +12,8 @@ skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 - **website-builder** — builds/iterates the real Next.js + Keystatic marketing site
 - **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream)
   for drift and proposes follow-ups; run it weekly or whenever
+- **cmo** — advises what to do next from the same status the control panel displays (shared
+  artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
 
 **This repo is the generic template.** It is cloned once per managed company; each clone becomes
 that company's own repo. Company data never enters this template's history — the `.gitignore`
@@ -205,16 +207,18 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/04-control-panel.md` (control panel work) |
-| The seven skills | `.cline/skills/<name>/SKILL.md` |
+| The eight skills | `.cline/skills/<name>/SKILL.md` |
 | Shared engine + references | `.cline/shared/` |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |
 
 ## Control panel
 
-`control-panel/` is a separate Next.js app that ships with the repo: a dashboard over the
-skill team plus a CMO agent that recommends and executes next steps through an internal tool
-registry, with human approval for high-impact actions. It runs locally in an instance
-(`npm run dev` + `npm run worker` inside `control-panel/`), keeps its state in a gitignored
-SQLite file, reads the instance's spec for company name/slug/website, and never touches the
-public marketing site. See `control-panel/README.md` and `.clinerules/04-control-panel.md`.
+`control-panel/` is a read-only status dashboard that ships with the repo: KPI performance
+flags and per-artifact freshness, computed from `research/<slug>/` and the shared
+`research/<slug>/kpi-targets.json` — the same sources the `/cmo` skill reads, so the
+dashboard and the advice never diverge. It runs locally in an instance (`npm run dev` inside
+`control-panel/`), keeps a rebuildable SQLite projection of the artifacts in a gitignored
+file, makes no LLM calls, and never touches the public marketing site. All interaction and
+execution happen in Cline sessions. See `control-panel/README.md` and
+`.clinerules/04-control-panel.md`.

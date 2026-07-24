@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for seven Cline skills that share one
+`mkt-agents` is not an application — it is a **host for eight Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -48,14 +48,21 @@ engine**, built permanently around a single focus company:
   rules (pinned GitHub commit under `.cline/shared/vendor/`), npm packages, Python PEP 723
   floors, the template upstream remote — and reports a digest with proposals, never
   auto-upgrading.
+- **`cmo`** (`.cline/skills/cmo/`) advises the CMO on what to do next from the current status
+  across all skills: GEO metrics vs targets, spec/strategy freshness, content and brand
+  artifacts, competitor cache changes, and the committed strategy. It reads repo artifacts
+  only (never the control-panel database), mirrors the dashboard's flags from the shared
+  `research/<slug>/kpi-targets.json`, debates priorities with the user, and writes a dated,
+  verify-gated briefing to `research/<slug>/cmo/`.
 
-All seven are **manually invoked** — there is no cron automation, because review cadence is a
+All eight are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on.
 
-There is no build, no test suite and no linter — except inside `website/`, the one Next.js/
-TypeScript codebase this repo hosts (see `website-builder`'s `SKILL.md` for its build/verification
-steps). Everywhere else, the only executable is the shared `.cline/shared/scripts/gtm.py`, and the
+There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
+the two Next.js/TypeScript codebases this repo hosts (see `website-builder`'s `SKILL.md` and
+`.clinerules/04-control-panel.md` for their build/verification steps). Everywhere else, the only
+executable is the shared `.cline/shared/scripts/gtm.py`, and the
 only "test" that matters is `gtm.py verify`, which gates every document a skill produces.
 
 ## Commands
@@ -167,9 +174,13 @@ research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.json        ← from `brand-kit`
 research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
+research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
+research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
         │
         ▼
 website/                     ← website-builder: Next.js 15 + Keystatic, git-native content, no DB
+control-panel/               ← read-only status dashboard over the artifacts (Next.js, rebuildable
+                               SQLite projection; no chat, no agent, no LLM calls)
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/

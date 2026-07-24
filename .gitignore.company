@@ -22,3 +22,11 @@ website/.next/
 website/.env
 website/.env.local
 website/.env.*.local
+
+# control-panel regenerable/local-only state
+control-panel/node_modules/
+control-panel/.next/
+control-panel/data/
+control-panel/.env
+control-panel/.env.local
+control-panel/.env.*.local

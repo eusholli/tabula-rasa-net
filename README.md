@@ -204,8 +204,17 @@ historical trace.
 
 | What | Where |
 |---|---|
-| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work) |
+| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/04-control-panel.md` (control panel work) |
 | The seven skills | `.cline/skills/<name>/SKILL.md` |
 | Shared engine + references | `.cline/shared/` |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |
+
+## Control panel
+
+`control-panel/` is a separate Next.js app that ships with the repo: a dashboard over the
+skill team plus a CMO agent that recommends and executes next steps through an internal tool
+registry, with human approval for high-impact actions. It runs locally in an instance
+(`npm run dev` + `npm run worker` inside `control-panel/`), keeps its state in a gitignored
+SQLite file, reads the instance's spec for company name/slug/website, and never touches the
+public marketing site. See `control-panel/README.md` and `.clinerules/04-control-panel.md`.

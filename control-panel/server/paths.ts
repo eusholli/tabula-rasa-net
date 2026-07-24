@@ -1,0 +1,43 @@
+import fs from "node:fs";
+import path from "node:path";
+
+// The control panel lives in <repo>/control-panel; the repo root holds .cline/, research/, strategy.md.
+export const REPO_ROOT = process.env.MKT_AGENTS_ROOT ?? path.resolve(process.cwd(), "..");
+
+// Company identity comes from the spec's YAML frontmatter (company / slug / website),
+// overridable by env. No company-specific hardcoding anywhere else in the app.
+function specFrontmatter(): Record<string, string> {
+  const specPath = path.join(REPO_ROOT, "company_specification.md");
+  if (!fs.existsSync(specPath)) return {};
+  const text = fs.readFileSync(specPath, "utf8");
+  const match = text.match(/^---\n([\s\S]*?)\n---/);
+  if (!match) return {};
+  const fm: Record<string, string> = {};
+  for (const line of match[1].split("\n")) {
+    const m = line.match(/^([a-z_]+):\s*(.+?)\s*$/);
+    if (m) fm[m[1]] = m[2];
+  }
+  return fm;
+}
+
+const FM = specFrontmatter();
+
+export const SLUG = process.env.COMPANY_SLUG ?? FM.slug ?? "company";
+export const COMPANY_NAME = FM.company ?? SLUG;
+export const COMPANY_WEBSITE = process.env.COMPANY_WEBSITE ?? FM.website ?? "https://example.com";
+
+const research = (...parts: string[]) => path.join(REPO_ROOT, "research", SLUG, ...parts);
+
+export const paths = {
+  repoRoot: REPO_ROOT,
+  slug: SLUG,
+  strategy: path.join(REPO_ROOT, "strategy.md"),
+  spec: path.join(REPO_ROOT, "company_specification.md"),
+  citationReport: research("geo-audit", "citation-report.json"),
+  beliefReport: research("geo-audit", "belief-report.json"),
+  aiReferralReport: research("geo-audit", "ai-referral-report.json"),
+  brandKit: research("brand-kit", "brand-kit.json"),
+  gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
+  geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),
+  brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),
+};

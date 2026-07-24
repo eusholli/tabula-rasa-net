@@ -434,11 +434,27 @@ company's privacy posture:
   banner. GA4 is a valid choice only behind a consent-management platform; do not wire it
   in without one, and expect ad-blocker attrition either way.
 - **Mount in the root layout, production-only** (`NODE_ENV === 'production'`), so local
-  dev does not pollute stats. Keep the analytics domain configurable via env
+  dev does not pollute stats. Keep the analytics script configurable via env
   (`NEXT_PUBLIC_*`), documented in `website/.env.example` and `DEPLOYMENT.md`.
+- **Plausible: ship the site-specific snippet, never the legacy one.** The current
+  snippet (dashboard: site settings, "Review Installation") has two parts: an inline
+  `window.plausible` init stub and a `pa-<hash>.js` script whose URL hash identifies
+  the site; there is no `data-domain` attribute anymore. New site entries fail
+  Plausible's installation check with the legacy `script.js` + `data-domain` format.
+  Port both parts as `next/script` tags with `strategy="beforeInteractive"`, the
+  inline stub first and carrying an `id`: it is the only strategy with documented
+  execution order, and it puts both parts in the initial HTML, which the installation
+  check scans for (`afterInteractive` injects client-side after hydration, invisible
+  to the scan). Back the script URL with a `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_URL` env
+  var, not a domain var. Off the registered domain the script still loads but logs
+  "Ignoring Event: localhost" and sends nothing: expected, not a bug. DEPLOYMENT.md
+  records the dashboard steps (create the site entry, re-run the installation check
+  after deploy).
 - **Measure the one conversion that matters.** Fire a custom event on the primary CTA
   (the demo-booking form submit) and register it as a goal in the analytics dashboard
-  (manual step, documented in DEPLOYMENT.md).
+  (manual step, documented in DEPLOYMENT.md). Call `window.plausible(...)` through a
+  tiny helper that no-ops when the function is absent; the init stub queues calls
+  made before the external script loads, so early events are not lost.
 - **The privacy page must tell the truth.** Whatever runs must be described there
   accurately: which tool, where it is hosted, that it sets no cookies and collects no
   personal data (when that is the case). A stale "no analytics" claim on a site that runs
@@ -521,9 +537,11 @@ company's privacy posture:
     before Phase 8. Verbatim customer quotes are the only exempt hits.
 11. **Metadata and analytics spot-check.** `curl` (or view-source) the homepage and two
     touched pages: assert a `<link rel="canonical">`, `og:title`/`og:description`/
-    `og:image` and `twitter:card` tags, the analytics snippet (production builds only),
-    and no `<img>` without an `alt` attribute. `curl -sI localhost:3000/llms.txt` returns
-    200. Any miss is baseline debt; fix it before Phase 8.
+    `og:image` and `twitter:card` tags, the analytics snippet (production builds only;
+    for Plausible, the `pa-*.js` URL and the inline `window.plausible` init stub, both
+    present in the initial HTML), and no `<img>` without an `alt` attribute.
+    `curl -sI localhost:3000/llms.txt` returns 200. Any miss is baseline debt; fix it
+    before Phase 8.
 
 ## Reporting back
 

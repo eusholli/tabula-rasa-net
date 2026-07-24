@@ -1,9 +1,13 @@
+import Link from "next/link";
 import type { Kpi } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 
 export function KpiCard({ kpi }: { kpi: Kpi }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <Link
+      href={`/kpis/${kpi.key}`}
+      className="block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-300"
+    >
       <div className="text-xs text-gray-500">{kpi.label}</div>
       <div className="mt-1 flex items-baseline justify-between gap-2">
         <span className="text-2xl font-semibold">{kpi.display}</span>
@@ -15,6 +19,6 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
           {kpi.capturedAt ? ` · ${new Date(kpi.capturedAt).toLocaleDateString()}` : ""}
         </div>
       )}
-    </div>
+    </Link>
   );
 }

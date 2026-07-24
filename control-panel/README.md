@@ -10,10 +10,17 @@ sessions** — the `/cmo` skill advises on next steps from the same artifacts an
 here, and the other skills do the work. There is no chat, no agent, no run queue and no
 approval flow in this app, and it makes no LLM calls.
 
+- **Latest CMO briefing**: an executive summary of the newest briefing the cmo skill wrote
+  (flag counts, the status table, the top recommended actions), parsed deterministically
+  from `research/<slug>/cmo/<date>.md`, never LLM-generated; the panel makes no LLM calls.
+  The full report lives at `/cmo`, with past briefings via `?date=YYYY-MM-DD`.
 - **Key performance flags**: GEO citation rates per engine and overall, brand mention rate,
   spec/strategy freshness. Flag language: 🟢 on track / 🟡 watch / 🔴 alert / 🔵 target met.
+  Each card drills down to `/kpis/<key>` (current value, target, flag rule, history).
 - **Artifact status**: per-area freshness and key facts (GEO audit, brand kit, content sweeps,
-  website proof ledger, CMO briefings), computed straight from the files on every poll.
+  website proof ledger, CMO briefings), computed straight from the files on every poll. Each
+  card drills down to `/artifacts/<id>` (per-engine rates and metric history, palette/voice,
+  sweep contents, proof-ledger metadata).
 - **Sync**: the dashboard re-imports artifacts into the metrics projection on every read
   (idempotent file-signature gate); the "Sync now" button forces the same import on demand.
 
@@ -45,11 +52,16 @@ route (`POST /api/sync`) for non-localhost hosts.
 ## How it fits together
 
 ```
-app/            the overview page + API routes (dashboard, sync)
-server/state/   read services: kpis, metrics, artifactStatus, targetsFile
+app/            overview page, /cmo briefing viewer, /artifacts/[id] and /kpis/[key]
+                drill-downs, API routes (dashboard, sync)
+server/state/   read services: kpis, metrics, artifactStatus, artifactDetails,
+                briefing (cmo briefing parser), targetsFile
 server/skills/  artifacts.ts (geo-audit -> metrics parser) + import.ts (the sync)
 server/db/      Drizzle schema, client (WAL), migrate + seed scripts
-components/     StatusBadge, KpiCard, ArtifactCard
+components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd
 ```
+
+All drill-downs are read-only and derived from the artifacts on each request; no schema change
+was needed and the sync stays the only writer.
 
 Invariants live in `../.clinerules/04-control-panel.md`.

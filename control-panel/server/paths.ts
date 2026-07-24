@@ -38,6 +38,7 @@ export const paths = {
   aiReferralReport: research("geo-audit", "ai-referral-report.json"),
   brandKit: research("brand-kit", "brand-kit.json"),
   proofPoints: research("website", "proof-points.md"),
+  cmoDir: research("cmo"),
   kpiTargets: research("kpi-targets.json"),
   gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
   geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),

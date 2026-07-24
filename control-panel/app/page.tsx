@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { ArtifactCard } from "@/components/ArtifactCard";
+import { BriefingSummaryCard } from "@/components/BriefingView";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
 import type { DashboardData, SyncInfo } from "@/lib/types";
@@ -53,6 +54,18 @@ export default function OverviewPage() {
           {busy ? "Syncing…" : "Sync now"}
         </button>
       </div>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold text-gray-700">Latest CMO briefing</h2>
+        {data.briefing ? (
+          <BriefingSummaryCard b={data.briefing} />
+        ) : (
+          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-xs text-gray-500">
+            No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
+            verify-gated briefings to research/&lt;slug&gt;/cmo/.
+          </div>
+        )}
+      </section>
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-700">Key performance flags</h2>

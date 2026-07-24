@@ -30,8 +30,34 @@ export interface SyncInfo {
   syncedAt: string;
 }
 
+// CMO briefing summary (parsed from research/<slug>/cmo/<date>.md; see
+// server/state/briefing.ts). Parsed deterministically, never LLM-generated.
+export interface BriefingStatusRow {
+  metric: string;
+  value: string;
+  target: string;
+  flag: string;
+}
+
+export interface BriefingAction {
+  n: string;
+  action: string;
+  owner: string;
+  cost: string;
+  kill: string;
+}
+
+export interface BriefingSummary {
+  date: string;
+  title: string;
+  statusRows: BriefingStatusRow[];
+  actions: BriefingAction[];
+  flagCounts: Record<string, number>;
+}
+
 export interface DashboardData {
   kpis: Kpi[];
   artifacts: ArtifactStatus[];
+  briefing: BriefingSummary | null;
   sync: SyncInfo;
 }

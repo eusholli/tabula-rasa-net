@@ -9,7 +9,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const NAV = [{ href: "/", label: "Overview" }];
+const NAV = [
+  { href: "/", label: "Overview" },
+  { href: "/cmo", label: "Briefing" },
+];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

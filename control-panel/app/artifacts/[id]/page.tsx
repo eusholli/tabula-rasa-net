@@ -6,8 +6,10 @@ import {
   brandKitDetail,
   contentRadarDetail,
   geoAuditDetail,
+  geoPromptMatrix,
   websiteDetail,
 } from "@/server/state/artifactDetails";
+import type { GeoPromptCell } from "@/server/state/artifactDetails";
 
 export const dynamic = "force-dynamic";
 
@@ -132,6 +134,8 @@ function GeoAuditView() {
         )}
       </Section>
 
+      <GeoPromptsSection />
+
       <Section title="Optional layers">
         <div className="space-y-1">
           {d.layers.map((l) => (
@@ -173,6 +177,161 @@ function GeoAuditView() {
         )}
       </Section>
     </div>
+  );
+}
+
+// --- GEO prompts & responses -------------------------------------------------
+
+function BoolChip({ ok, trueText, falseText }: { ok: boolean; trueText: string; falseText: string }) {
+  return (
+    <span
+      className={`rounded-full border px-2 py-0.5 text-xs ${
+        ok
+          ? "border-green-300 bg-green-50 text-green-800"
+          : "border-red-300 bg-red-50 text-red-700"
+      }`}
+    >
+      {ok ? trueText : falseText}
+    </span>
+  );
+}
+
+function PromptCell({ c }: { c: GeoPromptCell }) {
+  return (
+    <div className="border-t border-gray-100 py-2 first:border-t-0 first:pt-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="w-20 shrink-0 font-mono text-xs font-medium text-gray-700">{c.engine}</span>
+        <BoolChip ok={c.cited} trueText="cited" falseText="not cited" />
+        {c.brandMentioned !== null && (
+          <BoolChip ok={c.brandMentioned} trueText="brand mentioned" falseText="no brand mention" />
+        )}
+        {c.urls.length === 0 && (
+          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+            no sources cited
+          </span>
+        )}
+        {c.competitors.map((name) => (
+          <span
+            key={name}
+            className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-600"
+          >
+            {name}
+          </span>
+        ))}
+        {c.localized === false && <span className="text-xs text-gray-400">region not localized</span>}
+        <span className="ml-auto text-xs text-gray-400">
+          {c.runs} {c.runs === 1 ? "run" : "runs"}
+          {c.timestamp ? ` · latest ${new Date(c.timestamp).toLocaleDateString()}` : ""}
+          {c.model ? ` · ${c.model}` : ""}
+        </span>
+      </div>
+      <details className="mt-1.5">
+        <summary className="cursor-pointer select-none text-xs text-blue-600 hover:underline">
+          response details
+        </summary>
+        <div className="mt-2 space-y-2 rounded-md border border-gray-100 bg-gray-50 p-3">
+          {c.answerExcerpt ? (
+            <p className="text-xs leading-relaxed text-gray-700">
+              {c.answerExcerpt}
+              {c.answerChars !== null && c.answerChars > c.answerExcerpt.length && (
+                <span className="text-gray-400"> … ({c.answerChars.toLocaleString()} chars total)</span>
+              )}
+            </p>
+          ) : (
+            <p className="text-xs italic text-gray-400">
+              No answer excerpt on this row (it predates schema v4); the next sweep records one.
+              Full payloads land in the gitignored raw/ sidecar under research/&lt;slug&gt;/geo-audit/.
+            </p>
+          )}
+          {c.brandMentioned && c.mentionExcerpt && (
+            <blockquote className="border-l-2 border-green-300 pl-3 text-xs italic text-gray-600">
+              “{c.mentionExcerpt}”
+            </blockquote>
+          )}
+          {c.urls.length > 0 ? (
+            <ul className="space-y-0.5">
+              {c.urls.map((u) => {
+                const own = c.ownUrls.includes(u);
+                return (
+                  <li key={u} className="flex flex-wrap items-baseline gap-1.5 text-xs">
+                    <span
+                      className={`break-all font-mono ${own ? "font-semibold text-green-700" : "text-gray-600"}`}
+                    >
+                      {u}
+                    </span>
+                    {own && (
+                      <span className="shrink-0 rounded-full border border-green-300 bg-green-50 px-1.5 py-0.5 text-xs text-green-800">
+                        own domain
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+              {c.extraUrls > 0 && <li className="text-xs text-gray-400">+{c.extraUrls} more</li>}
+            </ul>
+          ) : (
+            <p className="text-xs text-gray-400">The answer cited no sources.</p>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+// The verbatim buyer queries from the sweep matrix and each engine's latest
+// answer: cited or not, brand mention, competitors named, answer excerpt and
+// cited URLs. Server-rendered; expanders are native <details>, no client JS.
+function GeoPromptsSection() {
+  const d = geoPromptMatrix();
+  return (
+    <Section title="Prompts & responses">
+      {d.groups.length === 0 ? (
+        <p className="text-sm text-gray-500">
+          No sweep rows yet. Run a geo-audit sweep in a Cline session.
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 text-xs text-gray-400">
+            {d.stagedQueries !== null
+              ? `${d.stagedQueries} queries staged in the matrix${
+                  d.stagedEngines?.length ? ` (${d.stagedEngines.join(", ")})` : ""
+                } · `
+              : ""}
+            {d.groups.length} queries with answers
+            {d.latestRunAt ? ` · newest row ${new Date(d.latestRunAt).toLocaleString()}` : ""}.
+            Latest result per engine; run counts span the whole append-only log.
+          </p>
+          {d.neverRun.length > 0 && (
+            <p className="mb-3 text-xs text-amber-700">
+              Staged but never answered: {d.neverRun.join(" · ")}
+            </p>
+          )}
+          <div className="space-y-3">
+            {d.groups.map((g) => (
+              <div key={g.queryText} className="rounded-lg border border-gray-200 p-3">
+                <div className="text-sm font-medium text-gray-800">{g.queryText}</div>
+                <div className="mb-2 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-gray-400">
+                  {g.persona && <span>{g.persona}</span>}
+                  {g.stage && <span>· {g.stage}</span>}
+                  {g.region && <span>· {g.region}</span>}
+                  {g.kind && (
+                    <span className="rounded-full border border-gray-300 px-1.5 py-0.5 text-gray-500">
+                      {g.kind}
+                    </span>
+                  )}
+                  <span>
+                    · {g.runs} {g.runs === 1 ? "run" : "runs"} total
+                  </span>
+                </div>
+                {g.cells.map((c) => (
+                  <PromptCell key={c.engine} c={c} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </Section>
   );
 }
 

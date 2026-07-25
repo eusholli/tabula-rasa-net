@@ -56,18 +56,6 @@ export default function OverviewPage() {
       </div>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Latest CMO briefing</h2>
-        {data.briefing ? (
-          <BriefingSummaryCard b={data.briefing} />
-        ) : (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-xs text-gray-500">
-            No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
-            verify-gated briefings to research/&lt;slug&gt;/cmo/.
-          </div>
-        )}
-      </section>
-
-      <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-700">Key performance flags</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {data.kpis.map((k) => (
@@ -87,6 +75,18 @@ export default function OverviewPage() {
             <ArtifactCard key={a.id} a={a} />
           ))}
         </div>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold text-gray-700">Latest CMO briefing</h2>
+        {data.briefing ? (
+          <BriefingSummaryCard b={data.briefing} />
+        ) : (
+          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-xs text-gray-500">
+            No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
+            verify-gated briefings to research/&lt;slug&gt;/cmo/.
+          </div>
+        )}
       </section>
 
       <p className="text-xs text-gray-400">

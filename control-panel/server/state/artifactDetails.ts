@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { REPO_ROOT, paths } from "../paths";
+import { COMPANY_WEBSITE, REPO_ROOT, paths } from "../paths";
 import type { PerfFlag } from "../db/schema";
 import { flagFor, latestMetrics, metricSeries } from "./metrics";
 import { readTargetsFile } from "./targetsFile";
@@ -9,11 +9,35 @@ import { readTargetsFile } from "./targetsFile";
 // read-only and derived from repo artifacts (plus the rebuildable metrics
 // projection for history); the sync stays the only writer.
 
+// citation-report.json is an append-only log whose rows span four schema
+// generations (SKILL.md Phase 5): v1 has only model_used; v2 splits engine/model
+// and adds region_localized; v3 adds query_kind and the mention fields; v4 adds
+// answer_excerpt/answer_chars. Old rows are never migrated, so every field is
+// optional here and readers must tolerate absence.
 interface CitationRow {
   timestamp?: string;
-  model_used?: string;
+  model_used?: string; // v1: "<engine>/<model slug>"
+  engine?: string; // v2+
+  model?: string; // v2+
+  region_localized?: boolean; // v2+
+  persona?: string;
+  pipeline_stage?: string;
+  region?: string;
+  query_text?: string;
+  query_kind?: string; // v3+: "trend" | "exploration"
   citation_success?: boolean;
-  brand_mentioned?: boolean;
+  extracted_urls?: string[];
+  brand_mentioned?: boolean; // v3+
+  mention_excerpt?: string; // v3+
+  competitors_mentioned?: string[]; // v3+
+  answer_excerpt?: string; // v4+
+  answer_chars?: number; // v4+
+}
+
+// Engine name across all row generations (mirrors row_engine() in run_audit.py).
+function rowEngine(r: CitationRow): string {
+  if (r.engine) return r.engine;
+  return (r.model_used ?? "unknown").split("/")[0];
 }
 
 export interface GeoEngineDetail {
@@ -59,7 +83,7 @@ export function geoAuditDetail(): GeoAuditDetail {
     const rows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
     totalRows = rows.length;
     for (const r of rows) {
-      const engine = (r.model_used ?? "unknown").split("/")[0];
+      const engine = rowEngine(r);
       const agg = byEngine.get(engine) ?? { rows: 0, cited: 0, brandRows: 0, brand: 0 };
       agg.rows += 1;
       if (r.citation_success) agg.cited += 1;
@@ -141,6 +165,153 @@ export function geoAuditDetail(): GeoAuditDetail {
     ],
     history,
   };
+}
+
+// --- GEO prompt matrix -------------------------------------------------------
+
+// The verbatim buyer queries being checked and what each engine answered, read
+// straight from the append-only citation report. Full answer text stays in the
+// gitignored raw/ sidecar by design; v4 rows carry a bounded answer_excerpt, so
+// "what did the model say" is visible without parsing provider payloads here.
+export interface GeoPromptCell {
+  engine: string;
+  model: string | null;
+  timestamp: string | null;
+  cited: boolean;
+  urls: string[]; // deduped, capped at URL_CAP
+  extraUrls: number; // how many deduped URLs were cut by the cap
+  ownUrls: string[]; // cited URLs on the company domain (subset of the deduped list)
+  brandMentioned: boolean | null; // null = row predates schema v3
+  mentionExcerpt: string | null;
+  competitors: string[];
+  answerExcerpt: string | null; // null = row predates schema v4
+  answerChars: number | null;
+  localized: boolean | null;
+  runs: number; // rows for this query x engine across the whole log
+}
+
+export interface GeoPromptGroup {
+  queryText: string;
+  persona: string | null;
+  stage: string | null;
+  region: string | null;
+  kind: string | null; // "trend" | "exploration" | null on pre-v3 rows
+  runs: number; // rows for this query across the whole log
+  cells: GeoPromptCell[]; // latest row per engine, engine-sorted
+}
+
+export interface GeoPromptMatrix {
+  groups: GeoPromptGroup[];
+  latestRunAt: string | null;
+  stagedQueries: number | null; // staged matrix size when matrix.json is readable
+  stagedEngines: string[] | null; // engines named in the staged matrix
+  neverRun: string[]; // staged queries with no rows in the log yet
+}
+
+const URL_CAP = 12;
+
+function ownHost(): string | null {
+  try {
+    return new URL(COMPANY_WEBSITE).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+export function geoPromptMatrix(): GeoPromptMatrix {
+  let rows: CitationRow[] = [];
+  if (fs.existsSync(paths.citationReport)) {
+    try {
+      rows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
+    } catch {
+      rows = [];
+    }
+  }
+
+  const host = ownHost();
+  const isOwn = (u: string): boolean => {
+    if (!host) return false;
+    try {
+      const h = new URL(u).hostname.replace(/^www\./, "");
+      return h === host || h.endsWith("." + host);
+    } catch {
+      return false;
+    }
+  };
+
+  const byQuery = new Map<string, CitationRow[]>();
+  let latestRunAt: string | null = null;
+  for (const r of rows) {
+    const q = (r.query_text ?? "").trim();
+    if (!q) continue;
+    byQuery.set(q, [...(byQuery.get(q) ?? []), r]);
+    if (r.timestamp && (!latestRunAt || r.timestamp > latestRunAt)) latestRunAt = r.timestamp;
+  }
+
+  const groups: GeoPromptGroup[] = [...byQuery.entries()].map(([queryText, rs]) => {
+    const byEng = new Map<string, CitationRow[]>();
+    for (const r of rs) byEng.set(rowEngine(r), [...(byEng.get(rowEngine(r)) ?? []), r]);
+    const cells: GeoPromptCell[] = [...byEng.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([engine, ers]) => {
+        const latest = [...ers].sort((a, b) =>
+          (b.timestamp ?? "").localeCompare(a.timestamp ?? ""),
+        )[0];
+        const dedup = [...new Set(latest.extracted_urls ?? [])];
+        return {
+          engine,
+          model: latest.model ?? (latest.model_used?.split("/")[1] || null),
+          timestamp: latest.timestamp ?? null,
+          cited: Boolean(latest.citation_success),
+          urls: dedup.slice(0, URL_CAP),
+          extraUrls: Math.max(0, dedup.length - URL_CAP),
+          ownUrls: dedup.filter(isOwn),
+          brandMentioned: typeof latest.brand_mentioned === "boolean" ? latest.brand_mentioned : null,
+          mentionExcerpt: latest.mention_excerpt || null,
+          competitors: latest.competitors_mentioned ?? [],
+          answerExcerpt: latest.answer_excerpt || null,
+          answerChars: typeof latest.answer_chars === "number" ? latest.answer_chars : null,
+          localized: typeof latest.region_localized === "boolean" ? latest.region_localized : null,
+          runs: ers.length,
+        };
+      });
+    const newest = [...rs].sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? ""))[0];
+    return {
+      queryText,
+      persona: newest.persona ?? null,
+      stage: newest.pipeline_stage ?? null,
+      region: newest.region ?? null,
+      kind: newest.query_kind ?? null,
+      runs: rs.length,
+      cells,
+    };
+  });
+  groups.sort(
+    (a, b) => (a.stage ?? "").localeCompare(b.stage ?? "") || a.queryText.localeCompare(b.queryText),
+  );
+
+  // The staged matrix is a regenerable, gitignored work intermediate; read it
+  // when present for coverage context, degrade silently when not.
+  let stagedQueries: number | null = null;
+  let stagedEngines: string[] | null = null;
+  let neverRun: string[] = [];
+  if (fs.existsSync(paths.geoMatrix)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(paths.geoMatrix, "utf8")) as {
+        engines?: string[];
+        queries?: { query_text?: string }[];
+      };
+      const qs = (m.queries ?? []).map((q) => (q.query_text ?? "").trim()).filter(Boolean);
+      stagedQueries = qs.length;
+      stagedEngines = (m.engines ?? []).filter(Boolean);
+      neverRun = qs.filter((q) => !byQuery.has(q));
+    } catch {
+      stagedQueries = null;
+      stagedEngines = null;
+    }
+  }
+
+  return { groups, latestRunAt, stagedQueries, stagedEngines, neverRun };
 }
 
 // --- Brand kit -------------------------------------------------------------

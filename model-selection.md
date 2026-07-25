@@ -1,0 +1,153 @@
+# Model and effort selection for the marketing skills
+
+> Advisory note, written and price-checked 2026-07-25. Recheck quarterly, after any provider
+> price change, and on 2026-08-31 when the Claude Sonnet 5 introductory rate ends [S1]. This is
+> a reference note, not a skill artifact: no skill regenerates it. Citations resolve against the
+> Source Ledger at the bottom.
+
+## Recommendation
+
+Run all eight skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in three places:
+
+1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates): Claude Opus 5
+   at `--thinking high`. These sessions are short and infrequent, the model's judgment is the
+   deliverable, and a positioning mistake costs more than the token premium.
+2. **Mechanical sessions** (`update-check`, routine `geo-audit` summary reads): DeepSeek
+   v4-flash at `--thinking low`, with Qwen3-Coder-Flash or Claude Haiku 4.5 as equivalents. No
+   prose quality is required, so the cheapest reliable model wins.
+3. **`website-builder` stuck loops**: after two failed build/fix cycles on the same error,
+   escalate to Kimi K3 with an explicit effort setting (its default is maximum effort, see
+   Deviation rules) or to Opus 5 at `--thinking high`. Kimi K2.7 Code is the budget option.
+
+Example invocations (confirm the exact model IDs in Cline's model picker):
+
+```bash
+cline -m anthropic/claude-opus-5 --thinking high    # judgment session
+cline -m deepseek/deepseek-v4-flash --thinking low  # mechanical session
+cline                                                # default: Sonnet 5, medium
+```
+
+## Why a mid-tier model is enough here
+
+This repo is engineered so a mid-tier model succeeds:
+
+1. **Bulk I/O never reaches the model.** `gtm.py` fetches, caches and prints bounded digests; the first harvest put ~61.7K raw tokens on disk and ~2.6K into context, a 23.7x reduction [Inferred] (.clinerules/01-project.md). Context overload is how mid-tier models fail, and the architecture removes it.
+2. **`verify` is an objective gate.** The failure modes that separate good from great models on
+   this work (dangling citations, untagged statistics, slop vocabulary) are exactly what
+   `gtm.py verify` catches mechanically. A weak draft becomes a fixable verify failure, not
+   silent document rot. You are buying first-time-right rate, not correctness insurance.
+3. **Skills are debate sessions with a human in the loop.** Strategic misjudgments get caught in
+   conversation, so paying premium prices as judgment insurance is redundant except where the
+   judgment itself is the product (`strategy`).
+
+## Prices, verified 2026-07-25
+
+Per million tokens, USD. "Cache" is the cache-hit/read price where the provider publishes one.
+
+| Model | Input | Output | Cache | Notes |
+|---|---|---|---|---|
+| Claude Fable 5 | $10 | $50 | $1 | Anthropic's most capable; overkill for this repo [S1] |
+| Claude Opus 5 | $5 | $25 | $0.50 | Judgment tier; effort defaults to high at the API level [S1][S2] |
+| Claude Sonnet 5 | $2 intro (ends 2026-08-31), then $3 | $10, then $15 | $0.20, then $0.30 | The default for all skills [S1] |
+| Claude Haiku 4.5 | $1 | $5 | $0.10 | Mechanical tier [S1] |
+| DeepSeek v4-flash | $0.14 | $0.28 | $0.003 | 1M context; thinking mode on by default [S3] |
+| DeepSeek v4-pro | $0.44 | $0.87 | $0.004 | [S3] |
+| OpenAI gpt-5.3-codex | $1.75 | $14 | $0.175 | Coding specialist; flagship GPT-5.6 table not extractable [S4] |
+| Kimi K3 | $3 | $15 | $0.30 | 1M context; always reasons; effort low/high/max, default max [S5][S7] |
+| Kimi K2.7 Code | $0.95 | $4 | $0.19 | 256k context, multimodal, coding-focused [S6] |
+| Qwen3.6-Max-preview | $1.3 (up to 128K), $2 (128-256K) | $7.8, then $12 | discount | Preview ID, already superseded by 3.7-Max [S8] |
+| Qwen3.7-Max | $2.5 | $7.5 | discount | 1M context; limited-time half price on the base model ID [S8] |
+| Qwen3-Coder-Plus | $1 (up to 32K), rising to $6 at 1M | $5, rising to $60 | discount | Steep tiering above 256K input [S8] |
+| Qwen3-Coder-Flash | $0.3 (up to 32K) | $1.5 | discount | Haiku-band mechanical option [S8] |
+| Gemini 3.x (3.6 Flash, 3.5 Flash, 3.5 Flash-Lite, 3.1 Pro) | not extractable | not extractable | | Free tier exists; check the pricing page before use [S12][S13] |
+
+## Model and effort per skill
+
+| Skill | Default model | Effort | Escalation / budget option | Why |
+|---|---|---|---|---|
+| update-check | DeepSeek v4-flash | low | Qwen3-Coder-Flash, Haiku 4.5 | Mechanical digest reading |
+| geo-audit | Sonnet 5 | low/medium | Qwen3-Coder-Flash for `--summarize` reads | Scripts make the API calls; the model reads JSON and argues noise vs trend |
+| brand-kit | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |
+| content-radar | Sonnet 5 | medium | none | Prose must pass the style gate; cheap models cost more in retry loops |
+| cmo | Sonnet 5 | medium | Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate |
+| company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
+| strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
+| website-builder | Sonnet 5 | medium | Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the eight: build, lint and Playwright loops on pinned Next 16 |
+
+## Deviation rules
+
+1. **Escalate, do not grind.** After two consecutive failed build/fix cycles on the same error,
+   switch model rather than retry. Ten mid-tier iterations cost more than one premium pass
+   [Inferred].
+2. **The Kimi K3 effort trap.** K3 always reasons and defaults to `max` effort, so an
+   unconfigured session silently buys maximum reasoning at the $15 output rate [S5][S7]. Set
+   `--thinking` (or the provider's effort field) explicitly on every K3 session.
+3. **Cheap models for prose are a false economy.** Drafts from budget models trip the style
+   gate more often, and every verify-fail round trip costs tokens and review time [Inferred].
+   For mechanical passes there is no prose to degrade, so the saving is real; for deliverable
+   English it is not.
+4. **Data residency.** If the managed company has data-protection obligations (an EU company,
+   for example), remember that `company_specification.md` contains strategy internals. Qwen
+   runs on Alibaba Cloud's international scope (Singapore; Frankfurt for some models) and Kimi
+   is Moonshot AI (Beijing) [S8][S5]. Keep spec and strategy sessions on a provider whose data
+   terms you have reviewed. The budget providers are fine for public-web-derived artifacts:
+   brand-kit, geo-audit summaries, dependency digests.
+5. **Cross-vendor second opinions.** For strategy debates, a challenger run on Qwen3.7-Max
+   carries the lowest flagship-class output price in the table above and reduces single-vendor
+   blind spots [S8][S10].
+
+## How effort levels work
+
+- Cline CLI exposes `--thinking none|low|medium|high|xhigh`, default `medium` [S9].
+- Effort changes how many reasoning tokens you buy, not the per-token rate. Reasoning tokens
+  bill as output tokens, so `high` and `xhigh` multiply output spend [S9][S7].
+- Anthropic defaults effort to high on Opus 5 and Sonnet 5 at the API level; Cline's flag
+  controls the level in CLI sessions, so the medium default holds here [S2][S9].
+- Kimi K3 has its own `reasoning_effort` field: `low`, `high`, `max`, default `max` [S7].
+- Qwen3 models offer thinking and non-thinking modes at the same token rates [S8].
+- Practical mapping: `low` for mechanical reads, `medium` for drafting and analysis, `high` for
+  decisions, `xhigh` effectively never, since the verify gate already covers what extra
+  reasoning would catch on document work [Inferred].
+
+## Alternatives considered
+
+1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
+2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on six of the eight skills, because the gates define quality here [Inferred].
+4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
+
+## Cost levers bigger than model choice
+
+1. **Honor the architecture.** The most expensive habit available is pasting cache pages or full
+   JSON reports into context instead of reading digests. The measured 23.7x reduction from the first harvest dwarfs any per-token price difference between these models [Inferred] (.clinerules/01-project.md).
+2. **Use the prompt cache.** Spec-debate sessions re-read the same long documents; Anthropic cache reads bill at 10% of the input price, and Kimi and Qwen publish similar discounts [S1][S5][S8]. One long session beats five fresh ones for `company-spec` work.
+3. **Watch `geo-audit`'s external spend.** Its provider web-search calls carry their own tool fees: OpenAI web search is $10 per 1k calls plus content tokens, and Gemini grounding is $14 per 1k queries after the free allowance [S4][S12]. On a full persona/stage/region matrix those fees can exceed the Cline session's own token cost. The matrix size is the knob.
+
+## Caveats and recheck triggers
+
+- Prices are point-in-time (2026-07-25) and move often. The Sonnet 5 introductory rate ends
+  2026-08-31 [S1]; Qwen promotions and preview IDs change without notice [S8].
+- Two tables resisted extraction: OpenAI's flagship GPT-5.6 text pricing and the Gemini 3.x
+  table. Only gpt-5.3-codex is verified for OpenAI in this note [S4][S12].
+- qwen3.6-max-preview is a preview model already superseded by qwen3.7-max. Do not build habits
+  on preview IDs [S8].
+- This note advises; it does not gate. If a session feels price-sensitive, recheck the Source
+  Ledger URLs before acting on these numbers.
+
+## Source Ledger
+
+| ID | Source | URL | Retrieved |
+|---|---|---|---|
+| S1 | Anthropic API pricing (Claude model table) | https://docs.anthropic.com/en/docs/about-claude/pricing | 2026-07-25 |
+| S2 | Anthropic models overview (effort defaults) | https://docs.anthropic.com/en/docs/about-claude/models/overview | 2026-07-25 |
+| S3 | DeepSeek models and pricing | https://api-docs.deepseek.com/quick_start/pricing | 2026-07-25 |
+| S4 | OpenAI API pricing | https://platform.openai.com/docs/pricing | 2026-07-25 |
+| S5 | Kimi K3 pricing | https://platform.kimi.ai/docs/pricing/chat-k3.md | 2026-07-25 |
+| S6 | Kimi K2.7 Code pricing | https://platform.kimi.ai/docs/pricing/chat-k27-code.md | 2026-07-25 |
+| S7 | Kimi reasoning effort field | https://platform.kimi.ai/docs/guide/use-reasoning-effort.md | 2026-07-25 |
+| S8 | Alibaba Cloud Model Studio pricing (Qwen) | https://www.alibabacloud.com/help/en/model-studio/billing-for-model-studio | 2026-07-25 |
+| S9 | Cline CLI reference (--thinking, --config, --model) | https://docs.cline.bot/cli/cli-reference.md | 2026-07-25 |
+| S10 | Cline model orchestration patterns | https://docs.cline.bot/cli/samples/model-orchestration.md | 2026-07-25 |
+| S11 | Cline provider and ClinePass | https://docs.cline.bot/getting-started/cline-provider.md | 2026-07-25 |
+| S12 | Gemini API pricing | https://ai.google.dev/gemini-api/docs/pricing | 2026-07-25 |
+| S13 | Gemini models list | https://ai.google.dev/gemini-api/docs/models | 2026-07-25 |

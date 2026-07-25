@@ -140,6 +140,14 @@ def text_excerpt(text: str, width: int = 200) -> str:
     return " ".join(text.split())[:width]
 
 
+def answer_excerpt(text: str, width: int = 500) -> str:
+    """The head of the normalized answer text, whitespace-collapsed and bounded to
+    `width` chars. Committed to citation-report.json (schema v4) so downstream readers
+    (dashboard, control panel) can show what an engine actually answered without
+    re-parsing the gitignored raw/ sidecar; full payloads still live only there."""
+    return " ".join(text.split())[:width]
+
+
 @dataclass(frozen=True)
 class Competitor:
     name: str
@@ -496,6 +504,8 @@ def run_sweep(client: httpx.Client, active: list[ResolvedEngine], queries: list[
                 "mention_excerpt": (mention_excerpt(parsed.text, brand_aliases)
                                     if brand_hits else ""),
                 "competitors_mentioned": comp_hits,
+                "answer_excerpt": answer_excerpt(parsed.text),
+                "answer_chars": len(parsed.text),
             })
             time.sleep(0.3)
 

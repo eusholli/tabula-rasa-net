@@ -181,9 +181,12 @@ domain — this logic is shared and provider-agnostic, applied identically after
 
 The same pass scores the answer text (schema v3): `brand_mentioned`, a bounded `mention_excerpt`
 (the first sentence naming the brand: the framing worth reading run over run), and
-`competitors_mentioned` from the Phase 1 table. Full raw responses never enter the committed
-report or the model's context: they land in a gitignored sidecar `<output dir>/raw/<run>.json`,
-so a later belief-reading pass costs zero re-calls and zero tokens.
+`competitors_mentioned` from the Phase 1 table. Schema v4 also commits a bounded `answer_excerpt`
+(the first ~500 chars of the answer, whitespace-collapsed) plus `answer_chars` (its full length),
+so downstream readers can show what an engine answered without touching the raw sidecar. Full raw
+responses never enter the committed report or the model's context: they land in a gitignored
+sidecar `<output dir>/raw/<run>.json`, so a later belief-reading pass costs zero re-calls and
+zero tokens.
 
 ## Phase 5 — Write dashboard-ready output
 
@@ -210,15 +213,18 @@ Each new entry in the JSON array must match exactly:
   "extracted_urls": ["https://..."],
   "brand_mentioned": true,
   "mention_excerpt": "<first sentence naming the brand, bounded>",
-  "competitors_mentioned": ["Contoso", "Fabrikam"]
+  "competitors_mentioned": ["Contoso", "Fabrikam"],
+  "answer_excerpt": "<first ~500 chars of the answer text, whitespace-collapsed>",
+  "answer_chars": 2317
 }
 ```
 
 **Schema note:** the v2 shape replaced the single `"model_used": "<openrouter slug>"` field with
 separate `engine`/`model` fields plus `region_localized`; v3 adds `query_kind`, `brand_mentioned`,
-`mention_excerpt` and `competitors_mentioned`. This is an append-only historical log, not
+`mention_excerpt` and `competitors_mentioned`; v4 adds `answer_excerpt` and `answer_chars`. This
+is an append-only historical log, not
 a regenerable intermediate — old rows are never migrated, so a downstream reader (dashboard, script)
-needs to handle all three generations coexisting in the same file. Unlike `research/*/work/`, this
+needs to handle all four generations coexisting in the same file. Unlike `research/*/work/`, this
 file is not gitignored. Two append-only siblings live in the same directory: `belief-report.json`
 (one record per probe × engine: persona, region, and per-turn brand/competitor/routing excerpts)
 and `ai-referral-report.json` (one Plausible summary row per run). The `raw/` sidecar holding full

@@ -18,6 +18,15 @@ working tree.
 
 ## Recent changes
 
+- **Model/effort advisory ported (2026-07-25):** `model-selection.md` at repo root, from the
+  ng-voice instance (its data-residency rule generalized to "the managed company"; no other
+  diff). Per-skill Cline model + `--thinking` guidance: Sonnet 5 medium default, Opus 5 high
+  for strategy/spec debates, DeepSeek v4-flash low for mechanical runs, Kimi K3 as
+  website-builder escalation (its effort defaults to max; set explicitly), Qwen3.7-Max as
+  cross-vendor challenger. Prices verified 2026-07-25; recheck 2026-08-31 (Sonnet 5 intro rate
+  ends). `verify --file` green instance-side; cannot run in the template (no spec in working
+  tree).
+
 - **website-builder proof-ledger doctrine ported (2026-07-20):** cherry-pick `d7011e5`→`6810a42`
   from the ng-voice instance. Proof points are now recorded in
   `research/<slug>/website/proof-points.md` (internal, refreshed in place each run, gated with

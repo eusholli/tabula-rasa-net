@@ -30,3 +30,6 @@ control-panel/data/
 control-panel/.env
 control-panel/.env.local
 control-panel/.env.*.local
+
+# Playwright MCP scratch (snapshots/screenshots written to cwd)
+.playwright-mcp/

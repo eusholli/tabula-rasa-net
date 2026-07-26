@@ -2,11 +2,11 @@
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for six Cline skills that share one engine**
+`mkt-agents` is not an application — it is a **host for nine Cline skills that share one engine**
 (`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
 template repo*, cloned once per managed company; company data never enters this repo's history.
 
-## The six skills (`.cline/skills/`)
+## The nine skills (`.cline/skills/`)
 
 1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
    debated and revised with the user session over session (never regenerated from scratch).
@@ -23,8 +23,16 @@ template repo*, cloned once per managed company; company data never enters this 
    live website into `research/<slug>/brand-kit/`.
 6. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
    (git-native CMS, no DB) in `website/`, from the spec's positioning and brand-kit's look and feel.
+7. **update-check** — watches every external dependency for drift; proposes, never auto-upgrades.
+8. **cmo** — advises what to do next from the same artifacts the control panel displays.
+9. **wiki** — the research knowledge base: an Obsidian vault at `research/<slug>/wiki/`
+   (Karpathy LLM-wiki pattern). The user curates sources into `raw/`; the skill ingests them into
+   interlinked source/people/company/theme/concept pages ranked against the spec-derived interest
+   lens, with a follow-watchlist and theme pages tracking the latest discussions.
 
-All six are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation.
+All nine are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
+with one scheduled exception that is not a skill run: a per-instance launchd job fires `gtm.py
+wiki-scan --notify` at 07:00 local (deterministic preprocessing only; synthesis stays in sessions).
 
 ## Core requirements
 

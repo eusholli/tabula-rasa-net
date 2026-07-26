@@ -18,6 +18,22 @@ working tree.
 
 ## Recent changes
 
+- **Ninth skill `wiki` built (2026-07-26):** the research knowledge base, implementing the
+  Karpathy LLM-wiki pattern (user's `llm-wiki.md` brief) as an Obsidian vault at
+  `research/<slug>/wiki/` per company instance. New: `gtm.py` commands `wiki-scan` (hash +
+  extract raw/ into `wiki/work/` queue; `--notify` for launchd), `wiki-sweep` (HN/Reddit/
+  competitor-change candidates, lens-ranked, approval-gated via `raw/inbox/`), `wiki-inbox`;
+  `.cline/shared/references/wiki-schema.md` (vault conventions, templates, lint checklist);
+  `.cline/skills/wiki/SKILL.md` (bootstrap/ingest/sweep/query/lint phases, interest lens
+  derived from spec + strategy); `install-wiki-scan.sh` (per-instance 0700 launchd job —
+  the repo's one scheduled exception, deterministic only, no API calls, no page writes).
+  Design decisions from the user: per-instance vault; Tier-1 automation now (queue + notify),
+  Tier-2 headless ingest deferred ~10 supervised ingests; corpus + approval-inbox sourcing;
+  md/txt/HTML/PDF/images; wiki-native wikilink citations, lint instead of verify-gate;
+  gated docs cite the source page's original URL via the spec ledger. Other skills read the
+  vault index-first from their Phase 1 (company-spec, content-radar, strategy, cmo updated).
+  `pypdf>=4` added to PEP 723 + dependencies.json; `.gitignore.company` gains
+  `research/*/wiki/work/`. README/rules/model-selection/memory-bank updated to nine skills.
 - **Cline global custom instructions moved into the repo (2026-07-26):** new
   `.clinerules/05-custom-instructions.md` holds the three blocks that lived in
   `~/Documents/Cline/Rules/custom_instructions.md` (machine-global): the "ignore line-too-long

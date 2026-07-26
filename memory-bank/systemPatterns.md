@@ -17,8 +17,17 @@ company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
                           →  research/content/<date>/ (+ latest symlink)     [content-radar]
                           →  research/<slug>/brand-kit/brand-kit.json        [brand-kit]
                           →  research/<slug>/geo-audit/citation-report.json  [geo-audit, append-only]
+                          →  research/<slug>/wiki/                           [wiki: Obsidian vault;
+                             raw/ sources + maintained pages; wiki/work/ gitignored]
                           →  website/                                        [website-builder]
 ```
+
+The wiki inverts the usual direction for research: sources flow IN from the user's raw/ drops
+(and an approval-gated sweep inbox), the skill maintains the pages, and the other skills read it
+index-first. Its conventions live in `.cline/shared/references/wiki-schema.md`; its bulk I/O in
+`gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox`. A per-instance launchd job runs `wiki-scan` at 0700
+local — deterministic preprocessing only, the repo's one scheduled exception; synthesis stays
+interactive (`.cline/skills/wiki/install-wiki-scan.sh`).
 
 **Source Ledger coupling:** every document's `[S#]` citations resolve against a ledger —
 `company_specification.md` embeds its own; drafts fall back to it. New sources are appended to the

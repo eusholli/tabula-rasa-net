@@ -4,7 +4,11 @@
 
 - **Python 3.12**, run via **`uv run`** with PEP 723 inline dependency metadata — no venv, no
   `pip install`, no `requirements.txt`.
-- `gtm.py` deps: `httpx` + `trafilatura` (fetch/extract), plus optional search/Reddit APIs.
+- `gtm.py` deps: `httpx` + `trafilatura` (fetch/extract), `selectolax`, `pyyaml`, `pypdf`
+  (wiki-scan PDF extraction), plus optional search/Reddit APIs.
+- `gtm.py` wiki commands: `wiki-scan` (hash + extract `research/<slug>/wiki/raw/` into
+  `wiki/work/` queue; `--notify` for the 0700 launchd job), `wiki-sweep` (HN/Reddit/competitor
+  candidates, lens-ranked, manual only), `wiki-inbox` (approved candidates → `raw/inbox/`).
 - `brand-kit/extract_brand.py`: CSS/HTML parsing + Pillow pixel-sampling; no LLM calls.
 - `geo-audit/run_audit.py`: provider API dispatch (Anthropic/OpenAI/Google/Perplexity), each
   independently optional by key; bounded digest to stdout, raw payloads stay in script files.

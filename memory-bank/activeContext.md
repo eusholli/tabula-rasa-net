@@ -18,6 +18,16 @@ working tree.
 
 ## Recent changes
 
+- **Cline global custom instructions moved into the repo (2026-07-26):** new
+  `.clinerules/05-custom-instructions.md` holds the three blocks that lived in
+  `~/Documents/Cline/Rules/custom_instructions.md` (machine-global): the "ignore line-too-long
+  formatting errors" rule, a new chat-concision rule (added same day; protects plans, analyses,
+  debates, memory-bank updates and all file contents from compression, defers to repo writing
+  rules and `verify`), and the verbatim memory-bank workflow block. The global file is now a
+  one-line pointer. Motivation: any fresh clone on any machine now reproduces the full working
+  system; these behaviors no longer apply to the user's other repos. Also same day: evaluated
+  the caveman skill (github.com/JuliusBrussee/caveman) for token savings and recommended
+  against it; the concision rule is the adopted alternative. User to commit the new rules file.
 - **README gained a skills-usage guide (2026-07-25):** new section "Using the skills: order,
   dependencies, and the iteration loop" (between instance creation and commit discipline):
   dependency table (who reads/writes what), first-run order on a fresh instance

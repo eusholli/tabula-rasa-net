@@ -81,6 +81,78 @@ Notes:
 - The first `uv run` auto-installs `gtm.py`'s dependencies (PEP 723 inline metadata; needs uv and
   Python 3.12+). No venv, no `pip install`.
 
+## Using the skills: order, dependencies, and the iteration loop
+
+All eight skills are manually invoked (Cline skill matching or `/skill-name`); nothing runs on a
+timer. The order below is not arbitrary — each skill reads what the earlier ones wrote.
+
+### What depends on what
+
+| Skill | Reads (**bold** = hard requirement) | Produces |
+|---|---|---|
+| company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger |
+| strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
+| brand-kit | **a live website URL** (explicit, or the spec's `website:` frontmatter); cross-references spec §2/§6 | `research/<slug>/brand-kit/` |
+| website-builder | **`company_specification.md`**, `strategy.md` when present (direction of record), `brand-kit.json` (look and feel) | `website/`, `research/<slug>/website/proof-points.md` |
+| content-radar | **`company_specification.md`**, `strategy.md` first when present | dated findings + drafts under `research/content/<date>/` |
+| geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
+| cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
+| update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
+
+The short version: **company-spec and strategy are the foundation** (evidence first, then
+decisions). brand-kit, website-builder, content-radar and geo-audit are the **execution layer**
+that consumes both. cmo is the **advisory layer** that reads everything once it exists.
+update-check maintains the engine itself and is independent of company data.
+
+### First run on a fresh instance
+
+After the clone setup above (instance mode committed, spec scaffolded):
+
+1. **company-spec** — the bootstrap interview fills in the spec. This is the long session; it ends
+   with `gtm.py verify` green and the "Initial company specification" commit. Everything else is
+   blocked until this exists.
+2. **strategy** — commits the category, positioning, message house, website direction and the §4
+   GEO/SEO target queries the measurement skills use. Requires step 1.
+3. **brand-kit** — snapshots visual identity and voice from your *current* live site. Feeds the
+   build in step 4.
+4. **website-builder** — builds and iterates the new site locally from strategy + spec + brand-kit.
+5. **geo-audit** — first citation sweep. It audits the *public* domain, so it can run as early as
+   step 2 to baseline current visibility before the new site ships. One run is a snapshot; trend
+   claims need 3+ runs of the same frozen query spine.
+6. **content-radar** — first sweep and drafts against the committed message house.
+7. **cmo** — first briefing, once the artifacts above exist. If `kpi-targets.json` is missing it
+   says so and treats metrics as informational (no flags); create it then — the briefing proposes
+   targets — so the control panel and cmo compute flags from the same file.
+
+Steps 3, 5 and 6 depend only on steps 1–2, not on each other — order them as you like. But run
+brand-kit before website-builder (the build needs a look and feel), and run geo-audit before the
+new site ships if you want a before/after baseline. update-check has no company dependency: run it
+weekly from day one.
+
+### Iterating: the standing loop
+
+Steady state is a cycle: **spec** (what is true) → **strategy** (what we commit to) →
+**execution** (website-builder, content-radar) → **measurement** (geo-audit, control panel) →
+**priorities** (cmo) → and the briefing's findings feed the next **spec** debate.
+
+| Trigger | What to rerun, in order |
+|---|---|
+| Weekly, while the category is young | company-spec revisit (one debated section); update-check |
+| `gtm.py diff` shows competitor pages changed | company-spec §7 touch-up; strategy revisit if an assumption broke; content-radar if there is a gap to answer |
+| `strategy.md` revised | website-builder and content-radar execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
+| New site ships or a redesign lands | brand-kit refresh against the live domain, then geo-audit to measure citation movement |
+| Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
+| Quarterly, once the category settles | full company-spec + strategy revisit |
+
+Two rules of thumb:
+
+- **Never execute against stale decisions.** When `strategy.md` changes, rerun the execution
+  skills before measuring again, or geo-audit measures a site and content that no longer say what
+  you committed to.
+- **The dashboard and cmo never diverge by construction** — both read the same artifacts and
+  `kpi-targets.json`. Use the control panel for a glance between sessions; use cmo for the debate
+  about what to do next.
+
 ## Working in an instance: commit discipline
 
 - **Company data** (`company_specification.md`, `strategy.md`, `research/`, `website/`, content

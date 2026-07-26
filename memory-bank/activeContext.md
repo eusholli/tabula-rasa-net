@@ -18,6 +18,12 @@ working tree.
 
 ## Recent changes
 
+- **README gained a skills-usage guide (2026-07-25):** new section "Using the skills: order,
+  dependencies, and the iteration loop" (between instance creation and commit discipline):
+  dependency table (who reads/writes what), first-run order on a fresh instance
+  (company-spec → strategy → brand-kit → website-builder, with geo-audit/content-radar/cmo after),
+  and a trigger-based iteration table (weekly/monthly/quarterly cadences + event-driven reruns).
+  Content verified against all eight SKILL.md files.
 - **Model/effort advisory ported (2026-07-25):** `model-selection.md` at repo root, from the
   ng-voice instance (its data-residency rule generalized to "the managed company"; no other
   diff). Per-skill Cline model + `--thinking` guidance: Sonnet 5 medium default, Opus 5 high

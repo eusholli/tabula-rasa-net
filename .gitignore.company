@@ -12,6 +12,9 @@
 # gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
 research/.cache/
 research/*/work/
+# wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
+# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked
+research/*/wiki/work/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
 

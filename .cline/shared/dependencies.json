@@ -82,6 +82,13 @@
       "on_drift": "Report only; same policy as httpx."
     },
     {
+      "name": "pypdf",
+      "type": "pypi",
+      "current": ">=4.0 (gtm.py, wiki-scan PDF extraction)",
+      "check": "GET https://pypi.org/pypi/pypdf/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
       "name": "Pillow",
       "type": "pypi",
       "current": ">=10.0 (brand-kit/extract_brand.py)",

@@ -42,7 +42,11 @@ line of `strategy.md` exists because you and the user debated it *this session*.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
    (always), `.cline/shared/references/writing-style.md` (always: governs every line of
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
-   `buyer-questions.md` (Phases 4–5).
+   `buyer-questions.md` (Phases 4–5). If a research wiki exists at
+   `research/<slug>/wiki/index.md`, read the index and drill into pages relevant to the
+   session's scope; it is the pre-digested research layer. Facts cited from it still enter
+   `strategy.md` via rule 1 of the evidence/decision split: cite the original source the
+   wiki's source page records (appended to the spec's ledger first), never the wiki page.
 3. Branch:
    - **Bootstrap** — no `strategy.md` yet: run Phases 1–7 in order.
    - **Revisit** — `strategy.md` exists: read it in full, plus the interview archive (at

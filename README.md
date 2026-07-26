@@ -1,6 +1,6 @@
 # mkt-agents
 
-An agentic marketing team for a single tech company, built as eight [Cline](https://cline.bot)
+An agentic marketing team for a single tech company, built as nine [Cline](https://cline.bot)
 skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -14,6 +14,9 @@ skills sharing one engine (`.cline/shared/scripts/gtm.py`):
   for drift and proposes follow-ups; run it weekly or whenever
 - **cmo** — advises what to do next from the same status the control panel displays (shared
   artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
+- **wiki** — maintains the research knowledge base: an Obsidian vault at
+  `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
+  current who to follow and what the category is discussing, all driven by the spec's lens
 
 **This repo is the generic template.** It is cloned once per managed company; each clone becomes
 that company's own repo. Company data never enters this template's history — the `.gitignore`
@@ -83,8 +86,10 @@ Notes:
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All eight skills are manually invoked (Cline skill matching or `/skill-name`); nothing runs on a
-timer. The order below is not arbitrary — each skill reads what the earlier ones wrote.
+All nine skills are manually invoked (Cline skill matching or `/skill-name`); nothing runs on a
+timer. The one scheduled exception is the wiki's 0700 `wiki-scan` launchd job: deterministic
+local preprocessing (no API calls, no page writes), never a skill run — synthesis stays in
+sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
 
 ### What depends on what
 
@@ -97,12 +102,15 @@ timer. The order below is not arbitrary — each skill reads what the earlier on
 | content-radar | **`company_specification.md`**, `strategy.md` first when present | dated findings + drafts under `research/content/<date>/` |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
+| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme pages) |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
 decisions). brand-kit, website-builder, content-radar and geo-audit are the **execution layer**
 that consumes both. cmo is the **advisory layer** that reads everything once it exists.
-update-check maintains the engine itself and is independent of company data.
+wiki is the **research layer** the other skills read: your clipped sources become a
+maintained, cross-referenced knowledge base. update-check maintains the engine itself and
+is independent of company data.
 
 ### First run on a fresh instance
 
@@ -127,7 +135,8 @@ After the clone setup above (instance mode committed, spec scaffolded):
 Steps 3, 5 and 6 depend only on steps 1–2, not on each other — order them as you like. But run
 brand-kit before website-builder (the build needs a look and feel), and run geo-audit before the
 new site ships if you want a before/after baseline. update-check has no company dependency: run it
-weekly from day one.
+weekly from day one. wiki has only a spec dependency: bootstrap the vault any time after step 1
+and it starts compounding from the sources you clip.
 
 ### Iterating: the standing loop
 
@@ -143,6 +152,7 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 | New site ships or a redesign lands | brand-kit refresh against the live domain, then geo-audit to measure citation movement |
 | Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
 | Quarterly, once the category settles | full company-spec + strategy revisit |
+| Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
 
 Two rules of thumb:
 

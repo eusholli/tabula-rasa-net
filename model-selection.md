@@ -7,7 +7,7 @@
 
 ## Recommendation
 
-Run all eight skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in three places:
+Run all nine skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places:
 
 1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates): Claude Opus 5
    at `--thinking high`. These sessions are short and infrequent, the model's judgment is the
@@ -18,6 +18,9 @@ Run all eight skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in t
 3. **`website-builder` stuck loops**: after two failed build/fix cycles on the same error,
    escalate to Kimi K3 with an explicit effort setting (its default is maximum effort, see
    Deviation rules) or to Opus 5 at `--thinking high`. Kimi K2.7 Code is the budget option.
+4. **`wiki` lint sweeps**: DeepSeek v4-flash at `--thinking low`, same as the other mechanical
+   sessions. Keep ingest sessions on the default: cross-referencing quality is the product,
+   and an image in the queue pins the session to a vision-capable model either way [Inferred].
 
 Example invocations (confirm the exact model IDs in Cline's model picker):
 
@@ -113,7 +116,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on six of the eight skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the nine skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice

@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for eight Cline skills that share one
+`mkt-agents` is not an application — it is a **host for nine Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -54,10 +54,22 @@ engine**, built permanently around a single focus company:
   only (never the control-panel database), mirrors the dashboard's flags from the shared
   `research/<slug>/kpi-targets.json`, debates priorities with the user, and writes a dated,
   verify-gated briefing to `research/<slug>/cmo/`.
+- **`wiki`** (`.cline/skills/wiki/`) maintains the research knowledge base: an Obsidian vault
+  at `research/<slug>/wiki/` implementing the Karpathy LLM-wiki pattern. The user curates
+  sources into `raw/` (clips, PDFs, images); the skill ingests them into interlinked source,
+  people, company, theme and concept pages — all ranked against an interest lens derived from
+  the spec — and keeps `watchlist.md` (who to follow) and the theme pages (latest
+  discussions) current. `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox` do the bulk I/O; the
+  vault is lint-checked, not `verify`-gated, and gated documents cite the original sources
+  its source pages record, never the wiki page.
 
-All eight are **manually invoked** — there is no cron automation, because review cadence is a
+All nine are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
-"we debate, we update" conversation `company-spec` depends on.
+"we debate, we update" conversation `company-spec` depends on. The one scheduled exception is
+not a skill run: `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
+`gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
++ extract into the ingest queue; zero API calls, zero page writes) — the wiki synthesis itself
+still happens interactively in a `wiki` session.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts (see `website-builder`'s `SKILL.md` and
@@ -80,6 +92,9 @@ uv run $G voices                              # mine HN (no key) + Reddit for bu
 uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
 uv run $G diff                                # which cached pages changed since the last harvest
 uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
+uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
+uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)
+uv run $G wiki-inbox --pick 2 5                # wiki: materialize approved candidates into raw/inbox/
 ```
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
@@ -176,6 +191,8 @@ research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional i
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
 research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
+research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
+                                                  sources + maintained pages; wiki/work/ ignored)
         │
         ▼
 website/                     ← website-builder: Next.js 15 + Keystatic, git-native content, no DB

@@ -26,8 +26,13 @@ gaps against its §1 category decision and §3 message house, and treat its §4 
 query list that matters. The spec remains the evidence base for citations and proof. If it doesn't
 exist yet, note in the final report that content was drafted against the spec's uncommitted §6
 derivation. Also load `.cline/shared/references/writing-style.md`: every draft this skill
-produces is public-facing prose, and Phase 5 drafts in the company voice it defines. Spec
-sections to mine, with particular attention to:
+produces is public-facing prose, and Phase 5 drafts in the company voice it defines. If a
+research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into
+pages relevant to this sweep: theme pages hold the current state of each discussion, and
+the people/companies pages hold the voices already tracked. The wiki is internal research:
+claims that make it into drafts cite the original source recorded on the wiki's source
+page, appended to the spec's Source Ledger per the coupling rule — never the wiki page
+itself. Spec sections to mine, with particular attention to:
 
 - **§7 Competitive Landscape** — who to watch, and where each one is genuinely strong (a content
   gap analysis that ignores a competitor's real strengths produces content that gets laughed at)

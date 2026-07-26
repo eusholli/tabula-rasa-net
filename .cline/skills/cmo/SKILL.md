@@ -60,8 +60,10 @@ Then read, in this order (all cheap):
 4. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`,
    `research/<slug>/website/proof-points.md`, dated content sweeps (`research/<slug>/<date>/`
-   with the `latest` symlink). Grep an artifact for a specific number only when the briefing
-   needs it; never load whole JSON files.
+   with the `latest` symlink), and the research wiki (`research/<slug>/wiki/index.md` plus
+   the tail of `wiki/log.md`: research freshness and what got ingested lately). Grep an
+   artifact for a specific number only when the briefing needs it; never load whole JSON
+   files.
 
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),
 record the emptiness as a finding and move on.

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0"]
+# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0", "pypdf>=4.0"]
 # ///
 """gtm.py — shared local I/O engine for the mkt-agents skills.
 
@@ -17,6 +17,9 @@ greps the cache when it genuinely needs a detail.
   voices    mine HN (no key) and Reddit for real buyer language
   verify    citation gate: fail on unsourced claims, dead refs
   diff      what changed since the last run
+  wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
+  wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
+  wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import textwrap
 import time
@@ -1351,6 +1355,400 @@ def cmd_diff(args, paths: Paths) -> None:
     prev_path.write_text(idx.read_text())
 
 
+# ---------------------------------------------------------------- wiki (research knowledge base)
+#
+# The wiki is an Obsidian vault at research/<slug>/wiki/: raw/ holds immutable
+# user-curated sources, the model writes and maintains the wiki pages, and these
+# commands do ALL the bulk I/O (hashing, extraction, candidate fetching) so the
+# model only ever reads bounded digests plus the per-source extracted file it is
+# actively ingesting. Conventions live in .cline/shared/references/wiki-schema.md;
+# the workflow lives in .cline/skills/wiki/SKILL.md.
+
+WIKI_KINDS = {
+    ".md": "text", ".markdown": "text", ".txt": "text",
+    ".html": "html", ".htm": "html",
+    ".pdf": "pdf",
+    ".png": "image", ".jpg": "image", ".jpeg": "image",
+    ".gif": "image", ".webp": "image",
+}
+
+
+def wiki_dirs(paths: Paths) -> dict[str, Path]:
+    root = paths.out / "wiki"
+    return {
+        "root": root,
+        "raw": root / "raw",
+        "inbox": root / "raw" / "inbox",
+        "work": root / "work",
+        "extracted": root / "work" / "extracted",
+        "state": root / "work" / "wiki-state.json",
+        "pending": root / "work" / "pending.json",
+    }
+
+
+def _wiki_extract(src: Path, kind: str) -> tuple[str, bool]:
+    """Return (text, needs_vision). Images extract nothing: the model reads them."""
+    if kind == "text":
+        return src.read_text(encoding="utf-8", errors="replace"), False
+    if kind == "html":
+        html = src.read_text(encoding="utf-8", errors="replace")
+        return trafilatura.extract(html, include_comments=False, include_tables=True) or "", False
+    if kind == "pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            die("pypdf unavailable — uv should auto-install it from gtm.py's PEP 723 header")
+        reader = PdfReader(str(src))
+        return "\n\n".join((p.extract_text() or "") for p in reader.pages), False
+    return "", kind == "image"
+
+
+def cmd_wiki_scan(args, paths: Paths) -> None:
+    """Hash + extract raw/ into the ingest queue. Deterministic: no API calls,
+    no wiki-page writes. Safe for the 0700 launchd job; synthesis stays in-session."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    d = wiki_dirs(paths)
+    if not d["raw"].is_dir():
+        die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+
+    prev_files: dict = {}
+    if d["state"].exists():
+        try:
+            prev_files = json.loads(d["state"].read_text()).get("files", {})
+        except json.JSONDecodeError:
+            prev_files = {}
+
+    cur_files: dict[str, dict] = {}
+    pending: list[dict] = []
+    unsupported: list[str] = []
+    notes: list[str] = []
+
+    for src in sorted(d["raw"].rglob("*")):
+        if not src.is_file() or src.name.startswith("."):
+            continue
+        rel = str(src.relative_to(d["raw"]))
+        if rel.split("/")[0] == "inbox":  # approval queue: reported, never ingested
+            continue
+        kind = WIKI_KINDS.get(src.suffix.lower())
+        if not kind:
+            unsupported.append(rel)
+            continue
+        fhash = hashlib.sha256(src.read_bytes()).hexdigest()[:16]
+        entry: dict[str, str] = {"hash": fhash, "kind": kind}
+        cur_files[rel] = entry
+        old = prev_files.get(rel)
+        if old and old.get("hash") == fhash:
+            entry["extracted"] = old.get("extracted", "")
+            continue
+        text, needs_vision = _wiki_extract(src, kind)
+        d["extracted"].mkdir(parents=True, exist_ok=True)
+        ext_rel = f"work/extracted/{fhash}.md"
+        header = (
+            "---\n"
+            f"source_relpath: raw/{rel}\n"
+            f"sha: {fhash}\n"
+            f"kind: {kind}\n"
+            f"chars: {len(text)}\n"
+            f"extracted_at: {now_iso()}\n"
+            f"needs_vision: {'true' if needs_vision else 'false'}\n"
+            "---\n\n"
+        )
+        body = f"Image source. Read raw/{rel} directly for the vision pass.\n" if needs_vision else (text or "(no extractable text)")
+        (d["root"] / ext_rel).write_text(header + body, encoding="utf-8")
+        entry["extracted"] = ext_rel
+        if kind == "pdf" and not text.strip():
+            notes.append(f"{rel}: PDF yielded no text (scanned image? OCR is out of scope)")
+        pending.append({
+            "relpath": f"raw/{rel}", "kind": kind,
+            "status": "changed" if old else "new",
+            "hash": fhash, "extracted": ext_rel,
+            "chars": len(text), "needs_vision": needs_vision,
+        })
+
+    removed = sorted(set(prev_files) - set(cur_files))
+    inbox = (
+        sorted(p.name for p in d["inbox"].glob("*") if p.is_file() and not p.name.startswith("."))
+        if d["inbox"].is_dir() else []
+    )
+
+    d["work"].mkdir(parents=True, exist_ok=True)
+    d["state"].write_text(json.dumps({"updated": now_iso(), "files": cur_files}, indent=2))
+    d["pending"].write_text(json.dumps({
+        "generated": now_iso(), "pending": pending, "removed": removed,
+        "inbox": inbox, "unsupported": unsupported,
+    }, indent=2))
+
+    # ---- the bounded digest: the ONLY thing that should reach a model context
+    lines = [f"# Wiki scan — {f.company} — {today()}", ""]
+    if pending:
+        lines.append(f"## Queued for ingest ({len(pending)})")
+        for it in pending[:30]:
+            vis = "  [image: vision pass needed]" if it["needs_vision"] else ""
+            lines.append(f"- [{it['status']}] {it['relpath']} ({it['kind']}, ~{est_tokens('x' * it['chars']):,} tokens){vis}")
+            lines.append(f"    extracted: {it['extracted']}")
+        if len(pending) > 30:
+            lines.append(f"  …and {len(pending) - 30} more (full list: work/pending.json)")
+    else:
+        lines.append("Nothing new or changed in raw/. The ingest queue is empty.")
+    if inbox:
+        lines.append(f"\n## Inbox: {len(inbox)} candidate(s) awaiting approval (raw/inbox/)")
+        for n in inbox[:15]:
+            lines.append(f"  ? {n}")
+        lines.append("Approved items move from raw/inbox/ to raw/ — then re-run wiki-scan.")
+    if removed:
+        lines.append(f"\n## Removed from raw/ ({len(removed)}) — dependent pages may need a lint pass")
+        for r in removed[:10]:
+            lines.append(f"  - {r}")
+    if unsupported:
+        lines.append(f"\n## Unsupported formats ({len(unsupported)}) — wiki-scan cannot extract these")
+        for u in unsupported[:10]:
+            lines.append(f"  ! {u}")
+    digest_text = "\n".join(lines)
+    print(digest_text)
+    raw_chars = sum(it["chars"] for it in pending)
+    eprint(f"--- extracted text on disk: ~{est_tokens('x' * raw_chars):,} tokens")
+    eprint(f"--- digest to context     : ~{est_tokens(digest_text):,} tokens")
+    for n in notes:
+        eprint(f"    ~ {n}")
+
+    if args.notify and (pending or inbox):  # the 0700 launchd job's only user-facing act
+        msg = f"{len(pending)} source(s) queued for ingest, {len(inbox)} inbox candidate(s)"
+        try:
+            subprocess.run(
+                ["osascript", "-e", f'display notification "{msg}" with title "mkt-agents wiki"'],
+                check=False, capture_output=True,
+            )
+        except OSError:
+            pass
+
+
+def cmd_wiki_sweep(args, paths: Paths) -> None:
+    """Propose candidate sources for the wiki inbox. Writes ONLY the candidates
+    file; nothing enters the vault until the user approves (wiki-inbox, then the
+    skill's Phase 1). Manual command, never on the 0700 job: it is external traffic."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    d = wiki_dirs(paths)
+
+    lens: dict = {}
+    lens_path = d["work"] / "lens.json"
+    if lens_path.exists():
+        try:
+            lens = json.loads(lens_path.read_text())
+        except json.JSONDecodeError:
+            lens = {}
+    terms = dedupe([f.company, *(f.competitors[:5]), *(lens.get("terms") or []), *(args.terms or [])])
+    if f.category:
+        terms.append(f.category.split("/")[0].strip())
+    dterms = domain_terms(f)
+    dpat = (
+        re.compile(r"\b(" + "|".join(re.escape(t) for t in dterms) + r")\b", re.I)
+        if dterms else None
+    )
+
+    cand_path = d["work"] / "sweep-candidates.json"
+    seen: set[str] = set()
+    if cand_path.exists():
+        try:
+            seen = set(json.loads(cand_path.read_text()).get("seen", []))
+        except json.JSONDecodeError:
+            seen = set()
+    # Never re-propose what already sits in the vault's source pages.
+    sdir = d["root"] / "sources"
+    if sdir.is_dir():
+        for sp in sdir.glob("*.md"):
+            m = re.search(r"(?m)^url:\s*(\S+)", sp.read_text(errors="replace"))
+            if m:
+                seen.add(m.group(1).strip())
+
+    cands: list[dict] = []
+
+    # --- Hacker News (Algolia), newest first: the "latest discussions" feed.
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for t in terms:
+            try:
+                r = c.get(
+                    "https://hn.algolia.com/api/v1/search_by_date",
+                    params={"query": t, "tags": "story", "hitsPerPage": 10},
+                )
+                r.raise_for_status()
+                for h in r.json().get("hits", []):
+                    title = (h.get("title") or "").strip()
+                    url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
+                    txt = re.sub(r"<[^>]+>", " ", f"{title} {h.get('story_text') or ''}")
+                    txt = re.sub(r"\s+", " ", txt).strip()
+                    if len(txt) < 40 or (dpat and not dpat.search(txt)) or url in seen:
+                        continue
+                    cands.append({
+                        "source": "hn", "term": t, "title": title or txt[:80], "url": url,
+                        "date": (h.get("created_at") or "")[:10], "points": h.get("points") or 0,
+                        "thread": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
+                        "excerpt": txt[:400],
+                    })
+            except Exception as e:
+                eprint(f"  hn '{t}': {type(e).__name__}")
+
+    # --- Reddit, newest first: OAuth if creds present, else public JSON.
+    rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
+    token = None
+    if rid and rsec:
+        try:
+            tr = httpx.post(
+                "https://www.reddit.com/api/v1/access_token",
+                data={"grant_type": "client_credentials"}, auth=(rid, rsec),
+                headers={"User-Agent": UA}, timeout=TIMEOUT,
+            )
+            tr.raise_for_status()
+            token = tr.json().get("access_token")
+        except Exception as e:
+            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
+    base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
+    hdrs = {"User-Agent": UA}
+    if token:
+        hdrs["Authorization"] = f"bearer {token}"
+    with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
+        for t in terms:
+            try:
+                r = c.get(
+                    f"{base}/search{'' if token else '.json'}",
+                    params={"q": t, "limit": 10, "sort": "new", "t": "month"},
+                    follow_redirects=True,
+                )
+                if r.status_code == 429:
+                    eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
+                    break
+                r.raise_for_status()
+                for ch in r.json().get("data", {}).get("children", []):
+                    dd = ch.get("data", {})
+                    title = (dd.get("title") or "").strip()
+                    txt = re.sub(r"\s+", " ", f"{title} {dd.get('selftext', '')}").strip()
+                    url = f"https://reddit.com{dd.get('permalink', '')}"
+                    if len(txt) < 60 or (dpat and not dpat.search(txt)) or url in seen:
+                        continue
+                    cands.append({
+                        "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
+                        "title": title or txt[:80], "url": url,
+                        "date": datetime.fromtimestamp(dd.get("created_utc", 0), timezone.utc).strftime("%Y-%m-%d"),
+                        "points": dd.get("score") or 0, "excerpt": txt[:400],
+                    })
+            except Exception as e:
+                eprint(f"  reddit '{t}': {type(e).__name__}")
+
+    # --- Competitor pages that changed since the last harvest (read-only peek at
+    # the diff state; cmd_diff stays the owner of rotating harvest-index.prev.json).
+    idx, prev_idx = paths.work / "harvest-index.json", paths.work / "harvest-index.prev.json"
+    if idx.exists() and prev_idx.exists():
+        try:
+            cur = json.loads(idx.read_text())
+            old = json.loads(prev_idx.read_text())
+            oldmap = {p["url"]: p["hash"] for e in old.get("entities", {}).values() for p in e}
+            for ent, ps in cur.get("entities", {}).items():
+                for p in ps:
+                    seen_key = f"{p['url']}#{p['hash']}"  # re-propose on FUTURE changes
+                    if p["url"] in oldmap and oldmap[p["url"]] != p["hash"] and seen_key not in seen:
+                        cands.append({
+                            "source": f"competitor:{ent}", "term": "",
+                            "title": f"Changed page: {p['url']}", "url": p["url"],
+                            "date": today(), "points": 0, "seen_key": seen_key,
+                            "excerpt": f"Page changed since the last harvest. Cache: research/.cache/pages/{cache_key(p['url'])}.json",
+                        })
+        except json.JSONDecodeError:
+            pass
+
+    cands.sort(key=lambda c: (c["date"], c["points"]), reverse=True)
+    cands = cands[: args.limit]
+    d["work"].mkdir(parents=True, exist_ok=True)
+    seen |= {c.get("seen_key") or c["url"] for c in cands}
+    cand_path.write_text(json.dumps(
+        {"generated": now_iso(), "candidates": cands, "seen": sorted(seen)},
+        indent=2, ensure_ascii=False,
+    ))
+
+    lines = [f"# Wiki sweep candidates — {f.company} — {today()}", ""]
+    if not cands:
+        lines.append(
+            "No new candidates: either the channels are quiet for the lens terms, or everything "
+            "found is already in the vault or the seen list. An empty sweep is a finding, not a "
+            "failure — do not manufacture candidates to fill the inbox."
+        )
+    else:
+        lines.append(f"{len(cands)} candidate(s), newest first. Nothing enters the wiki until")
+        lines.append("approved: pick indexes, then `gtm.py wiki-inbox --pick <n...>`.")
+        lines.append("")
+        for i, c in enumerate(cands, 1):
+            pts = f", {c['points']} pts" if c["points"] else ""
+            lines.append(f"{i}. [{c['source']}, {c['date']}{pts}] {c['title'][:90]}")
+            lines.append(f"   {c['url']}")
+    print("\n".join(lines))
+
+
+def cmd_wiki_inbox(args, paths: Paths) -> None:
+    """Materialize approved sweep candidates (or explicit URLs) into raw/inbox/.
+    Inbox files are an approval queue: the wiki ingests them only after the user
+    moves them into raw/ proper and the next wiki-scan queues them."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    d = wiki_dirs(paths)
+    d["inbox"].mkdir(parents=True, exist_ok=True)
+
+    selected: list[dict] = []
+    cand_path = d["work"] / "sweep-candidates.json"
+    if args.pick:
+        if not cand_path.exists():
+            die("no sweep-candidates.json — run `gtm.py wiki-sweep` first")
+        cands = json.loads(cand_path.read_text()).get("candidates", [])
+        for n in args.pick:
+            if not 1 <= n <= len(cands):
+                die(f"--pick {n} out of range ({len(cands)} candidates)")
+            selected.append(cands[n - 1])
+    for u in args.urls or []:
+        selected.append({"source": "manual", "term": "", "title": "", "url": u,
+                         "date": today(), "points": 0, "excerpt": ""})
+    if not selected:
+        die("nothing selected — pass --pick <n...> from the sweep digest, or --urls <u...>")
+
+    pages = fetch_many([s["url"] for s in selected], paths)
+    by_url = {p.url: p for p in pages}
+    written: list[str] = []
+    for s in selected:
+        p = by_url.get(s["url"])
+        note = ""
+        if p and p.ok and len(p.text) > 400:
+            body = p.text[:50000]
+            title = s["title"] or p.title or s["url"]
+        else:
+            body = s.get("excerpt") or "(no excerpt available)"
+            title = s["title"] or s["url"]
+            reason = (p.error or "thin extraction") if p else "no page fetched"
+            note = f"\n> Full text could not be fetched ({reason}). Body is the sweep excerpt; fetch the original manually if this source is approved.\n"
+        fname = slugify(title)[:60] or cache_key(s["url"])
+        target = d["inbox"] / f"{fname}.md"
+        if target.exists():
+            target = d["inbox"] / f"{fname}-{cache_key(s['url'])[:6]}.md"
+        fm = (
+            "---\n"
+            f"title: {json.dumps(title, ensure_ascii=False)}\n"
+            f"url: {s['url']}\n"
+            f"retrieved: {today()}\n"
+            f"proposed_by: {s['source']}\n"
+            "status: pending-approval\n"
+            "tier: \n"
+            "---\n"
+        )
+        target.write_text(fm + note + "\n" + body, encoding="utf-8")
+        written.append(str(target.relative_to(paths.root)))
+
+    print(f"wrote {len(written)} file(s) to raw/inbox/:")
+    for w in written:
+        print(f"  + {w}")
+    print("\nThese are NOT in the wiki. Review them, approve by moving to raw/,")
+    print("then re-run `gtm.py wiki-scan` to queue them for ingest.")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -1396,6 +1794,21 @@ def main() -> None:
 
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser("wiki-scan", help="hash + extract wiki raw/ into the ingest queue")
+    p.add_argument("--notify", action="store_true",
+                   help="macOS notification with the queue count (the 0700 launchd job)")
+    p.set_defaults(fn=cmd_wiki_scan)
+
+    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, competitor changes)")
+    p.add_argument("--terms", nargs="*", help="extra search terms beyond spec + lens")
+    p.add_argument("--limit", type=int, default=25)
+    p.set_defaults(fn=cmd_wiki_sweep)
+
+    p = sub.add_parser("wiki-inbox", help="write approved candidates/URLs into raw/inbox/")
+    p.add_argument("--pick", nargs="*", type=int, help="1-based indexes from the wiki-sweep digest")
+    p.add_argument("--urls", nargs="*", help="explicit URLs")
+    p.set_defaults(fn=cmd_wiki_inbox)
 
     args = ap.parse_args()
     root = Path(args.root).resolve() if args.root else find_root()

@@ -67,7 +67,10 @@ Then:
 
 ### Revisit (file exists — every later run)
 
-1. Read `company_specification.md` in full.
+1. Read `company_specification.md` in full. If a research wiki exists at
+   `research/<slug>/wiki/index.md`, read the index too and drill into pages relevant to
+   the session's topic: the wiki's entity and theme pages are pre-digested research that
+   can save a harvest's worth of re-derivation.
 2. **Ask the user what's being investigated this session** — a new competitor, a positioning
    debate, a quarterly refresh, a single customer win, a new objection sales is hearing. Never
    silently pick a scope.

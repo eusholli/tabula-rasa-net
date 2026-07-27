@@ -1,4 +1,4 @@
-# Active Context — mkt-agents (template)
+# Active Context — tabula-rasa (template, formerly mkt-agents)
 
 ## Current work focus
 
@@ -7,10 +7,11 @@ gitignored data) is now `/Users/eusholli/dev/ng-voice` — the first real compan
 repo is a clean re-clone at the original path: the generic template again, no company data in its
 working tree.
 
-- Remotes: **none** (the clone's `origin` → instance was removed deliberately — never fetch from
-  an instance into the template except transiently for cherry-pick, per README §"Contribute
-  improvements back"). Add a real template remote when one exists.
-- The ng-voice instance has `upstream` → this repo (local path).
+- Repo renamed 2026-07-26: `/Users/eusholli/dev/mkt-agents` → `/Users/eusholli/dev/tabula-rasa`.
+- Remotes: `origin` → https://github.com/eusholli/tabula-rasa.git. Never fetch from an instance
+  into the template except transiently for cherry-pick, per README §"Contribute improvements
+  back".
+- The ng-voice instance has `upstream` → this repo (local path, re-pointed after the rename).
 - Pre-split safety backup of the old working copy (incl. all company data):
   `/Users/eusholli/dev/mkt-agents.safety-backup` — user deletes it when confident.
 - The old website-dev repo ("ng-voice.com clone" project) was moved aside by the user to
@@ -18,6 +19,18 @@ working tree.
 
 ## Recent changes
 
+- **Memory-bank instructions synced with upstream Cline docs (2026-07-27):** verified the
+  memory-bank block in `.clinerules/05-custom-instructions.md` is a copy-paste snippet, not a
+  Cline built-in (extension 4.0.10/4.0.11 ships none of the text; docs page is the only
+  upstream; pasted copies never auto-update). Decision: keep the block in the repo (Cline's own
+  docs recommend repo rules files), adopt the current upstream version (drops the three mermaid
+  blocks, the Core Workflows section and the old Note line; ~40 lines lighter), and preserve the
+  two load-bearing local disciplines as a marked "Local additions" section (plan/act workflow,
+  review-every-file on update). `update-check` now watches the docs page: new `doc-page` entry
+  type in `dependencies.json` (`cline-memory-bank-snippet`) plus Phase 2/Phase 4 handling in the
+  skill. README rules table now lists all five `.clinerules` files. Same day: caveman skill
+  evaluated and rejected; the chat-concision rule in 05 is the adopted alternative. Propagated
+  to the ng-voice instance via upstream merge.
 - **Ninth skill `wiki` built (2026-07-26):** the research knowledge base, implementing the
   Karpathy LLM-wiki pattern (user's `llm-wiki.md` brief) as an Obsidian vault at
   `research/<slug>/wiki/` per company instance. New: `gtm.py` commands `wiki-scan` (hash +

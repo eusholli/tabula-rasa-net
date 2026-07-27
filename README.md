@@ -288,7 +288,7 @@ historical trace.
 
 | What | Where |
 |---|---|
-| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/04-control-panel.md` (control panel work) |
+| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
 | The eight skills | `.cline/skills/<name>/SKILL.md` |
 | Shared engine + references | `.cline/shared/` |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |

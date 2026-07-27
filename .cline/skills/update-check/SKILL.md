@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic once installed), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass.
+description: Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet mirrored in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic once installed), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass.
 ---
 
 # update-check
@@ -32,6 +32,10 @@ web fetch tool) and record only name, current, latest, drift yes/no.
 - **pypi:** `curl -s https://pypi.org/pypi/<package>/json`, read `info.version`.
 - **git remote:** `git fetch upstream && git log --oneline HEAD..upstream/main`
   (read-only; never merge here).
+- **doc-page:** fetch the recorded `url` with a web fetch tool, extract the block named in
+  the entry's `check` field, and diff it against the upstream section of `local_copy`.
+  Anything under a "Local additions" heading in the local copy is ours and excluded from
+  the diff.
 
 A network failure marks the row "unreachable" and the run continues — a failed check is
 not drift.
@@ -63,6 +67,10 @@ own unit of work:
   floor bump in the script's PEP 723 header.
 - **template-upstream:** merge per the README lifecycle, outside this skill unless the
   user asks.
+- **doc-page (cline-memory-bank-snippet):** adopt the upstream text into
+  `.clinerules/05-custom-instructions.md`, keep the Local additions section intact (re-apply
+  it, never silently drop it), bump `synced_date` in the manifest. One commit; instances
+  receive the result via the normal upstream merge.
 
 Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date and note
 the run (and its outcome) in `memory-bank/activeContext.md`.

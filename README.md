@@ -1,7 +1,5 @@
 # tabula-rasa
 
-*Renamed from `mkt-agents` (2026-07-26); existing clones only need a `git remote set-url`.*
-
 An agentic marketing team for a single tech company, built as nine agent skills sharing one
 engine (`.cline/shared/scripts/gtm.py`):
 

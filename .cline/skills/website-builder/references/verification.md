@@ -1,0 +1,58 @@
+# website-builder — Verification checklist
+
+Run every item before Phase 8 (review). Any failure is baseline debt: fix before presenting.
+
+1. Node ≥20 — confirm before Phase 4, plus the package manager matching the lockfile
+   (`pnpm-lock.yaml` → `pnpm --version`; `package-lock.json` → `npm --version`). No Docker/Postgres
+   prerequisite.
+2. After scaffold: the build succeeds (`pnpm --dir website build`, or `npm --prefix website run
+   build` per the lockfile) — catches TS/config errors before any dev-server work.
+3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
+   brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
+   collection and `siteSettings` singleton.
+4. Spot-check GEO output: view-source or `curl` a page for `Organization`/`WebPage`/`FAQPage`
+   `<script type="application/ld+json">` blocks; `curl localhost:3000/llms.txt`, `/llms-full.txt`,
+   `/sitemap.xml`, `/robots.txt`. **Assert the page-type schema table, not just the presence of any
+   `ld+json`:** each page carries the entity-level type its page type requires (a service page has a
+   `Service` block, a definitional page a `FAQPage`, every indexable page a `BreadcrumbList`).
+5. Resize the browser (or DevTools responsive mode) across mobile/tablet/desktop breakpoints on the
+   homepage and one content-heavy page (`/compare`) to confirm responsiveness.
+5a. **Heading-semantics check.** View-source each touched page: exactly one `<h1>`, no skipped
+   heading levels, and every heading reads as a parseable topic or buyer question (no vague
+   fragments like "The service outline").
+5b. **Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
+   capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
+   "most text-dense sections" pass: identify the densest walls of copy and confirm they were
+   synthesised into scannable components per the visual-composition rules.
+6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
+   running, confirm it appears without a restart, and confirm `git status` shows the corresponding
+   content file as changed — validates the unified Phase 8 review mechanic.
+7. Re-run the skill a second time against the now-existing site and confirm it takes the iterate
+   path (Phase 2) rather than re-scaffolding, and that unpublished hand-edits under `website/**`
+   survive untouched.
+8. Confirm the proof ledger gates: `uv run .cline/shared/scripts/gtm.py verify --file
+   research/<slug>/website/proof-points.md` exits 0.
+9. Confirm no proof apparatus or internal framing renders: `curl` (or view-source) the built
+   pages and grep for ledger-only markers — "Proof level", `evidenceTier`, evidence-tier
+   labels — plus the JSON-LD blocks and `/llms.txt`/`/llms-full.txt`. Also grep the rendered
+   HTML for internal-framing vocabulary from strategy.md/the spec — page codenames
+   ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
+   ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
+   `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
+10. **Style-grep the rendered output.** `curl` (or view-source) each touched page plus
+    `/llms.txt`/`/llms-full.txt` and grep for the em dash (U+2014) and the gated AI-tell
+    vocabulary from `writing-style.md` (delve, tapestry, ever-evolving, "it's important to
+    note", "look no further", "in conclusion", "not just … but", supercharge, unleash; and
+    the rule-9 additions: "it's worth noting", "at the end of the day", "here's the thing",
+    "what nobody tells you", "what most people get wrong", "experts agree", "studies show",
+    "widely regarded as", "marks a pivotal moment", "plays a vital role", "stands as a
+    testament", meticulous(ly), intricate, paramount, multifaceted, embark). Any hit in
+    visible copy, meta descriptions, JSON-LD text or llms.txt files is a leak; fix it
+    before Phase 8. Verbatim customer quotes are the only exempt hits.
+11. **Metadata and analytics spot-check.** `curl` (or view-source) the homepage and two
+    touched pages: assert a `<link rel="canonical">`, `og:title`/`og:description`/
+    `og:image` and `twitter:card` tags, the analytics snippet (production builds only;
+    for Plausible, the `pa-*.js` URL and the inline `window.plausible` init stub, both
+    present in the initial HTML), and no `<img>` without an `alt` attribute.
+    `curl -sI localhost:3000/llms.txt` returns 200. Any miss is baseline debt; fix it
+    before Phase 8.

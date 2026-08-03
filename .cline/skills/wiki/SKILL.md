@@ -1,6 +1,10 @@
 ---
 name: wiki
-description: Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, lint it, or asks who to follow or what is being discussed in the category.
+description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, lint it, or asks who to follow or what is being discussed in the category. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
+compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # wiki — the research knowledge base

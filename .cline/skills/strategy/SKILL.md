@@ -1,6 +1,10 @@
 ---
 name: strategy
-description: Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to "challenge my assumptions".
+description: "Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to \"challenge my assumptions\". DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), drafting content (content-radar)."
+compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # Strategy — category, positioning, messaging, website direction

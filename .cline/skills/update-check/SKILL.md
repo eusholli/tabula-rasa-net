@@ -1,6 +1,10 @@
 ---
 name: update-check
 description: Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet mirrored in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic once installed), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass.
+compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # update-check

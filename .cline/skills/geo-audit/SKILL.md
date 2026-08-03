@@ -1,6 +1,10 @@
 ---
 name: geo-audit
 description: Audit whether the company gets cited and how it gets described in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across buyer personas, funnel stages and target regions, logging to a dashboard-ready citation-report.json with brand/competitor mention scoring, optional multi-turn belief probes, an optional Plausible AI-referral pull, and a trend reader. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for "the ten-minute monthly check" from company_specification.md §4.
+compatibility: "Requires uv (Python 3.11+), outbound network access, and at least one of ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, PERPLEXITY_API_KEY; PLAUSIBLE_API_KEY optional."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # GEO audit

@@ -1,6 +1,10 @@
 ---
 name: company-spec
-description: Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to "revisit the spec", "update the company spec", "review our positioning", etc.
+description: "Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to \"revisit the spec\", \"update the company spec\", \"review our positioning\", etc. DO NOT USE FOR: committing positioning or messaging decisions (use the strategy skill), status or next-actions briefings (cmo), drafting public content (content-radar), building the website (website-builder)."
+compatibility: "Requires uv (Python 3.11+), outbound network access for harvest/discover, and a web search/fetch tool for gap-fill; a search API key is optional."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # Company specification maintainer
@@ -49,7 +53,7 @@ Then:
    empty ledger means every claim starts as an assumption.
 4. `uv run $G discover --limit 20` — ranks competitor domains. Flag anything **NEW** vs. the seed
    list explicitly; finding a competitor the user didn't name is one of the most valuable things
-   this tool does. No search key? The command prints the query pack — run it via a web search tool (e.g. `fetch_web_content`), then
+   this tool does. No search key? The command prints the query pack — run it via whatever web search/fetch tool the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch), then
    hand-write `work/discover.json` (`harvest --urls` lumps everything under one `(explicit)` entity
    and loses the per-competitor digest — don't use it here).
 5. `uv run $G harvest --pages 10 --competitors 8` — read the digest; it's the only thing that
@@ -57,7 +61,7 @@ Then:
 6. `uv run $G voices` — mines HN (no key needed) and Reddit. If it comes back empty, that's a
    finding, not a failure — say so in §5, and mark every buyer-language claim `[Assumption]` until
    customer interviews validate it.
-7. Targeted web search/fetch (`fetch_web_content`, browser tools) only for what the scripts
+7. Targeted web search/fetch (whatever web fetch/search and browser tools the client provides — Cline: `fetch_web_content`; Claude Code: WebFetch) only for what the scripts
    genuinely can't reach — a paywalled
    analyst note, a trade-press account of a win, an acquisition.
 8. Draft all 9 sections plus the trailing sections. Load `.cline/shared/references/evidence-rules.md`

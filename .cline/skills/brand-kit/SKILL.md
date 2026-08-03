@@ -1,6 +1,10 @@
 ---
 name: brand-kit
 description: Extract the company's visual identity (logo, color palette, typography) and tone-of-voice writing style from its live website, cross-referenced against company_specification.md's positioning and messaging, and write a reusable brand-kit.json + brand-kit.md to research/<slug>/brand-kit/. Use when the user asks for a brand kit, style guide, logo/colors extraction, brand voice analysis, or asset package for downstream design/content/website work.
+compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website; a web search/fetch tool is used for voice gap-fill when no harvest cache exists."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # brand-kit

@@ -1,6 +1,10 @@
 ---
 name: content-radar
 description: Sweep earned media, press, community discussion and competitor/own activity against company_specification.md to find content gaps and draft category-owning content. Use when the user asks for content strategy, competitive content gaps, "what should we publish", press/media monitoring, or an earned-media sweep.
+compatibility: "Requires uv (Python 3.11+), outbound network access, and a web search/fetch tool for press and video gap-fill."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # Content radar
@@ -64,7 +68,7 @@ changed.**
 
 `gtm.py`'s harvest is httpx+trafilatura text-page extraction — it has **no video/audio transcript
 ingestion**. Press releases, conference talks, interviews and video content always need manual
-web search/fetch gap-fill (`fetch_web_content`, browser tools); the scripts cannot reach them.
+web search/fetch gap-fill (whatever web fetch/search and browser tools the client provides — Cline: `fetch_web_content`; Claude Code: WebFetch); the scripts cannot reach them.
 Grade every source per `.cline/shared/references/evidence-rules.md` — Tier D SEO mills (wiseguyreports,
 marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate "recent developments" and
 are never citable.

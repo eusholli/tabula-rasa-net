@@ -1,6 +1,10 @@
 ---
 name: website-builder
 description: Generate or iterate on the company's marketing website — a Next.js (App Router) + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and Playwright or equivalent browser tooling for visual audits."
+metadata:
+  author: eusholli
+  version: "1.0.0"
 ---
 
 # website-builder
@@ -40,12 +44,12 @@ sounds). Load the reference before drafting any copy in Phase 6.
 **No `gtm.py` involvement in the site itself** — this is TypeScript/Next.js application
 territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is the proof
 ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
-gated — see Phase 6 and Open risk #4 below.
+gated — see Phase 6 and Open risk #4 in [references/risks.md](references/risks.md).
 
 **Keystatic is a smaller, newer project than most of what this repo otherwise touches.** Before
 Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
-via web fetch/search tools (`fetch_web_content`, browser) rather than trusting this document's API
+via whatever web fetch/search and browser tools the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch) rather than trusting this document's API
 sketches from memory — they are
 structural guidance, not a pinned API contract. Note any drift in Reporting back.
 
@@ -401,7 +405,7 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
   definition of ~40–60 words (the unit AI answer engines lift). Write every heading as a direct
   topic or a buyer's question — never a vague fragment ("The service outline", "Overview") — and
   prefer geo-audit's engine-tested `query_text` phrasing for FAQ questions where it exists.
-- `scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
+- `website/scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
   equivalent — verify exact API at implementation time) directly against the filesystem, wired as
   `"prebuild"` in `package.json`; reads all `pages` entries, writes `public/llms.txt` (ToC) +
   `public/llms-full.txt` (concatenated). No database means no "unreachable at build time" failure
@@ -464,84 +468,18 @@ company's privacy posture:
 
 ## Open risks / tradeoffs
 
-1. **Keystatic API/config currency.** A smaller, newer project than most prior art here; verify the
-   exact current config shape against live docs at implementation time (see header note) rather than
-   trusting this file's API sketches.
-2. **GitHub App creation is a manual, one-time human step** the skill cannot automate — document it
-   clearly in `DEPLOYMENT.md`; local dev must never depend on it (Phase 4's `NODE_ENV`-conditional
-   `storage.kind`).
-3. **Images committed to git.** `fields.image()` stores images as real files in the repo; a
-   large/growing media library will bloat repo size over time. Acceptable for a marketing site at
-   this stage; Git LFS is a future option if it becomes a problem, out of scope now.
-4. **No mechanical honesty gate on rendered content.** The proof ledger IS `verify`-gated
-   (Phase 6), but the rendered copy itself is not. Mitigate procedurally: every rendered claim
-   must trace to a ledger row, and Reporting back must list every rendered claim whose ledger
-   row is a flagged proof-gap, for human review before publish.
-5. **Seed-script idempotency.** Both scaffold and iterate paths write content; must upsert by slug
-   (never duplicate) and track skill-generated vs. hand-edited entries (`.seed-manifest.json`) so a
-   re-run never silently overwrites a page a human edited via `/keystatic`.
-6. **First JS/Node precedent in this repo** — no existing lint/format/CI convention to inherit;
-   scaffold ESLint/Prettier by default (standard for a Next.js app).
-7. **Logo/font auto-trust risk** — both the logo top-score pick and the top font in
-   `brand-kit.json`'s `typography.font_families` carry documented false-positive/uncertainty risk;
-   Phase 4's human-confirmation checkpoint exists specifically to catch this.
+Tracked in [references/risks.md](references/risks.md) — Keystatic API currency, the manual
+GitHub App step, git-committed images, the rendered-content honesty gap (#4, applied in Phase 6),
+seed-script idempotency, the repo's first JS/Node conventions, and logo/font auto-trust risk.
+Load it before making scaffold decisions.
 
 ## Verification
 
-1. Node ≥20 — confirm before Phase 4, plus the package manager matching the lockfile
-   (`pnpm-lock.yaml` → `pnpm --version`; `package-lock.json` → `npm --version`). No Docker/Postgres
-   prerequisite.
-2. After scaffold: the build succeeds (`pnpm --dir website build`, or `npm --prefix website run
-   build` per the lockfile) — catches TS/config errors before any dev-server work.
-3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
-   brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
-   collection and `siteSettings` singleton.
-4. Spot-check GEO output: view-source or `curl` a page for `Organization`/`WebPage`/`FAQPage`
-   `<script type="application/ld+json">` blocks; `curl localhost:3000/llms.txt`, `/llms-full.txt`,
-   `/sitemap.xml`, `/robots.txt`. **Assert the page-type schema table, not just the presence of any
-   `ld+json`:** each page carries the entity-level type its page type requires (a service page has a
-   `Service` block, a definitional page a `FAQPage`, every indexable page a `BreadcrumbList`).
-5. Resize the browser (or DevTools responsive mode) across mobile/tablet/desktop breakpoints on the
-   homepage and one content-heavy page (`/compare`) to confirm responsiveness.
-5a. **Heading-semantics check.** View-source each touched page: exactly one `<h1>`, no skipped
-   heading levels, and every heading reads as a parseable topic or buyer question (no vague
-   fragments like "The service outline").
-5b. **Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
-   capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
-   "most text-dense sections" pass: identify the densest walls of copy and confirm they were
-   synthesised into scannable components per the visual-composition rules.
-6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
-   running, confirm it appears without a restart, and confirm `git status` shows the corresponding
-   content file as changed — validates the unified Phase 8 review mechanic.
-7. Re-run the skill a second time against the now-existing site and confirm it takes the iterate
-   path (Phase 2) rather than re-scaffolding, and that unpublished hand-edits under `website/**`
-   survive untouched.
-8. Confirm the proof ledger gates: `uv run .cline/shared/scripts/gtm.py verify --file
-   research/<slug>/website/proof-points.md` exits 0.
-9. Confirm no proof apparatus or internal framing renders: `curl` (or view-source) the built
-   pages and grep for ledger-only markers — "Proof level", `evidenceTier`, evidence-tier
-   labels — plus the JSON-LD blocks and `/llms.txt`/`/llms-full.txt`. Also grep the rendered
-   HTML for internal-framing vocabulary from strategy.md/the spec — page codenames
-   ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
-   ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
-   `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
-10. **Style-grep the rendered output.** `curl` (or view-source) each touched page plus
-    `/llms.txt`/`/llms-full.txt` and grep for the em dash (U+2014) and the gated AI-tell
-    vocabulary from `writing-style.md` (delve, tapestry, ever-evolving, "it's important to
-    note", "look no further", "in conclusion", "not just … but", supercharge, unleash; and
-    the rule-9 additions: "it's worth noting", "at the end of the day", "here's the thing",
-    "what nobody tells you", "what most people get wrong", "experts agree", "studies show",
-    "widely regarded as", "marks a pivotal moment", "plays a vital role", "stands as a
-    testament", meticulous(ly), intricate, paramount, multifaceted, embark). Any hit in
-    visible copy, meta descriptions, JSON-LD text or llms.txt files is a leak; fix it
-    before Phase 8. Verbatim customer quotes are the only exempt hits.
-11. **Metadata and analytics spot-check.** `curl` (or view-source) the homepage and two
-    touched pages: assert a `<link rel="canonical">`, `og:title`/`og:description`/
-    `og:image` and `twitter:card` tags, the analytics snippet (production builds only;
-    for Plausible, the `pa-*.js` URL and the inline `window.plausible` init stub, both
-    present in the initial HTML), and no `<img>` without an `alt` attribute.
-    `curl -sI localhost:3000/llms.txt` returns 200. Any miss is baseline debt; fix it
-    before Phase 8.
+The full pre-Phase-8 checklist lives in [references/verification.md](references/verification.md):
+environment and build, dev-server smoke test, GEO schema-by-page-type assertions, responsive and
+heading-semantics checks, visual audit on layout-touching runs, Keystatic live edit, iterate-path
+re-run, the proof-ledger gate, leak greps (proof apparatus, internal framing, style), and the
+metadata/analytics spot-check. Run every item; any failure is baseline debt — fix before Phase 8.
 
 ## Reporting back
 

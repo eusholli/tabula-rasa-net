@@ -27,3 +27,7 @@ control-panel/.env.*.local
 
 # Playwright MCP scratch (snapshots/screenshots written to cwd)
 .playwright-mcp/
+
+# tool-generated empty skill scaffolding (this repo's skills live in .cline/skills/ only)
+.agents/
+.claude/

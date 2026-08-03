@@ -1,7 +1,9 @@
-# mkt-agents
+# tabula-rasa
 
-An agentic marketing team for a single tech company, built as nine [Cline](https://cline.bot)
-skills sharing one engine (`.cline/shared/scripts/gtm.py`):
+*Renamed from `mkt-agents` (2026-07-26); existing clones only need a `git remote set-url`.*
+
+An agentic marketing team for a single tech company, built as nine agent skills sharing one
+engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
 - **strategy** — turns the spec's evidence into `strategy.md`, the committed category/positioning/
@@ -10,13 +12,20 @@ skills sharing one engine (`.cline/shared/scripts/gtm.py`):
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
 - **brand-kit** — extracts visual identity + tone of voice from the live site
 - **website-builder** — builds/iterates the real Next.js + Keystatic marketing site
-- **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream)
-  for drift and proposes follow-ups; run it weekly or whenever
+- **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream docs
+  and remotes) for drift and proposes follow-ups; run it weekly or whenever
 - **cmo** — advises what to do next from the same status the control panel displays (shared
   artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
 - **wiki** — maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
   current who to follow and what the category is discussing, all driven by the spec's lens
+
+The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
+and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
+any client that follows the `.agents/skills/` convention all read the same files. Each `SKILL.md`
+carries `compatibility:` and `metadata:` frontmatter; bulky checklists live in a skill's
+`references/` directory, loaded on demand; tool references name the client's equivalent (Cline:
+`fetch_web_content`; Claude Code: `WebFetch`).
 
 **This repo is the generic template.** It is cloned once per managed company; each clone becomes
 that company's own repo. Company data never enters this template's history — the `.gitignore`
@@ -27,7 +36,7 @@ clones are managed, including how engine improvements flow in both directions.
 
 | Path | Template mode (this repo) | Instance mode (company clone) |
 |---|---|---|
-| `.cline/`, `.clinerules/`, `memory-bank/`, `README.md`, `.env.example` | tracked | tracked (the shared engine) |
+| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `memory-bank/`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
 | `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
@@ -47,7 +56,7 @@ sides keep it current). Both conflicts are expected; resolutions are below.
 So clones can reference it as `upstream`:
 
 ```bash
-cd /path/to/mkt-agents
+cd /path/to/tabula-rasa
 git remote add origin <template-repo-url>
 git push -u origin main --tags
 ```
@@ -86,8 +95,8 @@ Notes:
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All nine skills are manually invoked (Cline skill matching or `/skill-name`); nothing runs on a
-timer. The one scheduled exception is the wiki's 0700 `wiki-scan` launchd job: deterministic
+All nine skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
+runs on a timer. The one scheduled exception is the wiki's 0700 `wiki-scan` launchd job: deterministic
 local preprocessing (no API calls, no page writes), never a skill run — synthesis stays in
 sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
 
@@ -212,7 +221,7 @@ destroys the clean-template property permanently — for every clone made afterw
 Cherry-pick the generic commits instead, driven from the template side:
 
 ```bash
-cd /path/to/mkt-agents
+cd /path/to/tabula-rasa
 git remote add <company-slug> <instance-path-or-url>
 git fetch <company-slug>
 git log --oneline main..<company-slug>/main     # find the generic-improvement commits
@@ -289,8 +298,10 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
-| The eight skills | `.cline/skills/<name>/SKILL.md` |
+| The nine skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` |
+| Per-skill model + effort advisory | `model-selection.md` |
+| Status dashboard | `control-panel/` (see the section below) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |
 

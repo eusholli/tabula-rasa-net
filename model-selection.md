@@ -21,6 +21,8 @@ Run all nine skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in fo
 4. **`wiki` lint sweeps**: DeepSeek v4-flash at `--thinking low`, same as the other mechanical
    sessions. Keep ingest sessions on the default: cross-referencing quality is the product,
    and an image in the queue pins the session to a vision-capable model either way [Inferred].
+   Digest sessions stay on the default as well: `wiki-digest` collection is deterministic,
+   and the synthesis is short user-facing prose.
 
 Example invocations (confirm the exact model IDs in Cline's model picker):
 

@@ -61,7 +61,10 @@ engine**, built permanently around a single focus company:
   the spec — and keeps `watchlist.md` (who to follow) and the theme pages (latest
   discussions) current. `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox` do the bulk I/O; the
   vault is lint-checked, not `verify`-gated, and gated documents cite the original sources
-  its source pages record, never the wiki page.
+  its source pages record, never the wiki page. Open questions live as first-class pages in
+  `questions/`; a deterministic `wiki-digest` collector assembles the last N days of vault
+  activity (log + frontmatter, never `raw/`) for the skill's interactive weekly digest
+  phase, filed under `digests/`.
 
 All nine are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
@@ -95,6 +98,7 @@ uv run $G init                                 # scaffold company_specification.
 uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
 uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)
 uv run $G wiki-inbox --pick 2 5                # wiki: materialize approved candidates into raw/inbox/
+uv run $G wiki-digest                          # wiki: assemble the last 7 days of vault activity (deterministic; Phase 6 input)
 ```
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific

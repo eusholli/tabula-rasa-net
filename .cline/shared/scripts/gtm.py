@@ -20,6 +20,7 @@ greps the cache when it genuinely needs a detail.
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
   wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
+  wiki-digest  assemble the last N days of vault activity into a bounded digest bundle
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ import subprocess
 import sys
 import textwrap
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urljoin, urlparse
@@ -1749,6 +1750,238 @@ def cmd_wiki_inbox(args, paths: Paths) -> None:
     print("then re-run `gtm.py wiki-scan` to queue them for ingest.")
 
 
+def _as_date(v: Any) -> date | None:
+    """Coerce a frontmatter value to a date (yaml may already hand us date/datetime)."""
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    if isinstance(v, str):
+        try:
+            return date.fromisoformat(v.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _wiki_page_meta(path: Path) -> dict:
+    """Frontmatter + first heading of a wiki page; tolerant of missing/bad metadata."""
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {"_title": path.stem, "_raw": ""}
+    fm: dict = {}
+    if raw.startswith("---"):
+        end = raw.find("\n---", 3)
+        if end != -1:
+            try:
+                fm = yaml.safe_load(raw[3:end]) or {}
+            except yaml.YAMLError:
+                fm = {}
+    m = re.search(r"^# (.+)$", raw, re.M)
+    fm["_title"] = m.group(1).strip() if m else path.stem
+    fm["_raw"] = raw
+    return fm
+
+
+def cmd_wiki_digest(args, paths: Paths) -> None:
+    """Assemble the last N days of vault activity into a bounded bundle for the
+    skill's interactive digest phase (Phase 6). Deterministic: reads log.md and
+    page frontmatter only (never raw/), no API calls, no wiki-page writes."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    d = wiki_dirs(paths)
+    if not d["root"].is_dir():
+        die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+
+    m = re.fullmatch(r"(\d+)d", str(args.since or "").strip())
+    if m:
+        start = date.today() - timedelta(days=int(m.group(1)))
+    else:
+        try:
+            start = date.fromisoformat(str(args.since).strip())
+        except ValueError:
+            die(f"--since must be Nd (e.g. 7d) or an ISO date, got {args.since!r}")
+    end = date.today()
+
+    # ---- log.md events inside the window
+    log_events: list[dict] = []
+    log_path = d["root"] / "log.md"
+    if log_path.exists():
+        for ln in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            lm = re.match(r"^## \[(\d{4}-\d{2}-\d{2})\] (\S+) \| (.*)$", ln)
+            if not lm:
+                continue
+            when = _as_date(lm.group(1))
+            if when and start <= when <= end:
+                log_events.append(
+                    {"date": lm.group(1), "op": lm.group(2), "text": lm.group(3).strip()}
+                )
+
+    # ---- page scan: the skill-owned layer (everything outside raw/, work/, .obsidian)
+    created_in: list[dict] = []
+    updated_in: list[dict] = []
+    questions_new_open: list[dict] = []
+    questions_resolved: list[dict] = []
+    open_total = 0
+    themes: dict[str, dict] = {}
+    contradictions: list[dict] = []
+    digests_seen: list[tuple[str, str]] = []
+
+    skip_dirs = {"raw", "work", ".obsidian"}
+    for page in sorted(d["root"].rglob("*.md")):
+        rel = str(page.relative_to(d["root"]))
+        if rel.split("/")[0] in skip_dirs:
+            continue
+        meta = _wiki_page_meta(page)
+        ptype = str(meta.get("type", "")).strip() or "(untyped)"
+        c, u = _as_date(meta.get("created")), _as_date(meta.get("updated"))
+        entry = {"rel": rel, "type": ptype, "title": meta["_title"],
+                 "created": c, "updated": u, "meta": meta}
+        if ptype == "digest":  # a digest never digests itself
+            digests_seen.append((str(meta.get("created") or ""), rel))
+            continue
+        if c and start <= c <= end:
+            created_in.append(entry)
+        elif u and start <= u <= end:
+            updated_in.append(entry)
+        if ptype == "question":
+            if str(meta.get("status", "open")).strip() == "resolved":
+                if u and start <= u <= end:
+                    questions_resolved.append(entry)
+            else:
+                open_total += 1
+                if c and start <= c <= end:
+                    questions_new_open.append(entry)
+        if ptype == "theme":
+            themes[Path(rel).stem] = {"entry": entry, "refs": 0}
+        # dated entries inside any Corrections & contradictions section
+        in_corr = False
+        for ln in meta["_raw"].splitlines():
+            if ln.startswith("## "):
+                in_corr = "correction" in ln.lower() or "contradiction" in ln.lower()
+                continue
+            if in_corr:
+                dm = re.match(r"^[-*]?\s*(\d{4}-\d{2}-\d{2})\s*[:\-–—]\s*(.+)$", ln.strip())
+                if dm:
+                    when = _as_date(dm.group(1))
+                    if when and start <= when <= end:
+                        contradictions.append(
+                            {"rel": rel, "date": dm.group(1), "text": dm.group(2).strip()}
+                        )
+
+    # ---- theme activity: new in-window source pages linking each theme
+    for e in created_in:
+        if e["type"] != "source":
+            continue
+        linked = {ln.strip().split("/")[-1]
+                  for ln in re.findall(r"\[\[([^\]|]+)", e["meta"]["_raw"])}
+        for slug in linked & set(themes):
+            themes[slug]["refs"] += 1
+
+    # ---- the bounded bundle: the ONLY thing that should reach a model context
+    lines = [
+        f"# Wiki digest bundle — {f.company} — {start.isoformat()}..{end.isoformat()}",
+        "",
+        "Deterministic collection from log.md + page frontmatter (never raw/).",
+        "Draft digests/<today>.md from this per wiki-schema.md's digest template (Phase 6).",
+        "",
+    ]
+
+    def _page_line(e: dict) -> str:
+        extra = ""
+        if e["type"] == "source" and e["meta"].get("tier"):
+            extra = f", tier {e['meta']['tier']}"
+        if e["type"] == "theme":
+            extra = (f", momentum {e['meta'].get('momentum', '?')},"
+                     f" last_activity {e['meta'].get('last_activity', '?')}")
+        return f"- {e['rel']} ({e['type']}{extra}): {e['title']}"
+
+    if not (log_events or created_in or updated_in or contradictions
+            or questions_new_open or questions_resolved):
+        lines.append("**No vault activity in this window.** Report that in one line and stop:")
+        lines.append("an empty window is a finding; a manufactured digest is worse than none.")
+        lines.append("")
+    else:
+        lines.append(f"## Log events in window ({len(log_events)})")
+        for ev in log_events[:40]:
+            lines.append(f"- [{ev['date']}] {ev['op']} | {ev['text']}")
+        if len(log_events) > 40:
+            lines.append(f"  ...and {len(log_events) - 40} more (grep \"^## \\[\" log.md)")
+        lines.append("")
+
+        lines.append(f"## Pages created in window ({len(created_in)})")
+        for e in created_in[:30]:
+            lines.append(_page_line(e))
+        if len(created_in) > 30:
+            lines.append(f"  ...and {len(created_in) - 30} more")
+        lines.append("")
+
+        lines.append(f"## Pages updated in window, created earlier ({len(updated_in)})")
+        for e in updated_in[:30]:
+            lines.append(_page_line(e))
+        if len(updated_in) > 30:
+            lines.append(f"  ...and {len(updated_in) - 30} more")
+        lines.append("")
+
+        lines.append(f"## Contradictions recorded in window ({len(contradictions)})")
+        if contradictions:
+            for ct in contradictions[:20]:
+                lines.append(f"- {ct['rel']} ({ct['date']}): {ct['text'][:160]}")
+        else:
+            lines.append("- none recorded in this window")
+        lines.append("")
+
+        lines.append(f"## Questions ({open_total} open across the vault)")
+        lines.append(f"### Added in window, still open ({len(questions_new_open)})")
+        if questions_new_open:
+            for e in questions_new_open[:20]:
+                lines.append(f"- [[{Path(e['rel']).stem}]]: {e['title']}")
+        else:
+            lines.append("- none")
+        lines.append(f"### Resolved in window ({len(questions_resolved)})")
+        if questions_resolved:
+            for e in questions_resolved[:20]:
+                lines.append(f"- [[{Path(e['rel']).stem}]]: {e['title']}"
+                             f" (resolved_by: {e['meta'].get('resolved_by') or '?'})")
+        else:
+            lines.append("- none")
+        lines.append("")
+
+        lines.append("## Theme activity in window")
+        ranked = sorted(themes.items(), key=lambda kv: (-kv[1]["refs"], kv[0]))
+        active = [(s, t) for s, t in ranked
+                  if t["refs"] or (t["entry"]["updated"]
+                                   and start <= t["entry"]["updated"] <= end)]
+        if active:
+            for slug, t in active[:15]:
+                e = t["entry"]
+                lines.append(
+                    f"- [[{slug}]]: {t['refs']} new-source ref(s);"
+                    f" momentum {e['meta'].get('momentum', '?')};"
+                    f" last_activity {e['meta'].get('last_activity', '?')}"
+                )
+        else:
+            lines.append("- no theme page touched in this window")
+        lines.append("")
+
+    lines.append("## Digest history")
+    if digests_seen:
+        newest = max(digests_seen)
+        lines.append(f"- newest digest: {newest[1]} (created {newest[0]});"
+                     f" {len(digests_seen)} total in digests/")
+    else:
+        lines.append("- no prior digest found in digests/ — this would be the first")
+
+    bundle = "\n".join(lines) + "\n"
+    print(bundle, end="")
+    d["work"].mkdir(parents=True, exist_ok=True)
+    (d["work"] / "digest-bundle.md").write_text(bundle, encoding="utf-8")
+    eprint(f"--- bundle to context: ~{est_tokens(bundle):,} tokens"
+           " (also written to work/digest-bundle.md)")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -1809,6 +2042,12 @@ def main() -> None:
     p.add_argument("--pick", nargs="*", type=int, help="1-based indexes from the wiki-sweep digest")
     p.add_argument("--urls", nargs="*", help="explicit URLs")
     p.set_defaults(fn=cmd_wiki_inbox)
+
+    p = sub.add_parser("wiki-digest",
+                       help="assemble the last N days of vault activity into a bounded digest bundle")
+    p.add_argument("--since", default="7d",
+                   help="window: Nd (default 7d) or an ISO start date (2026-08-01)")
+    p.set_defaults(fn=cmd_wiki_digest)
 
     args = ap.parse_args()
     root = Path(args.root).resolve() if args.root else find_root()

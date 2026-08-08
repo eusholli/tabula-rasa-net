@@ -19,7 +19,7 @@ regenerable staging.
    entirely: creates pages, updates them on every ingest, maintains cross-references,
    keeps the index and log current. The user reads; the skill writes.
 3. **work/** — gitignored staging the scripts own: `wiki-state.json`, `pending.json`,
-   `extracted/`, `lens.json`, `sweep-candidates.json`, `wiki-scan.log`.
+   `extracted/`, `lens.json`, `sweep-candidates.json`, `digest-bundle.md`, `wiki-scan.log`.
 
 ## The interest lens
 
@@ -49,7 +49,7 @@ against the focus company's interest lens, derived from `company_specification.m
 research/<slug>/wiki/
   .obsidian/app.json     # minimal committed config: attachment folder = raw/assets
   index.md               # catalog of every page, by category; updated on every ingest
-  log.md                 # append-only chronology: ingests, queries, lints, sweeps
+  log.md                 # append-only chronology: ingests, queries, lints, sweeps, digests
   overview.md            # the evolving synthesis + the interest lens, human form
   watchlist.md           # people and companies to follow, ranked, with why and where
   sources/               # one page per ingested source
@@ -58,6 +58,8 @@ research/<slug>/wiki/
   themes/                # one page per ongoing discussion the lens tracks
   concepts/              # one page per recurring idea/term worth its own page
   analyses/              # filed answers: comparisons, syntheses worth keeping
+  questions/             # one page per open question the reading has surfaced
+  digests/               # dated weekly digests: the last-N-days review, filed not ephemeral
   raw/                   # user drops (immutable); raw/inbox/ approval queue; raw/assets/
   work/                  # gitignored staging (scripts own this)
 ```
@@ -70,7 +72,7 @@ research/<slug>/wiki/
 
 ```yaml
 ---
-type: source | person | company | theme | concept | analysis
+type: source | person | company | theme | concept | analysis | question | digest
 created: 2026-07-26
 updated: 2026-07-26
 tags: [category-relevant, lowercase]
@@ -81,6 +83,9 @@ tags: [category-relevant, lowercase]
 - Entity pages (person/company) add `status: watch | active | dormant` and
   `relevance:` (one line: why the lens cares).
 - Theme pages add `momentum: rising | steady | cooling` and `last_activity:`.
+- Question pages add `status: open | resolved` and, when resolved, `resolved_by:` (a
+  wikilink to the source or analysis page that closed it).
+- Digest pages add `period: <start>..<end>` (ISO dates covering the reviewed window).
 
 ## Citation style — the wiki is NOT verify-gated, but it is honest
 
@@ -239,6 +244,68 @@ Why it was asked (one or two lines, usually a user query worth keeping).
 The synthesis, every factual claim cited to source pages inline.
 ```
 
+### questions/<slug>.md
+
+```markdown
+---
+type: question
+created: 2026-07-26
+updated: 2026-07-26
+status: open            # open | resolved
+resolved_by:            # wikilink to the closing source/analysis page, when resolved
+tags: []
+---
+
+# <the question, phrased as a question>
+
+## Why it matters
+Decision-impact against the interest lens: what changes when this is answered.
+
+## What would close it
+The cheapest source or check that would resolve it. Lint hunts from this line.
+
+## Raised by
+- [[source-page]]: how the question surfaced (one line), dated.
+
+## Resolution
+Dated entry when the status flips to resolved: the answer in one or two sentences and why
+the resolving page settles it. Never delete a resolved question: the page is the record
+of what the wiki once needed to know.
+```
+
+### digests/<date>.md
+
+```markdown
+---
+type: digest
+created: 2026-08-08
+period: 2026-08-01..2026-08-08
+tags: []
+---
+
+# Research digest: 2026-08-01..2026-08-08
+
+The last-N-days review, built from the `wiki-digest` bundle (log.md + page frontmatter,
+never raw/). Under 500 words: a pointer to the full pages, not a replacement for reading
+them. If the window held no activity, say so in one line and stop.
+
+## Significant findings
+The 3-5 most significant new findings of the window, each with a [[wikilink]] to the full
+note. Ranked by lens impact, not by arrival order.
+
+## Contradictions
+Contradictions recorded in the window between new material and existing pages. These
+deserve the user's direct attention: surface them, never auto-resolve.
+
+## Open questions
+Questions added to questions/ in the window that remain unresolved, each linked.
+
+## Heavy activity
+One line noting any theme that received unusually heavy activity in the window: a topic
+accumulating many related notes quickly is often worth deliberate attention rather than
+passive accumulation.
+```
+
 ### index.md — the catalog, read first on every query
 
 ```markdown
@@ -261,6 +328,12 @@ The synthesis, every factual claim cited to source pages inline.
 
 ## Analyses
 - [[mvno-pricing-comparison]]: one-line question answered
+
+## Questions
+- [[mvno-interconnect-pricing-trend]]: open since 2026-07-30; one-line question
+
+## Digests
+- [[2026-08-08]]: window 2026-08-01..2026-08-08; 5 sources, 1 contradiction, 2 open questions
 ```
 
 One line per page, newest at the top of each section. The index is how the model finds
@@ -277,7 +350,7 @@ Every entry starts with the same prefix shape so unix tools can read it:
 ```
 
 `grep "^## \[" log.md | tail -5` gives the last five events. Operations: ingest, query,
-lint, sweep, bootstrap, lens-refresh. Never edit old entries.
+lint, sweep, bootstrap, lens-refresh, digest. Never edit old entries.
 
 ### watchlist.md — who to follow, the page the user opens first
 
@@ -317,8 +390,10 @@ The evolving synthesis across everything ingested. Rewritten (not appended) when
 ingest changes the big picture; the log preserves the chronology either way.
 
 ## Open questions the wiki should answer next
-Ranked by decision-impact, each with the cheapest source that would close it. Lint keeps
-this honest.
+The top open questions, ranked by decision-impact, each one line linking its questions/
+page plus the cheapest source that would close it. questions/ is the durable record; this
+section is the ranked view (the same relationship watchlist.md has to entity pages). Lint
+keeps it honest.
 ```
 
 ### .obsidian/app.json — committed minimal config
@@ -345,6 +420,10 @@ frontmatter conventions above are Dataview-ready either way.
    AND record the disagreement on both the old and new source pages' Corrections sections.
 5. Skip bad sources honestly: if a source has no lens relevance, do not file a page. Note
    the skip in the log (`## [date] ingest | SKIPPED: <name> | reason`) and move on.
+6. A source that raises a question the vault cannot answer from its own pages gets a
+   `questions/` page (status: open), linked from the raising source's page. Never guess at
+   an answer inside an entity or theme page. When a later source or a filed analysis
+   resolves it, flip `status: resolved`, set `resolved_by:`, and date the resolution entry.
 
 ## Lint checklist (Phase 5 of the skill)
 
@@ -358,5 +437,10 @@ frontmatter conventions above are Dataview-ready either way.
 - **Theme momentum**: `last_activity` and `momentum` reflect the actual newest source.
 - **Gaps**: open questions in overview.md with no planned source. Propose a sweep or name
   the specific sources the user should hunt.
+- **Digest coverage**: significant ingests since the newest digest that no digest
+  surfaced. If the user is discovering buried material days later, the digest is failing
+  its job: propose a Phase 6 run and tighten what it ranks as significant.
+- **Question drift**: open questions untouched for 90+ days get re-ranked, a named closing
+  source, or an honest close. Resolved questions must name a `resolved_by` page.
 
 

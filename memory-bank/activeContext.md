@@ -19,6 +19,21 @@ working tree.
 
 ## Recent changes
 
+- **Wiki digest + questions layers (2026-08-08):** audited the wiki skill against the user's
+  `obsidian-research-instructions.pdf` (an Obsidian + LLM research-system guide) and external
+  best practice (Matuschak evergreen notes, Zettelkasten, BASB). Verdict: the implementation
+  matched or exceeded everything except two gaps, now closed. (1) No weekly digest: added
+  `digests/` pages, a deterministic `gtm.py wiki-digest` collector (log.md + page frontmatter
+  only, never raw/; ~400-token bounded bundle written to `work/digest-bundle.md`), and Phase 6
+  in the wiki skill for the interactive synthesis. (2) No first-class open questions: added
+  `questions/` pages (`status: open|resolved`, `resolved_by:`) with `overview.md` as the ranked
+  view, the same pattern as watchlist.md vs entity pages. User decisions: the digest stays
+  interactive (a scheduled headless digest was explicitly rejected; the no-cron doctrine is
+  intact) and questions get both the folder and the ranked overview section. Schema, SKILL.md,
+  gtm.py, README, 01-project.md and model-selection.md updated; validated against a fabricated
+  vault in /tmp (window filtering, question status, theme activity, contradiction dating, the
+  empty-window path, and a wiki-scan regression all verified). User to commit; port to the
+  ng-voice instance via upstream merge.
 - **Memory-bank instructions synced with upstream Cline docs (2026-07-27):** verified the
   memory-bank block in `.clinerules/05-custom-instructions.md` is a copy-paste snippet, not a
   Cline built-in (extension 4.0.10/4.0.11 ships none of the text; docs page is the only
@@ -92,6 +107,8 @@ working tree.
 
 ## Next steps
 
+- Port the wiki digest + questions change to the ng-voice instance via upstream merge, then run
+  one real Phase 6 digest there against live vault data.
 - Receive generic improvements from the ng-voice instance via cherry-pick/format-patch (README).
 - When a template remote exists: `git remote add origin <url> && git push -u origin main --tags`,
   and tell the ng-voice instance to `git remote set-url upstream <url>`.

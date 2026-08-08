@@ -1,6 +1,6 @@
 ---
 name: wiki
-description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, lint it, or asks who to follow or what is being discussed in the category. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
+description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, generate the weekly research digest, lint it, or asks who to follow or what is being discussed in the category. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
 compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
 metadata:
   author: eusholli
@@ -18,8 +18,8 @@ compounds instead of being re-derived on every query. The vault lives at
   skill reads, never modifies. `raw/inbox/` is the approval queue: candidates land there
   and enter the wiki only when the user approves them into `raw/` proper.
 - **The wiki pages** — `sources/`, `people/`, `companies/`, `themes/`, `concepts/`,
-  `analyses/`, plus `index.md`, `log.md`, `overview.md`, `watchlist.md`. The skill owns
-  these entirely.
+  `analyses/`, `questions/`, `digests/`, plus `index.md`, `log.md`, `overview.md`,
+  `watchlist.md`. The skill owns these entirely.
 - **The schema** — `.cline/shared/references/wiki-schema.md`. **Load it before writing any
   page.** It co-evolves with use; propose changes when a convention fights the work.
 
@@ -61,8 +61,8 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 1. Read `company_specification.md` in full, plus `strategy.md` if present.
 2. Load `.cline/shared/references/wiki-schema.md` and create the skeleton it defines:
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
-   `concepts/`, `analyses/`, `work/`; seed `index.md`, `log.md`, `overview.md`,
-   `watchlist.md` from its templates; write `.obsidian/app.json`.
+   `concepts/`, `analyses/`, `questions/`, `digests/`, `work/`; seed `index.md`, `log.md`,
+   `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
 3. **Derive the interest lens** from spec §1 (category), §4 (ICP queries), §5
    (communities, media, analysts), §7 (competitors), §8 (vectors), and `strategy.md`
    §1/§3 when present. Write `work/lens.json` (schema: wiki-schema.md) and render the
@@ -83,8 +83,11 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 - **Unfinished business.** If `work/pending.json` shows an unprocessed queue, that is the
   session's first job unless the user says otherwise. If `raw/inbox/` is non-empty, run
   Phase 1 before Phase 2.
+- **Digest due?** If `log.md` shows a week or more of ingest activity since the newest
+  `digests/` page (or no digest exists yet at all), offer a digest (Phase 6) as the
+  session's scope.
 - **Ask what the session is for** if the user gave no instruction: ingest the queue, a
-  sweep, a query, or a lint. Never silently pick a scope.
+  sweep, a query, a digest, or a lint. Never silently pick a scope.
 
 ## Phase 1 — Inbox approval (when `raw/inbox/` is non-empty)
 
@@ -118,6 +121,8 @@ to batch processing only when the user asks. Per source:
    - `themes/`: the discussions this source speaks to; update state, momentum, key
      voices, latest developments.
    - `concepts/`: ideas that recur across sources.
+   - `questions/`: a source that raises a question the vault cannot answer from its own
+     pages gets a question page (status: open). Never guess at the answer elsewhere.
    - `watchlist.md`: rerank who to follow.
    - `index.md` and `log.md`: **every ingest, no exceptions.** An ingest without an index
      update breaks retrieval.
@@ -149,7 +154,9 @@ not a failure (same doctrine as `voices`): report the quiet channels plainly.
 Read `index.md` first, drill into the relevant pages, and answer with `[[wikilink]]`
 citations back to the source pages. When an answer is worth keeping (a comparison, an
 analysis, a discovered connection), offer to file it as `analyses/<slug>.md` and log it:
-explorations should compound in the wiki just like ingested sources do.
+explorations should compound in the wiki just like ingested sources do. If the answer
+closes an open `questions/` page, flip it to `status: resolved` with `resolved_by:`
+pointing at the analysis or source page that closed it, and date the resolution entry.
 
 ## Phase 5 — Lint
 
@@ -157,6 +164,32 @@ On request, or roughly every fifth ingest, health-check the vault per the checkl
 `wiki-schema.md`: contradictions, stale claims, orphans, missing entity pages, watchlist
 drift, theme momentum accuracy, and gaps worth hunting sources for. Present findings and
 fix on approval. Append one `lint` entry to `log.md`.
+
+## Phase 6 — Digest (the weekly review)
+
+```bash
+uv run $G wiki-digest                      # bounded bundle of the last 7 days' vault activity
+uv run $G wiki-digest --since 14d          # or an ISO start date: --since 2026-08-01
+```
+
+The collector reads `log.md` and page frontmatter only: never `raw/`, no API calls, no
+page writes. The window is mechanical, so the digest cannot degrade into a whole-vault
+re-summary. Then, in-session:
+
+1. Read the bundle. If the window is empty, say so in one line and stop: emptiness is a
+   finding, and a manufactured digest is worse than none.
+2. Draft `digests/<today>.md` per the schema template: the 3-5 most significant findings
+   with `[[wikilinks]]` to the full pages, contradictions recorded in the window, open
+   questions added in the window and still unresolved, and one line on any theme with
+   unusually heavy activity. Under 500 words: a pointer to the pages, not a replacement
+   for reading them.
+3. Present the draft before filing. Contradictions get the user's direct attention:
+   surface them, never auto-resolve.
+4. File the digest, add it to `index.md`, and append a `digest` entry to `log.md`.
+
+Weekly is the intent but cadence is the user's call, and the digest stays interactive: a
+scheduled headless digest was considered and rejected (2026-08-08). The 0700 job remains
+deterministic preprocessing only.
 
 ---
 
@@ -172,6 +205,8 @@ the `wiki-scan` stderr, not an estimate.
 - **Tier-2 unattended ingest**: a headless agent script doing Phase 2 at 0700 against an
   LLM API, key-gated like geo-audit's engines, loading `wiki-schema.md` as its prompt
   contract. Revisit after roughly ten supervised ingests, once the schema has settled.
+- **Scheduled digest generation**: considered and rejected 2026-08-08 (user decision);
+  digests stay interactive Phase 6 sessions. Revisit only on explicit request.
 - **Write-back from other skills**: content-radar findings filed as `analyses/` pages,
   so sweep learnings persist in the vault.
 - **Real search** (qmd or equivalent) once the vault outgrows index-first retrieval at

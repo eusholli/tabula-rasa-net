@@ -18,7 +18,10 @@ engine (`.cline/shared/scripts/gtm.py`):
   artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
 - **wiki** — maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
-  current who to follow and what the category is discussing, all driven by the spec's lens
+  current who to follow and what the category is discussing, all driven by the spec's lens.
+  Open questions are first-class pages, and an interactive weekly digest (fed by a
+  deterministic `wiki-digest` collector) reviews what changed, what contradicts, and what
+  remains open
 
 The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
@@ -111,7 +114,7 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | content-radar | **`company_specification.md`**, `strategy.md` first when present | dated findings + drafts under `research/content/<date>/` |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
-| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme pages) |
+| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages, dated digests) |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
@@ -155,7 +158,7 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 
 | Trigger | What to rerun, in order |
 |---|---|
-| Weekly, while the category is young | company-spec revisit (one debated section); update-check |
+| Weekly, while the category is young | company-spec revisit (one debated section); update-check; wiki digest if sources were ingested |
 | `gtm.py diff` shows competitor pages changed | company-spec §7 touch-up; strategy revisit if an assumption broke; content-radar if there is a gap to answer |
 | `strategy.md` revised | website-builder and content-radar execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
 | New site ships or a redesign lands | brand-kit refresh against the live domain, then geo-audit to measure citation movement |

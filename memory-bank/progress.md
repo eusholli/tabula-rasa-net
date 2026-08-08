@@ -8,12 +8,15 @@
   the ng-voice instance and ported back by cherry-pick on 2026-07-20; template-mode `.gitignore`
   now ignores `strategy.{md,pdf}`.
 - `gtm.py` commands: `init`, `validate`, `discover`, `harvest`, `voices`, `verify`, `diff`,
-  `wiki-scan`, `wiki-sweep`, `wiki-inbox`.
+  `wiki-scan`, `wiki-sweep`, `wiki-inbox`, `wiki-digest`.
 - Cline rules: `.clinerules/01-project.md` (always-on) + `02-website.md` (conditional).
 - Ninth skill **`wiki`** (2026-07-26): Obsidian research vault at `research/<slug>/wiki/`
   (Karpathy LLM-wiki pattern), schema at `.cline/shared/references/wiki-schema.md`, launchd
   installer for the 0700 `wiki-scan` job. Vault is lint-checked, not verify-gated; other skills
-  read it index-first from their Phase 1.
+  read it index-first from their Phase 1. 2026-08-08: added first-class `questions/` pages and
+  the Phase 6 weekly digest (deterministic `wiki-digest` collector over log.md + frontmatter;
+  interactive synthesis filed under `digests/`; a scheduled headless digest was considered and
+  rejected).
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 
@@ -39,6 +42,7 @@
 - Give the template a remote when one exists.
 - Wiki Tier-2: headless LLM ingest at 0700 (key-gated agent script loading wiki-schema.md).
   Revisit after ~10 supervised ingests, once the schema has settled. Also on the wiki roadmap:
-  skill write-back into `analyses/`, real search (qmd) past several hundred pages.
+  skill write-back into `analyses/`, real search (qmd) past several hundred pages. (Scheduled
+  digest generation was rejected 2026-08-08; not a roadmap item.)
 - Roadmap items live in the skill docs themselves (e.g. geo-audit dashboarding, brand-kit JS-render
   ceiling, Git LFS for website media if the library grows).

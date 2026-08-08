@@ -25,9 +25,12 @@ company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
 The wiki inverts the usual direction for research: sources flow IN from the user's raw/ drops
 (and an approval-gated sweep inbox), the skill maintains the pages, and the other skills read it
 index-first. Its conventions live in `.cline/shared/references/wiki-schema.md`; its bulk I/O in
-`gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox`. A per-instance launchd job runs `wiki-scan` at 0700
-local — deterministic preprocessing only, the repo's one scheduled exception; synthesis stays
-interactive (`.cline/skills/wiki/install-wiki-scan.sh`).
+`gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox`/`wiki-digest`. A per-instance launchd job runs
+`wiki-scan` at 0700 local — deterministic preprocessing only, the repo's one scheduled
+exception; synthesis stays interactive (`.cline/skills/wiki/install-wiki-scan.sh`).
+`wiki-digest` (deterministic: log.md + page frontmatter, never raw/) feeds Phase 6, the
+interactive weekly digest filed under `digests/`; open questions are first-class `questions/`
+pages, with `overview.md` as their ranked view (the watchlist.md-vs-entity-pages pattern).
 
 **Source Ledger coupling:** every document's `[S#]` citations resolve against a ledger —
 `company_specification.md` embeds its own; drafts fall back to it. New sources are appended to the

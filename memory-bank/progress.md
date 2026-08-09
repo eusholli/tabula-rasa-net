@@ -22,12 +22,18 @@
   the Phase 6 weekly digest (deterministic `wiki-digest` collector over log.md + frontmatter;
   interactive synthesis filed under `digests/`; a scheduled headless digest was considered and
   rejected).
+- Tenth skill **`content-writer`** (2026-08-09): writes one publication-ready, `verify`-gated content
+  piece from a topic the user chooses, in brand voice against the spec's evidence, filed under
+  `research/content/<date>/`. Composes with `content-radar`: radar sweeps and names the gap,
+  content-writer writes the piece. No engine changes; reuses `verify --file`, the content cache
+  and the wiki.
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 
 ## Current status
 
-- Template verified clean: 25 tracked files, `git status` empty, ignored set exactly as designed,
+- Template verified clean: 87 tracked files, `git status` empty once the in-flight engine commit
+  (content-writer + doc updates) lands, ignored set exactly as designed,
   history contains zero company-data paths, no company-name strings in tracked files.
 - No git remote (deliberate — see activeContext). First real instance: `/Users/eusholli/dev/ng-voice`.
 

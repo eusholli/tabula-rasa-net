@@ -19,6 +19,13 @@ working tree.
 
 ## Recent changes
 
+- **content-writer, tenth skill (2026-08-09):** new `.cline/skills/content-writer/` writes one
+  publication-ready, `verify`-gated content piece from a topic the user chooses, in brand voice,
+  against the spec's evidence. Composes with `content-radar`: the radar runs the sweep and names
+  the gap, the writer produces the full piece. No new `gtm.py` commands; reuses `verify --file`,
+  the content cache and the wiki path. Docs updated: `.clinerules/01-project.md`, README,
+  memory-bank (projectbrief, systemPatterns, progress), `model-selection.md`, and the cmo skill's
+  artifact inventory. User to commit as its own atomic engine commit.
 - **Writing system hardened (2026-08-09):** audited the writing rules against the
   avoid-slop best-practice directory (humanizer's 33 patterns, stop-slop's phrase and
   structure lists, unslop's empirical note, impeccable's distinctiveness test) and

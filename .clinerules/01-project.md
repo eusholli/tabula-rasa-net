@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for nine Cline skills that share one
+`mkt-agents` is not an application — it is a **host for ten Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -14,11 +14,17 @@ engine**, built permanently around a single focus company:
 - **`strategy`** (`.cline/skills/strategy/`) turns the spec's evidence into `strategy.md` at the
   repo root — the committed market strategy (category decision, positioning, message house, website
   direction), built through an iterative interview that challenges the user against the spec's
-  evidence. It is the guiding document `website-builder`, `content-radar` and `geo-audit` execute
+  evidence. It is the guiding document `website-builder`, `content-radar`,
+  `content-writer` and `geo-audit` execute
   against: the spec stays the evidence twin, `strategy.md` is the decision of record.
 - **`content-radar`** (`.cline/skills/content-radar/`) reads that specification as the single
   source of company truth and sweeps earned media, press, community discussion and competitor/own
   activity to find content gaps and draft category-owning content.
+- **`content-writer`** (`.cline/skills/content-writer/`) writes one publication-ready content piece
+  from a topic the user chooses: it speaks from `strategy.md`'s message house, evidences every
+  claim against the spec's Source Ledger, reads in the brand voice, and lands in
+  `research/content/<date>/` verify-gated. `content-radar` answers "what should we publish"; this
+  skill answers "here is the piece".
 - **`geo-audit`** (`.cline/skills/geo-audit/`) automates §4's manual "ten-minute monthly check":
   it generates a matrix of buyer queries from the spec's ICP personas, funnel stages and target
   regions, runs them directly against native web-search-enabled provider APIs (Anthropic, OpenAI,
@@ -66,7 +72,7 @@ engine**, built permanently around a single focus company:
   activity (log + frontmatter, never `raw/`) for the skill's interactive weekly digest
   phase, filed under `digests/`.
 
-All nine are **manually invoked** — there is no cron automation, because review cadence is a
+All ten are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on. The one scheduled exception is
 not a skill run: `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
@@ -102,7 +108,8 @@ uv run $G wiki-digest                          # wiki: assemble the last 7 days 
 ```
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
-document instead — e.g. a `content-radar` draft under `research/content/<date>/`.
+document instead — e.g. a `content-radar` draft or `content-writer` piece under
+`research/content/<date>/`.
 
 ## Setting up a new company clone
 
@@ -208,11 +215,12 @@ There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
 report pipeline. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
 `strategy.md` **in place** the same way, every section debated with the user first; `content-radar`
-writes dated findings/drafts to `research/content/<date>/` that cite back into the spec's ledger.
+writes dated findings/drafts and `content-writer` writes finished, verify-gated pieces to
+`research/content/<date>/`, all citing back into the spec's ledger.
 
 **The coupling:** every document's citations resolve against a Source Ledger.
 `company_specification.md` carries its own embedded `## Source Ledger` table — `verify` reads it
-directly from the file being checked. A `content-radar` draft or `strategy.md` normally has no
+directly from the file being checked. A `content-radar` draft, a `content-writer` piece, or `strategy.md` normally has no
 embedded ledger of its own, so its citations fall back to resolving against
 `company_specification.md`'s ledger. Either
 way: **when you discover a new source mid-session, append it to the relevant Source Ledger before

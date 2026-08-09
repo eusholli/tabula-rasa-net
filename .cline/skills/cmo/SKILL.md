@@ -63,8 +63,8 @@ Then read, in this order (all cheap):
 3. `memory-bank/progress.md` and `memory-bank/activeContext.md` — what is in flight right now.
 4. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`,
-   `research/<slug>/website/proof-points.md`, dated content sweeps (`research/<slug>/<date>/`
-   with the `latest` symlink), and the research wiki (`research/<slug>/wiki/index.md` plus
+   `research/<slug>/website/proof-points.md`, dated content pieces (`research/content/<date>/`
+   with the `latest` symlink, from `content-radar` and `content-writer`), and the research wiki (`research/<slug>/wiki/index.md` plus
    the tail of `wiki/log.md`: research freshness and what got ingested lately). Grep an
    artifact for a specific number only when the briefing needs it; never load whole JSON
    files.
@@ -95,8 +95,8 @@ Present, in chat:
 2. **What changed** since the last briefing (or since the artifacts' dates): cache diffs, new
    sweeps, strategy/spec edits, shipped website work.
 3. **Recommended next actions**, prioritized. Each action gets: the owning skill
-   (`geo-audit`, `content-radar`, `website-builder`, `company-spec`, `strategy`, `brand-kit`,
-   `update-check`, or direct `gtm.py` work), the evidence behind it, the expected effect on a
+   (`geo-audit`, `content-radar`, `content-writer`, `website-builder`, `company-spec`,
+   `strategy`, `brand-kit`, `update-check`, or direct `gtm.py` work), the evidence behind it, the expected effect on a
    flagged metric, a cost flag if it spends API budget, and a kill criterion if it is an
    experiment. Tag every prose claim: `[S#]` resolves against the spec's Source Ledger (do NOT
    embed a ledger in the briefing — `verify` falls back to `company_specification.md`'s);

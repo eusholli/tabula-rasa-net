@@ -14,7 +14,7 @@
 
 ```
 company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
-                          →  research/content/<date>/ (+ latest symlink)     [content-radar]
+                          →  research/content/<date>/ (+ latest symlink)     [content-radar, content-writer]
                           →  research/<slug>/brand-kit/brand-kit.json        [brand-kit]
                           →  research/<slug>/geo-audit/citation-report.json  [geo-audit, append-only]
                           →  research/<slug>/wiki/                           [wiki: Obsidian vault;
@@ -22,7 +22,9 @@ company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
                           →  website/                                        [website-builder]
 ```
 
-The wiki inverts the usual direction for research: sources flow IN from the user's raw/ drops
+`content-radar` and `content-writer` share the `research/content/<date>/` tree and its `latest`
+symlink: the radar runs the sweep and finds the gaps, the writer turns a chosen gap into a full
+verify-gated piece. The wiki inverts the usual direction for research: sources flow IN from the user's raw/ drops
 (and an approval-gated sweep inbox), the skill maintains the pages, and the other skills read it
 index-first. Its conventions live in `.cline/shared/references/wiki-schema.md`; its bulk I/O in
 `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox`/`wiki-digest`. A per-instance launchd job runs

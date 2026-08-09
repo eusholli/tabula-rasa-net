@@ -1,6 +1,6 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to \"challenge my assumptions\". DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), drafting content (content-radar)."
+description: "Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to \"challenge my assumptions\". DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), drafting content from a sweep (content-radar), writing a specific content piece from a topic (content-writer)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
@@ -22,7 +22,7 @@ interview IS the skill.
 |---|---|---|
 | Role | Evidence twin — what is *true* | Decision document — what we *say and do* |
 | Owner skill | `company-spec` | `strategy` (this skill) |
-| Consumed by | this skill, all others | `website-builder`, `content-radar`, `geo-audit` |
+| Consumed by | this skill, all others | `website-builder`, `content-radar`, `content-writer`, `geo-audit` |
 
 Three rules keep the two from drifting:
 
@@ -230,7 +230,7 @@ last_reviewed: <date>
    assent (company-spec's rule), typically in the next `company-spec` session or immediately if
    the user asks.
 2. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
-   `content-radar` takes §1–§3; `geo-audit` measures §4's targets.
+   `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets.
 3. Summarize what changed and end every session, verbatim:
 
 > "Are you happy to finalize this version, or would you like to continue the interview and research

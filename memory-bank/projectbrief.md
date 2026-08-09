@@ -2,11 +2,11 @@
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for nine Cline skills that share one engine**
+`mkt-agents` is not an application — it is a **host for ten Cline skills that share one engine**
 (`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
 template repo*, cloned once per managed company; company data never enters this repo's history.
 
-## The nine skills (`.cline/skills/`)
+## The ten skills (`.cline/skills/`)
 
 1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
    debated and revised with the user session over session (never regenerated from scratch).
@@ -16,21 +16,24 @@ template repo*, cloned once per managed company; company data never enters this 
    for the execution skills below.
 3. **content-radar** — sweeps earned media/press/community/competitors against the spec to find
    content gaps and draft category-owning content.
-4. **geo-audit** — runs buyer-query matrices against web-search-enabled LLM APIs (Anthropic,
+4. **content-writer** — writes one publication-ready, `verify`-gated content piece from a topic
+   the user chooses, in brand voice and against the spec's evidence: content-radar names the gap,
+   this skill writes the piece.
+5. **geo-audit** — runs buyer-query matrices against web-search-enabled LLM APIs (Anthropic,
    OpenAI, Gemini, Perplexity) and logs whether the company's domain gets cited
    (`research/<slug>/geo-audit/citation-report.json`).
-5. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
+6. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
    live website into `research/<slug>/brand-kit/`.
-6. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
+7. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
    (git-native CMS, no DB) in `website/`, from the spec's positioning and brand-kit's look and feel.
-7. **update-check** — watches every external dependency for drift; proposes, never auto-upgrades.
-8. **cmo** — advises what to do next from the same artifacts the control panel displays.
-9. **wiki** — the research knowledge base: an Obsidian vault at `research/<slug>/wiki/`
+8. **update-check** — watches every external dependency for drift; proposes, never auto-upgrades.
+9. **cmo** — advises what to do next from the same artifacts the control panel displays.
+10. **wiki** — the research knowledge base: an Obsidian vault at `research/<slug>/wiki/`
    (Karpathy LLM-wiki pattern). The user curates sources into `raw/`; the skill ingests them into
    interlinked source/people/company/theme/concept pages ranked against the spec-derived interest
    lens, with a follow-watchlist and theme pages tracking the latest discussions.
 
-All nine are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
+All ten are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
 with one scheduled exception that is not a skill run: a per-instance launchd job fires `gtm.py
 wiki-scan --notify` at 07:00 local (deterministic preprocessing only; synthesis stays in sessions).
 

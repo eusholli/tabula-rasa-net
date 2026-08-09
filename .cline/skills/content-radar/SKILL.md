@@ -94,6 +94,10 @@ Write a findings digest and draft content pieces to `research/content/<date>/`, 
 the same coupling discipline as everywhere else in this repo. Drafts don't carry their own embedded
 ledger; citations resolve against the spec's ledger.
 
+A gap that deserves a full piece now, not just a sweep-level draft, is handed to `content-writer` as
+a brief: this skill names the gap, that skill writes the finished, verify-gated piece in the same
+company voice. The sweep-level drafts stay here and are gated in Phase 6.
+
 Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
 `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors` decides how it sounds (when a
 brand-kit exists), and the craft rules keep the prose clean. No em-dash splices, no AI-tell

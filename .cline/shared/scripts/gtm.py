@@ -322,10 +322,15 @@ def extract_competitors(body: str) -> list[str]:
 
 
 def extract_ledger(body: str) -> list[dict]:
-    """Parse the Source Ledger markdown table into [{id,url,...}]."""
+    """Parse the Source Ledger markdown table into [{id,url,...}].
+
+    Tolerates CommonMark autolinks: formatters (Prettier et al.) wrap bare URLs
+    as <https://...>, and a ledger row whose URL cell is autolinked must still
+    parse, or every citation in the document dangles.
+    """
     out: list[dict] = []
     for m in re.finditer(
-        r"^\|\s*(S\d+)\s*\|([^|]*)\|\s*(https?://\S+?)\s*\|([^|]*)\|", body, re.M
+        r"^\|\s*(S\d+)\s*\|([^|]*)\|\s*<?(https?://[^\s|>]+?)>?\s*\|([^|]*)\|", body, re.M
     ):
         out.append(
             {

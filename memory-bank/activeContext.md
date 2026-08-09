@@ -19,6 +19,12 @@ working tree.
 
 ## Recent changes
 
+- **gtm.py ledger parser tolerates autolinks (2026-08-09):** `extract_ledger` now accepts
+  `<https://...>`-wrapped URLs in Source Ledger rows. Trigger: ezra's markdown formatter rewrapped
+  bare URLs (`dfae1fc`), silently breaking citation resolution (`verify` parsed 0 ledger entries,
+  every citation dangling). No other parser in gtm.py touches spec markdown. Tested standalone plus
+  end-to-end from the ezra instance (the template carries no spec): re-wrapped ezra ledger, a mixed
+  bare/autolink doc, and both live specs all pass.
 - **content-writer, tenth skill (2026-08-09):** new `.cline/skills/content-writer/` writes one
   publication-ready, `verify`-gated content piece from a topic the user chooses, in brand voice,
   against the spec's evidence. Composes with `content-radar`: the radar runs the sweep and names

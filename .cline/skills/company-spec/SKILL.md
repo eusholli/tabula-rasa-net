@@ -89,7 +89,9 @@ Then:
    mid-conversation, append it to the Source Ledger **before** citing it anywhere else in the
    document — an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file.
    Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
-   or AI-tell vocabulary the style gate would catch.
+   or AI-tell vocabulary the style gate would catch. Run the two-pass edit audit before
+    writing: edit, name up to three remaining tells, revise once (rule 10 and the
+    Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
    (`Date | Investigated | Sections Touched | Notes`).
 

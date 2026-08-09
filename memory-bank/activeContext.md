@@ -19,6 +19,22 @@ working tree.
 
 ## Recent changes
 
+- **Writing system hardened (2026-08-09):** audited the writing rules against the
+  avoid-slop best-practice directory (humanizer's 33 patterns, stop-slop's phrase and
+  structure lists, unslop's empirical note, impeccable's distinctiveness test) and
+  introduced first-principles thinking from the James Clear article
+  (`First-Principles-Elon-Musk.pdf` at repo root, left **untracked** per user).
+  `writing-style.md` gained a first-principles foundation section, rule 10 (name the
+  actor; false agency), a "signs of human writing" keep-list, a compulsory two-pass
+  edit audit, and extended lists (adverbs, lazy extremes, sentence openers,
+  authority tropes, pull-quote test). New shared reference `first-principles.md`;
+  `.clinerules/03-writing.md` mirrors rule 10; all six prose-producing skills
+  (company-spec, strategy, content-radar, website-builder, brand-kit, wiki) now run
+  the two-pass audit; `gtm.py` STYLE gained three hard patterns ("in a world where",
+  "let's dive in", "the reality is") and SLOP warnings gained unlock/harness/elevate.
+  Deliberate rejects: no second vendored skill (drift surface), no all-adverbs ban,
+  no Wh-opener ban. Atompick candidate for the template upstream.
+
 - **Wiki digest + questions layers (2026-08-08):** audited the wiki skill against the user's
   `obsidian-research-instructions.pdf` (an Obsidian + LLM research-system guide) and external
   best practice (Matuschak evergreen notes, Zettelkasten, BASB). Verdict: the implementation

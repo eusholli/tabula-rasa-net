@@ -97,7 +97,8 @@ ledger; citations resolve against the spec's ledger.
 Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
 `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors` decides how it sounds (when a
 brand-kit exists), and the craft rules keep the prose clean. No em-dash splices, no AI-tell
-vocabulary. Phase 6's gate enforces the mechanical subset.
+vocabulary, no unnamed actors (rule 10). Run the two-pass edit audit before the gate: edit,
+name up to three remaining tells, revise once. Phase 6's gate enforces the mechanical subset.
 
 ## Phase 6 — Gate
 

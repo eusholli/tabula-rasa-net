@@ -133,7 +133,8 @@ to batch processing only when the user asks. Per source:
 
 Page prose follows `.cline/shared/references/writing-style.md` by convention (load it
 before your first ingest of a session): the vault is read by the user and quoted into
-gated documents, so keep it quotable.
+gated documents, so keep it quotable. Run the two-pass edit audit on pages you write;
+never run it on verbatim source quotes.
 
 ## Phase 3 — Sweep (manual; it is external traffic)
 

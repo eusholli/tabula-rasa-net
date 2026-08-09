@@ -300,7 +300,7 @@ historical trace.
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
 | The nine skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
-| Shared engine + references | `.cline/shared/` |
+| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard | `control-panel/` (see the section below) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |

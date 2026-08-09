@@ -328,7 +328,8 @@ Never open the browser before the ready signal.
 Draft real copy directly: headlines, pillar copy, FAQ answers, 40–60-word
 `AnswerSnippetBlock` answers, using Phase 3's plan and brand-kit voice descriptors, and
 following `.cline/shared/references/writing-style.md` in full (no em-dash splices, no AI-tell
-vocabulary, company voice precedence). This is a judgment call, not a mechanical transform, so
+vocabulary, no unnamed actors, company voice precedence). Run the two-pass edit audit on every
+copy block: edit, name up to three remaining tells, revise once. This is a judgment call, not a mechanical transform, so
 it stays in the agent's own authoring rather than a script.
 
 **Then write the proof ledger: `research/<slug>/website/proof-points.md`.** Every claim the site

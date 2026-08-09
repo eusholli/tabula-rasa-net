@@ -90,7 +90,9 @@ quote backing it, and if the cached text is too thin to support a confident read
 guessing.
 
 Write the descriptor notes per `.cline/shared/references/writing-style.md`: no em-dash
-splices, no AI-tell vocabulary. The quotes stay verbatim, dashes and all. These descriptors
+splices, no AI-tell vocabulary, and each descriptor names who the speaker is, not a
+mood (rule 10). Apply the writing-style keep-list: a descriptor must preserve the
+site's odd specifics. The quotes stay verbatim, dashes and all. These descriptors
 are the company voice layer that `writing-style.md` tells downstream skills (website-builder,
 content-radar) to load before drafting public copy.
 

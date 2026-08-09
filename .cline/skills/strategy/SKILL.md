@@ -150,7 +150,9 @@ cadence the user commits to. Every strategic bet in the document gets a falsifie
 ## Phase 7 — Write strategy.md and run the gate
 
 Bootstrap: scaffold from the template below. Revisit: precision edits confined to the sections
-actually debated. Then:
+actually debated. Write in the company register per `writing-style.md` rule 10 and run the
+two-pass edit audit (edit, name up to three remaining tells, revise once) before the gate.
+Then:
 
 ```bash
 uv run .cline/shared/scripts/gtm.py verify --file strategy.md

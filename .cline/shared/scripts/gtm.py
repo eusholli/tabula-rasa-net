@@ -1212,6 +1212,8 @@ def cmd_verify(args, paths: Paths) -> None:
         r"(?i)\bleverage synerg", r"(?i)\bbest-in-class\b", r"(?i)\bgame[- ]chang",
         r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
         r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
+        r"(?i)\bunlock(?:s|ed|ing)?\b", r"(?i)\bharness(?:es|ed|ing)?\b",
+        r"(?i)\belevat(?:e|es|ed|ing)\b",
     ]
     # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours: a check
     # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines
@@ -1246,6 +1248,9 @@ def cmd_verify(args, paths: Paths) -> None:
         r"(?i)\bnot just\b[^.]{0,80}?\bbut\b",
         r"(?i)\bsupercharg",
         r"(?i)\bunleash",
+        r"(?i)\bin a world (?:where|that)\b",
+        r"(?i)\blet(?:'|’)s dive in\b",
+        r"(?i)\bthe reality is\b",
         # Rule 9 (no-ai-slop) additions:
         r"(?i)\bit(?:'|’)s worth noting\b",
         r"(?i)\bat the end of the day\b",

@@ -9,6 +9,25 @@ technical vocabulary. Swap in everyday words only where precision survives: neve
 `evidence-rules.md` decides what you may claim. This file decides how the prose reads. Both
 apply to every deliverable.
 
+## First principles of this system
+
+Every deliverable exists to move one reader toward one decision: believe a fact, trust a
+source, approve a direction, buy a product. The reader is a sharp human who can smell
+manufactured prose in one sentence. A claim with no verifiable basis and no named actor
+is worthless in that exchange. Predictable phrasing marks text as machine-written even
+when every claim in it is true.
+
+Two rules of application follow.
+
+1. A rule that names the function outranks a rule that changes form. Naming the actor,
+   stating the specific, protecting the odd detail: these change what the reader
+   believes or decides. Blacklist additions only make prose less bad. Prefer the
+   function side.
+2. Before adding a rule or extending a list, ask what it changes in the reader's belief
+   or decision. Rules that survive the question stay. Rules that only polish the
+   surface stay prompt-level or go. See `.cline/shared/references/first-principles.md`
+   for the full method.
+
 ## The base layer — Orwell, 1946
 
 Six rules from *Politics and the English Language*. They govern all deliverable prose.
@@ -47,8 +66,16 @@ Banned constructions:
 - "In today's fast-paced world" (already gated as slop)
 - "Look no further", "Here's the kicker", "Let's dive in", "In conclusion",
   "It's important to note"
-- Rhetorical-question openers and rule-of-three padding ("faster, simpler, cheaper")
+- Rhetorical-question openers and rule-of-three padding ("faster, simpler, cheaper");
+  two items beat three
 - Bolded-lead bullet walls, "Key takeaways" sections, and paragraphs of uniform rhythm
+- Lazy extremes as false authority: "every", "always", "never", "nobody", "everyone".
+  Name the actual scope instead
+- Stacks of Wh- sentence openers and rhetorical "Why" openers answered in the same
+  breath; paragraph openers "So" and "Look,"
+- Persuasive authority tropes: "than ever before", "unlike anything on the market",
+  "the future of X"
+- Sentences that read as pull-quotes. If a line belongs on a poster, say it plainly
 
 `evidence-rules.md` already bans hedge-everything prose and slop vocabulary. This list adds
 the patterns that mark text as machine-written even when every claim in it is true.
@@ -67,10 +94,10 @@ Banned outright: foster, facilitate, streamline, meticulous(ly), intricate, para
 multifaceted, beacon, embark, "this is huge", "this changes everything". Upstream also
 bans leverage and utilize outright; rule 8 already covers those.
 
-Often-empty adverbs: just, literally, honestly, simply, actually, truly, fundamentally,
-importantly, crucially, inherently, inevitably. Cut them when they add nothing. Keep
-them when they carry real emphasis, uncertainty, contrast, or the writer's spoken
-rhythm.
+Often-empty adverbs: just, literally, honestly, simply, actually, truly, really,
+genuinely, deeply, interestingly, fundamentally, importantly, crucially, inherently,
+inevitably. Cut them when they add nothing. Keep them when they carry real emphasis,
+uncertainty, contrast, or the writer's spoken rhythm.
 
 Often-empty phrases: "it's worth noting", "at the end of the day", "when it comes to",
 "at its core", "in today's world", "in the age of", "the reality is", "the truth is",
@@ -113,6 +140,26 @@ Often-empty phrases: "it's worth noting", "at the end of the day", "when it come
   two sentences of prose read better, headers over two-sentence sections. (On the
   website, the visual-composition rules in website-builder already enforce this.)
 
+### Signs of human writing: preserve these
+
+Every rule above says what to cut. This guard says what to keep, so an edit does not
+flatten the prose into anonymity. These are evidence of a real person writing; leave
+them alone:
+
+- Specific, unusual, hard-to-fabricate detail: a real date, an odd quote, the exact
+  number. Models round specifics off; humans hoard them.
+- Mixed feelings and unresolved tension. "Mostly good, but it bothers me and I cannot
+  say why" reads human. Clean takes read manufactured.
+- Dated, era-bound references: slang, memes, in-jokes from a specific year.
+- Sentence-length variety. Real prose alternates short and long. AI prose runs an even,
+  mid-length cadence.
+- Genuine asides, parentheticals, self-corrections.
+- A first-person choice the writer can defend. If they can explain why they cut a word,
+  that is a human signal.
+
+Apply the cut rules first, then this list. If a cut would remove something listed here,
+the cut is probably wrong.
+
 ### Editing self-check
 
 After drafting or editing prose against this rule, check the result against the
@@ -120,6 +167,35 @@ vendored `.cline/shared/vendor/no-ai-slop/eval.md`: voice preserved, minimum eff
 edit, no invented claims, concrete facts protected, no robotic symmetry. The company
 voice layer below still decides register; rule 9 only removes machine-sounding
 patterns.
+
+Then run a two-pass audit before delivering:
+
+1. Read the draft's opening line and ask "What still reads as AI here?" Name up to
+   three concrete tells, fix them, read it again.
+2. Score the result 1 to 10 on directness (statements, not announcements), rhythm
+   (varied, not metronomic), trust (respects the reader's intelligence), authenticity
+   (sounds human), and density (nothing cuttable). Any dimension at 5 or below earns
+   another pass.
+
+## Rule 10 — name the actor
+
+AI prose gives inanimate things human verbs to avoid naming who acted. "The data tells
+us", "the market rewards", "the culture shifts", "the decision emerged". No thing did
+those. A person reads and concludes. A buyer pays. A team ships. Name the human.
+
+- Bad: "The data tells us posture matters." Good: "Our audit of 40 sites shows posture
+  matters."
+- Bad: "The category is moving toward managed service." Good: "Three buyers told us
+  they want managed service."
+- Bad: "The decision emerged after review." Good: "The founders decided after review."
+
+Rule 4 already bans the passive voice. Rule 10 bans the active voice with the wrong
+subject. The sibling failure is the narrator-from-a-distance voice: "Nobody designed
+this" / "People tend to". Put the reader in the room. "When you sit down to plan a
+quarter" beats "People tend to plan quarters badly."
+
+This rule crosses into `evidence-rules.md`: a claim with no actor is usually
+unverifiable, and a claim that names who did it is usually checkable.
 
 ## The company voice layer
 
@@ -142,10 +218,11 @@ voice trait wins on register: if the brand voice is flat guarantees, write "will
 material in prose lines. Table rows, blockquotes, URLs and fenced code are exempt,
 same as the slop check. The gated list: delve, tapestry, ever-evolving, "it's
 important to note", "look no further", "in conclusion", "not just … but",
-supercharge, unleash; and from rule 9: "it's worth noting", "at the end of the day",
+supercharge, unleash, "in a world where", "let's dive in", "the reality is"; and from
+rule 9: "it's worth noting", "at the end of the day",
 "here's the thing", "what nobody tells you", "what most people get wrong", "experts
 agree", "studies show", "widely regarded as", "marks a pivotal moment", "plays a
 vital role", "stands as a testament", meticulous(ly), intricate, paramount,
-multifaceted, embark. Everything else in rules 8 and 9 stays prompt-level on purpose:
-a gate that cries wolf gets ignored. Review every prose output against all nine rules
+multifaceted, embark. Everything else in rules 8, 9 and 10 stays prompt-level on purpose:
+a gate that cries wolf gets ignored. Review every prose output against all ten rules
 before delivering.

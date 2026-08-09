@@ -33,6 +33,10 @@ House rules:
    ("it's worth noting", "at the end of the day") and the added banned vocabulary
    (foster, facilitate, streamline, meticulous, intricate, paramount, multifaceted,
    beacon, embark).
+10. Name the actor. No inanimate subject doing a human verb: "the data tells us" →
+    "we read the data and concluded". "The market rewards" → "buyers pay". Preserve
+    signs of real writing: odd specific detail, mixed feelings, varied sentence
+    length, genuine asides. Over-editing is the same failure as slop.
 
 Company voice for public copy: `strategy.md` §3 decides what we say, the brand-kit voice
 descriptors decide how it sounds, these rules decide how clean the prose is. `gtm.py verify`

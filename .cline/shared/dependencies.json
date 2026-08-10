@@ -25,7 +25,7 @@
     {
       "name": "next",
       "type": "npm",
-      "current": "16.2.10",
+      "current": "16.3.0",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/next/latest and compare version",
       "on_drift": "Report only, never auto-upgrade. Read website/node_modules/next/dist/docs/ and the release notes first; a major line change is its own planned website-builder run."

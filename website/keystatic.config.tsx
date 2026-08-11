@@ -199,14 +199,18 @@ const componentBlocks = {
   }),
 };
 
+const hasKeystaticGithubCreds =
+  !!process.env.KEYSTATIC_GITHUB_CLIENT_ID &&
+  !!process.env.KEYSTATIC_GITHUB_CLIENT_SECRET &&
+  !!process.env.KEYSTATIC_SECRET;
+
 export default config({
-  storage:
-    process.env.NODE_ENV === 'production'
-      ? {
-          kind: 'github',
-          repo: { owner: 'eusholli', name: 'tabula-rasa-net' },
-        }
-      : { kind: 'local' },
+  storage: hasKeystaticGithubCreds
+    ? {
+        kind: 'github',
+        repo: { owner: 'eusholli', name: 'tabula-rasa-net' },
+      }
+    : { kind: 'local' },
   ui: {
     brand: { name: 'Tabula Rasa' },
   },

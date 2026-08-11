@@ -28,11 +28,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME}: Own your market. Skip the hiring queue.`,
+    default: `${SITE_NAME}: Own your market. At machine speed.`,
     template: `%s: ${SITE_NAME}`,
   },
   description:
-    'Tabula Rasa runs a whole marketing function for one accountable human: a forward-deployed workforce of ten named agent roles over one shared memory.',
+    'Tabula Rasa runs market discovery for one accountable human: a forward-deployed workforce of ten named agent roles over one shared memory, moving at the speed your product ships.',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

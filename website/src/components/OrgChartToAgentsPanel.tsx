@@ -332,7 +332,7 @@ export function OrgChartToAgentsPanel() {
             Agent marketing
           </p>
           <p className="mt-1 text-xs text-neutral-600">
-            One shared memory. Every role works from the same truth.
+            One shared memory. Every role moves at the same speed you do.
           </p>
         </div>
       </div>

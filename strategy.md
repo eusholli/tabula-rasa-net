@@ -12,8 +12,10 @@ last_reviewed: 2026-08-11
 > Decision document, debated and committed via the `strategy` skill. Evidence lives in
 > `company_specification.md`; citations here resolve against its Source Ledger. Every decision
 > records its rationale and its falsifier ("what would change our mind"). The verbatim interview
-> record: `research/tabula-rasa/strategy/interviews/2026-08-10.md` (bootstrap) and
-> `research/tabula-rasa/strategy/interviews/2026-08-11.md` (D2 revision).
+> record: `research/tabula-rasa/strategy/interviews/2026-08-10.md` (bootstrap),
+> `research/tabula-rasa/strategy/interviews/2026-08-11.md` (D2 revision, roof hero) and
+> `research/tabula-rasa/strategy/interviews/2026-08-11-market-discovery.md` (D1 re-score, D2
+> second revision, D10–D11: market-discovery-speed reframe).
 
 ## 1. Market Category
 
@@ -21,36 +23,66 @@ last_reviewed: 2026-08-11
 
 **Win now on an unclaimed axis, build the creation assets, escalate on evidence.** We compete
 inside the settling "AI marketing agents" category (the Gartner and G2 category names sit in the
-spec's Quarantine, unconfirmed) on the axis none of the eight harvested competitors occupies: the
-whole marketing function, for a company of one [Inferred] (spec §6, confidence Medium, one pass).
-We coin our language now because it is unclaimed: exact-phrase searches for "Marketing Forward
-Deployed Engineer" and "M-FDE" returned no marketing results, one engine, two query shapes,
-confidence Medium-High [Inferred] (this session's search pass, archive Entry 2). We escalate to
-full category creation only when adoption evidence arrives (see the Decision Log for triggers).
+spec's Quarantine, unconfirmed) on the axis none of the eight harvested competitors occupies:
+market discovery, the work of finding and holding a distinct position, run as a continuous,
+machine-speed process instead of a periodic human one [Inferred] (spec §6, confidence Medium, one
+pass). We coin our language now because it is unclaimed: exact-phrase searches for "Marketing
+Forward Deployed Engineer" and "M-FDE" returned no marketing results, one engine, two query
+shapes, confidence Medium-High [Inferred] (this session's search pass, archive Entry 2). We
+escalate to full category creation only when adoption evidence arrives (see the Decision Log for
+triggers).
 
-The three-part creation test, scored honestly: no genuinely new problem (marketing capacity is an
-old pain; the solution shape is what is new); runway unknown (pre-launch, funding unstated); no
-market power (zero customers, no live site, and vendor listicles narrating the category without
-us [S9]). Two of three fail. Full creation today is the expensive way to lose: we would educate a
-market while Jasper and HubSpot harvest the demand.
+The three-part creation test, re-scored 2026-08-11 against new evidence: **genuinely new
+problem, now passing.** AI has collapsed the cost of building software: a quarter of Y
+Combinator's startups now ship on codebases that are 95% AI-generated [S14], recent batches reach
+meaningful revenue with fewer than ten people [S14][S15], and YC's own president tells founders
+to stop counting headcount and start counting tokens [S15]; work that took months of hand-coding
+now compresses to a fraction of that with agents [S13]. Before this shift, positioning did not
+need to move at product speed, because the product itself did not; the mismatch between a
+fast-shipping product and a human-paced marketing org is new, not a repackaging of old capacity
+pain [Inferred] (reasoning from S13–S15). **Runway** stays unknown (pre-launch, funding
+unstated). **Market power** still fails: zero customers, no market share, and vendor listicles
+narrating the category without us [S9]. One of three now passes, one is neutral, one fails:
+stronger than the prior read (zero of three), not yet a green light. Full creation today is still
+the expensive way to lose: we would spend the education budget while Jasper and HubSpot harvest
+demand in a category we have not yet proven we can win.
 
-Rationale: the axis is open, the language is free, and the trend we ride does our education for
-us. Falsifiers: (b) the five-customer-calls test kills the axis if the room rejects it; (c) a
-competitor coins the marketing-FDE language first, or the analyst category name hardens into the
-budget line, flipping the verdict fully to win-within.
+Rationale: the axis is open, the language is free, and the market-formation trend itself does
+part of our education for us, since buyers are already hearing that the old build-a-team model no
+longer holds [S13][S14][S15]. Falsifiers: (b) the five-customer-calls test kills the axis if the
+room rejects it; (c) a competitor coins the marketing-FDE language first, or the analyst category
+name hardens into the budget line, flipping the verdict fully to win-within; (d) the market-power
+leg turns once the first design partners exist, which is the trigger to revisit full creation.
 
 ### Category POV
 
 Every marketing AI vendor sells tools for a team, and their pricing depends on the team existing:
-seats, hubs, licenses. They cannot say the team is the cost problem, because the team is their
-revenue. The early company's problem is not unproductive marketers; it is that a marketing org
-cannot be hired at the speed the company moves. The next marketing org is not a team with better
-tools. It is one accountable human running a deployed workforce of agents. We call them M-FDEs.
+seats, hubs, licenses. They can promise more output from that team; none can promise to notice a
+competitive shift and change what the company says about itself before the product moves again,
+because that decision still runs through a human, on a human's schedule [Inferred] (spec §7
+dossiers: all eight harvested competitors sell task-level tools or point workers, none sells
+standing market-discovery capacity).
+
+AI has collapsed the cost of building software. A quarter of Y Combinator's startups now ship on
+codebases that are 95% AI-generated [S14]; recent batches reach meaningful revenue with fewer
+than ten people [S14][S15]; YC's own president tells founders to stop counting headcount and
+start counting tokens [S15]; work that took months of hand-coding now compresses to a fraction of
+that with agents [S13]. When building the product stops being the hard part, every category fills
+with credible alternatives fast, and the buyer's problem stops being "which of these can do the
+job" and becomes "which one do I actually remember." Market discovery, the ongoing work of
+finding and claiming a distinct position in the buyer's mind, has to run at the same speed the
+product now ships [Inferred] (reasoning from S13–S15). It cannot run on a human team's hiring and
+quarterly-planning clock while the product ships weekly.
+
+The next marketing org is not a team with better tools. It is one accountable human running a
+deployed workforce of agents that treats market discovery as a standing process, not a periodic
+one. We call them M-FDEs.
 
 The inversion that carries the POV: Palantir embedded human engineers to make software work
 inside companies; OpenAI and Anthropic now embed humans to make AI work inside companies [S12].
-Tabula Rasa embeds software to make marketing work. The AI labs hire humans to forward-deploy
-their models; we forward-deploy the marketers, and the marketers are software.
+Tabula Rasa embeds software to make marketing work, at the speed the market now moves. The AI
+labs hire humans to forward-deploy their models; we forward-deploy the marketers, and the
+marketers are software.
 
 A competitor can publicly disagree: Jasper would argue that teams augmented beat teams replaced.
 HubSpot cannot say the hub is optional. That is a POV.
@@ -72,6 +104,8 @@ The rules: what must be true for a product to count as this category.
 2. One named human keeps the judgment work: positioning, category, earned media.
 3. Best practice codified in a maintained skill framework; improvements ship to every deployment.
 4. Priced against the cost of the org it replaces, never per seat.
+5. Runs market discovery continuously: competitive and earned-media scanning, message testing and
+   AI-citation measurement never stop for a hiring cycle or a quarterly plan.
 
 The economics: the category replaces the early marketing org (first content hire, demand
 generation generalist, operations contractor [Assumption], spec §1) and the fractional-CMO
@@ -150,31 +184,34 @@ and we concede them explicitly on every comparison page.
 
 ### Positioning statement
 
-For founders of new B2B companies scaling faster than a marketing org can be hired, Tabula Rasa
-is the Marketing Department of One: a workforce of marketing agents, forward-deployed inside your
-company, with senior human guidance on the judgment work AI does not replace. Unlike a first
-marketing hire or a fractional CMO, the playbook stays in the platform. Unlike AI marketing
-tools, it does not assume you already have a team.
+For founders of new B2B companies whose product now ships faster than any marketing org can be
+hired and onboarded to keep pace with it, Tabula Rasa is the Marketing Department of One: a
+workforce of marketing agents, forward-deployed inside your company, with senior human guidance
+on the judgment work AI does not replace. Unlike a first marketing hire or a fractional CMO, the
+playbook stays in the platform and runs market discovery continuously, not on a hiring cycle.
+Unlike AI marketing tools, it does not assume you already have a team.
 
 ### One-liner
 
 Tabula Rasa is the Marketing Department of One: a forward-deployed workforce of AI marketing
-agents under senior human judgment, so you can own your market.
+agents under senior human judgment, running market discovery at the speed your product ships.
 
 ## 3. Message House
 
 ### Roof
 
-Own your market. Skip the hiring queue. The home page leads with this claim: the outcome and the
-timing objection it removes, in plain English. "The Marketing Department of One" no longer leads;
-it stays live as the definitional anchor for the M-FDE mechanism, carried by the Manifesto page
-and the GEO coinage target (§4), because the repeat-back test that would retire it has not run
-[Assumption], D2 revised.
+Own your market. At machine speed. The home page leads with this claim: your product ships fast
+now, so your position has to move at the same speed, and a hiring-paced marketing org cannot keep
+up [Inferred] (this session's POV rewrite, D1 re-scored and D2 revised 2026-08-11). "The
+Marketing Department of One" no longer leads; it stays live as the definitional anchor for the
+M-FDE mechanism, carried by the Manifesto page and the GEO coinage target (§4), because the
+repeat-back test that would retire it has not run [Assumption].
 
 One accountable human. A forward-deployed workforce of ten named marketing roles. One shared
-memory. The roles, published by function: the strategist, the positioning lead, the market
-analyst, the writer, the AI-search analyst, the brand designer, the web engineer, the researcher,
-the chief of staff, the platform engineer [Inferred] (the platform's skill roster, this repo).
+memory. Every role moves at the same speed you do. The roles, published by function: the
+strategist, the positioning lead, the market analyst, the writer, the AI-search analyst, the
+brand designer, the web engineer, the researcher, the chief of staff, the platform engineer
+[Inferred] (the platform's skill roster, this repo).
 
 ### Pillars: proof artifact + proof gap each
 
@@ -226,8 +263,9 @@ numbers in the system.
 No legacy copy exists; the site is unbuilt, so this list is preventive, and the spec carries no
 stop-saying entries yet. Never "autonomous marketing" or "set and forget" (nothing runs
 unattended). Never "replaces your marketing team" (we serve the company that does not have one).
-"Skip the hiring queue" stays about timing, not substitution: it means before you would otherwise
-hire, never instead of a team that already exists. Never per-seat pricing language. Never "AI does your positioning" (advisory, not outsourcing).
+Hiring-timing language, when it appears in supporting copy, stays about timing, not substitution:
+it means before you would otherwise hire, never instead of a team that already exists. Never
+per-seat pricing language. Never "AI does your positioning" (advisory, not outsourcing).
 Never a claim without a source (the quality gate makes this mechanical). Never the word "tool"
 for ourselves.
 
@@ -240,7 +278,7 @@ Six pages, in launch order:
 1. **The Manifesto** ("The Marketing Department of One"): the POV and the M-FDE definition. The
    lightning-strike asset and the definitional page answer engines cite for the coinage; carries
    the phrase the home page no longer leads with.
-2. **Home**: the roof ("Own your market. Skip the hiring queue."), a link into the Manifesto for
+2. **Home**: the roof ("Own your market. At machine speed."), a link into the Manifesto for
    the department-of-one claim, the named roster, the division of labor, one call to action.
 3. **The Workforce**: the ten roles with names, what each does, and how the shared memory and the
    quality gate work. The page that makes "department" credible instead of decorative.
@@ -321,8 +359,14 @@ the coinage (falsifier c) is the expensive failure and calls can re-litigate eve
    model get re-litigated.
 5. **Falsifier (a) watch.** Quarterly: is the FDE term still rising in press and hiring? Owner:
    the strategy skill, one hour per quarter. Kill criterion: two consecutive quarters of decline
-   drops M-FDE from the Manifesto and the roster naming; the home roof ("Own your market. Skip
-   the hiring queue.") is unaffected either way, and Frame C gets re-litigated.
+   drops M-FDE from the Manifesto and the roster naming; the home roof ("Own your market. At
+   machine speed.") is unaffected either way, and Frame C gets re-litigated.
+6. **AI-build-abundance watch.** Quarterly: are YC and comparable accelerators still reporting
+   rising AI-generated-codebase share and falling headcount-per-revenue [S14][S15][S16]? Owner:
+   the strategy skill, one hour per quarter, folded into the falsifier (a) check. Kill criterion:
+   two consecutive quarters of the trend reversing (teams growing again relative to output) drops
+   the "machine speed" framing from the roof and D1's re-scored problem leg reverts to its prior
+   read.
 
 ### Measurement loop & cadence
 
@@ -334,20 +378,24 @@ monthly run doubles as the drift alarm on our own messaging.
 
 ## 6. Decision Log & Open Questions
 
-All decisions below were debated and committed in the 2026-08-10 session; the verbatim record is
-the interview archive cited in the header.
+Decisions D1–D9 below were debated and committed in the 2026-08-10 session (the interview archive
+cited in the header); D1, D2 and D6 were revised, and D10–D11 added, in the 2026-08-11 sessions
+(`research/tabula-rasa/strategy/interviews/2026-08-11.md` and
+`research/tabula-rasa/strategy/interviews/2026-08-11-market-discovery.md`).
 
 | # | Decision | Rationale | What would change our mind |
 |---|---|---|---|
-| D1 | Hybrid category verdict: win the "AI marketing agents" category on the whole-function axis now; coin the language; escalate to creation on evidence | Two of three creation tests fail; the axis is open and the language is free | (b) the five calls reject the axis; (c) a competitor coins the language first, or the analyst category name hardens into the budget line |
-| D2 | Lead language, revised 2026-08-11: "Own your market. Skip the hiring queue." leads as the roof; "The Marketing Department of One" demoted to the M-FDE's definitional anchor, carried by the Manifesto and the GEO coinage target; M-FDE remains the named mechanism | Original D2 rationale (department claim is plain English the buyer repeats) is unfalsified, so the coinage is kept rather than dropped, but the home page needed a benefit-forward hero; demotion preserves the repeat-back test and the GEO target while giving the roof sharper conversion copy | The repeat-back test still fails after five Manifesto conversations (retires the coinage entirely); or design-partner calls show buyers respond better to the department framing than to "own your market" (promotes it back to roof) |
+| D1 | Hybrid category verdict, re-scored 2026-08-11: win the "AI marketing agents" category on the market-discovery-speed axis now; coin the language; escalate to creation on evidence. The "genuinely new problem" leg of the creation test now passes (AI-driven build-cost collapse makes the product/positioning clock-speed mismatch a new problem, not repackaged capacity pain [S13][S14][S15][S16]); runway stays unknown; market power still fails (zero customers) | One of three creation-test legs now passes, one neutral, one fails: stronger than the original zero-of-three read, not yet a green light; the axis is open and the language is free | (b) the five calls reject the axis; (c) a competitor coins the language first, or the analyst category name hardens into the budget line; (d) the market-power leg turns once design partners exist, triggering a full-creation review |
+| D2 | Lead language, revised 2026-08-11 (second revision): "Own your market. At machine speed." leads as the roof, replacing "Skip the hiring queue."; "The Marketing Department of One" stays demoted to the M-FDE's definitional anchor, carried by the Manifesto and the GEO coinage target; M-FDE remains the named mechanism | The hiring-queue framing surfaced client feedback that hiring only appeared in the roof line and nowhere else in the house; the machine-speed framing (D1's re-scored problem) gives the roof a claim the whole house actually carries, and demotes hiring cadence to one supporting fact rather than the headline | The repeat-back test still fails after five Manifesto conversations (retires the coinage entirely); design-partner calls show buyers respond better to the department framing than to "own your market" (promotes it back to roof); or the five calls flinch at "machine speed" as a claim (reopens the roof) |
 | D3 | Design-partner motion: human forward-deployed advisory plus the agent workforce, engagement-priced, as the learning bridge to a standalone platform | The ICP wants help with judgment work itself; the engagement funds and feeds codification | Advisory hours per partner not declining by the third partner |
 | D4 | Primary ICP: founder of a new B2B company, no marketing department, needs presence, positioning and awareness; ambition register | Ratifies spec hypothesis H1; the platform's buyer-is-user shape | Three of five calls decline a second meeting |
 | D5 | Monitor falsifier (a) first: FDE-term fade | The borrowed trend is the cheapest education we have | Two consecutive quarters of FDE-discourse decline |
-| D6 | Trigger: "founders scaling a company faster than a marketing org can be hired" | Speed frame, no implied customer ignorance | The five calls flinch at it |
+| D6 | Trigger, revised 2026-08-11: "founders whose product now ships faster than a marketing org can be hired and onboarded to keep pace with it" | Folds the hiring-speed fact into the larger machine-speed argument (D1, D2) instead of standing alone; still no implied customer ignorance | The five calls flinch at it |
 | D7 | Publish the role roster with functional names (the strategist, the writer, the researcher) | Concreteness beats copyability risk for a company whose deficit is proof; functional names keep the department frame, not the pet-bot frame | A competitor ships a named roster first and ranks for it |
 | D8 | First comparison page: "AI marketing tools vs the department," then "fractional CMO alternative" | Leads the launch into the category-axis fight | The five calls name the fractional CMO as the real alternative |
 | D9 | Ship the Manifesto before running the five-calls test | Losing the coinage is the expensive failure; calls can re-litigate the rest | A competitor coins the language while we polish |
+| D10 | Shared-memory tagline, added 2026-08-11: "One shared memory. Every role moves at the same speed you do." replaces "Every role works from the same truth." | Client feedback flagged "truth" as a loaded, contestable word for corporate copy; under the machine-speed reframe the line is actually about continuous, shared-pace learning, not epistemic accuracy, so the rewrite fixes both the word choice and the claim it makes | The five calls read "moves at the same speed you do" as vague rather than concrete (falls back to a plainer claim about the shared memory mechanism itself) |
+| D11 | Source Ledger gained S13–S16 (Y Combinator, TechCrunch, Forbes, CNBC on AI-driven build-cost collapse), backing D1's re-score and the POV rewrite | Evidence rule 1: no new facts enter `strategy.md` without a spec ledger citation | N/A (evidence entries, not a strategic bet) |
 
 Open questions, ranked:
 

@@ -1,0 +1,209 @@
+{
+  "company": "Tabula Rasa",
+  "slug": "tabula-rasa",
+  "generated": "2026-08-10",
+  "source_mode": "designed-from-scratch",
+  "source_mode_note": "No live site exists (tabula-rasa.net does not resolve; spec S1, strategy.md fix-first list). brand-kit's normal Phase 1-2 scripted scrape was skipped entirely per explicit user instruction; nothing below was extracted from a URL. Every field is an original design decision made with the user against a stated design brief, not a measurement.",
+  "logo": {
+    "type": "wordmark",
+    "status": "designed",
+    "primary": null,
+    "alternates": [],
+    "spec": {
+      "text": "TABULA RASA",
+      "case": "uppercase",
+      "font_family": "Space Grotesk",
+      "weight": 500,
+      "tracking": "0.08em",
+      "notes": "No icon or symbol mark in this pass, per user decision. Set tight and wide-tracked like an instrument-panel label rather than a display logotype. A small monospace tag reading 'M-FDE' (JetBrains Mono, all-caps, 0.12em tracking) may run as a companion lockup under or beside the wordmark on the manifesto/home pages only, never as a substitute mark."
+    },
+    "warnings": [
+      "No extracted logo exists. This is a from-scratch typographic design, confirmed by the user in place of an extracted image asset.",
+      "No assets/ directory produced this run; there is nothing to sample pixels from."
+    ]
+  },
+  "colors": {
+    "status": "designed",
+    "confidence_note": "Not corroborated by any scrape (no CSS, no theme-color, no logo-sample). Confidence values below describe design intent and rationale, not extraction certainty.",
+    "palette": [
+      {
+        "role": "background",
+        "hex": "#FFFFFF",
+        "name": "Panel White",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Bright, clean, structured base. Swedish-design / Apple-style generous white ground so the accent reads as instrumentation, not decoration."
+      },
+      {
+        "role": "ink",
+        "hex": "#0B0E14",
+        "name": "Deep Graphite",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Near-black rather than true black for body text and headings — softer on bright white, still reads precise and controlled."
+      },
+      {
+        "role": "primary-accent",
+        "hex": "#2F5CFF",
+        "name": "Telemetry Blue",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "One saturated, exciting signal color used with scarcity, per website-builder's accent-scarcity discipline. Cobalt/electric blue reads as data readout, status indicator, precision instrument — not a generic SaaS 'brand blue'. Used for links, active states, primary CTAs, key stat callouts."
+      },
+      {
+        "role": "secondary-accent",
+        "hex": "#FF5A1F",
+        "name": "Ignition Amber",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Rare, high-alert accent evoking countdown/telemetry displays (the SpaceX reference). Reserved for singular emphasis: the one conversion ask per page, a live/status marker. Never used as a background fill or paired with primary-accent in the same component."
+      },
+      {
+        "role": "neutral-100",
+        "hex": "#F5F6F8",
+        "name": "Panel Gray",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Section-background gray for alternating panel rhythm, keeps the page from being a flat white wall."
+      },
+      {
+        "role": "neutral-300",
+        "hex": "#E4E7EC",
+        "name": "Instrument Line",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Hairline borders, table rules, card dividers — evokes panel-line grids on instrumentation displays."
+      },
+      {
+        "role": "neutral-600",
+        "hex": "#5B6472",
+        "name": "Readout Gray",
+        "confidence": "designed",
+        "sources": ["design-brief"],
+        "rationale": "Secondary text, captions, metadata labels (dates, source tags)."
+      }
+    ],
+    "warnings": [
+      "Zero colors were extracted; there is no live site to sample. Every hex value above is a design decision made in this session against the user's stated brief, not a measurement — do not treat the confidence field as extraction certainty."
+    ]
+  },
+  "typography": {
+    "status": "designed",
+    "families": [
+      {
+        "role": "display-and-headings",
+        "family": "Space Grotesk",
+        "fallback": "system-ui, sans-serif",
+        "rationale": "Geometric grotesk with a slightly technical, engineered character. Matches the precision/instrumentation brief and doubles as the wordmark's typeface."
+      },
+      {
+        "role": "body-and-ui",
+        "family": "Inter",
+        "fallback": "system-ui, sans-serif",
+        "rationale": "High legibility at small sizes, neutral and workhorse-plain per the Orwell/plain-writing rules this repo enforces on prose. Keeps body copy 'very easy and clear to read' as briefed."
+      },
+      {
+        "role": "data-and-telemetry",
+        "family": "JetBrains Mono",
+        "fallback": "ui-monospace, SFMono-Regular, monospace",
+        "rationale": "Reserved for stat call-outs, dates, source tags, the M-FDE tag lockup, and any structured data (pricing anchors, GEO/SEO target strings) — reinforces the instrumentation-panel feel without slowing body reading."
+      }
+    ],
+    "type_scale": {
+      "status": "designed",
+      "note": "Established 2026-08-11, after the original designed-from-scratch session (2026-08-10), during a whitespace/layout/typography overhaul pass. Implemented in website/src/app/globals.css's @theme inline block as paired --text-<role>/--text-<role>--line-height custom properties.",
+      "scale": [
+        { "role": "display", "size": "3.5rem", "line_height": 1.05, "weight": 500 },
+        { "role": "h1", "size": "2.25rem", "line_height": 1.15, "weight": 500 },
+        { "role": "h2", "size": "1.75rem", "line_height": 1.2, "weight": 500 },
+        { "role": "h3", "size": "1.375rem", "line_height": 1.3, "weight": 500 },
+        { "role": "h4", "size": "1.125rem", "line_height": 1.4, "weight": 500 },
+        { "role": "body-lg", "size": "1.125rem", "line_height": 1.6, "weight": 400 },
+        { "role": "body", "size": "1rem", "line_height": 1.65, "weight": 400 },
+        { "role": "small", "size": "0.875rem", "line_height": 1.55, "weight": 400 },
+        { "role": "micro", "size": "0.75rem", "line_height": 1.4, "weight": 400 }
+      ]
+    },
+    "warnings": [
+      "No fonts were extracted from a live site; this is a from-scratch pairing chosen against the design brief, all three are open-source and self-hostable (no third-party font-CDN dependency needed).",
+      "type_scale was not part of the original 2026-08-10 designed-from-scratch session. It was added 2026-08-11 during a whitespace/layout overhaul, per brand-kit SKILL.md Phase 5.5."
+    ]
+  },
+  "layout": {
+    "status": "designed",
+    "note": "Established 2026-08-11 during the same whitespace/layout/typography overhaul pass as typography.type_scale, per brand-kit SKILL.md Phase 5.5. Implemented in website/src/app/globals.css's @theme inline block and consumed via website/src/components/Container.tsx and Section.tsx.",
+    "container_max": "72rem",
+    "container_max_narrow": "48rem",
+    "container_max_prose": "65ch",
+    "gutter": "1.5rem",
+    "section_rhythm": {
+      "sm": "3rem",
+      "md": "5rem",
+      "lg": "6rem"
+    }
+  },
+  "voice": {
+    "status": "derived-from-strategy-message-house",
+    "source": "strategy.md §3 Message House (Roof, Pillars, Per-persona renders, What we stopped saying)",
+    "source_note": "brand-kit's normal Phase 3 mines a gtm.py harvest cache of the company's own live site for verbatim quotes. No such cache exists (no site). Substituted per explicit user instruction: strategy.md §3 is the company's own authored, committed language and is a stronger voice source for a pre-launch company than scraped placeholder copy would be.",
+    "descriptors": [
+      {
+        "descriptor": "Declarative and short-sentenced. States the claim, then stops.",
+        "quote": "One accountable human. A forward-deployed workforce of ten named marketing roles. One shared memory.",
+        "source": "strategy.md §3, Roof"
+      },
+      {
+        "descriptor": "Names the actor doing the work, never an abstract subject (matches this repo's house writing rule 10).",
+        "quote": "The AI labs hire humans to forward-deploy their models; we forward-deploy the marketers, and the marketers are software.",
+        "source": "strategy.md §1, Category POV"
+      },
+      {
+        "descriptor": "Concedes competitor strength by name before restating the claim, never a strawman.",
+        "quote": "Concede: on any single task a specialist wins today; Jasper sells self-serve content at $59-69 per month, and 11x brings a 400M+ contact database to outbound. We do not win task-for-task. We win the org chart.",
+        "source": "strategy.md §3, Pillar 1"
+      },
+      {
+        "descriptor": "Draws a hard operating boundary in one clause, no hedging.",
+        "quote": "nothing runs unattended, ever",
+        "source": "strategy.md §3, Pillar 2"
+      },
+      {
+        "descriptor": "Rejects buyers it will not serve, explicitly.",
+        "quote": "a buyer who wants zero involvement should hire an agency. We refuse them.",
+        "source": "strategy.md §3, Pillar 2"
+      },
+      {
+        "descriptor": "Bans specific phrases outright rather than describing a tone to avoid.",
+        "quote": "Never \"autonomous marketing\" or \"set and forget\" (nothing runs unattended). Never \"replaces your marketing team\" ... Never the word \"tool\" for ourselves.",
+        "source": "strategy.md §3, What we stopped saying"
+      }
+    ],
+    "warnings": [
+      "No verbatim on-site quotes exist because no site has ever been published. All descriptors above are backed by strategy.md quotes, not scraped web copy."
+    ]
+  },
+  "verbal_identity": {
+    "status": "pointer-only",
+    "positioning_excerpt": "We compete inside the settling \"AI marketing agents\" category on the axis none of the eight harvested competitors occupies: the whole marketing function, for a company of one.",
+    "positioning_excerpt_source": "strategy.md §1, Category POV (do not copy further; read the section in full)",
+    "pillar_names": [
+      "Pillar 1: The whole department, not another tool.",
+      "Pillar 2: Your judgment, our workforce.",
+      "Pillar 3: The playbook compounds, and it is auditable."
+    ],
+    "pointer": {
+      "spec_file": "company_specification.md",
+      "spec_sections": ["§2 Core Purpose & Differentiation", "§6 Positioning & Messaging"],
+      "strategy_file": "strategy.md",
+      "strategy_sections": ["§1 Market Category", "§2 Positioning", "§3 Message House"]
+    },
+    "note": "See company_specification.md §2/§6 and strategy.md §1-§3 for the full, current text — do not copy this section elsewhere. This is a pointer, not a cached copy."
+  },
+  "warnings_and_known_gaps": [
+    "Entire visual identity (logo, colors, typography) is designed from scratch this session, not extracted. No brand-kit run has ever scraped a live Tabula Rasa site because none exists.",
+    "Voice descriptors are sourced from strategy.md's Message House rather than a harvest cache of on-site copy, since no site has ever been published.",
+    "No assets/ directory or downloaded image files exist for this run.",
+    "This snapshot will need a real re-run once the site launches and brand-kit can corroborate (or correct) these choices against the live, deployed brand — re-running overwrites this file in place, per brand-kit's normal refresh-in-place behavior.",
+    "2026-08-11: typography.type_scale and the top-level layout key were added during a whitespace/layout/typography overhaul of website/ (fixed a .prose-content padding bug, introduced Container/Section components and --spacing-*/--text-* design tokens). Both are design decisions made directly against the implemented CSS, not extracted from a live site, consistent with this file's overall designed-from-scratch status."
+  ]
+}

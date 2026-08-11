@@ -1,5 +1,10 @@
 # Project Brief — mkt-agents
 
+> **This working copy is the Tabula Rasa company instance** (cut over 2026-08-10; `upstream`
+> remote = the template). The focus company is Tabula Rasa (https://tabula-rasa.net, pre-launch),
+> an AI-native marketing operations platform. Company truth lives in `company_specification.md`.
+> Everything below describes the shared engine and stays valid.
+
 ## What this repo is
 
 `mkt-agents` is not an application — it is a **host for ten Cline skills that share one engine**

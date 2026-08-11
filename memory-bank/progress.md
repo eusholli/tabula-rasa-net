@@ -32,10 +32,13 @@
 
 ## Current status
 
-- Template verified clean: 87 tracked files, `git status` empty once the in-flight engine commit
-  (content-writer + doc updates) lands, ignored set exactly as designed,
-  history contains zero company-data paths, no company-name strings in tracked files.
-- No git remote (deliberate — see activeContext). First real instance: `/Users/eusholli/dev/ng-voice`.
+- This working copy is the **Tabula Rasa company instance** since 2026-08-10 (see
+  activeContext). Spec bootstrapped, `verify --links` green, first harvest cached. Strategy
+  bootstrapped the same day: `strategy.md` (draft, verify green) + interview archive; awaiting
+  user finalize. Uncommitted: `.gitignore` (instance mode), `company_specification.md`,
+  `strategy.md`, `research/`; user commits.
+- The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
+  instance at `/Users/eusholli/dev/ng-voice`.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 

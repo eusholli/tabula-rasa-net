@@ -9,15 +9,24 @@
 # secrets
 .env
 
-# company-instance data — this is the generic template repo; no company's data is ever committed here
-company_specification.md
-company_specification.pdf
-strategy.md
-strategy.pdf
-research/
-website/
+# gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
+research/.cache/
+research/*/work/
+# wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
+# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked
+research/*/wiki/work/
+# geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
+research/*/geo-audit/raw/
 
-# control-panel runtime state (the generic app source stays tracked; its local state does not)
+# website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
+# NOTE: website/.env.example must stay tracked — it documents the Keystatic keys
+website/node_modules/
+website/.next/
+website/.env
+website/.env.local
+website/.env.*.local
+
+# control-panel regenerable/local-only state
 control-panel/node_modules/
 control-panel/.next/
 control-panel/data/
@@ -27,7 +36,3 @@ control-panel/.env.*.local
 
 # Playwright MCP scratch (snapshots/screenshots written to cwd)
 .playwright-mcp/
-
-# tool-generated empty skill scaffolding (this repo's skills live in .cline/skills/ only)
-.agents/
-.claude/

@@ -1,11 +1,14 @@
-# Active Context — tabula-rasa (template, formerly mkt-agents)
+# Active Context — tabula-rasa-net (Tabula Rasa company instance)
 
 ## Current work focus
 
-**ng-voice instance split off (2026-07-20).** The former working copy (which held ng-voice's
-gitignored data) is now `/Users/eusholli/dev/ng-voice` — the first real company instance. THIS
-repo is a clean re-clone at the original path: the generic template again, no company data in its
-working tree.
+**This working copy became the Tabula Rasa company instance on 2026-08-10.** Cloned from the
+template to `/Users/eusholli/dev/tabula-rasa-net`; `origin` renamed to `upstream` (template at
+github.com/eusholli/tabula-rasa); `.gitignore` switched to instance mode. The template's own
+clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice instance at
+`/Users/eusholli/dev/ng-voice`. Company: Tabula Rasa (https://tabula-rasa.net, not yet built),
+an AI-native marketing operations platform ("marketing organization of one"). The living spec is
+`company_specification.md`, bootstrapped 2026-08-10 and passing `verify --links`.
 
 - Repo renamed 2026-07-26: `/Users/eusholli/dev/mkt-agents` → `/Users/eusholli/dev/tabula-rasa`.
 - Remotes: `origin` → https://github.com/eusholli/tabula-rasa.git. Never fetch from an instance
@@ -19,6 +22,40 @@ working tree.
 
 ## Recent changes
 
+- **Instance remote added (2026-08-10):** `origin` → https://github.com/eusholli/tabula-rasa-net.git;
+  `main` pushed and tracking `origin/main`. Remote held only template history + the Claude adapter
+  commit at push time; company data still uncommitted locally (user commits).
+- **Claude Code dual-client adapter (2026-08-10):** `.claude/skills/` now holds ten relative
+  symlinks (`../../.cline/skills/<name>`) exposing every project skill to Claude Code, and a
+  thin root `CLAUDE.md` `@`-imports all five `.clinerules/` files so both clients follow the
+  identical rule set. Rules stay in `.clinerules/` as the single source of truth; `CLAUDE.md`
+  is an adapter, never edited directly. Generic change, clean cherry-pick candidate for the
+  template.
+- **Strategy bootstrap (2026-08-10):** first `strategy` session produced `strategy.md` (draft,
+  verify green) and the interview archive at `research/tabula-rasa/strategy/interviews/
+  2026-08-10.md`. Committed decisions: hybrid category verdict (win "AI marketing agents" on the
+  whole-function axis, coin language now); roof "The Marketing Department of One" + "own your
+  market"; M-FDE (Marketing Forward Deployed Engineer) as the named mechanism riding the FDE
+  trend (new spec source S12, The New Stack); design-partner motion = human FDE advisory +
+  agents, engagement-priced, bridge to standalone platform; ICP = founder of new B2B company
+  scaling faster than a marketing org can be hired; six-page site IA with the Manifesto first;
+  five validation tests + monthly geo-audit loop. **Finalized by the user same day: status
+  committed.** Phase 8 spec edits queued for the next company-spec session (no explicit assent).
+  Upstream candidate: strategy skill's template headings carry em dashes that fail the style
+  gate; fixed locally in the document, template itself not touched.
+- **Instance cutover + company-spec bootstrap (2026-08-10):** this clone became the Tabula Rasa
+  instance (remote rename, `cp .gitignore.company .gitignore`). First `company-spec` session:
+  founder interview (identity, founding narrative, name origin), agent-proposed ICP hypotheses
+  (H1 founder-CEO, H2 solo CMO, H3 fractional CMO/agency) and a tiered competitor seed. No
+  search key: discovery queries ran via Bing in a Playwright browser (DuckDuckGo and Mojeek
+  captcha-walled the fetch tool; Bing's plain fetch returns junk), candidates hand-written to
+  `work/discover.json` per the rules. First harvest: 80/89 pages ok, ~97.2K raw tokens on disk,
+  ~2.7K into context. NEW find: Tofu (tofuhq.com), added to Tier 2; Blaze, Gumloop, Lyzr,
+  6sense queued in Quarantine. Gartner "AI Agents for Marketing" and G2 "AI Marketing Agents"
+  category pages seen but bot-blocked (quarantined). `voices`: community signal empty, recorded
+  as a finding. `verify --links` green with one expected warning (own domain unresolvable).
+  Entries below this one describe the template's history; keep them for engine context.
+  User to commit.
 - **gtm.py ledger parser tolerates autolinks (2026-08-09):** `extract_ledger` now accepts
   `<https://...>`-wrapped URLs in Source Ledger rows. Trigger: ezra's markdown formatter rewrapped
   bare URLs (`dfae1fc`), silently breaking citation resolution (`verify` parsed 0 ledger entries,
@@ -136,15 +173,24 @@ working tree.
 
 ## Next steps
 
-- Port the wiki digest + questions change to the ng-voice instance via upstream merge, then run
-  one real Phase 6 digest there against live vault data.
-- Receive generic improvements from the ng-voice instance via cherry-pick/format-patch (README).
-- When a template remote exists: `git remote add origin <url> && git push -u origin main --tags`,
-  and tell the ng-voice instance to `git remote set-url upstream <url>`.
+- Finalize `strategy.md` (user confirms; flip status to committed) and commit: `.gitignore`,
+  `company_specification.md`, `strategy.md`, interview archive, memory-bank updates (user
+  commits; README step 5). Optionally add a per-company `origin` remote.
+- Apply the Phase 8 spec edits once the user assents (§1 "what it replaces", §3 H1 primary,
+  §9 advisory-vs-outsourcing, OQ5/OQ6 directional answers).
+- `website-builder` next: builds tabula-rasa.net from strategy.md §2-§4 (Manifesto first, per
+  the fix-first list; the M-FDE coinage is unclaimed as of 2026-08-10). `brand-kit` follows once
+  a site exists to extract from; brand direction comes from strategy.md + the founder until then.
+- Founder answers remaining Open Questions (1 identity, 2 HQ, 3 founded, 4 seed ratification,
+  7 name-collision appetite; 5 and 6 directionally answered by strategy).
+- Engine improvements flow in via `git fetch upstream && git merge upstream/main`.
 - Keep this memory bank current after significant work.
 
 ## Important notes
 
-- This working copy contains NO company data — `gtm.py init` would scaffold a fresh placeholder
-  spec here; do that only if testing template behavior, never commit the result.
-- `website/` no longer exists here; website work happens in the instance clones.
+- This working copy IS a company instance: `company_specification.md` and `research/` are real
+  company data and get committed here; they must never flow back to the template (cherry-pick
+  or format-patch generic engine improvements only, per README).
+- `website/` does not exist yet; `website-builder` creates it once strategy is committed.
+- No `.env`: `discover` uses the browser-search fallback, `geo-audit` skips keyless providers,
+  Reddit rate limits apply to `voices`.

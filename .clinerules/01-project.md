@@ -43,7 +43,7 @@ engine**, built permanently around a single focus company:
   `brand-kit.json`/`brand-kit.md` snapshot to `research/<slug>/brand-kit/` for downstream
   design/content/website work.
 - **`website-builder`** (`.cline/skills/website-builder/`) generates or iterates on the company's
-  actual marketing website — a Next.js 15 + Keystatic (git-native CMS, no database) app in
+  actual marketing website — a Next.js 16 + Keystatic (git-native CMS, no database) app in
   `website/` — from `company_specification.md`'s positioning and `brand-kit.json`'s look and feel,
   with GEO/SEO built into every page, every claim's proof points recorded in
   `research/<slug>/website/proof-points.md` (verify-gated, never rendered), and a live local dev
@@ -206,7 +206,7 @@ research/<slug>/wiki/                           ← from `wiki`: Obsidian resear
                                                   sources + maintained pages; wiki/work/ ignored)
         │
         ▼
-website/                     ← website-builder: Next.js 15 + Keystatic, git-native content, no DB
+website/                     ← website-builder: Next.js 16 + Keystatic, git-native content, no DB
 control-panel/               ← read-only status dashboard over the artifacts (Next.js, rebuildable
                                SQLite projection; no chat, no agent, no LLM calls)
 ```

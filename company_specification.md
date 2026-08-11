@@ -6,7 +6,7 @@ hq: TBD (Open Question 2)
 founded: 2026
 category: AI marketing operations platform
 retrieved: 2026-08-10
-last_reviewed: 2026-08-10
+last_reviewed: 2026-08-11
 spec_version: 1
 ---
 
@@ -30,10 +30,14 @@ assemble (first content hire, demand generation generalist, operations contracto
 [Assumption] (the founder narrative says what the platform does, not which hire it
 displaces; ask the founder).
 
-The website https://tabula-rasa.net is registered but not built; DNS did not resolve the
-domain on 2026-08-10 [Inferred] (curl could not resolve the host on http or https this
-session). The company name comes from the philosophical blank slate: start with a blank
-sheet of paper and fill in the narrative [S1][S2].
+The website https://tabula-rasa.net was registered but not built as of 2026-08-10; DNS did
+not resolve the domain that day [Inferred] (curl could not resolve the host on http or
+https that session). As of 2026-08-11 the site is built and live-in-progress: six pages
+(Home, The Manifesto, The Workforce, Alternatives, The Engagement, Running in Public) under
+`website/`, per `strategy.md` §4's Website Direction [Inferred] (repo state: `website/`
+directory and `research/tabula-rasa/website/proof-points.md` both exist and are current).
+The company name comes from the philosophical blank slate: start with a blank sheet of
+paper and fill in the narrative [S1][S2].
 
 ### Leadership
 Not yet stated. The founder supplied the §2 narrative directly [S1]; name, background and
@@ -313,3 +317,4 @@ Ranked by decision impact.
 | Date | Investigated | Sections Touched | Notes |
 |---|---|---|---|
 | 2026-08-10 | Bootstrap: founder interview (identity, narrative, name origin), agent-proposed ICP hypotheses and seed list, first research pass (browser-run discovery, harvest of 8 competitors, voices on HN and Reddit) | All sections | Instance setup done (origin renamed upstream, instance .gitignore); verify passes with one expected warning (own domain unresolvable); community signal empty, recorded as a finding; Gartner and G2 category pages quarantined |
+| 2026-08-11 | Doc-sync audit against the now-built website and skill instructions (no new research pass) | §1 Overview | §1 updated to record that `website/` was built same-day as the instance cutover commit (6 pages live-in-progress); the domain-unresolved finding from 2026-08-10 is now historical, not current state |

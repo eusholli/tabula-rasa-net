@@ -28,14 +28,14 @@ status: internal, never rendered
 | Claim on page | Proof / source | Tier | Status |
 |---|---|---|---|
 | Three pillars text (whole department / your judgment / playbook compounds) | strategy.md §3, Pillars 1-3, verbatim paraphrase of the committed message house | Internal, committed strategy | Verified: matches strategy.md §3 exactly in substance |
-| Eight-role roster grid | Platform skill roster: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo (`.cline/skills/`) [Inferred] | Internal artifact | Verified against repo skill directory; page uses functional names per strategy.md D7 |
+| Ten-role roster grid | Platform skill roster: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check (`.cline/skills/`) [Inferred] | Internal artifact | Verified against repo skill directory; page uses functional names per strategy.md D7. **2026-08-11 correction:** prior grid listed 8 roles (missing wiki, update-check) against copy claiming ten; grid now matches Workforce page exactly (same 10 items, same order) |
 | "Priced against the org you would otherwise hire, not per user" | strategy.md §1 Blueprint, economics rule 4; §6 D3 | Internal, committed strategy | Verified; no price number stated, matches Open Question 6 status |
 
 ## The Workforce (`content/pages/workforce.mdoc`)
 
 | Claim on page | Proof / source | Tier | Status |
 |---|---|---|---|
-| Eight-role feature grid (strategist through researcher) | `.cline/skills/` directory: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, wiki [Inferred, functional-name mapping] | Internal artifact | Verified: each described function matches its skill's `SKILL.md` purpose |
+| Ten-role feature grid (strategist through dependency watcher) | `.cline/skills/` directory: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check [Inferred, functional-name mapping] | Internal artifact | Verified: each described function matches its skill's `SKILL.md` purpose. **2026-08-11 correction:** prior grid listed 8 roles (missing cmo, update-check) against copy claiming ten; grid now matches Home page exactly (same 10 items, same order) |
 | "A check runs against the document... fails the build on an untagged claim, a dead link or a banned phrase" | `.cline/shared/scripts/gtm.py verify`, and `.clinerules/01-project.md` §"`verify` is a hard gate" | Internal artifact, inspectable | Verified: this is the literal mechanism gating this ledger and every spec/strategy document |
 | "There is no cron job running the workforce" | `.clinerules/01-project.md`: "All ten are manually invoked... there is no cron automation" | Internal artifact | Verified, with the one documented exception (`wiki-scan`'s launchd job, which is deterministic preprocessing, not synthesis) |
 

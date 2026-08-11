@@ -154,3 +154,8 @@ Pillar names only:
   `Section` components and `--spacing-*`/`--text-*` design tokens). Both are design decisions made
   directly against the implemented CSS, not extracted from a live site, consistent with this
   document's overall designed-from-scratch status.
+- **2026-08-11, validated:** `website/content/siteSettings.yaml`'s `brand` block (primaryColor
+  `#2F5CFF`, secondaryColor `#FF5A1F`, inkColor `#0B0E14`, wordmark "TABULA RASA") matches this
+  document's Color Palette and Logo sections exactly. The "re-run once live" gap above is closed
+  for color and wordmark; a full brand-kit re-run (logo asset extraction, live voice harvest) is
+  still open since the site is git-native content, not a scraped external property.

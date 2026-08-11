@@ -7,6 +7,15 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    prerequisite.
 2. After scaffold: the build succeeds (`pnpm --dir website build`, or `npm --prefix website run
    build` per the lockfile) — catches TS/config errors before any dev-server work.
+2a. **Storage-optional build.** Run the same build with all three `KEYSTATIC_GITHUB_*`/
+   `KEYSTATIC_SECRET` vars unset. It must succeed and serve pages normally — a build that only
+   succeeds with those vars present means `storage.kind` regressed to an `NODE_ENV` check (Open
+   risk #2). Then `find .next -iname '*.nft.json' | xargs grep -l siteSettings` (or the singleton's
+   file name) and confirm it appears in every route's trace, including `/keystatic/[[...params]]`
+   and the `[[...slug]]` catch-all — an empty result means `outputFileTracingIncludes` is missing
+   or misconfigured (Open risk #8). `npm run start` (or `pnpm start`) against that build and load a
+   slug outside the prerendered set to confirm no "singleton is missing" / entry-not-found error at
+   request time.
 3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
    brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
    collection and `siteSettings` singleton.

@@ -24,6 +24,10 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
    "most text-dense sections" pass: identify the densest walls of copy and confirm they were
    synthesised into scannable components per the visual-composition rules.
+5c. **Mobile navigation check.** At a mobile viewport width, confirm every primary nav item
+   reachable on desktop is also reachable: either an operable hamburger/menu toggle exposes the
+   same links, or the nav already reflows visibly (as `Footer.tsx` does). A `hidden md:flex` (or
+   equivalent) nav block with no mobile counterpart is a defect, not an acceptable simplification.
 6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
    running, confirm it appears without a restart, and confirm `git status` shows the corresponding
    content file as changed — validates the unified Phase 8 review mechanic.

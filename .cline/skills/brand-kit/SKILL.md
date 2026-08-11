@@ -130,6 +130,46 @@ citation-ledger prose and don't map onto a color-swatch table or a file-path lis
 honors `evidence-rules.md`'s spirit informally (every voice descriptor quote-backed, every
 verbal-identity excerpt a pointer never a paraphrase) without running the mechanical gate.
 
+## Phase 5.5 — Optional: type/spacing scale for a designed-from-scratch brand
+
+`extract_brand.py`'s Phase 2 typography extraction is a `font-family` regex scan only — real-site
+CSS is too fragmented across component-scoped styles, breakpoints and minified bundles to reliably
+regex a coherent numeric type scale or spacing system out of it, and this stays a documented
+ceiling of the scripted approach, not a gap to promise away. Never claim Phase 2 produced a type
+scale; it did not and cannot.
+
+When `source_mode` is `"designed-from-scratch"` (Phase 1 found no live site to scrape) — or when a
+later design pass over an already-scraped brand-kit establishes explicit spacing/type conventions
+that didn't exist before — add two optional fields, populated only when a real scale was actually
+decided, never with a placeholder:
+
+```json
+"typography": {
+  "...": "existing families/status/warnings unchanged",
+  "type_scale": {
+    "status": "designed | extracted | pending",
+    "scale": [
+      {"role": "display", "size": "3.5rem", "line_height": 1.05, "weight": 500},
+      {"role": "h1", "size": "2.25rem", "line_height": 1.15, "weight": 500}
+    ],
+    "note": "Present only when a scale was actually established; omit the key entirely rather than emit a placeholder scale."
+  }
+},
+"layout": {
+  "status": "designed | pending",
+  "container_max": "72rem",
+  "container_max_narrow": "48rem",
+  "gutter": "1.5rem",
+  "section_rhythm": {"compact": "3rem", "standard": "5rem", "hero": "6rem"},
+  "note": "Optional. Populated when a design pass established explicit spacing conventions; downstream website-builder runs should still apply its own generic whitespace guidance if this key is absent."
+}
+```
+
+`layout` is a new top-level key alongside `logo`/`colors`/`typography`/`voice`/`verbal_identity`.
+Render both sections in `brand-kit.md`'s Phase 5 output only when present, following the same
+never-fabricate-a-fallback discipline already used for colors and logo — an absent `type_scale`/
+`layout` key means the brand kit simply has no opinion yet, not a section rendered empty.
+
 ## Known gaps (read before running against an unfamiliar site)
 
 - **Scraper-blocking incumbents.** Some sites 403 or redirect-loop `httpx` (same risk as
@@ -154,6 +194,11 @@ verbal-identity excerpt a pointer never a paraphrase) without running the mechan
 - **Favicon-only fallback.** A site with no header logo and no `og:image` leaves a 16×16/32×32 icon
   as `primary` — legitimate but too small to color-sample reliably; flagged in `logo.warnings` so a
   human knows to source a better asset manually.
+- **Type/spacing scale is never scripted-extracted.** `extract_brand.py`'s Phase 2 finds only
+  `font-family` names; a numeric type scale (font-size/line-height/weight ramp) or a spacing/
+  container-width system is out of reach for regex-based CSS scraping across real sites. When
+  `source_mode: "designed-from-scratch"`, the model proposes a scale directly per Phase 5.5, as a
+  design decision with a stated rationale — never as something "extracted."
 
 ## Reporting back
 

@@ -39,6 +39,14 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
    ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
    `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
+9a. **Plain-English proof-gap admissions are leaks too, not just structured markers.** Grep
+   rendered pages for gap-admission phrasing: "we have no", "we do not yet have", "not yet",
+   "still being set", "still validating", "we are validating", "will not publish until",
+   "coming soon", "check back", "0 customers"/"zero customers". A hit is a leak *unless* the
+   page is Running in Public (strategy.md §4's one named exception — the whole page's premise
+   is showing unfinished internal state). Anywhere else, the fix is to delete the section, not
+   to keep the sentence and only restyle it — a well-designed callout box still renders the
+   forbidden claim, it just renders it more prominently.
 10. **Style-grep the rendered output.** `curl` (or view-source) each touched page plus
     `/llms.txt`/`/llms-full.txt` and grep for the em dash (U+2014) and the gated AI-tell
     vocabulary from `writing-style.md` (delve, tapestry, ever-evolving, "it's important to

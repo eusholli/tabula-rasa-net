@@ -29,6 +29,22 @@ tiers, or proof-gap caveats are rendered on the public site, in its JSON-LD, or 
 llms.txt: the site makes only claims the ledger backs, and the ledger is where the evidence —
 and the gaps — are kept.
 
+**"Proof-gap caveat" includes plain-English admissions, not just structured labels.** A sentence
+like "we have no customer quote yet" or "we are still validating this" is a proof-gap caveat in
+prose form, exactly as forbidden as a rendered `evidenceTier` field — the fact that it reads as
+polished, on-voice copy does not exempt it. This has shipped once already (a "no customer quote
+yet" disclaimer sat live on the Engagement page): the pull toward writing an honest-sounding
+apology sentence instead of just omitting the claim is real, and it produces a page that reads
+like an internal status note leaked into the copy. When a page has nothing to say about a topic
+because the proof does not exist yet, the fix is to **not have a section about it**, not to
+narrate the absence. If the company's positioning genuinely calls for showing an evidence gap
+publicly (radical-honesty branding), that must be a decision made in `strategy.md` and named
+explicitly as such — check for one before authoring caveat prose, never author it as a local,
+undocumented judgment call in Phase 6. Running in Public is this site's one deliberate exception,
+by strategy.md §4's own design ("our proof substitute until design partners exist") — that page's
+entire premise is showing unfinished internal state, so it does not trigger this rule; a caveat
+sentence dropped into an unrelated page (Engagement, a solutions page, anywhere else) does.
+
 **Internal framing is direction, never copy.** Strategy/spec working names — page codenames
 ("the definitional page"), framing devices ("Door 1 / Door 2"), delivery-model tags ("fully
 managed"), breadcrumb annotations ("Solutions · MVNO") — guide the builder; they are never
@@ -191,9 +207,42 @@ matter of preference. Apply these on every page you build or touch:
   stays scannable while the depth stays reachable and indexable.
 - **Iconography over ornament.** Use the installed icon set (e.g. `react-icons`) for feature
   markers and bullets — never stock-photo filler or meaningless decoration.
-- **Whitespace and hierarchy.** Generous section spacing, one typographic scale, a strict
-  heading-by-heading information hierarchy. If a screenshot of the page reads as a uniform grey
-  document, it fails this bar.
+- **Whitespace and hierarchy — concrete tokens, not vibes.** Define, in `globals.css`'s `@theme
+  inline` block (or `tailwind.config.ts` on pre-v4 Tailwind — check which config style the project
+  actually uses before assuming), three token families: (a) a container/gutter pair — one canonical
+  max-width, a narrower variant for text-heavy blocks (CTA/testimonial/FAQ/tech-spec), and a mobile
+  horizontal gutter (24px is a reasonable default); (b) a 3-tier vertical section-rhythm scale
+  (compact/standard/hero, e.g. 48px/80px/96px) applied consistently across every block component,
+  never chosen ad hoc per block; (c) a named type scale (display/h1-h4/body-lg/body/small/micro)
+  with paired line-heights — Tailwind v4 auto-generates a `text-{name}` utility from each
+  `--text-<name>` theme key, paired with `--text-<name>--line-height`. Build a shared
+  `Container`/`Section` component pair (`src/components/Container.tsx`, `Section.tsx`, each with a
+  typed `size`/`spacing` enum) instead of letting every block hand-roll its own
+  `px-N`/`max-w-Ng`/`py-N` — free-text class strings drift silently (e.g. three different
+  unexplained container widths creeping into a 10-block file with no principled reason for any of
+  them), while a typed enum can't.
+
+  A regression to design against specifically: a page's custom component blocks and its raw
+  document-renderer output (plain markdown headings/paragraphs/lists authored directly in content,
+  rendered as siblings alongside the blocks) are not the same kind of thing. Blocks self-pad; raw
+  markdown output typically does not, unless you apply padding explicitly at the wrapper level. If
+  padding is instead assigned per element type as content grows (this heading gets padding, that
+  paragraph doesn't), it is only a matter of time before one element type ships unpadded and runs
+  edge-to-edge on narrow viewports while its siblings look fine — this exact bug shipped once and
+  cost a design-pass detour to fix. **Apply padding via one selector covering every sibling element
+  type the document renderer can emit** (headings h1-h6, `p`, `ul`, `ol`, `blockquote`, `table`),
+  never as a per-element-type opt-in list that grows one broken element at a time. Keep
+  per-element-type rules for font-styling only (size/weight/color/margin), separate from the shared
+  padding rule.
+
+  **Reading measure.** Cap prose paragraph/list/blockquote width at `65ch` (Tailwind's built-in
+  `max-w-prose` value) independent of the section's outer container width — a wide container sized
+  for a hero or a heading does not mean body copy should stretch to that same width. Line length
+  past ~75 characters measurably hurts reading speed; a 1152px container with no separate prose cap
+  can put a paragraph at 120+ characters per line.
+
+  If a screenshot of the page reads as a uniform grey document, or any text touches the viewport
+  edge at any width, it fails this bar.
 
 ### Accent color — scarcity and roles
 
@@ -226,7 +275,10 @@ storage: {
 website/
 ├── keystatic.config.ts           # collections, singleton, componentBlocks, storage mode
 ├── .env.example                  # KEYSTATIC_GITHUB_CLIENT_ID / _SECRET, KEYSTATIC_SECRET
-├── package.json / pnpm-lock.yaml / next.config.mjs / tailwind.config.ts / tsconfig.json
+├── package.json / pnpm-lock.yaml / next.config.mjs / tsconfig.json
+├── tailwind.config.ts             # Tailwind v3 only — v4 has no such file; config lives in
+│                                   # globals.css's `@theme`/`@theme inline` block instead. Verify
+│                                   # the installed Tailwind major version before assuming either.
 ├── vercel.json                   # prep-only, see Phase 9
 ├── DEPLOYMENT.md                 # incl. one-time GitHub App setup instructions
 ├── content/
@@ -297,7 +349,8 @@ enumerated file-by-file here.
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
 | §1/§5 overview, partners | `About`/`Partners` | Never publish a "dead"/resolved-as-non-competitor partner as a live logo |
 | brand-kit `colors.palette` | `tailwind.config.ts` + `siteSettings.brand` | Filter `confidence:"confirmed"` first, fall back down the tier list |
-| brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` | Human-confirm — often a generic platform default, not a real brand face |
+| brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` (v3) or `@theme inline --font-*` (v4) | Human-confirm — often a generic platform default, not a real brand face |
+| brand-kit `typography.type_scale` / `layout` (optional; see brand-kit `SKILL.md`) | `globals.css` `@theme inline` `--text-*`/`--spacing-*`/`--container-*` tokens | Human-confirm — brand-kit only ever proposes a scale for `source_mode: designed-from-scratch` runs (no live site to extract cadence from); for a scraped brand this key is typically absent, and this skill's own whitespace/type-scale guidance above is the fallback, not a value to copy verbatim from a live site's computed styles |
 | brand-kit `logo.primary` | `fields.image()` on `siteSettings.brand.logo*`, copied into `public/brand/` | Human-confirm — documented false-positive-candidate risk |
 | brand-kit `voice.descriptors` | Company voice layer for all copy drafting (per `writing-style.md`) | Never a stored field |
 

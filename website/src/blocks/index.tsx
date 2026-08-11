@@ -12,6 +12,7 @@ import type { IconType } from 'react-icons';
 import { OrgChartToAgentsPanel } from '@/components/OrgChartToAgentsPanel';
 import { Container } from '@/components/Container';
 import { Section } from '@/components/Section';
+import { CtaTrigger } from '@/components/CtaTrigger';
 
 const ICON_MAP: Record<string, IconType> = {
   layers: FiLayers,
@@ -51,12 +52,11 @@ export function HeroBlock({
               {heading}
             </h1>
             <p className="mt-6 max-w-2xl text-body-lg text-neutral-600">{definition}</p>
-            <a
+            <CtaTrigger
               href={ctaHref}
+              label={ctaLabel}
               className="cta-link mt-10 inline-block rounded-md bg-primary px-8 py-3 text-sm font-semibold transition-colors hover:bg-ink"
-            >
-              {ctaLabel}
-            </a>
+            />
           </div>
           <OrgChartToAgentsPanel />
         </Container>
@@ -72,12 +72,11 @@ export function HeroBlock({
       <div className="mx-auto max-w-4xl px-6 text-center">
         <h1 className="text-h1 md:text-display font-medium tracking-tight text-ink">{heading}</h1>
         <p className="mx-auto mt-6 max-w-2xl text-body-lg text-neutral-600">{definition}</p>
-        <a
+        <CtaTrigger
           href={ctaHref}
+          label={ctaLabel}
           className="cta-link mt-10 inline-block rounded-md bg-primary px-8 py-3 text-sm font-semibold transition-colors hover:bg-ink"
-        >
-          {ctaLabel}
-        </a>
+        />
       </div>
     </Section>
   );
@@ -177,12 +176,11 @@ export function CtaBlock({
       <Container size="narrow" className="text-center">
         <h2 className="text-h2 font-medium text-ink">{heading}</h2>
         <p className="mt-4 text-body text-neutral-600">{body}</p>
-        <a
+        <CtaTrigger
           href={buttonHref}
+          label={buttonLabel}
           className="mt-8 inline-block rounded-md bg-secondary px-8 py-3 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-panel"
-        >
-          {buttonLabel}
-        </a>
+        />
       </Container>
     </Section>
   );

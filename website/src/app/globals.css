@@ -203,7 +203,7 @@ h6 {
   text-underline-offset: 2px;
 }
 
-a.cta-link {
+.cta-link {
   color: var(--brand-panel);
   text-decoration: none;
 }

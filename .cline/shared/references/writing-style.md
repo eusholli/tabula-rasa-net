@@ -197,6 +197,24 @@ quarter" beats "People tend to plan quarters badly."
 This rule crosses into `evidence-rules.md`: a claim with no actor is usually
 unverifiable, and a claim that names who did it is usually checkable.
 
+## Rule 11 — CTA and link copy states a reason, not a description
+
+A call-to-action or a link teaser names the destination and stops: "The Engagement page
+describes the design-partner model." That is a sitemap annotation, not persuasion, and it
+reads like an internal note-to-self that leaked into the copy ("this links to page X, which
+covers Y"). State the payoff instead: what the reader gets or learns, in the same voice as
+the rest of the page, without needing to name the destination page as its own subject.
+
+- Bad: "The Workforce page names the ten roles and the quality gate that keeps every claim
+  honest." Good: "Ten named roles keep every claim honest under one quality gate. See how
+  they work."
+- Bad: "Running in Public shows the specification, the decision archive and the gate's own
+  output on this company's marketing." Good: "We run our own dashboard in public: the
+  specification, the decision archive and every flag the gate has caught."
+
+Applies to every `cta` block body and any inline link teaser in `website/` content, and to
+content-writer drafts that end on a link to related material.
+
 ## The company voice layer
 
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company

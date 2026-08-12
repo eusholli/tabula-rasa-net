@@ -21,6 +21,10 @@ const componentBlocks = {
         multiline: true,
         validation: { length: { min: 150, max: 420 } },
       }),
+      secondParagraph: fields.text({
+        label: 'Second paragraph (optional)',
+        multiline: true,
+      }),
       ctaLabel: fields.text({ label: 'CTA label' }),
       ctaHref: fields.text({ label: 'CTA href', defaultValue: '/engagement' }),
     },

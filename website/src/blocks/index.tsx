@@ -28,6 +28,7 @@ const ICON_MAP: Record<string, IconType> = {
 export function HeroBlock({
   heading,
   definition,
+  secondParagraph,
   ctaLabel,
   ctaHref,
   transparent,
@@ -35,6 +36,7 @@ export function HeroBlock({
 }: {
   heading: string;
   definition: string;
+  secondParagraph?: string;
   ctaLabel: string;
   ctaHref: string;
   transparent?: boolean;
@@ -52,6 +54,9 @@ export function HeroBlock({
               {heading}
             </h1>
             <p className="mt-6 max-w-2xl text-body-lg text-neutral-600">{definition}</p>
+            {secondParagraph && (
+              <p className="mt-4 max-w-2xl text-body-lg text-neutral-600">{secondParagraph}</p>
+            )}
             <CtaTrigger
               href={ctaHref}
               label={ctaLabel}
@@ -72,6 +77,11 @@ export function HeroBlock({
       <div className="mx-auto max-w-4xl px-6 text-center">
         <h1 className="text-h1 md:text-display font-medium tracking-tight text-ink">{heading}</h1>
         <p className="mx-auto mt-6 max-w-2xl text-body-lg text-neutral-600">{definition}</p>
+        {secondParagraph && (
+          <p className="mx-auto mt-4 max-w-2xl text-body-lg text-neutral-600">
+            {secondParagraph}
+          </p>
+        )}
         <CtaTrigger
           href={ctaHref}
           label={ctaLabel}
@@ -104,13 +114,13 @@ export function FeatureGridBlock({
 }) {
   return (
     <Section spacing="md" className="border-y-2 border-ink bg-panel">
-      <Container className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <Container className="flex flex-wrap justify-center gap-6">
         {items.map((item, i) => {
           const Icon = ICON_MAP[item.icon] ?? FiLayers;
           return (
             <div
               key={item.title + i}
-              className="rounded-md border-2 border-ink bg-panel p-6 transition-colors hover:border-primary"
+              className="w-full rounded-md border-2 border-ink bg-panel p-6 transition-colors hover:border-primary sm:basis-[calc(50%-0.75rem)] lg:basis-[calc(25%-1.125rem)]"
             >
               <Icon className="h-6 w-6 text-primary" aria-hidden />
               <h3 className="mt-4 font-medium text-ink">{item.title}</h3>

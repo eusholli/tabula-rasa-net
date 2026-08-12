@@ -319,9 +319,9 @@ export function OrgChartToAgentsPanel() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="relative aspect-[4/3] w-full overflow-hidden rounded-md border-2 border-ink bg-gradient-to-b from-neutral-100 to-panel"
+      className="relative aspect-[5/6] w-full overflow-hidden rounded-md border-2 border-ink bg-gradient-to-b from-neutral-100 to-panel sm:aspect-[4/3]"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-5 pt-5 text-center">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-panel/85 via-panel/40 to-transparent px-5 pt-5 pb-3 text-center">
         <div ref={traditionalTitleRef} className="absolute inset-x-5 top-5 transition-opacity">
           <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-neutral-600">
             Traditional marketing

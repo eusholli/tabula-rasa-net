@@ -33,10 +33,19 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
    "most text-dense sections" pass: identify the densest walls of copy and confirm they were
    synthesised into scannable components per the visual-composition rules.
-5c. **Mobile navigation check.** At a mobile viewport width, confirm every primary nav item
-   reachable on desktop is also reachable: either an operable hamburger/menu toggle exposes the
-   same links, or the nav already reflows visibly (as `Footer.tsx` does). A `hidden md:flex` (or
-   equivalent) nav block with no mobile counterpart is a defect, not an acceptable simplification.
+5c. **Mobile and tablet navigation check.** At a mobile viewport width, confirm every primary nav
+   item reachable on desktop is also reachable: either an operable hamburger/menu toggle exposes
+   the same links, or the nav already reflows visibly (as `Footer.tsx` does). A `hidden md:flex`
+   (or equivalent) nav block with no mobile counterpart is a defect, not an acceptable
+   simplification. **Also check tablet widths (768-1024px, e.g. iPad portrait at 768-820px)** —
+   the Tailwind `md` breakpoint fires at exactly 768px, so a nav with a realistic page count (5+
+   items) plus wordmark and header CTA can clear the `md:flex` cutoff and still overflow or wrap
+   at tablet width, with the hamburger already hidden. Pick the collapse breakpoint (`Header.tsx`'s
+   `hidden … md:flex`/`MobileNav.tsx`'s `md:hidden`, or their equivalents) from the actual rendered
+   nav-item count, not a default: count wordmark + nav links + header CTA width against the
+   breakpoint's minimum viewport, and raise the breakpoint to `lg` (1024px) whenever that sum
+   doesn't comfortably fit at the lower one. A visual check confirming no wrap/overflow between
+   768px and 1024px is required whenever the nav item count changes.
 6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
    running, confirm it appears without a restart, and confirm `git status` shows the corresponding
    content file as changed — validates the unified Phase 8 review mechanic.

@@ -24,7 +24,7 @@ template repo*, cloned once per managed company; company data never enters this 
    (`research/<slug>/geo-audit/citation-report.json`).
 6. **brand-kit** — extracts visual identity (logo/palette/typography) and tone of voice from the
    live website into `research/<slug>/brand-kit/`.
-7. **website-builder** — scaffolds/iterates the real marketing site: Next.js 15 + Keystatic
+7. **website-builder** — scaffolds/iterates the real marketing site: Next.js 16.3 + Keystatic
    (git-native CMS, no DB) in `website/`, from the spec's positioning and brand-kit's look and feel.
 8. **update-check** — watches every external dependency for drift; proposes, never auto-upgrades.
 9. **cmo** — advises what to do next from the same artifacts the control panel displays.

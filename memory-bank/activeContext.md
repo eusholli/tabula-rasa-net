@@ -19,6 +19,19 @@ working tree.
 
 ## Recent changes
 
+- **Upstream sync + Next.js 16.3 alignment (2026-08-13):** fast-forwarded `main` five commits
+  (`1a76851`→`56fb2fd`): root `CLAUDE.md` importing `.clinerules/` plus tracked `.claude/skills/`
+  symlinks (byte-identical to the untracked set already here; backup of those at
+  `/tmp/tabula-rasa-claude-skills-backup`), writing-style rule 11 (CTA copy states a payoff),
+  brand-kit Phase 5.5 type/spacing scale, website-builder whitespace tokens, plain-English
+  proof-gap grep, mobile + tablet nav checks, Keystatic GitHub App optional in prod with an
+  output-file-tracing check. Then the 16.3 pass: npm `latest` = 16.3.0 (verified today;
+  control-panel was already pinned `^16.3.0` but its README said 16.2.10) —
+  `.clinerules/01-project.md`, projectbrief, techContext and the website-builder scaffold line now
+  name Next.js 16.3, with a dated Keystatic peer-range note (`@keystatic/next@5.0.4`, `next
+  >=14`). progress.md's "no git remote" line corrected: `origin` exists on GitHub and ng-voice's
+  `upstream` already targets it. User to commit the doc edits as one atomic commit; the pull
+  itself was a fast-forward.
 - **gtm.py ledger parser tolerates autolinks (2026-08-09):** `extract_ledger` now accepts
   `<https://...>`-wrapped URLs in Source Ledger rows. Trigger: ezra's markdown formatter rewrapped
   bare URLs (`dfae1fc`), silently breaking citation resolution (`verify` parsed 0 ledger entries,
@@ -139,8 +152,6 @@ working tree.
 - Port the wiki digest + questions change to the ng-voice instance via upstream merge, then run
   one real Phase 6 digest there against live vault data.
 - Receive generic improvements from the ng-voice instance via cherry-pick/format-patch (README).
-- When a template remote exists: `git remote add origin <url> && git push -u origin main --tags`,
-  and tell the ng-voice instance to `git remote set-url upstream <url>`.
 - Keep this memory bank current after significant work.
 
 ## Important notes

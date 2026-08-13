@@ -67,7 +67,10 @@ Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App R
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
 via whatever web fetch/search and browser tools the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch) rather than trusting this document's API
 sketches from memory — they are
-structural guidance, not a pinned API contract. Note any drift in Reporting back.
+structural guidance, not a pinned API contract. Note any drift in Reporting back. Version floor
+verified 2026-08-13: `@keystatic/next@5.0.4` declares peer `next >=14` with React `^18.2 || ^19`,
+so the Next.js 16.3 line scaffolds inside its supported range — re-check the peer range whenever
+either side ships a new major.
 
 ## Phase 1 — Gather context
 
@@ -178,7 +181,8 @@ evidence doesn't back:
 
 ## Phase 4 — Scaffold or extend the codebase
 
-**Scaffold** (no `website/` yet): create it as a current Next.js App Router app + `src/` + TypeScript strict +
+**Scaffold** (no `website/` yet): create it as a Next.js App Router app on the latest stable
+Next.js line (16.3.x as of 2026-08; `create-next-app@latest` installs it) + `src/` + TypeScript strict +
 Tailwind CSS + Keystatic, following Keystatic's current official Next.js quickstart (confirm exact
 commands per this file's header note) and then layering the structure below on top.
 

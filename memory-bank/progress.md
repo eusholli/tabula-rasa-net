@@ -32,10 +32,11 @@
 
 ## Current status
 
-- Template verified clean: 87 tracked files, `git status` empty once the in-flight engine commit
-  (content-writer + doc updates) lands, ignored set exactly as designed,
+- Template verified clean: 100 tracked files, `git status` empty, ignored set exactly as designed,
   history contains zero company-data paths, no company-name strings in tracked files.
-- No git remote (deliberate — see activeContext). First real instance: `/Users/eusholli/dev/ng-voice`.
+- Remotes: `origin` → https://github.com/eusholli/tabula-rasa.git — live and pushed (the five
+  upstream commits of 2026-08-13 arrived from it). The ng-voice instance's `upstream` points at
+  the same URL. First real instance: `/Users/eusholli/dev/ng-voice`.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 
@@ -50,7 +51,6 @@
 
 ## What's left to build
 
-- Give the template a remote when one exists.
 - Wiki Tier-2: headless LLM ingest at 0700 (key-gated agent script loading wiki-schema.md).
   Revisit after ~10 supervised ingests, once the schema has settled. Also on the wiki roadmap:
   skill write-back into `analyses/`, real search (qmd) past several hundred pages. (Scheduled

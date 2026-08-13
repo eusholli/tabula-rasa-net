@@ -10,11 +10,15 @@
 - `gtm.py` commands: `init`, `validate`, `discover`, `harvest`, `voices`, `verify`, `diff`,
   `wiki-scan`, `wiki-sweep`, `wiki-inbox`, `wiki-digest`.
 - Cline rules: `.clinerules/01-project.md` (always-on) + `02-website.md` (conditional).
-- Writing system (2026-08-09): nine rules in `.cline/shared/references/writing-style.md`
-  (Orwell base, em-dash ban, AI-pattern ban, vendored no-ai-slop, rule 10 name-the-actor)
-  plus a first-principles foundation, a signs-of-human-writing keep-list and a two-pass
-  edit audit; `first-principles.md` holds the thinking method; gated subset in `gtm.py`
-  STYLE stays deliberately conservative (29 hard patterns).
+- Writing system (2026-08-09; extended 2026-08-13): eleven rules in
+  `.cline/shared/references/writing-style.md` (Orwell base, em-dash ban, AI-pattern ban,
+  vendored no-ai-slop, rule 10 name-the-actor, rule 11 CTA payoff) plus a
+  first-principles foundation, a signs-of-human-writing keep-list and a two-pass edit
+  audit; `first-principles.md` holds the thinking method; gated subset in `gtm.py` STYLE
+  stays deliberately conservative (29 hard patterns). The 2026-08-13 audit of an external
+  "nine AI tells" list added one rule-9 pattern (comparisons that never name the shared
+  property) and sharpened two examples; the rest of the list was already covered,
+  contradicted the evidence rules, or was rejected (ASD-STE100).
 - Ninth skill **`wiki`** (2026-07-26): Obsidian research vault at `research/<slug>/wiki/`
   (Karpathy LLM-wiki pattern), schema at `.cline/shared/references/wiki-schema.md`, launchd
   installer for the 0700 `wiki-scan` job. Vault is lint-checked, not verify-gated; other skills

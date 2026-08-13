@@ -118,7 +118,8 @@ Often-empty phrases: "it's worth noting", "at the end of the day", "when it come
 - **Superficial analysis.** Trailing "-ing" clauses that pretend to explain:
   "highlighting," "underscoring," "showcasing." Say what actually happened instead.
 - **Importance puffery.** "Marks a pivotal moment," "plays a vital role," "stands as a
-  testament." State the fact and let the reader judge whether it matters.
+  testament." The sentence-scale form counts too: "And that matters." "Which is exactly
+  the point." State the fact and let the reader judge whether it matters.
 - **Weasel attribution.** "Experts agree," "studies show," "widely regarded as." Name
   the source or cut the claim. Unsourced, it also violates `evidence-rules.md`.
 - **Fake-strong verbs.** "Serves as a centralized hub for X." Prefer "is" and "has",
@@ -126,7 +127,12 @@ Often-empty phrases: "it's worth noting", "at the end of the day", "when it come
 - **Synonym cycling.** Rotating "the agent", "the assistant", "the tool" for one
   thing. Repeat the clear word.
 - **Negative listing.** "Not a X. Not a Y. A Z." Just say Z.
-- **Dramatic fragmentation.** "That's it. That's the whole thing." Use complete
+- **Comparisons that never name the shared property.** "Less a hammer, more a
+  scalpel." "The Excel of AI agents." Two pictures, no content, and the reader still
+  does not know what the thing is or what to do. State the property or the
+  instruction directly. An analogy that names the shared property stays.
+- **Dramatic fragmentation.** "That's it. That's the whole thing." Two-beat doublets
+  ("Fast. Simple." / "No fluff. Just answers.") are the same move. Use complete
   sentences.
 - **Robotic rhythm.** Repeated sentence shapes, identical paragraph structures,
   stacked punchy fragments. Vary the shape only when it helps the point.
@@ -241,6 +247,6 @@ rule 9: "it's worth noting", "at the end of the day",
 "here's the thing", "what nobody tells you", "what most people get wrong", "experts
 agree", "studies show", "widely regarded as", "marks a pivotal moment", "plays a
 vital role", "stands as a testament", meticulous(ly), intricate, paramount,
-multifaceted, embark. Everything else in rules 8, 9 and 10 stays prompt-level on purpose:
-a gate that cries wolf gets ignored. Review every prose output against all ten rules
-before delivering.
+multifaceted, embark. Everything else in rules 8, 9, 10 and 11 stays prompt-level on
+purpose: a gate that cries wolf gets ignored. Review every prose output against all
+eleven rules before delivering.

@@ -22,6 +22,18 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 
 ## Recent changes
 
+- **Writing-style audit of an external "nine AI tells" list (2026-08-13, from template
+  upstream):** evaluated a circulating nine-pattern list (binary contrasts, fragment doublets,
+  "less X, more Y", self-applause, "the Excel of X", throat-clearing, rule-of-three, number
+  ranges, recap endings) plus its "Use ASD-STE100" punchline against writing-style.md. Seven of
+  nine were already covered, four of them hard-gated in STYLE. Two rejects: "a range means you
+  never measured" (conflicts with the evidence rules: honest ranges are data, fake precision is
+  fabrication, and the untagged-statistic gate already kills invented ranges) and ASD-STE100 (a
+  controlled maintenance-manual vocabulary would flatten the voice layer and the keep-list's
+  sentence-variety signal). Added one rule-9 pattern, "Comparisons that never name the shared
+  property", and sharpened two examples (Dramatic fragmentation gains the "Fast. Simple."
+  doublet; Importance puffery gains sentence-scale "And that matters."). No STYLE regex change:
+  these are constructions, not phrases, and the gate stays conservative by design.
 - **Template merge (2026-08-13):** merged `upstream/main` (7 commits, `56fb2fd`→`dd71e59`): Next.js
   aligned to 16.3 stable across `.clinerules/01-project.md` and the website-builder verification
   checklist; verification checklist items 3/5c/6 gained explicit "(browser required)" tags;

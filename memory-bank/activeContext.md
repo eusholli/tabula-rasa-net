@@ -19,6 +19,24 @@ working tree.
 
 ## Recent changes
 
+- **Browser lane decision + cross-client setup (2026-08-13):** evaluated two agent-browser
+  alternatives (an agentic SDK layer that drives Chromium over CDP; a lightweight headless
+  browser written from scratch) as Playwright replacements after Playwright install failures on
+  a company-instance machine running Claude Code (which ships no browser tooling; Cline ships it
+  built in). Rejected both, and the user asked that alternatives not be named in the repo: the
+  SDK layer still needs a Chromium browser underneath and its AI primitives add LLM-key spend
+  and non-determinism to a verification path that must stay deterministic; the lightweight
+  browser has no rendering engine, so no screenshots and no responsive-layout checks, which
+  website-builder's visual audit requires. Decision: Playwright stays the only browser lane; the
+  fix is onboarding, not tooling. README gained "Verify the agent browser (every client)"
+  (per-client setup for Cline / Claude Code / Cursor / generic MCP, `--browser chrome` to skip
+  the Chromium download, a three-step example.com probe as the gate); website-builder's
+  verification checklist gained item 0 (browser preflight; items 3, 5, 5b, 5c, 6 tagged
+  "(browser required)"); SKILL.md compatibility line + Phase 5 and the control-panel rule point
+  at it. A `gtm.py doctor` preflight command was proposed and rejected by the user. User to
+  commit as one engine commit.
+
+
 - **Upstream sync + Next.js 16.3 alignment (2026-08-13):** fast-forwarded `main` five commits
   (`1a76851`→`56fb2fd`): root `CLAUDE.md` importing `.clinerules/` plus tracked `.claude/skills/`
   symlinks (byte-identical to the untracked set already here; backup of those at

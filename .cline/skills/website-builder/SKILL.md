@@ -1,7 +1,7 @@
 ---
 name: website-builder
 description: Generate or iterate on the company's marketing website — a Next.js (App Router) + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
-compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and Playwright or equivalent browser tooling for visual audits."
+compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
   version: "1.0.0"
@@ -418,6 +418,11 @@ open http://localhost:3000      # macOS
 ```
 
 Never open the browser before the ready signal.
+
+The browser used here is the client's Playwright lane, set up and verified once per machine
+(README.md, "Verify the agent browser (every client)"): Cline ships the browser tool built in;
+Claude Code, Cursor and other MCP clients use Microsoft's `@playwright/mcp` server. Item 0 of
+[references/verification.md](references/verification.md) re-checks the lane before Phase 8.
 
 ## Phase 6 — Author and seed content
 

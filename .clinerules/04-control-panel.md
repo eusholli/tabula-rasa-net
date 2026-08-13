@@ -32,4 +32,8 @@ Architecture invariants (do not undo):
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass
-over the overview page.
+over the overview page. The Playwright pass needs the verified browser lane (README.md,
+"Verify the agent browser (every client)"): built in under Cline, the Playwright MCP server
+under Claude Code/Cursor/other clients. The build, lint and `curl` checks need no browser; if
+no browser lane is available on the machine, record the skipped visual pass in the change
+summary rather than treating the smoke as complete.

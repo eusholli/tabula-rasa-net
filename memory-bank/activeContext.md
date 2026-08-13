@@ -19,6 +19,22 @@ working tree.
 
 ## Recent changes
 
+- **Writing-style audit of an external "nine AI tells" list (2026-08-13):** evaluated a
+  circulating nine-pattern list (binary contrasts, fragment doublets, "less X, more Y",
+  self-applause, "the Excel of X", throat-clearing, rule-of-three, number ranges, recap
+  endings) plus its "Use ASD-STE100" punchline against writing-style.md. Seven of nine
+  were already covered, four of them hard-gated in STYLE. Two rejects: "a range means you
+  never measured" (conflicts with the evidence rules: honest ranges are data, fake
+  precision is fabrication, and the untagged-statistic gate already kills invented
+  ranges) and ASD-STE100 (a controlled maintenance-manual vocabulary would flatten the
+  voice layer and the keep-list's sentence-variety signal). Added one rule-9 pattern,
+  "Comparisons that never name the shared property", and sharpened two examples
+  (Dramatic fragmentation gains the "Fast. Simple." doublet; Importance puffery gains
+  sentence-scale "And that matters."). No STYLE regex change: these are constructions,
+  not phrases, and the gate stays conservative by design. Also fixed the stale
+  "all ten rules" / "rules 8, 9 and 10" counts missed when rule 11 arrived. User to
+  commit.
+
 - **Browser lane decision + cross-client setup (2026-08-13):** evaluated two agent-browser
   alternatives (an agentic SDK layer that drives Chromium over CDP; a lightweight headless
   browser written from scratch) as Playwright replacements after Playwright install failures on

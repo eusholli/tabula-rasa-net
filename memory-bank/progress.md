@@ -39,6 +39,9 @@
   `strategy.md`, `research/`; user commits.
 - The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
   instance at `/Users/eusholli/dev/ng-voice`.
+- Merged `upstream/main` on 2026-08-13 (7 commits through `dd71e59`): Next.js aligned to 16.3
+  stable, verification checklist browser-required tags, Keystatic GitHub App made optional in
+  production, a Playwright-install fix for non-Cline clients. See activeContext for detail.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 
@@ -53,7 +56,6 @@
 
 ## What's left to build
 
-- Give the template a remote when one exists.
 - Wiki Tier-2: headless LLM ingest at 0700 (key-gated agent script loading wiki-schema.md).
   Revisit after ~10 supervised ingests, once the schema has settled. Also on the wiki roadmap:
   skill write-back into `analyses/`, real search (qmd) past several hundred pages. (Scheduled

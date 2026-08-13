@@ -2,6 +2,15 @@
 
 Run every item before Phase 8 (review). Any failure is baseline debt: fix before presenting.
 
+0. **Browser preflight.** Before anything else, confirm the client's browser lane works:
+   navigate to `https://example.com`, confirm the "Example Domain" heading is present, take a
+   screenshot. Any failure: stop and follow README.md's "Verify the agent browser (every client)"
+   section instead of debugging browser installation mid-run. Items marked **(browser required)**
+   below (3, 5, 5b, 5c, 6) cannot be signed off without this lane; every other item is build- or
+   `curl`-based and passes without it. A copy-only run with no layout changes may proceed without
+   a browser; the skipped visual items are then baseline debt, named explicitly in the Phase 8
+   review.
+
 1. Node ≥20 — confirm before Phase 4, plus the package manager matching the lockfile
    (`pnpm-lock.yaml` → `pnpm --version`; `package-lock.json` → `npm --version`). No Docker/Postgres
    prerequisite.
@@ -16,24 +25,26 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    or misconfigured (Open risk #8). `npm run start` (or `pnpm start`) against that build and load a
    slug outside the prerendered set to confirm no "singleton is missing" / entry-not-found error at
    request time.
-3. Run the Phase 5 sequence and confirm `http://localhost:3000` renders the seeded homepage with
-   brand colors/logo applied, and `/keystatic` is reachable locally showing the seeded `pages`
-   collection and `siteSettings` singleton.
+3. **(browser required)** Run the Phase 5 sequence and confirm `http://localhost:3000` renders
+   the seeded homepage with brand colors/logo applied, and `/keystatic` is reachable locally
+   showing the seeded `pages` collection and `siteSettings` singleton. (The reachability half is
+   a `curl` 200 check; the brand-colors/logo half is the visual part that needs the browser.)
 4. Spot-check GEO output: view-source or `curl` a page for `Organization`/`WebPage`/`FAQPage`
    `<script type="application/ld+json">` blocks; `curl localhost:3000/llms.txt`, `/llms-full.txt`,
    `/sitemap.xml`, `/robots.txt`. **Assert the page-type schema table, not just the presence of any
    `ld+json`:** each page carries the entity-level type its page type requires (a service page has a
    `Service` block, a definitional page a `FAQPage`, every indexable page a `BreadcrumbList`).
-5. Resize the browser (or DevTools responsive mode) across mobile/tablet/desktop breakpoints on the
+5. **(browser required)** Resize the browser (or DevTools responsive mode) across
+   mobile/tablet/desktop breakpoints on the
    homepage and one content-heavy page (`/compare`) to confirm responsiveness.
 5a. **Heading-semantics check.** View-source each touched page: exactly one `<h1>`, no skipped
    heading levels, and every heading reads as a parseable topic or buyer question (no vague
    fragments like "The service outline").
-5b. **Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
+5b. **(browser required) Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
    capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
    "most text-dense sections" pass: identify the densest walls of copy and confirm they were
    synthesised into scannable components per the visual-composition rules.
-5c. **Mobile and tablet navigation check.** At a mobile viewport width, confirm every primary nav
+5c. **(browser required) Mobile and tablet navigation check.** At a mobile viewport width, confirm every primary nav
    item reachable on desktop is also reachable: either an operable hamburger/menu toggle exposes
    the same links, or the nav already reflows visibly (as `Footer.tsx` does). A `hidden md:flex`
    (or equivalent) nav block with no mobile counterpart is a defect, not an acceptable
@@ -46,7 +57,8 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
    breakpoint's minimum viewport, and raise the breakpoint to `lg` (1024px) whenever that sum
    doesn't comfortably fit at the lower one. A visual check confirming no wrap/overflow between
    768px and 1024px is required whenever the nav item count changes.
-6. Make one live content edit through the local `/keystatic` admin UI while the dev server is
+6. **(browser required)** Make one live content edit through the local `/keystatic` admin UI
+   while the dev server is
    running, confirm it appears without a restart, and confirm `git status` shows the corresponding
    content file as changed — validates the unified Phase 8 review mechanic.
 7. Re-run the skill a second time against the now-existing site and confirm it takes the iterate

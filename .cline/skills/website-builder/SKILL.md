@@ -1,7 +1,7 @@
 ---
 name: website-builder
 description: Generate or iterate on the company's marketing website — a Next.js (App Router) + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
-compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and Playwright or equivalent browser tooling for visual audits."
+compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
   version: "1.0.0"
@@ -67,7 +67,10 @@ Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App R
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
 via whatever web fetch/search and browser tools the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch) rather than trusting this document's API
 sketches from memory — they are
-structural guidance, not a pinned API contract. Note any drift in Reporting back.
+structural guidance, not a pinned API contract. Note any drift in Reporting back. Version floor
+verified 2026-08-13: `@keystatic/next@5.0.4` declares peer `next >=14` with React `^18.2 || ^19`,
+so the Next.js 16.3 line scaffolds inside its supported range — re-check the peer range whenever
+either side ships a new major.
 
 ## Phase 1 — Gather context
 
@@ -178,7 +181,8 @@ evidence doesn't back:
 
 ## Phase 4 — Scaffold or extend the codebase
 
-**Scaffold** (no `website/` yet): create it as a current Next.js App Router app + `src/` + TypeScript strict +
+**Scaffold** (no `website/` yet): create it as a Next.js App Router app on the latest stable
+Next.js line (16.3.x as of 2026-08; `create-next-app@latest` installs it) + `src/` + TypeScript strict +
 Tailwind CSS + Keystatic, following Keystatic's current official Next.js quickstart (confirm exact
 commands per this file's header note) and then layering the structure below on top.
 
@@ -414,6 +418,11 @@ open http://localhost:3000      # macOS
 ```
 
 Never open the browser before the ready signal.
+
+The browser used here is the client's Playwright lane, set up and verified once per machine
+(README.md, "Verify the agent browser (every client)"): Cline ships the browser tool built in;
+Claude Code, Cursor and other MCP clients use Microsoft's `@playwright/mcp` server. Item 0 of
+[references/verification.md](references/verification.md) re-checks the lane before Phase 8.
 
 ## Phase 6 — Author and seed content
 

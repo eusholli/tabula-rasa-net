@@ -15,7 +15,8 @@
 
 ## Website (`website/`, only in company clones / local working copies)
 
-- **Next.js 15** (App Router) + **Keystatic** (git-native CMS, no database; GitHub mode in prod,
+- **Next.js 16.3** (App Router; latest stable line as of 2026-08, the same line control-panel
+  pins) + **Keystatic** (git-native CMS, no database; GitHub mode in prod,
   local `storage.kind` in dev) + **Tailwind CSS**.
 - **pnpm**, **Node ≥ 20**. Verify with `pnpm --dir website build`, dev server on `:3000`,
   admin UI at `/keystatic`.

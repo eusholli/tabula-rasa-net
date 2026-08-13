@@ -22,6 +22,14 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 
 ## Recent changes
 
+- **Template merge (2026-08-13):** merged `upstream/main` (7 commits, `56fb2fd`→`dd71e59`): Next.js
+  aligned to 16.3 stable across `.clinerules/01-project.md` and the website-builder verification
+  checklist; verification checklist items 3/5c/6 gained explicit "(browser required)" tags;
+  website-builder's Keystatic GitHub App made optional in production with a content-tracing fix;
+  a Playwright-install fix for non-Cline clients. Conflicts in `.cline/skills/website-builder/
+  references/verification.md` and `.clinerules/01-project.md` resolved by taking upstream's more
+  precise wording; conflicts in this file and `progress.md` resolved by keeping this instance's
+  entries (per README: memory-bank conflicts keep the instance's version).
 - **Instance remote added (2026-08-10):** `origin` → https://github.com/eusholli/tabula-rasa-net.git;
   `main` pushed and tracking `origin/main`. Remote held only template history + the Claude adapter
   commit at push time; company data still uncommitted locally (user commits).

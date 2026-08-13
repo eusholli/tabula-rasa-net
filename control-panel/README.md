@@ -26,7 +26,7 @@ approval flow in this app, and it makes no LLM calls.
 
 ## Stack
 
-Next.js 16.2.10 (App Router, Turbopack) + React 19 + Tailwind 4 · SQLite via Drizzle +
+Next.js 16.3.0 (App Router, Turbopack) + React 19 + Tailwind 4 · SQLite via Drizzle +
 better-sqlite3 (`data/control.db`, gitignored) · SWR polling. npm, Node ≥ 20.
 
 The DB holds only a **rebuildable projection** of the repo artifacts: `metrics` (append-only

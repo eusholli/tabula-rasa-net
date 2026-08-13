@@ -97,6 +97,40 @@ Notes:
 - The first `uv run` auto-installs `gtm.py`'s dependencies (PEP 723 inline metadata; needs uv and
   Python 3.12+). No venv, no `pip install`.
 
+### Verify the agent browser (every client)
+
+A few workflows need a real browser, not just fetch tools: website-builder's visual audit items
+(screenshots, responsive breakpoints, the live Keystatic edit) and the control-panel smoke pass.
+Everything else verifies with `curl` and scripts. The browser is always Playwright driving
+Chrome/Chromium, but how it arrives depends on the client:
+
+| Client | Setup |
+|---|---|
+| Cline | Nothing to install; the browser tool is built in. If a launch fails, check Cline's browser settings (Chrome path, headless toggle). |
+| Claude Code | `claude mcp add playwright npx @playwright/mcp@latest` |
+| Cursor, VS Code, other MCP clients | Add to the client's MCP config: `{"mcpServers": {"playwright": {"command": "npx", "args": ["@playwright/mcp@latest"]}}}` |
+
+Without this step, clients other than Cline have no browser at all, and a skill run either stalls
+or tries to install Playwright (plus its Chromium download) mid-session. Two notes keep the
+install painless:
+
+- **Skip the Chromium download** (the step that fails behind proxies and on minimal machines):
+  point the server at an installed Chrome instead:
+  `"args": ["@playwright/mcp@latest", "--browser", "chrome"]`. Other channels: `msedge`,
+  `firefox`, `webkit`. Use `--executable-path <path>` for a browser in a non-standard location,
+  and `--headless` on machines without a display. Requires Node.js 18+.
+- Only if no system browser exists at all: `npx playwright install chromium`.
+
+Then verify once, before the first website-builder or control-panel run. Ask the agent to:
+
+1. navigate to `https://example.com`,
+2. confirm the page shows the "Example Domain" heading,
+3. take a screenshot.
+
+All three succeeding means the browser lane works, and it works identically across clients. If it
+fails, fix the setup before running any skill that needs it: website-builder enforces this probe
+at item 0 of its verification checklist and will not sign off layout changes without it.
+
 ## Using the skills: order, dependencies, and the iteration loop
 
 All ten skills are manually invoked (skill matching in your client, or `/skill-name`); nothing

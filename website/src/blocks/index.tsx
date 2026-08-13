@@ -121,10 +121,10 @@ export function FeatureGridBlock({
   linkHref?: string;
 }) {
   return (
-    <Section spacing="md" className="border-y-2 border-ink bg-panel">
+    <Section spacing="md" className={`border-y-2 border-ink bg-panel ${title ? '!pt-8' : ''}`}>
       <Container>
         {title ? (
-          <h2 className="mb-10 text-center text-h2 font-medium text-ink">{title}</h2>
+          <h2 className="mb-14 text-center text-h2 font-medium text-ink">{title}</h2>
         ) : null}
         <div className="flex flex-wrap justify-center gap-6">
           {items.map((item, i) => {
@@ -135,7 +135,7 @@ export function FeatureGridBlock({
                 className="w-full rounded-md border-2 border-ink bg-panel p-6 transition-colors hover:border-primary sm:basis-[calc(50%-0.75rem)] lg:basis-[calc(25%-1.125rem)]"
               >
                 <Icon className="h-6 w-6 text-primary" aria-hidden />
-                <h3 className="mt-4 font-medium text-ink">{item.title}</h3>
+                <h3 className="mt-4 text-h3 font-medium text-ink">{item.title}</h3>
                 <p className="mt-2 text-small text-neutral-600">{item.body}</p>
               </div>
             );
@@ -337,15 +337,24 @@ export function StatHighlightBlock({
 }
 
 export function StatTrioBlock({
+  title,
   items,
   caption,
+  linkText,
+  linkHref,
 }: {
+  title?: string;
   items: { value: string; label: string }[];
   caption: string;
+  linkText?: string;
+  linkHref?: string;
 }) {
   return (
-    <Section spacing="sm">
+    <Section spacing="sm" className={`border-t-2 border-ink ${title ? '!pt-6' : ''}`}>
       <Container size="narrow">
+        {title ? (
+          <h2 className="mb-10 text-center text-h2 font-medium text-ink">{title}</h2>
+        ) : null}
         <div className="rounded-md border-2 border-ink bg-panel">
           <div className="grid grid-cols-1 divide-y-2 divide-neutral-300 sm:grid-cols-3 sm:divide-x-2 sm:divide-y-0">
             {items.map((item, i) => (
@@ -361,6 +370,17 @@ export function StatTrioBlock({
             </p>
           ) : null}
         </div>
+        {linkText && linkHref ? (
+          <div className="mt-8 text-center">
+            <Link
+              href={linkHref}
+              className="inline-flex items-center gap-2 font-mono-data text-small uppercase tracking-wide text-primary transition-colors hover:text-ink"
+            >
+              {linkText}
+              <FiArrowRight aria-hidden />
+            </Link>
+          </div>
+        ) : null}
       </Container>
     </Section>
   );

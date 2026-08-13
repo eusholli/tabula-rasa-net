@@ -99,7 +99,7 @@ h6 {
   margin-inline: auto;
 }
 
-.prose-content h1 {
+.prose-content > h1 {
   margin-top: 2.5rem;
   margin-bottom: 1rem;
   font-size: var(--text-h1);
@@ -109,7 +109,7 @@ h6 {
   color: var(--brand-ink);
 }
 
-.prose-content h2 {
+.prose-content > h2 {
   margin-top: 3rem;
   margin-bottom: 1rem;
   font-size: var(--text-h2);
@@ -120,7 +120,7 @@ h6 {
   text-align: center;
 }
 
-.prose-content h3 {
+.prose-content > h3 {
   margin-top: 2rem;
   margin-bottom: 0.75rem;
   font-size: var(--text-h3);
@@ -129,7 +129,7 @@ h6 {
   color: var(--brand-ink);
 }
 
-.prose-content h4 {
+.prose-content > h4 {
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
   font-size: var(--text-h4);

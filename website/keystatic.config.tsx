@@ -179,6 +179,7 @@ const componentBlocks = {
   statTrio: component({
     label: 'Stat trio',
     schema: {
+      title: fields.text({ label: 'Section title (optional, renders below the top rule)' }),
       items: fields.array(
         fields.object({
           value: fields.text({ label: 'Value (e.g. "1", "10", "0")' }),
@@ -187,6 +188,8 @@ const componentBlocks = {
         { label: 'Stats', itemLabel: (props) => props.fields.value.value || 'Stat', validation: { length: { min: 3, max: 3 } } }
       ),
       caption: fields.text({ label: 'Caption (optional)', multiline: true }),
+      linkText: fields.text({ label: 'Link text (optional)' }),
+      linkHref: fields.text({ label: 'Link href (optional)' }),
     },
     preview: (props) => (
       <div style={{ padding: 8, border: '1px solid #ccc' }}>

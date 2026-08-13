@@ -74,7 +74,7 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
         {status === 'success' ? (
           <div>
             <h2 id="design-partner-modal-heading" className="text-h3 font-medium text-ink">
-              Application received.
+              Request received.
             </h2>
             <p className="mt-3 text-body text-neutral-600">
               We sent a confirmation to your inbox with what you submitted. The founder
@@ -93,7 +93,7 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 id="design-partner-modal-heading" className="text-h3 font-medium text-ink">
-                  Apply as a design partner
+                  Get early access
                 </h2>
                 <p className="mt-2 text-small text-neutral-600">
                   Tell us where marketing is slowing you down. We reply directly, no form
@@ -157,7 +157,7 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
                 disabled={status === 'pending'}
                 className="mt-2 inline-block rounded-md bg-ink px-6 py-2 text-sm font-semibold text-panel transition-colors hover:bg-primary disabled:opacity-60"
               >
-                {status === 'pending' ? 'Sending…' : 'Apply as a design partner'}
+                {status === 'pending' ? 'Sending…' : 'Get early access'}
               </button>
             </form>
           </>

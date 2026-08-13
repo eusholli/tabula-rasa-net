@@ -22,7 +22,7 @@ export default async function Header({ settings }: { settings: Settings }) {
             </span>
           ) : null}
         </Link>
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-8 lg:flex">
           {navItems.map((item) => (
             <Link
               key={item.href}

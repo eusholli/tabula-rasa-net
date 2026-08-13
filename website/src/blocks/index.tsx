@@ -7,8 +7,10 @@ import {
   FiZap,
   FiBook,
   FiSearch,
+  FiArrowRight,
 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
+import Link from 'next/link';
 import { OrgChartToAgentsPanel } from '@/components/OrgChartToAgentsPanel';
 import { Container } from '@/components/Container';
 import { Section } from '@/components/Section';
@@ -108,26 +110,48 @@ export function PillarsBlock({ items }: { items: { title: string; body: string }
 }
 
 export function FeatureGridBlock({
+  title,
   items,
+  linkText,
+  linkHref,
 }: {
+  title?: string;
   items: { icon: string; title: string; body: string }[];
+  linkText?: string;
+  linkHref?: string;
 }) {
   return (
     <Section spacing="md" className="border-y-2 border-ink bg-panel">
-      <Container className="flex flex-wrap justify-center gap-6">
-        {items.map((item, i) => {
-          const Icon = ICON_MAP[item.icon] ?? FiLayers;
-          return (
-            <div
-              key={item.title + i}
-              className="w-full rounded-md border-2 border-ink bg-panel p-6 transition-colors hover:border-primary sm:basis-[calc(50%-0.75rem)] lg:basis-[calc(25%-1.125rem)]"
+      <Container>
+        {title ? (
+          <h2 className="mb-10 text-center text-h2 font-medium text-ink">{title}</h2>
+        ) : null}
+        <div className="flex flex-wrap justify-center gap-6">
+          {items.map((item, i) => {
+            const Icon = ICON_MAP[item.icon] ?? FiLayers;
+            return (
+              <div
+                key={item.title + i}
+                className="w-full rounded-md border-2 border-ink bg-panel p-6 transition-colors hover:border-primary sm:basis-[calc(50%-0.75rem)] lg:basis-[calc(25%-1.125rem)]"
+              >
+                <Icon className="h-6 w-6 text-primary" aria-hidden />
+                <h3 className="mt-4 font-medium text-ink">{item.title}</h3>
+                <p className="mt-2 text-small text-neutral-600">{item.body}</p>
+              </div>
+            );
+          })}
+        </div>
+        {linkText && linkHref ? (
+          <div className="mt-10 text-center">
+            <Link
+              href={linkHref}
+              className="inline-flex items-center gap-2 font-mono-data text-small uppercase tracking-wide text-primary transition-colors hover:text-ink"
             >
-              <Icon className="h-6 w-6 text-primary" aria-hidden />
-              <h3 className="mt-4 font-medium text-ink">{item.title}</h3>
-              <p className="mt-2 text-small text-neutral-600">{item.body}</p>
-            </div>
-          );
-        })}
+              {linkText}
+              <FiArrowRight aria-hidden />
+            </Link>
+          </div>
+        ) : null}
       </Container>
     </Section>
   );
@@ -250,7 +274,9 @@ export function TechSpecBlock({
     <Section spacing="md">
       <Container size="narrow">
         <div className="rounded-md border-2 border-ink bg-panel p-8">
-          <p className="font-mono-data text-micro uppercase text-primary">{protocolStandard}</p>
+          {protocolStandard ? (
+            <p className="font-mono-data text-micro uppercase text-primary">{protocolStandard}</p>
+          ) : null}
           <h3 className="mt-2 text-h2 font-medium text-ink">{functionName}</h3>
           {displayAs === 'table' ? (
             <table className="mt-6 w-full text-left text-small">
@@ -302,6 +328,36 @@ export function StatHighlightBlock({
           {sourceLabel ? (
             <p className="mt-4 font-mono-data text-micro uppercase text-neutral-600">
               {sourceLabel}
+            </p>
+          ) : null}
+        </div>
+      </Container>
+    </Section>
+  );
+}
+
+export function StatTrioBlock({
+  items,
+  caption,
+}: {
+  items: { value: string; label: string }[];
+  caption: string;
+}) {
+  return (
+    <Section spacing="sm">
+      <Container size="narrow">
+        <div className="rounded-md border-2 border-ink bg-panel">
+          <div className="grid grid-cols-1 divide-y-2 divide-neutral-300 sm:grid-cols-3 sm:divide-x-2 sm:divide-y-0">
+            {items.map((item, i) => (
+              <div key={item.label + i} className="p-6 text-center sm:p-8">
+                <p className="font-mono-data text-5xl font-bold text-primary">{item.value}</p>
+                <p className="mt-2 text-small font-medium text-ink">{item.label}</p>
+              </div>
+            ))}
+          </div>
+          {caption ? (
+            <p className="border-t-2 border-neutral-300 p-4 text-center text-small text-neutral-600">
+              {caption}
             </p>
           ) : null}
         </div>

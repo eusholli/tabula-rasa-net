@@ -54,6 +54,7 @@ const componentBlocks = {
   featureGrid: component({
     label: 'Feature grid',
     schema: {
+      title: fields.text({ label: 'Section title (optional, renders inside the bordered panel)' }),
       items: fields.array(
         fields.object({
           icon: fields.select({ label: 'Icon', options: [...iconOptions], defaultValue: 'layers' }),
@@ -62,6 +63,8 @@ const componentBlocks = {
         }),
         { label: 'Features', itemLabel: (props) => props.fields.title.value || 'Feature' }
       ),
+      linkText: fields.text({ label: 'Link text (optional)' }),
+      linkHref: fields.text({ label: 'Link href (optional)' }),
     },
     preview: (props) => (
       <div style={{ padding: 8, border: '1px solid #ccc' }}>
@@ -136,7 +139,7 @@ const componentBlocks = {
     label: 'Tech spec block',
     schema: {
       functionName: fields.text({ label: 'Function name' }),
-      protocolStandard: fields.text({ label: 'Protocol / standard' }),
+      protocolStandard: fields.text({ label: 'Protocol / standard (optional)' }),
       displayAs: fields.select({
         label: 'Display as',
         options: [
@@ -170,6 +173,24 @@ const componentBlocks = {
     preview: (props) => (
       <div style={{ padding: 8, border: '1px solid #ccc' }}>
         <strong>Stat highlight:</strong> {props.fields.primaryMetric.value || '(metric)'}
+      </div>
+    ),
+  }),
+  statTrio: component({
+    label: 'Stat trio',
+    schema: {
+      items: fields.array(
+        fields.object({
+          value: fields.text({ label: 'Value (e.g. "1", "10", "0")' }),
+          label: fields.text({ label: 'Label' }),
+        }),
+        { label: 'Stats', itemLabel: (props) => props.fields.value.value || 'Stat', validation: { length: { min: 3, max: 3 } } }
+      ),
+      caption: fields.text({ label: 'Caption (optional)', multiline: true }),
+    },
+    preview: (props) => (
+      <div style={{ padding: 8, border: '1px solid #ccc' }}>
+        <strong>Stat trio:</strong> {props.fields.items.elements.length} item(s)
       </div>
     ),
   }),
@@ -287,7 +308,7 @@ export default config({
         ),
         header: fields.object(
           {
-            ctaLabel: fields.text({ label: 'Header CTA label', defaultValue: 'Apply as a design partner' }),
+            ctaLabel: fields.text({ label: 'Header CTA label', defaultValue: 'Get early access' }),
             ctaHref: fields.text({ label: 'Header CTA href', defaultValue: '/engagement' }),
           },
           { label: 'Header' }

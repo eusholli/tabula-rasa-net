@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if (!apiKey || !notifyAddr || !fromAddr) {
     console.error('Missing RESEND_API_KEY, CTA_EMAIL_ADDR or RESEND_FROM_EMAIL env var.');
     return NextResponse.json(
-      { ok: false, error: 'Application intake is not configured. Please try again later.' },
+      { ok: false, error: 'Early access intake is not configured. Please try again later.' },
       { status: 500 },
     );
   }
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       from: fromAddr,
       to: notifyAddr,
       replyTo: email.trim(),
-      subject: `New design partner application: ${company.trim()}`,
+      subject: `New early access request: ${company.trim()}`,
       text: details,
     });
     if (notification.error) throw notification.error;
@@ -73,11 +73,11 @@ export async function POST(request: Request) {
     const acknowledgement = await resend.emails.send({
       from: fromAddr,
       to: email.trim(),
-      subject: 'We received your design partner application',
+      subject: 'We received your early access request',
       text: [
         `Hi ${name.trim()},`,
         '',
-        'Thanks for applying as a design partner. Here is what you submitted:',
+        'Thanks for requesting early access. Here is what you submitted:',
         '',
         details,
         '',
@@ -86,9 +86,9 @@ export async function POST(request: Request) {
     });
     if (acknowledgement.error) throw acknowledgement.error;
   } catch (err) {
-    console.error('Failed to send design partner application email:', err);
+    console.error('Failed to send early access request email:', err);
     return NextResponse.json(
-      { ok: false, error: 'Could not send your application. Please try again.' },
+      { ok: false, error: 'Could not send your request. Please try again.' },
       { status: 500 },
     );
   }

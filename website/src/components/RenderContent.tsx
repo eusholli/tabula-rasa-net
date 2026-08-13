@@ -9,6 +9,7 @@ import {
   FaqBlock,
   TechSpecBlock,
   StatHighlightBlock,
+  StatTrioBlock,
   AnswerSnippetBlock,
   CalloutBlock,
 } from '@/blocks';
@@ -27,6 +28,7 @@ function buildComponentBlocks(
     faq: (props) => <FaqBlock {...props} />,
     techSpec: (props) => <TechSpecBlock {...props} />,
     statHighlight: (props) => <StatHighlightBlock {...props} />,
+    statTrio: (props) => <StatTrioBlock {...props} />,
     answerSnippet: (props) => <AnswerSnippetBlock {...props} />,
     callout: (props) => <CalloutBlock {...props} />,
   };

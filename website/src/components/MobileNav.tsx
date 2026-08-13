@@ -9,7 +9,7 @@ export function MobileNav({ navItems }: { navItems: { label: string; href: strin
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="md:hidden">
+    <div className="lg:hidden">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}

@@ -203,13 +203,13 @@ const componentBlocks = {
   }),
 };
 
-const hasKeystaticGithubCreds =
-  !!process.env.KEYSTATIC_GITHUB_CLIENT_ID &&
-  !!process.env.KEYSTATIC_GITHUB_CLIENT_SECRET &&
-  !!process.env.KEYSTATIC_SECRET;
+// NEXT_PUBLIC_ so this decision is identical in the server route handler and the client
+// admin bundle — the private KEYSTATIC_* secrets below are never visible client-side, so
+// branching storage.kind on their presence would let the client and server disagree.
+const useGithubStorage = process.env.NEXT_PUBLIC_KEYSTATIC_GITHUB_MODE === 'true';
 
 export default config({
-  storage: hasKeystaticGithubCreds
+  storage: useGithubStorage
     ? {
         kind: 'github',
         repo: { owner: 'eusholli', name: 'tabula-rasa-net' },

@@ -4,12 +4,14 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
 
 0. **Browser preflight.** Before anything else, confirm the client's browser lane works:
    navigate to `https://example.com`, confirm the "Example Domain" heading is present, take a
-   screenshot. Any failure: stop and follow README.md's "Verify the agent browser (every client)"
-   section instead of debugging browser installation mid-run. Items marked **(browser required)**
-   below (3, 5, 5b, 5c, 6) cannot be signed off without this lane; every other item is build- or
-   `curl`-based and passes without it. A copy-only run with no layout changes may proceed without
-   a browser; the skipped visual items are then baseline debt, named explicitly in the Phase 8
-   review.
+   screenshot. On failure, under Claude Code: run `claude mcp list` and check for a `playwright`
+   entry; if it is missing, run `claude mcp add playwright npx @playwright/mcp@latest` and retry
+   the three-step probe once. If the retry still fails, or the client is not Claude Code, stop and
+   follow README.md's "Verify the agent browser (every client)" section instead of debugging
+   browser installation mid-run. Items marked **(browser required)** below (3, 5, 5b, 5c, 6)
+   cannot be signed off without this lane; every other item is build- or `curl`-based and passes
+   without it. A copy-only run with no layout changes may proceed without a browser; the skipped
+   visual items are then baseline debt, named explicitly in the Phase 8 review.
 
 1. Node ≥20 — confirm before Phase 4, plus the package manager matching the lockfile
    (`pnpm-lock.yaml` → `pnpm --version`; `package-lock.json` → `npm --version`). No Docker/Postgres

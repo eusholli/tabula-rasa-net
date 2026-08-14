@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for ten Cline skills that share one
+`mkt-agents` is not an application — it is a **host for twelve Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -25,6 +25,14 @@ engine**, built permanently around a single focus company:
   claim against the spec's Source Ledger, reads in the brand voice, and lands in
   `research/content/<date>/` verify-gated. `content-radar` answers "what should we publish"; this
   skill answers "here is the piece".
+- **`content-review`** (`.cline/skills/content-review/`) explains the uncommitted changes to the
+  company intelligence and research content — `company_specification.md`, `strategy.md`, and
+  `research/<slug>/**` — in plain language a non-developer can understand, gets approval, and
+  commits them only on request. It groups the pending edits by area (spec, strategy,
+  research/knowledge base, content pieces), reads `gtm.py changes` as a bounded digest, flags verify
+  status and proof gaps, and runs an approve-or-change loop before offering to commit. It is the
+  pre-commit gate for the writing skills (`company-spec`, `strategy`, `content-radar`,
+  `content-writer`, `wiki`, `brand-kit`, `geo-audit`).
 - **`geo-audit`** (`.cline/skills/geo-audit/`) automates §4's manual "ten-minute monthly check":
   it generates a matrix of buyer queries from the spec's ICP personas, funnel stages and target
   regions, runs them directly against native web-search-enabled provider APIs (Anthropic, OpenAI,
@@ -49,6 +57,12 @@ engine**, built permanently around a single focus company:
   `research/<slug>/website/proof-points.md` (verify-gated, never rendered), and a live local dev
   server for continuous iteration with the user. Supersedes the smaller "website updates" satellite this file once roadmapped as
   copy-change-proposals-only; this skill builds and runs the real site instead.
+- **`website-review`** (`.cline/skills/website-review/`) explains the uncommitted changes under
+  `website/` in plain language a non-developer can understand, gets approval, and commits them only
+  on request. It groups the site's pending edits (new or changed pages, layout and styling, site
+  copy and content) into visitor-visible themes, explains what a visitor would now see and why,
+  flags anything to double-check, then runs an approve-or-change loop before offering to commit.
+  It is the sister to `website-builder`: build and iterate there, review and greenlight here.
 - **`update-check`** (`.cline/skills/update-check/`) checks every external dependency for
   upstream drift against `.cline/shared/dependencies.json` — the vendored no-ai-slop writing
   rules (pinned GitHub commit under `.cline/shared/vendor/`), npm packages, Python PEP 723
@@ -72,7 +86,7 @@ engine**, built permanently around a single focus company:
   activity (log + frontmatter, never `raw/`) for the skill's interactive weekly digest
   phase, filed under `digests/`.
 
-All ten are **manually invoked** — there is no cron automation, because review cadence is a
+All twelve are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on. The one scheduled exception is
 not a skill run: `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
@@ -100,6 +114,7 @@ uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints 
 uv run $G voices                              # mine HN (no key) + Reddit for buyer language
 uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
 uv run $G diff                                # which cached pages changed since the last harvest
+uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
 uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
 uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)

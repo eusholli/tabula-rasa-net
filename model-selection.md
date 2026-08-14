@@ -7,9 +7,11 @@
 
 ## Recommendation
 
-Run all ten skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
+Run all twelve skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
 `content-writer` is not one of them: its prose quality is enforced by the two-pass edit audit
-and the verify gate, not by model tier [Inferred].
+and the verify gate, not by model tier [Inferred]. The review skills (`website-review`,
+`content-review`) also stay on the default: success there is plain-language clarity and an honest
+flags list, both available at medium [Inferred].
 
 1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates): Claude Opus 5
    at `--thinking high`. These sessions are short and infrequent, the model's judgment is the
@@ -120,7 +122,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the ten skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the twelve skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice

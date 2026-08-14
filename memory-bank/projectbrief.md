@@ -7,11 +7,11 @@
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for ten Cline skills that share one engine**
+`mkt-agents` is not an application — it is a **host for twelve Cline skills that share one engine**
 (`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
 template repo*, cloned once per managed company; company data never enters this repo's history.
 
-## The ten skills (`.cline/skills/`)
+## The twelve skills (`.cline/skills/`)
 
 1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
    debated and revised with the user session over session (never regenerated from scratch).
@@ -37,8 +37,13 @@ template repo*, cloned once per managed company; company data never enters this 
    (Karpathy LLM-wiki pattern). The user curates sources into `raw/`; the skill ingests them into
    interlinked source/people/company/theme/concept pages ranked against the spec-derived interest
    lens, with a follow-watchlist and theme pages tracking the latest discussions.
+11. **website-review** — explains the uncommitted changes under `website/` in plain, non-developer
+    language, gets approval, and commits them only on request. The sister to `website-builder`.
+12. **content-review** — the pre-commit gate for the writing skills: explains the uncommitted
+    changes to `company_specification.md`, `strategy.md`, and `research/` in plain language (with
+    verify + proof-gap flags), gets approval, and commits only on request.
 
-All ten are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
+All twelve are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
 with one scheduled exception that is not a skill run: a per-instance launchd job fires `gtm.py
 wiki-scan --notify` at 07:00 local (deterministic preprocessing only; synthesis stays in sessions).
 

@@ -17,6 +17,7 @@ greps the cache when it genuinely needs a detail.
   voices    mine HN (no key) and Reddit for real buyer language
   verify    citation gate: fail on unsourced claims, dead refs
   diff      what changed since the last run
+  changes   list uncommitted changes as a bounded digest (content-review / website-review)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
   wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
@@ -1366,6 +1367,67 @@ def cmd_diff(args, paths: Paths) -> None:
     prev_path.write_text(idx.read_text())
 
 
+def _git(root: Path, *args: str) -> list[str]:
+    """Run git in the repo root; die if this is not a git working tree."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except subprocess.CalledProcessError:
+        die("this command needs a git working tree; run it from an instance clone")
+    return out.splitlines()
+
+
+def cmd_changes(args, paths: Paths) -> None:
+    """List uncommitted changes as a bounded digest for the review skills."""
+    status = _git(paths.root, "status", "--porcelain", "--untracked-files=all")
+    if not status:
+        print("Working tree is clean — nothing uncommitted to review.")
+        return
+
+    wanted = [p.rstrip("/") for p in (args.path or [])]
+
+    def _in_scope(path: str) -> bool:
+        if not wanted:
+            return True
+        return any(path == w or path.startswith(w + "/") for w in wanted)
+
+    rows = [(s[:2].strip(), s[3:].strip()) for s in status if _in_scope(s[3:].strip())]
+    if not rows:
+        print("No uncommitted changes in scope.")
+        return
+
+    numstat: dict[str, tuple[int, int]] = {}
+    for line in _git(paths.root, "diff", "--numstat"):
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            numstat[parts[2]] = (int(parts[0]), int(parts[1]))
+
+    def _lines(p: str) -> int:
+        fp = paths.root / p
+        try:
+            return sum(1 for _ in fp.open(encoding="utf-8", errors="replace"))
+        except OSError:
+            return 0
+
+    tracked = [p for c, p in rows if c != "??"]
+    untracked = [p for c, p in rows if c == "??"]
+
+    print(f"# Uncommitted changes — {today()}\n")
+    if tracked:
+        print(f"## Modified or staged files ({len(tracked)})\n")
+        for p in tracked:
+            a, d = numstat.get(p, (0, 0))
+            print(f"  ~ {p}  (+{a}/-{d})")
+    if untracked:
+        print(f"\n## Untracked (new) files ({len(untracked)})\n")
+        for p in untracked:
+            n = _lines(p)
+            print(f"  + {p}  ({n} lines)" if n else f"  + {p}  (binary)")
+    print("\nRead this digest, then pull only the files that matter. Full diffs stay out of context.")
+
+
 # ---------------------------------------------------------------- wiki (research knowledge base)
 #
 # The wiki is an Obsidian vault at research/<slug>/wiki/: raw/ holds immutable
@@ -2037,6 +2099,12 @@ def main() -> None:
 
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser("changes",
+                       help="list uncommitted changes as a bounded digest (review skills)")
+    p.add_argument("--path", nargs="*",
+                   help="only paths under these prefixes, e.g. website, research, company_specification.md")
+    p.set_defaults(fn=cmd_changes)
 
     p = sub.add_parser("wiki-scan", help="hash + extract wiki raw/ into the ingest queue")
     p.add_argument("--notify", action="store_true",

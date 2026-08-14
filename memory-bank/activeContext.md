@@ -22,6 +22,14 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 
 ## Recent changes
 
+- **Upstream merge (2026-08-14):** pulled two new review skills and the `gtm.py changes`
+  subcommand from the template (`0159e24`). `website-review` reviews the uncommitted changes under
+  `website/` in plain, non-developer language, gets approval, and optionally commits only the
+  reviewed site paths. `content-review` does the same for `company_specification.md`, `strategy.md`,
+  and `research/` (verify + proof-gap flags). Both read `gtm.py changes` as a bounded digest. Ready
+  to try here: run `website-review` before committing website work and `content-review` before
+  committing spec/strategy/research changes.
+- **Writing-style audit of an external "nine AI tells" list (2026-08-13, from template
 - **Writing-style audit of an external "nine AI tells" list (2026-08-13, from template
   upstream):** evaluated a circulating nine-pattern list (binary contrasts, fragment doublets,
   "less X, more Y", self-applause, "the Excel of X", throat-clearing, rule-of-three, number

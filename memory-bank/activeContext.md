@@ -19,6 +19,18 @@ working tree.
 
 ## Recent changes
 
+- **Pre-commit review skills added (2026-08-14):** two new skills, `website-review` and
+  `content-review`, review uncommitted changes in plain, non-developer language, get approval, and
+  commit only the reviewed paths on request. `website-review` covers `website/`; `content-review`
+  covers `company_specification.md`, `strategy.md`, and `research/`. Both read a new `gtm.py
+  changes` subcommand (bounded digest of uncommitted tracked changes, optional `--path` filters),
+  and both keep the repo's no-em-dash / no-slop writing rules. The plan dropped the earlier
+  "extend a code-diff explainer to prose" idea in favor of these two focused skills; `gtm.py changes`
+  honored the bounded-digest invariant instead of pulling full diffs into context. Counts moved ten
+  to twelve across `.clinerules/01-project.md`, `README.md`, `projectbrief.md`, `progress.md`,
+  `systemPatterns.md`, `techContext.md`, and `model-selection.md`; symlinks added in `.claude/skills/`
+  (tracked) and `.agents/skills/` (untracked).
+
 - **Writing-style audit of an external "nine AI tells" list (2026-08-13):** evaluated a
   circulating nine-pattern list (binary contrasts, fragment doublets, "less X, more Y",
   self-applause, "the Excel of X", throat-clearing, rule-of-three, number ranges, recap

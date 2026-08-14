@@ -12,6 +12,8 @@
 - `brand-kit/extract_brand.py`: CSS/HTML parsing + Pillow pixel-sampling; no LLM calls.
 - `geo-audit/run_audit.py`: provider API dispatch (Anthropic/OpenAI/Google/Perplexity), each
   independently optional by key; bounded digest to stdout, raw payloads stay in script files.
+- `gtm.py changes` (2026-08-14): bounded digest of uncommitted tracked changes with optional
+  `--path` filters; feeds the `content-review` and `website-review` skills.
 
 ## Website (`website/`, only in company clones / local working copies)
 

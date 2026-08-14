@@ -46,6 +46,10 @@ ledger *before* being cited, or `verify` fails the document.
   demand (`evidence-rules.md` applies to everything).
 - `company-spec` branches bootstrap-vs-revisit; the others are fresh sweeps that refresh in place
   (brand-kit) or append (geo-audit). Scripts never cross-import `gtm.py`.
+- The two review skills (`website-review`, `content-review`) form a shared pre-commit pattern:
+  read `gtm.py changes` as a bounded digest of uncommitted changes, explain them in plain language
+  grouped by theme or area, run an approve-or-change loop, and commit only the reviewed paths on
+  request. They read the working tree, never the model's memory.
 
 ## Template/instance repo model
 

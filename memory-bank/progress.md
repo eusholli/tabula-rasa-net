@@ -31,6 +31,11 @@
   `research/content/<date>/`. Composes with `content-radar`: radar sweeps and names the gap,
   content-writer writes the piece. No engine changes; reuses `verify --file`, the content cache
   and the wiki.
+- Eleventh and twelfth skills (2026-08-14): **`website-review`** and **`content-review`** review
+  the uncommitted changes to `website/` and to the spec/strategy/research content respectively in
+  plain, non-developer language, get approval, and commit only the reviewed paths on request. Both
+  read a new `gtm.py changes` subcommand, a bounded digest of uncommitted tracked changes with
+  optional `--path` filters. They are the pre-commit greenlight for the writing and site skills.
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 

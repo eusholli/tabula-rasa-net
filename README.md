@@ -1,6 +1,6 @@
 # tabula-rasa
 
-An agentic marketing team for a single tech company, built as ten agent skills sharing one
+An agentic marketing team for a single tech company, built as twelve agent skills sharing one
 engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -10,9 +10,14 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **content-writer** — writes one publication-ready piece from a topic you choose (blog post,
   thought-leadership article, buyer-question answer, comparison): brand voice, every claim
   evidence-tagged, `verify`-gated
+- **content-review** — the same plain-language, approve-then-commit review over your uncommitted
+  spec/strategy/research/content changes, with verify + proof-gap flags, before you commit
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
 - **brand-kit** — extracts visual identity + tone of voice from the live site
 - **website-builder** — builds/iterates the real Next.js + Keystatic marketing site
+- **website-review** — explains the uncommitted changes under `website/` in plain, non-developer
+  language, gets your approval, and commits them only on request (the greenlight step before you
+  commit site work)
 - **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream docs
   and remotes) for drift and proposes follow-ups; run it weekly or whenever
 - **cmo** — advises what to do next from the same status the control panel displays (shared
@@ -133,7 +138,7 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All ten skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
+All twelve skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
 runs on a timer. The one scheduled exception is the wiki's 0700 `wiki-scan` launchd job: deterministic
 local preprocessing (no API calls, no page writes), never a skill run — synthesis stays in
 sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
@@ -152,6 +157,8 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages, dated digests) |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
+| website-review | uncommitted changes under `website/` only; reads `gtm.py changes --path website` | plain-language review + approval; optional commit of the reviewed `website/` paths |
+| content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
 decisions). brand-kit, website-builder, content-radar, content-writer and geo-audit are the **execution layer**
@@ -202,6 +209,7 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 | Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
 | Quarterly, once the category settles | full company-spec + strategy revisit |
 | Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
+| Before committing a session's work | content-review (spec/strategy/research) and website-review (site): plain-language review, approve or revise, then optional commit |
 
 Two rules of thumb:
 
@@ -338,7 +346,7 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
-| The ten skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
+| The twelve skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard | `control-panel/` (see the section below) |

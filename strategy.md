@@ -145,7 +145,7 @@ What the ICP does without us:
 
 | Attribute | True? (artifact) | Durable? | Verdict |
 |---|---|---|---|
-| Whole-function workforce: ten named roles over one engine | True at prototype level; the roster runs this company's GTM today [Inferred] (spec §2: this repo is the working prototype of the [S1] thesis) | A funded competitor could claim the scope; none does [Inferred] (spec §6, Medium) | The position; proof gap stated |
+| Whole-function workforce: twelve named roles over one engine | True at prototype level; the roster runs this company's GTM today [Inferred] (spec §2: this repo is the working prototype of the [S1] thesis) | A funded competitor could claim the scope; none does [Inferred] (spec §6, Medium) | The position; proof gap stated |
 | Human FDE advisory paired with the platform | True now, founder-delivered | Agencies copy advisory, platforms copy services; the pair plus codification is the hard part | Part of the position |
 | Codified improvement loop | True as mechanism: engine improvements merge into every deployment | The cross-customer data loop does not exist yet [Assumption] (spec §2) | Claim with stated proof gap |
 | One memory and a hard quality gate | True and inspectable: every role reads the same specification and vault, and the build fails on an untagged statistic, a dangling citation or a dead link [Inferred] (the engine, this repo) | Copyable in principle, culturally hard: it means refusing publishable-but-unsourced copy | Part of the position |
@@ -207,15 +207,15 @@ Marketing Department of One" no longer leads; it stays live as the definitional 
 M-FDE mechanism, carried by the Manifesto page and the GEO coinage target (§4), because the
 repeat-back test that would retire it has not run [Assumption].
 
-One accountable human. A forward-deployed workforce of ten named marketing roles. One shared
+One accountable human. A forward-deployed workforce of twelve named marketing roles. One shared
 memory. Every role moves at the same speed you do. The roles, published by function: the
 strategist, the positioning lead, the market analyst, the writer, the AI-search analyst, the
-brand designer, the web engineer, the researcher, the chief of staff, the platform engineer
+brand designer, the web engineer, the researcher, the chief of staff, the platform engineer, the content reviewer, the website reviewer
 [Inferred] (the platform's skill roster, this repo).
 
 ### Pillars: proof artifact + proof gap each
 
-**Pillar 1: The whole department, not another tool.** Ten specialized roles over one engine and
+**Pillar 1: The whole department, not another tool.** Twelve specialized roles over one engine and
 one memory: research, strategy, content, brand, web, AI-search measurement. The buyer does not
 assemble, integrate or manage a stack of point tools. Proof artifact: the roster exists and runs
 this company's GTM today (this repo). Proof gap: it has never run inside a customer's company; no
@@ -280,7 +280,7 @@ Six pages, in launch order:
    the phrase the home page no longer leads with.
 2. **Home**: the roof ("Own your market. At machine speed."), a link into the Manifesto for
    the department-of-one claim, the named roster, the division of labor, one call to action.
-3. **The Workforce**: the ten roles with names, what each does, and how the shared memory and the
+3. **The Workforce**: the twelve roles with names, what each does, and how the shared memory and the
    quality gate work. The page that makes "department" credible instead of decorative.
 4. **The Engagement**: the design-partner motion: human forward-deployed advisory plus the
    deployed workforce, priced as an engagement, what the founder keeps. The model is described,
@@ -381,7 +381,7 @@ monthly run doubles as the drift alarm on our own messaging.
 Decisions D1–D9 below were debated and committed in the 2026-08-10 session (the interview archive
 cited in the header); D1, D2 and D6 were revised, and D10–D11 added, in the 2026-08-11 sessions
 (`research/tabula-rasa/strategy/interviews/2026-08-11.md` and
-`research/tabula-rasa/strategy/interviews/2026-08-11-market-discovery.md`).
+`research/tabula-rasa/strategy/interviews/2026-08-11-market-discovery.md`). D12 was added in the 2026-08-15 session (`research/tabula-rasa/strategy/interviews/2026-08-15.md`).
 
 | # | Decision | Rationale | What would change our mind |
 |---|---|---|---|
@@ -396,6 +396,7 @@ cited in the header); D1, D2 and D6 were revised, and D10–D11 added, in the 20
 | D9 | Ship the Manifesto before running the five-calls test | Losing the coinage is the expensive failure; calls can re-litigate the rest | A competitor coins the language while we polish |
 | D10 | Shared-memory tagline, added 2026-08-11: "One shared memory. Every role moves at the same speed you do." replaces "Every role works from the same truth." | Client feedback flagged "truth" as a loaded, contestable word for corporate copy; under the machine-speed reframe the line is actually about continuous, shared-pace learning, not epistemic accuracy, so the rewrite fixes both the word choice and the claim it makes | The five calls read "moves at the same speed you do" as vague rather than concrete (falls back to a plainer claim about the shared memory mechanism itself) |
 | D11 | Source Ledger gained S13–S16 (Y Combinator, TechCrunch, Forbes, CNBC on AI-driven build-cost collapse), backing D1's re-score and the POV rewrite | Evidence rule 1: no new facts enter `strategy.md` without a spec ledger citation | N/A (evidence entries, not a strategic bet) |
+| D12 | Publish the extended roster: twelve named roles, adding the content reviewer and the website reviewer to the published roster | The two review skills (content-review, website-review) landed in the engine 2026-08-14 and now run this company's GTM; the roster must count the roles that actually run the platform, so the site and the strategy stop diverging | A review role gets folded back into an existing role, or a reviewer role is removed |
 
 Open questions, ranked:
 

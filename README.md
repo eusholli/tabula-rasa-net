@@ -116,8 +116,11 @@ Chrome/Chromium, but how it arrives depends on the client:
 | Cursor, VS Code, other MCP clients | Add to the client's MCP config: `{"mcpServers": {"playwright": {"command": "npx", "args": ["@playwright/mcp@latest"]}}}` |
 
 Without this step, clients other than Cline have no browser at all, and a skill run either stalls
-or tries to install Playwright (plus its Chromium download) mid-session. Two notes keep the
-install painless:
+or tries to install Playwright (plus its Chromium download) mid-session. Under Claude Code, you
+normally never have to run the `claude mcp add` command by hand: website-builder's browser
+preflight (verification.md item 0) checks `claude mcp list` for a `playwright` entry on first
+failure, adds it if missing, and retries once. Cursor and other generic MCP clients still need the
+manual config edit below. Two notes keep the install painless:
 
 - **Skip the Chromium download** (the step that fails behind proxies and on minimal machines):
   point the server at an installed Chrome instead:

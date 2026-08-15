@@ -230,7 +230,11 @@ last_reviewed: <date>
    assent (company-spec's rule), typically in the next `company-spec` session or immediately if
    the user asks.
 2. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
-   `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets.
+   `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets. Note the
+   two review gates that close the loop on this session's output: `content-review` gates the
+   `strategy.md` and `research/` changes before any commit (plain-language approve-then-commit,
+   with `verify` status as a flag), and `website-review` gates the `website/` output that
+   `website-builder` realizes from §2–§4.
 3. Summarize what changed and end every session, verbatim:
 
 > "Are you happy to finalize this version, or would you like to continue the interview and research
@@ -242,5 +246,7 @@ last_reviewed: <date>
 
 Tell the user concretely: which framework stage was worked, which decisions were committed vs.
 left open (with their falsifiers), which contradictions with the spec surfaced and how they were
-resolved, whether `verify` passed, and what the next session should re-litigate. Never report a
+resolved, whether `verify` passed, which review gate runs next (`content-review` before
+committing the strategy and research output, `website-review` once `website-builder` has changed
+the site), and what the next session should re-litigate. Never report a
 section as "done" that the user hasn't actually debated.

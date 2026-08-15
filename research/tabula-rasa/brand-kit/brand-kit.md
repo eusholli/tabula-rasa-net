@@ -100,7 +100,7 @@ instruction: the Message House is the company's own authored, already-committed 
 a stronger voice source for a pre-launch company than placeholder web copy would be.
 
 - **Declarative and short-sentenced. States the claim, then stops.**
-  > "One accountable human. A forward-deployed workforce of ten named marketing roles. One shared
+  > "One accountable human. A forward-deployed workforce of twelve named marketing roles. One shared
   > memory." — strategy.md §3, Roof
 
 - **Names the actor doing the work, never an abstract subject** (matches this repo's house

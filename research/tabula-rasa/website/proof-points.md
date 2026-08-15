@@ -2,7 +2,7 @@
 company: Tabula Rasa
 slug: tabula-rasa
 artifact: website proof-points ledger
-derived_from: strategy.md @ 2026-08-10, company_specification.md Source Ledger
+derived_from: strategy.md @ 2026-08-15, company_specification.md Source Ledger
 status: internal, never rendered
 ---
 
@@ -17,7 +17,7 @@ status: internal, never rendered
 
 | Claim on page | Proof / source | Tier | Status |
 |---|---|---|---|
-| "One accountable human runs a forward-deployed workforce of ten named marketing agents" | The platform's skill roster (`.cline/skills/`, ten skills), this repository [Inferred] | Internal artifact | Verified: roster exists and matches strategy.md §3 roof |
+| "One accountable human runs a forward-deployed workforce of twelve named marketing agents" | The platform's skill roster (`.cline/skills/`, twelve skills), this repository [Inferred] | Internal artifact | Verified: roster exists and matches strategy.md §3 roof |
 | "OpenAI and Anthropic forward-deploy engineers to make their models work inside customer companies" | The New Stack, FDE trend piece [S12] | B | Verified via ledger |
 | "Palantir did the same with human engineers before them" | strategy.md §1, Category POV, drawing the Palantir/AI-lab inversion [Inferred] | Inferred from S12 | Proof gap: no dedicated Palantir source in the ledger; carried as inferred, not sourced, in strategy.md itself |
 | "Coined 2026, unclaimed" (M-FDE) | strategy.md §1: exact-phrase search returned no marketing results, one engine, two query shapes, confidence Medium-High [Inferred] | Inferred, single search pass | Proof gap: one engine only, stated in strategy.md; not re-verified for this page |
@@ -28,16 +28,16 @@ status: internal, never rendered
 | Claim on page | Proof / source | Tier | Status |
 |---|---|---|---|
 | Three pillars text (whole department / your judgment / playbook compounds) | strategy.md §3, Pillars 1-3, verbatim paraphrase of the committed message house | Internal, committed strategy | Verified: matches strategy.md §3 exactly in substance |
-| Ten-role roster grid | Platform skill roster: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check (`.cline/skills/`) [Inferred] | Internal artifact | Verified against repo skill directory; page uses functional names per strategy.md D7. **2026-08-11 correction:** prior grid listed 8 roles (missing wiki, update-check) against copy claiming ten; grid now matches Workforce page exactly (same 10 items, same order) |
+| Twelve-role roster grid | Platform skill roster: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check, content-review, website-review (`.cline/skills/`) [Inferred] | Internal artifact | Verified against repo skill directory; page uses functional names per strategy.md D7. **2026-08-11 correction:** prior grid listed 8 roles (missing wiki, update-check) against copy claiming ten; grid then matched Workforce page exactly (same 10 items, same order). **2026-08-15:** roster extended to twelve per strategy.md D12, adding the content reviewer and website reviewer cards; grid now lists 12 items, still matching the Workforce page exactly (same 12 items, same order) |
 | "Priced against the org you would otherwise hire, not per user" | strategy.md §1 Blueprint, economics rule 4; §6 D3 | Internal, committed strategy | Verified; no price number stated, matches Open Question 6 status |
 
 ## The Workforce (`content/pages/workforce.mdoc`)
 
 | Claim on page | Proof / source | Tier | Status |
 |---|---|---|---|
-| Ten-role feature grid (strategist through dependency watcher) | `.cline/skills/` directory: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check [Inferred, functional-name mapping] | Internal artifact | Verified: each described function matches its skill's `SKILL.md` purpose. **2026-08-11 correction:** prior grid listed 8 roles (missing cmo, update-check) against copy claiming ten; grid now matches Home page exactly (same 10 items, same order) |
+| Twelve-role feature grid (strategist through website reviewer) | `.cline/skills/` directory: company-spec, strategy, content-radar, content-writer, geo-audit, brand-kit, website-builder, cmo, wiki, update-check, content-review, website-review [Inferred, functional-name mapping] | Internal artifact | Verified: each described function matches its skill's `SKILL.md` purpose. **2026-08-11 correction:** prior grid listed 8 roles (missing cmo, update-check) against copy claiming ten; grid then matched Home page exactly (same 10 items, same order). **2026-08-15:** roster extended to twelve per strategy.md D12, adding the content reviewer and website reviewer cards; grid now lists 12 items, still matching the Home page exactly (same 12 items, same order) |
 | "A check runs against the document... fails the build on an untagged claim, a dead link or a banned phrase" | `.cline/shared/scripts/gtm.py verify`, and `.clinerules/01-project.md` §"`verify` is a hard gate" | Internal artifact, inspectable | Verified: this is the literal mechanism gating this ledger and every spec/strategy document |
-| "There is no cron job running the workforce" | `.clinerules/01-project.md`: "All ten are manually invoked... there is no cron automation" | Internal artifact | Verified, with the one documented exception (`wiki-scan`'s launchd job, which is deterministic preprocessing, not synthesis) |
+| "There is no cron job running the workforce" | `.clinerules/01-project.md`: "All twelve are manually invoked... there is no cron automation" | Internal artifact | Verified, with the one documented exception (`wiki-scan`'s launchd job, which is deterministic preprocessing, not synthesis) |
 
 ## The Engagement (`content/pages/engagement.mdoc`)
 

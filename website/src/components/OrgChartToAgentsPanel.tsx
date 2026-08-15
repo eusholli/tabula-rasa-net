@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-// Six of strategy.md's ten named agent roles (message house source of truth).
+// Six of strategy.md's twelve named agent roles (message house source of truth).
 // A subset keeps the panel legible at hero size; wording matches strategy.md verbatim.
 const AGENT_TAGS = ['STRAT', 'POS', 'MKT', 'WRITE', 'BRAND', 'WEB'];
 

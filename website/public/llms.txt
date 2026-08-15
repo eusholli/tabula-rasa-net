@@ -1,12 +1,12 @@
 # Tabula Rasa
 
-One accountable human. A forward-deployed workforce of ten named marketing roles, over one shared memory.
+One accountable human. A forward-deployed workforce of twelve named marketing roles, over one shared memory.
 
 ## Pages
 
 - [Alternatives](https://tabula-rasa.net/alternatives): An honest comparison of Tabula Rasa's whole-department model against point-tool AI marketing stacks, conceding where a single tool wins.
 - [Early Access](https://tabula-rasa.net/engagement): How Tabula Rasa's early access works: a human forward-deployed advisory partnership plus a deployed agent workforce, priced against the organization it replaces, open to a small first group of companies and marketers.
-- [Home](https://tabula-rasa.net/): A forward-deployed workforce of ten named AI marketing agents, run by one accountable human over one shared memory. Market discovery that moves as fast as your product ships.
+- [Home](https://tabula-rasa.net/): A forward-deployed workforce of twelve named AI marketing agents, run by one accountable human over one shared memory. Market discovery that moves as fast as your product ships.
 - [The Manifesto](https://tabula-rasa.net/manifesto): Tabula Rasa's founding argument: marketing splits into platformed execution, run by a software first CMO and a workforce of Marketing FDEs, and the artisanal human work of positioning, category and earned media that stays with the founder.
 - [Running in Public](https://tabula-rasa.net/running-in-public): The read-only status board behind Tabula Rasa's own marketing: GEO citation flags, artifact freshness and the latest CMO briefing, pulled straight from the repo.
-- [The Workforce](https://tabula-rasa.net/workforce): How Tabula Rasa's ten marketing roles share one memory, run under one quality gate, and why that makes the department claim credible instead of decorative.
+- [The Workforce](https://tabula-rasa.net/workforce): How Tabula Rasa's twelve marketing roles share one memory, run under one quality gate, and why that makes the department claim credible instead of decorative.

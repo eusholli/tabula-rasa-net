@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     template: `%s: ${SITE_NAME}`,
   },
   description:
-    'Tabula Rasa runs market discovery for one accountable human: a forward-deployed workforce of ten named agent roles over one shared memory, moving at the speed your product ships.',
+    'Tabula Rasa runs market discovery for one accountable human: a forward-deployed workforce of twelve named agent roles over one shared memory, moving at the speed your product ships.',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

@@ -44,8 +44,9 @@
 - This working copy is the **Tabula Rasa company instance** since 2026-08-10 (see
   activeContext). Spec bootstrapped, `verify --links` green, first harvest cached. Strategy
   bootstrapped the same day: `strategy.md` (draft, verify green) + interview archive; awaiting
-  user finalize. Uncommitted: `.gitignore` (instance mode), `company_specification.md`,
-  `strategy.md`, `research/`; user commits.
+  user finalize. Spec, strategy and research content are committed (latest: `ed30a4b`, the
+  2026-08-15 twelve-role roster update, via content-review); the `website/` roster changes are
+  committed too (`f9331de`, via website-review, after the proof-ledger and brand-kit sync `bb32e27`).
 - The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
   instance at `/Users/eusholli/dev/ng-voice`.
 - Merged `upstream/main` on 2026-08-13 (7 commits through `dd71e59`): Next.js aligned to 16.3

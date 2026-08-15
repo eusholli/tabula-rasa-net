@@ -29,6 +29,12 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
   and `research/` (verify + proof-gap flags). Both read `gtm.py changes` as a bounded digest. Ready
   to try here: run `website-review` before committing website work and `content-review` before
   committing spec/strategy/research changes.
+- **Roster updated to twelve roles (2026-08-15):** the strategy skill and the marketing site now count
+  twelve named roles, adding the content reviewer (content-review) and the website reviewer
+  (website-review) to the published roster; `strategy.md` D12 records the decision; verify passes and
+  the site builds. Strategy half committed same day as `ed30a4b` via content-review (strategy.md +
+  the 2026-08-15 interview archive); the website half committed the same day via website-review as
+  `f9331de`, after the proof-ledger and brand-kit sync landed as `bb32e27`.
 - **Writing-style audit of an external "nine AI tells" list (2026-08-13, from template
 - **Writing-style audit of an external "nine AI tells" list (2026-08-13, from template
   upstream):** evaluated a circulating nine-pattern list (binary contrasts, fragment doublets,

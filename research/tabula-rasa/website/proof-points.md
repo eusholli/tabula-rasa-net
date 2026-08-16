@@ -70,4 +70,12 @@ status: internal, never rendered
 
 - The whole-function workforce claim is "true at prototype level" only; strategy.md §2 states no design-partner output portfolio exists yet. The site does not claim otherwise anywhere (checked: no "customers," "results," or "case study" language appears on the Engagement page after the 2026-08-11 correction above, or elsewhere, outside the Running in Public page's own framing of itself as the proof substitute).
 - The cross-customer improvement loop (Pillar 3) is a design, not a dataset (strategy.md §3 Pillar 3 concession). The Workforce page describes the quality gate, which is real and inspectable, and does not claim a cross-customer loop exists.
+- **The roster is twelve on the site and thirteen in the engine, on purpose (2026-08-16).** The
+  template gained a thirteenth skill, `client-update`, which writes the client-facing executive
+  summary of where an engagement's assumptions stand. It is internal to the engine and is not sold
+  as one of the named agents, so the Home and Workforce grids stay at twelve and `strategy.md` D12
+  is unchanged. The twelve-role claim above is therefore accurate rather than stale. Anyone
+  reconciling the grid against `.cline/skills/` will find one directory more than the site lists,
+  and this is the reason. If the roster claim is ever revisited, decide the publish question here
+  first rather than counting directories.
 - No page states Tabula Rasa's own price. Verified by grep across `content/pages/*.mdoc`: the only currency figures present belong to competitors, cited to the ledger [S3] [S11] in the Alternatives table above, not to Tabula Rasa.

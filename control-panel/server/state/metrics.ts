@@ -1,6 +1,7 @@
 import { desc, like } from "drizzle-orm";
 import { db, schema } from "../db/client";
 import type { PerfFlag } from "../db/schema";
+import { readTargetsFile } from "./targetsFile";
 
 export function recordMetric(
   key: string,
@@ -48,17 +49,18 @@ export function getTargets() {
   return db.select().from(schema.targets).all();
 }
 
-// Performance flag derivation: a pure function of metric vs target. Targets are
-// seeded from the shared kpi-targets.json, so these flags are definitionally the
-// same ones the cmo skill computes.
+// Performance flag derivation: a pure function of metric vs target. Targets and the
+// watch band both come from the shared kpi-targets.json, so these flags are
+// definitionally the same ones the cmo skill computes. No target defined means no
+// verdict to give: say so rather than defaulting to green.
 export function flagFor(
   value: number,
   t?: { target: number; direction: "gte" | "lte" },
 ): PerfFlag {
-  if (!t) return "on_track";
+  if (!t) return "no_target";
   const met = t.direction === "gte" ? value >= t.target : value <= t.target;
   if (met) return "target_met";
   const denom = Math.abs(t.target) || 1;
-  const near = Math.abs(value - t.target) / denom <= 0.15;
+  const near = Math.abs(value - t.target) / denom <= readTargetsFile().watchBand;
   return near ? "watch" : "alert";
 }

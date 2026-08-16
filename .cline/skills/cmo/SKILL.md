@@ -79,6 +79,9 @@ For every target in `kpi-targets.json`, compute the flag exactly as the control 
 - **target_met** when the latest value meets the target in the given direction
 - **watch** when the relative gap to target is at most `watchBand` (0.15)
 - **alert** otherwise
+- **no_target** when a metric exists but `kpi-targets.json` defines no target for it. Report it
+  as a definition gap and propose a target; never read it as "on track", and never propose work
+  to move a number that nothing has agreed a goal for.
 
 The latest values come from the same artifacts the panel imports (`citation-report.json` rates
 per engine and overall, brand mention rate). Spec/strategy freshness uses the shared band:

@@ -80,15 +80,12 @@ def render(md: str) -> str:
 
     if appendix.strip():
         out.append(APPENDIX_DIVIDER)
-        # Appendix lines stay one per line and contiguous: the user trims them
-        # individually, and blank lines between them would double the length on screen.
-        entries = []
-        for raw in appendix.splitlines():
-            line = clean_inline("- " + BULLET.sub("", raw, count=1) if BULLET.match(raw) else raw.strip())
-            if line:
-                entries.append(line)
-        if entries:
-            out.append("\n".join(entries))
+        # The appendix goes through the same block renderer as the body, which is what
+        # keeps a wrapped appendix line from reaching the client broken across two lines.
+        # One block per markdown block means the entries stay contiguous (the user trims
+        # them individually, and blank lines between them would double the length on
+        # screen) while any lead-in paragraph keeps its blank line.
+        out.extend(b for b in (render_block(b) for b in appendix.split("\n\n")) if b)
 
     return "\n\n".join(out).strip() + "\n"
 

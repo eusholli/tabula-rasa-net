@@ -876,7 +876,7 @@ LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cad
 REVIEW_HISTORY_WINDOW = 12  # day-1000 plan step 7: past this many rows, Review History
                               # should be windowed with older rows archived -- flagged in
                               # the health report, actually moved by `gtm.py migrate` (step 10)
-MIGRATE_POLICY_VERSION = 1  # bumped whenever `gtm.py migrate` gains a new mechanical step;
+MIGRATE_POLICY_VERSION = 2  # bumped whenever `gtm.py migrate` gains a new mechanical step;
                               # frontmatter `policy_version` stores what a spec has already had
                               # applied, so a second `migrate --apply` on an already-current spec
                               # is a no-op -- the idempotency the plan calls for.
@@ -1753,6 +1753,12 @@ DEFAULT_KPI_TARGETS: dict = {
         {"key": "spec.stale_ledger_rows", "label": "Spec stale cited sources", "target": 0, "direction": "lte"},
         {"key": "spec.assumptions_due_renewal", "label": "Assumptions due renewal", "target": 0, "direction": "lte"},
         {
+            "key": "spec.review_history_rows",
+            "label": "Review History rows",
+            "target": REVIEW_HISTORY_WINDOW,
+            "direction": "lte",
+        },
+        {
             "key": "spec.last_reviewed_days",
             "label": "Days since spec last reviewed",
             "target": LAST_REVIEWED_STALE_DAYS,
@@ -1842,13 +1848,36 @@ def cmd_migrate(args, paths: Paths) -> None:
 
     # 2. Scaffold a missing kpi-targets.json (day-1000 plan step 8's control-panel
     #    consumer reads this; the fallback in seed.ts only covers a bootable-empty
-    #    template, not a real company clone).
+    #    template, not a real company clone), or top up an existing one with any
+    #    default keys it predates. Additive only: a target the user has tuned keeps
+    #    its value, because this file is the shared definition of "on track" and
+    #    migrate is not entitled to overrule a human's call on it. Without the top-up
+    #    a clone that scaffolded under an earlier policy_version would never see a
+    #    newly added metric's target, and the panel would flag it "no target" forever.
     targets_path = paths.out / "kpi-targets.json"
     if not targets_path.exists():
         actions.append(f"scaffold {targets_path.relative_to(paths.root)} with default targets")
         if not dry:
             targets_path.parent.mkdir(parents=True, exist_ok=True)
             targets_path.write_text(json.dumps(DEFAULT_KPI_TARGETS, indent=2) + "\n")
+    else:
+        try:
+            existing = json.loads(targets_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            existing = None
+            print(f"\ncannot read {targets_path.relative_to(paths.root)} ({e}); leaving it alone")
+        if isinstance(existing, dict):
+            have = {t.get("key") for t in existing.get("targets", []) if isinstance(t, dict)}
+            missing = [t for t in DEFAULT_KPI_TARGETS["targets"] if t["key"] not in have]
+            if missing:
+                actions.append(
+                    f"add {len(missing)} missing default target(s) to "
+                    f"{targets_path.relative_to(paths.root)}: "
+                    f"{', '.join(t['key'] for t in missing)} (existing values untouched)"
+                )
+                if not dry:
+                    existing.setdefault("targets", []).extend(missing)
+                    targets_path.write_text(json.dumps(existing, indent=2) + "\n")
 
     # 3. Bare [Assumption] promotion candidates: proposed, never auto-inserted --
     #    extracting the assumption text and a validation path from a sentence isn't

@@ -76,7 +76,10 @@ function MetricView({ d }: { d: NonNullable<ReturnType<typeof kpiDetail>> }) {
           <div className="space-y-1 text-xs">
             <Row label="value" value={d.unit === "ratio" ? pct(d.latestValue as number) : String(d.latestValue)} />
             {d.target !== undefined && (
-              <Row label="target" value={`${d.direction === "lte" ? "≤" : "≥"} ${pct(d.target)}`} />
+              <Row
+                label="target"
+                value={`${d.direction === "lte" ? "≤" : "≥"} ${d.unit === "ratio" ? pct(d.target) : String(d.target)}`}
+              />
             )}
             {d.capturedAt && <Row label="captured" value={new Date(d.capturedAt).toLocaleString()} />}
             {rows !== null && cited !== null && <Row label="evidence" value={`${cited}/${rows} rows cited`} />}

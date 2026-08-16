@@ -1,6 +1,6 @@
 ---
 name: client-update
-description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Reads company_specification.md's Assumption Ledger as the spine, adds the Decision Log rows settled since the last report, the visitor-visible website work shipped, and strategy.md's untracked assumptions as a trim-before-sending appendix. Produces a verify-gated dated record plus a paste-ready plain-text copy for email under research/<slug>/client-update/. Accepts free-text instructions for a single run (fold in an out-of-cycle research document, name the recipient, lead on one assumption, change the window). Use when the user asks for a client report, an executive summary, a status update for the client, or an assumptions update. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
+description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Reads company_specification.md's Assumption Ledger as the spine, adds the Decision Log rows settled since the last report, the visitor-visible website work shipped, and strategy.md's untracked assumptions as a trim-before-sending appendix. Produces a verify-gated dated record plus a paste-ready plain-text copy for email under research/<slug>/client-update/. Accepts free-text instructions for a single run (fold in an out-of-cycle research document, name the recipient, lead on one assumption, change the window). Also reads an already-written report back in chat without regenerating it, and rebuilds today's report in place when the user wants it redone with different instructions. Use when the user asks for a client report, an executive summary, a status update for the client, an assumptions update, or to see the last report that went out. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
 compatibility: "Requires uv (Python 3.11+) and git. Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli
@@ -28,9 +28,38 @@ Ground rules:
 - `strategy.md` is the decision of record; `company_specification.md` is the evidence twin.
 - The client never sees evidence tags. They live in the gated `.md` record and are stripped
   deterministically by `render_email.py`, so the sent copy provably matches the gated one.
+- **The `.md` is the record; the `.txt` is derived.** Never hand-edit the `.txt`, and never let the
+  user leave a session believing it is safe to: the next render discards it, and an edited copy
+  breaks the guarantee that what was sent matches what was gated. Wording changes go into the `.md`,
+  then re-run `verify` and the renderer.
 
 The company slug comes from the `slug:` frontmatter in `company_specification.md`; paths below use
 `<slug>`. Load `references/smart-brevity.md` before drafting in Phase 3.
+
+## Read mode — show a report without regenerating it
+
+Some invocations are a read, not a write: "show me the last client update", "what did we send in
+July", "read the current one back to me". Detect that first, because running the full pipeline to
+answer it would burn a session and, worse, could overwrite the file the user only wanted to look at.
+
+On a read, print the `.txt` in chat and stop. Nothing else runs: no `validate`, no `git log`, no
+`verify`, no writes, no debate loop.
+
+```bash
+ls research/<slug>/client-update/*.txt        # newest by date is the last one sent
+```
+
+Show the newest unless the user named a date. If only the `.md` exists (the render was never run,
+or someone edited the record afterwards), say so and offer to render it. That is a one-command fix,
+and the only case where read mode writes anything, with the user's say-so:
+
+```bash
+uv run .cline/skills/client-update/render_email.py research/<slug>/client-update/<date>.md
+```
+
+Reading the last report before writing a new one is worth doing anyway. Phase 0 does it for
+continuity, but the claims it made to the client are the thing a new report must not quietly
+contradict.
 
 ## Phase 0 — Continuity
 
@@ -41,6 +70,18 @@ so and continue — this is the first report, and Phase 2's deltas are all "new"
 
 The date on that filename is the window boundary for every `git` command in Phase 1. Call it
 `<since>`. With no prior report, use the earliest date in the spec's `## Review History`.
+
+**A report dated today is not the prior report. It is this run's output.** When the newest file is
+today's, the user is asking for the same report rebuilt with different instructions, so skip it and
+read the one before it for continuity and for `<since>`. Diffing today's report against itself
+produces empty deltas and an empty `git log` window, which would report a quiet period when what
+actually happened is a re-run. Say in one line that today's file will be replaced, then continue.
+
+Rebuild in place under the same filename. Never write `<date>-v2.md` or `<date>-b.md`: the date is
+the report's identity, the snapshot tables chain through it, and a directory of near-duplicates
+makes the next run's continuity read ambiguous. The `.md` is the record and git holds any committed
+version, so the overwrite is recoverable. If today's report is uncommitted and the user wants the
+old draft kept, that is a `content-review` commit before this run, not a second filename.
 
 ## Phase 0.5 — Run instructions
 
@@ -122,7 +163,10 @@ Write nothing until the user approves.
 ## Phase 4 — Write, gate, render
 
 On approval, write `research/<slug>/client-update/<date>.md`: the report body with evidence tags,
-then the `<!-- internal -->` sentinel, then the snapshot table.
+then the `<!-- internal -->` sentinel, then the snapshot table. On a same-day rebuild this replaces
+the existing file, and the render below replaces its `.txt`, so the pair stays consistent. Rewrite
+the whole file rather than patching the old one: a rebuilt report that keeps a stale paragraph from
+the version it replaced is the failure this path exists to avoid.
 
 The snapshot table uses **the exact six-column shape of the spec's Assumption Ledger**
 (`| ID | Assumption | Validation path | Logged | Renewed | Status |`) and holds every row, so the

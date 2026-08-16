@@ -152,6 +152,11 @@ universal-junk lines — resolve by keeping the instance-mode ignore list with a
 lines merged in) and `memory-bank/` (both sides update it — keep the instance's version, port any
 template notes by hand).
 
+The entry points (`CLAUDE.md`, `AGENTS.md`) and both symlink registries (`.claude/skills/`,
+`.agents/skills/`) arrive through that same merge. They sit under a `.gitignore` rule that ignores
+`.agents/` and `.claude/` wholesale, and are force-added past it on purpose: a tracked file beats
+the ignore rule. Never untrack them to tidy up — the clone would silently lose every skill.
+
 To send a generic improvement made in a clone back to the template: cherry-pick or format-patch
 the specific commits — NEVER merge or push an instance branch into the template (its history
 contains company data). The full user-facing lifecycle (setup, both improvement flows, conflict

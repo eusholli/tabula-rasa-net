@@ -31,7 +31,11 @@ engine (`.cline/shared/scripts/gtm.py`):
 
 The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
-any client that follows the `.agents/skills/` convention all read the same files. Each `SKILL.md`
+any client that follows the `.agents/skills/` convention all read the same files. Both symlink
+registries are tracked (force-added past the `.gitignore` rule that keeps tool-generated
+scaffolding out), so a clone gets them from `upstream` like the rest of the engine. The three
+entry points match too: `.clinerules/` for Cline, `CLAUDE.md` for Claude Code, `AGENTS.md` for
+agents.md-convention tools, all pointing at the same `.clinerules/*.md`. Each `SKILL.md`
 carries `compatibility:` and `metadata:` frontmatter; bulky checklists live in a skill's
 `references/` directory, loaded on demand; tool references name the client's equivalent (Cline:
 `fetch_web_content`; Claude Code: `WebFetch`).
@@ -45,7 +49,7 @@ clones are managed, including how engine improvements flow in both directions.
 
 | Path | Template mode (this repo) | Instance mode (company clone) |
 |---|---|---|
-| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `memory-bank/`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
+| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `memory-bank/`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
 | `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
@@ -349,6 +353,7 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
+| Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native) |
 | The twelve skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |

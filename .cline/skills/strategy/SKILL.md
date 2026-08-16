@@ -42,7 +42,12 @@ line of `strategy.md` exists because you and the user debated it *this session*.
 
 1. Hard-require `company_specification.md` at repo root. Missing → stop, point at `company-spec`.
    No MOCK fallback: strategy invented without evidence is the exact failure mode this repo exists
-   to prevent.
+   to prevent. **Retire check** (day-1000 plan step 6): `uv run .cline/shared/scripts/gtm.py verify
+   --file company_specification.md` — if it fails on the retention gate (stale `last_reviewed`, an
+   overdue `[A#]`, a stale-and-cited `[S#]`, or the word budget), the evidence this session would
+   derive decisions from is out of date. Don't fix it here; tell the user and route to a
+   `company-spec` Retire pass first, or proceed only with their explicit sign-off that the specific
+   evidence this session needs is still sound.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
    (always), `.cline/shared/references/writing-style.md` (always: governs every line of
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
@@ -234,7 +239,8 @@ last_reviewed: <date>
    two review gates that close the loop on this session's output: `content-review` gates the
    `strategy.md` and `research/` changes before any commit (plain-language approve-then-commit,
    with `verify` status as a flag), and `website-review` gates the `website/` output that
-   `website-builder` realizes from §2–§4.
+   `website-builder` realizes from §2–§4. If Phase 0's Retire check flagged the spec as stale,
+   repeat that flag here so it isn't lost between sessions.
 3. Summarize what changed and end every session, verbatim:
 
 > "Are you happy to finalize this version, or would you like to continue the interview and research

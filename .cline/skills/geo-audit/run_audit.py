@@ -753,6 +753,25 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
             brand_rows += 1
             brand_hits += bool(r["brand_mentioned"])
 
+    # Headline rates window to the latest run and a trailing 3-run band (day-1000
+    # plan step 1), not the whole append-only log: after N runs a perfect sweep
+    # can only move an all-time average by 1/N, which stops telling the CMO
+    # whether recent work is landing. The per-query trend loop below is untouched
+    # -- it already windows correctly with its own noise discipline.
+    def rate(window_rows: list[dict]) -> str:
+        return f"{sum(1 for r in window_rows if r.get('citation_success'))}/{len(window_rows)}"
+
+    def brand_rate(window_rows: list[dict]) -> str:
+        wb_rows = [r for r in window_rows if "brand_mentioned" in r]
+        if not wb_rows:
+            return "n/a (rows predate schema v3)"
+        return f"{sum(1 for r in wb_rows if r['brand_mentioned'])}/{len(wb_rows)}"
+
+    latest_run = runs[-1] if runs else None
+    trailing = set(runs[-3:])
+    latest_run_rows = [r for r in rows if r["timestamp"][:10] == latest_run]
+    trailing_rows = [r for r in rows if r["timestamp"][:10] in trailing]
+
     query_rows = []
     for (q, e), by_run in sorted(per_qe.items()):
         seq = [(run, any(flags)) for run, flags in sorted(by_run.items())]
@@ -775,10 +794,15 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
         "report": str(report_path),
         "runs_observed": runs,
         "rows": len(rows),
-        "overall_citation_rate":
+        "latest_run_citation_rate": rate(latest_run_rows) if latest_run else "n/a",
+        "trailing_3run_citation_rate": rate(trailing_rows) if trailing else "n/a",
+        "latest_run_brand_mention_rate": brand_rate(latest_run_rows) if latest_run else "n/a",
+        "trailing_3run_brand_mention_rate": brand_rate(trailing_rows) if trailing else "n/a",
+        "all_time_citation_rate":
             f"{sum(1 for r in rows if r.get('citation_success'))}/{len(rows)}",
-        "brand_mention_rate": (f"{brand_hits}/{brand_rows}" if brand_rows
+        "all_time_brand_mention_rate": (f"{brand_hits}/{brand_rows}" if brand_rows
                                else "n/a (rows predate schema v3)"),
+        "all_time_note": "reference only -- do not treat as the headline; see latest_run/trailing_3run above",
         "queries": query_rows[:40],
         "competitors_by_cited_domain":
             sorted(comp_cited.items(), key=lambda kv: -kv[1])[:10],

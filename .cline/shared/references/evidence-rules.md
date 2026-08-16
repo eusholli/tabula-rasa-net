@@ -15,6 +15,15 @@ and **exits non-zero** on failure. Do not route around the gate.
 An untagged sentence containing a statistic **fails the build**. That is deliberate:
 unsourced numbers are the single most common way these reports mislead.
 
+An assumption worth revisiting on a cadence, rather than restated once and forgotten,
+gets an ID instead of a bare `[Assumption]`: add a row to the spec's `## Assumption
+Ledger` and cite it as `[A1]`, `[A2]`, etc. (day-1000 retention policy, step 5).
+`verify` treats `[A#]` exactly like `[S#]`: it must resolve to a ledger row or the
+build fails. Use the bare `[Assumption]` tag for a one-off claim that doesn't need
+tracking; use `[A#]` for anything you expect to check again later — an ICP hypothesis,
+a market-growth guess, a buyer-language claim. Renew a row's `Renewed` date when you
+re-confirm it still holds instead of adding a duplicate row for the same claim.
+
 ## Hard bans
 
 - **No invented statistics.** Not "typically 20–30%", not "studies show", not "industry

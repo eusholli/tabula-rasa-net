@@ -16,12 +16,16 @@ greps the cache when it genuinely needs a detail.
   harvest   fetch + extract + content-hash + cache pages; print compact digest
   voices    mine HN (no key) and Reddit for real buyer language
   verify    citation gate: fail on unsourced claims, dead refs
+  migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
   wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
   wiki-digest  assemble the last N days of vault activity into a bounded digest bundle
+  wiki-index   regenerate index.md deterministically from page frontmatter
+  wiki-find    lens-ranked search across every wiki page
+  spec         print exact spec sections instead of the whole file
 """
 
 from __future__ import annotations
@@ -121,7 +125,7 @@ last_reviewed: {today}
 spec_version: 1
 ---
 
-# ACME — Strategic Company Specification
+# ACME: Strategic Company Specification
 
 > **Evidence key.** `[S#]` = sourced (URL in the Source Ledger). `[Inferred]` = reasoned
 > from sourced facts, reasoning stated. `[Assumption]` = unvalidated, with a stated way to
@@ -198,8 +202,33 @@ to say when they arrive inbound anyway.
 ## Open Questions
 The questions that would most change the strategy if answered.
 
+## Decision Log
+An append-only record of what got resolved and what settled it — state, episode and
+decision stay separate (day-1000 plan step 7): the sections above are current state,
+`## Review History` is the episode log (a session happened), this is the decision
+record. When an Open Question or Assumption Ledger row resolves, move it here with its
+resolution rather than deleting it — a later session should be able to see it was
+already answered instead of re-litigating it.
+
+| Date | Resolved | Resolution | Evidence |
+|---|---|---|---|
+
 ## Quarantine
 Claims seen but not yet validated enough to promote into the sections above.
+
+## Assumption Ledger
+An assumption worth tracking over time gets an ID here instead of a bare `[Assumption]`
+tag, so it can be revisited on a cadence instead of re-litigated from scratch every
+session. Cite it inline as `[A1]`, `[A2]`, ... — `verify` fails on any `[A#]` that does
+not resolve to a row below, exactly like the Source Ledger fails on a dangling `[S#]`.
+This register lives here only; a `content-radar`/`content-writer` draft's `[A#]`
+citations resolve against this table, the same fallback rule as `[S#]`. Renew a row
+(bump `Renewed`) when you re-confirm it still holds instead of adding a duplicate row —
+a second `[A#]` for the same claim is an ID-space collision, not a fresh assumption.
+
+| ID | Assumption | Validation path | Logged | Renewed | Status |
+|---|---|---|---|---|---|
+| A1 | | | | | open |
 
 ## Source Ledger
 | ID | Source | URL | Retrieved |
@@ -223,6 +252,8 @@ class Facts:
     competitors: list[str] = dataclasses.field(default_factory=list)
     body: str = ""
     sources: list[dict] = dataclasses.field(default_factory=list)
+    assumptions: list[dict] = dataclasses.field(default_factory=list)
+    last_reviewed: str = ""
 
     def to_json(self) -> dict:
         d = dataclasses.asdict(self)
@@ -252,6 +283,7 @@ def parse_spec_md(path: Path) -> Facts:
     # Competitors: pull proper-noun-ish names from the competitive-set section.
     competitors = extract_competitors(body)
     sources = extract_ledger(body)
+    assumptions = extract_assumption_ledger(body)
 
     return Facts(
         company=name,
@@ -263,6 +295,8 @@ def parse_spec_md(path: Path) -> Facts:
         competitors=competitors,
         body=body,
         sources=sources,
+        assumptions=assumptions,
+        last_reviewed=str(fm.get("last_reviewed", "")).strip(),
     )
 
 
@@ -339,6 +373,27 @@ def extract_ledger(body: str) -> list[dict]:
                 "title": m.group(2).strip(),
                 "url": m.group(3).strip(),
                 "retrieved": m.group(4).strip(),
+            }
+        )
+    return out
+
+
+def extract_assumption_ledger(body: str) -> list[dict]:
+    """Parse the Assumption Ledger markdown table into [{id,assumption,validation,
+    logged,renewed,status}]. Same autolink tolerance is unnecessary here (no URL
+    column), but the row shape otherwise mirrors extract_ledger."""
+    out: list[dict] = []
+    for m in re.finditer(
+        r"^\|\s*(A\d+)\s*\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|", body, re.M
+    ):
+        out.append(
+            {
+                "id": m.group(1),
+                "assumption": m.group(2).strip(),
+                "validation": m.group(3).strip(),
+                "logged": m.group(4).strip(),
+                "renewed": m.group(5).strip(),
+                "status": m.group(6).strip(),
             }
         )
     return out
@@ -755,6 +810,107 @@ def cmd_init(args, paths: Paths) -> None:
     print("Fill it in, then run: gtm.py validate")
 
 
+def repo_wide_citations(root: Path) -> dict[str, list[str]]:
+    """Every [S#] or [A#] cited anywhere under root, mapped to the relative paths
+    that cite it (mixed in one dict; filter by id prefix to split source citations
+    from assumption citations). Markdown only, vendored/build directories skipped.
+    This is what makes the health report's dangling/orphan counts repo-wide instead
+    of spec-only -- the day-1000 report's own first-pass number (7 orphans) turned
+    out to be wrong precisely because it only scanned the spec.
+
+    The wiki (research/<slug>/wiki/) is excluded: its source pages carry their own
+    local [S#] numbering scheme, explicitly exempt from the spec's ledger coupling
+    -- a gated document cites the original source a wiki page records, never the
+    wiki page or its numbering (CLAUDE.md). Including it produces false dangling
+    hits where a wiki source's own report number coincidentally collides with the
+    spec ledger's ID space."""
+    SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", "wiki"}
+    hits: dict[str, list[str]] = {}
+    for path in root.rglob("*.md"):
+        if any(part in SKIP_DIRS for part in path.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for sid in set(re.findall(r"\[([SA]\d+)\]", text)):
+            hits.setdefault(sid, []).append(str(path.relative_to(root)))
+    return hits
+
+
+def parse_iso_date(s: str) -> "date | None":
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if not m:
+        return None
+    try:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+STALE_LEDGER_DAYS = 365  # a cited row retrieved longer ago than this warns in the health report
+STALE_ASSUMPTION_DAYS = 180  # an assumption not renewed in this long is due for a revisit
+SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this, `verify` fails the living spec --
+                          # a size a human can no longer debate with the user in one sitting.
+                          # Trim into research/<slug>/wiki/ or the archive, don't just grow.
+LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cadence
+                                  # company-spec's own SKILL.md describes (weekly early on,
+                                  # quarterly once the category settles)
+REVIEW_HISTORY_WINDOW = 12  # day-1000 plan step 7: past this many rows, Review History
+                              # should be windowed with older rows archived -- flagged in
+                              # the health report, actually moved by `gtm.py migrate` (step 10)
+MIGRATE_POLICY_VERSION = 1  # bumped whenever `gtm.py migrate` gains a new mechanical step;
+                              # frontmatter `policy_version` stores what a spec has already had
+                              # applied, so a second `migrate --apply` on an already-current spec
+                              # is a no-op -- the idempotency the plan calls for.
+RETENTION_GRACE_DAYS = 30  # `migrate` grants this many days of warning-only retention checks
+                             # to a spec that would otherwise fail `verify` the moment the
+                             # day-1000 gates land on an existing, unreviewed company clone --
+                             # a merge day without this is an outage for every clone that upgrades.
+
+
+def section_body_lines(sections: list[tuple[str, str]], name_fragment: str) -> list[str]:
+    for head, text in sections:
+        if name_fragment.lower() in head.lower():
+            return [ln for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    return []
+
+
+def parse_table(text: str) -> tuple[str, str, list[str]]:
+    """Split a section's body into (header line, separator line, data rows),
+    skipping any non-table lines. Mirrors count_table_rows's row-detection so the
+    two never disagree about what counts as a row."""
+    header = ""
+    sep = ""
+    rows: list[str] = []
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        if re.match(r"^\|[\s:-]+\|", s):
+            sep = ln
+            continue
+        if not header:
+            header = ln
+            continue
+        rows.append(ln)
+    return header, sep, rows
+
+
+def count_table_rows(text: str) -> int:
+    n = 0
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        if re.match(r"^\|[\s:-]+\|", s):  # separator row
+            continue
+        if s.lower().startswith("| date") or s.lower().startswith("| id"):  # header row
+            continue
+        n += 1
+    return n
+
+
 def cmd_validate(args, paths: Paths) -> None:
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
@@ -773,8 +929,12 @@ def cmd_validate(args, paths: Paths) -> None:
         gaps.append("Source Ledger is empty — every claim will be treated as an assumption")
 
     body_low = f.body.lower()
-    if "[assumption]" not in body_low and "[inferred]" not in body_low:
-        gaps.append("no [Inferred]/[Assumption] tags — is every claim really sourced?")
+    if (
+        "[assumption]" not in body_low
+        and "[inferred]" not in body_low
+        and not re.search(r"\[a\d+\]", body_low)
+    ):
+        gaps.append("no [Inferred]/[Assumption]/[A#] tags — is every claim really sourced?")
 
     (paths.work / "facts.json").write_text(json.dumps(f.to_json(), indent=2))
 
@@ -791,6 +951,183 @@ def cmd_validate(args, paths: Paths) -> None:
     else:
         print("\nno gaps found.")
     print(f"\nfacts -> {paths.work / 'facts.json'}")
+
+    # --- health report (day-1000 plan step 4) ---------------------------------
+    # An agent asked "has this document bloated?" will say no. These numbers end
+    # the argument the same way the harvest digest ended "is this fact real?".
+    sections = split_sections(f.body)
+    total_words = len(f.body.split())
+
+    cited_map = repo_wide_citations(paths.root)
+    ledger_ids = {s["id"] for s in f.sources}
+    cited_ids = set(cited_map.keys())
+    cited_source_ids = {i for i in cited_ids if i.startswith("S")}
+    cited_assumption_ids = {i for i in cited_ids if i.startswith("A")}
+    dangling = sorted(cited_source_ids - ledger_ids)
+    orphans = sorted(ledger_ids - cited_source_ids)
+
+    assumption_ledger_ids = {a["id"] for a in f.assumptions}
+    dangling_a = sorted(cited_assumption_ids - assumption_ledger_ids)
+    orphans_a = sorted(assumption_ledger_ids - cited_assumption_ids)
+
+    dated_rows = [(s["id"], parse_iso_date(s.get("retrieved", ""))) for s in f.sources]
+    dated_rows = [(i, d) for i, d in dated_rows if d]
+    today_d = date.today()
+    stale_rows = [i for i, d in dated_rows if (today_d - d).days > STALE_LEDGER_DAYS]
+    oldest_retrieved = min(dated_rows, key=lambda t: t[1]) if dated_rows else None
+
+    dated_a_rows = [
+        (a["id"], parse_iso_date(a.get("renewed") or a.get("logged", "")))
+        for a in f.assumptions
+    ]
+    dated_a_rows = [(i, d) for i, d in dated_a_rows if d]
+    due_renewal = [i for i, d in dated_a_rows if (today_d - d).days > STALE_ASSUMPTION_DAYS]
+    unlogged_assumptions = [a["id"] for a in f.assumptions if not a.get("logged", "").strip()]
+
+    assumption_count = len(re.findall(r"\[Assumption\]", f.body))
+    inferred_count = len(re.findall(r"\[Inferred\]", f.body))
+
+    open_q_lines = section_body_lines(sections, "open questions")
+    quarantine_lines = section_body_lines(sections, "quarantine")
+    review_rows = 0
+    for head, text in sections:
+        if "review history" in head.lower():
+            review_rows = count_table_rows(text)
+
+    print("\n--- health report ---")
+    print(f"spec word count:     {total_words}")
+    for head, text in sections:
+        print(f"  {head}: {len(text.split())} words")
+    print(f"ledger rows:         {len(f.sources)}")
+    print(f"cited repo-wide:     {len(cited_ids)} distinct [S#] ids across "
+          f"{len(set(p for ps in cited_map.values() for p in ps))} files")
+    print(f"orphan ledger rows:  {len(orphans)}"
+          + (f" — {', '.join(orphans)}" if orphans else " (none cited nowhere)"))
+    print(f"dangling citations:  {len(dangling)}"
+          + (f" — {', '.join(dangling)} (resolve to no ledger row, anywhere)" if dangling else " (none)"))
+    if oldest_retrieved:
+        oid, odate = oldest_retrieved
+        print(f"oldest Retrieved:    {oid} @ {odate.isoformat()} "
+              f"({(today_d - odate).days} days ago)")
+    print(f"stale ledger rows:   {len(stale_rows)} past {STALE_LEDGER_DAYS} days"
+          + (f" — {', '.join(stale_rows)}" if stale_rows else ""))
+    print(f"Assumption Ledger:   {len(f.assumptions)} rows")
+    print(f"orphan A-rows:       {len(orphans_a)}"
+          + (f" — {', '.join(orphans_a)}" if orphans_a else " (none cited nowhere)"))
+    print(f"dangling [A#]:       {len(dangling_a)}"
+          + (f" — {', '.join(dangling_a)} (resolve to no Assumption Ledger row)" if dangling_a else " (none)"))
+    print(f"due for renewal:     {len(due_renewal)} past {STALE_ASSUMPTION_DAYS} days since logged/renewed"
+          + (f" — {', '.join(due_renewal)}" if due_renewal else ""))
+    if unlogged_assumptions:
+        print(f"unlogged (no date):  {len(unlogged_assumptions)} — {', '.join(unlogged_assumptions)}")
+    print(f"[Assumption] tags:   {assumption_count} (bare, untracked — prefer [A#] for anything worth revisiting)")
+    print(f"[Inferred] tags:     {inferred_count}")
+    print(f"Open Questions:      {len(open_q_lines)} lines")
+    print(f"Quarantine:          {len(quarantine_lines)} lines")
+    print(f"Review History rows: {review_rows}"
+          + (f" — over the {REVIEW_HISTORY_WINDOW}-row window, archive older rows "
+             f"(gtm.py migrate)" if review_rows > REVIEW_HISTORY_WINDOW else ""))
+    decision_rows = 0
+    for head, text in sections:
+        if "decision log" in head.lower():
+            decision_rows = count_table_rows(text)
+    print(f"Decision Log rows:   {decision_rows}")
+
+    last_reviewed_date = parse_iso_date(f.last_reviewed)
+    last_reviewed_days = (today_d - last_reviewed_date).days if last_reviewed_date else None
+    if last_reviewed_days is not None:
+        print(f"last_reviewed:       {last_reviewed_days} days ago"
+              + (f" — over the {LAST_REVIEWED_STALE_DAYS}-day budget" if last_reviewed_days > LAST_REVIEWED_STALE_DAYS else ""))
+    else:
+        print("last_reviewed:       (missing or unparseable)")
+
+    # Machine-readable sidecar (day-1000 plan step 8): the control panel's importer
+    # reads this to route spec decay into spec.* metrics/KPIs, the same way it reads
+    # citation-report.json for geo.* -- a regenerable work/ intermediate, not a
+    # hand-authored artifact, refreshed by re-running `validate`.
+    health = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "word_count": total_words,
+        "word_budget": SPEC_WORD_BUDGET,
+        "ledger_rows": len(f.sources),
+        "cited_repo_wide": len(cited_ids),
+        "orphan_source_rows": len(orphans),
+        "dangling_source_citations": len(dangling),
+        "stale_ledger_rows": len(stale_rows),
+        "assumption_rows": len(f.assumptions),
+        "orphan_assumption_rows": len(orphans_a),
+        "dangling_assumption_citations": len(dangling_a),
+        "assumptions_due_renewal": len(due_renewal),
+        "assumption_renewal_budget_days": STALE_ASSUMPTION_DAYS,
+        "review_history_rows": review_rows,
+        "review_history_window": REVIEW_HISTORY_WINDOW,
+        "decision_log_rows": decision_rows,
+        "last_reviewed_days": last_reviewed_days,
+        "last_reviewed_budget_days": LAST_REVIEWED_STALE_DAYS,
+    }
+    (paths.work / "spec-health.json").write_text(json.dumps(health, indent=2, default=str))
+    print(f"\nhealth -> {paths.work / 'spec-health.json'}")
+
+
+def split_sections(body: str) -> list[tuple[str, str]]:
+    """Split body text on level-2 ('## ') headings only, so a '### Competitor Seed
+    List' subsection stays attached to its parent rather than becoming its own
+    entry. Frontmatter must already be stripped."""
+    sections: list[tuple[str, str]] = []
+    head: str | None = None
+    lines: list[str] = []
+    for ln in body.splitlines():
+        if ln.startswith("## "):
+            if head is not None:
+                sections.append((head, "\n".join(lines)))
+            head = ln[3:].strip()
+            lines = []
+        else:
+            lines.append(ln)
+    if head is not None:
+        sections.append((head, "\n".join(lines)))
+    return sections
+
+
+def strip_frontmatter(raw: str) -> str:
+    if raw.startswith("---"):
+        end = raw.find("\n---", 3)
+        if end != -1:
+            return raw[end + 4 :]
+    return raw
+
+
+def cmd_spec(args, paths: Paths) -> None:
+    """Print exact `##` sections instead of the whole document (day-1000 plan
+    step 3): a skill that only needs the message house or the ICP sections asks
+    for them by number or name fragment, instead of holding the full spec in
+    context every session."""
+    target = Path(args.file) if args.file else paths.spec_md
+    if not target.exists():
+        die(f"{target} not found.")
+    body = strip_frontmatter(target.read_text(encoding="utf-8"))
+    sections = split_sections(body)
+
+    if not args.sections:
+        print(f"{len(sections)} sections in {target}:")
+        for i, (head, _) in enumerate(sections, start=1):
+            print(f"  {i}. {head}")
+        print("\nPrint specific sections: gtm.py spec --file <path> --sections 1 2 6")
+        print("Or by name fragment (case-insensitive substring): "
+              "gtm.py spec --sections 'message house' ledger")
+        return
+
+    wanted = [str(s).lower() for s in args.sections]
+    printed = 0
+    for i, (head, text) in enumerate(sections, start=1):
+        if str(i) in wanted or any(w in head.lower() for w in wanted):
+            print(f"## {head}")
+            print(text.strip())
+            print()
+            printed += 1
+    if printed == 0:
+        die(f"no section matched {args.sections} in {target}. "
+            f"Run `gtm.py spec --file {target}` with no --sections to list them.")
 
 
 def cmd_discover(args, paths: Paths) -> None:
@@ -1180,27 +1517,36 @@ def cmd_verify(args, paths: Paths) -> None:
 
     doc = target.read_text()
     ledger_ids = {s["id"] for s in extract_ledger(doc)} or {s["id"] for s in f.sources}
+    assumption_ledger_ids = (
+        {a["id"] for a in extract_assumption_ledger(doc)} or {a["id"] for a in f.assumptions}
+    )
     problems: list[str] = []
     warnings: list[str] = []
 
-    # 1. Every [S#] cited must exist in the ledger.
+    # 1. Every [S#] cited must exist in the ledger; every [A#] cited must exist in
+    #    the Assumption Ledger (day-1000 plan step 5).
     cited = set(re.findall(r"\[(S\d+)\]", doc))
     dangling = cited - ledger_ids
     for d in sorted(dangling):
         problems.append(f"citation [{d}] does not resolve to any Source Ledger entry")
 
+    cited_a = set(re.findall(r"\[(A\d+)\]", doc))
+    dangling_a = cited_a - assumption_ledger_ids
+    for d in sorted(dangling_a):
+        problems.append(f"citation [{d}] does not resolve to any Assumption Ledger entry")
+
     # 2. Factual-looking claims need a tag. A number in a sentence with no
-    #    [S#]/[Inferred]/[Assumption] nearby is exactly how slop gets in.
+    #    [S#]/[A#]/[Inferred]/[Assumption] nearby is exactly how slop gets in.
     for sec in re.split(r"\n---\n", doc):
         head = (re.search(r"^## (.+)$", sec, re.M) or [None, "?"])[1]
-        if head in ("Contents", "Source Ledger", "?"):
+        if head in ("Contents", "Source Ledger", "Assumption Ledger", "?"):
             continue
         for ln in sec.splitlines():
             s = ln.strip()
             if not s or s.startswith(("|", ">", "#", "```")):
                 continue
             has_stat = re.search(r"\b\d+(\.\d+)?\s?(%|x\b|million|billion|k\b|M\b|B\b)", s)
-            tagged = re.search(r"\[S\d+\]|\[Inferred\]|\[Assumption\]", s)
+            tagged = re.search(r"\[S\d+\]|\[A\d+\]|\[Inferred\]|\[Assumption\]", s)
             if has_stat and not tagged:
                 problems.append(f'untagged statistic in "{head}": {s[:90]}…')
 
@@ -1283,7 +1629,69 @@ def cmd_verify(args, paths: Paths) -> None:
     if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
         problems.append("Risks/Unknowns section is empty — the most-skipped and most-valuable section")
 
-    # 6. Link liveness (opt-in; it's a network call per source).
+    # 6. Retention-policy gate (day-1000 plan step 6). Only meaningful for the living
+    #    spec itself -- a one-off draft under research/content/ has no Review History,
+    #    no word budget and no Assumption Ledger of its own to enforce.
+    if target.resolve() == paths.spec_md.resolve():
+        fm_match = re.match(r"^---\n(.*?)\n---", doc, re.S)
+        fm = (yaml.safe_load(fm_match.group(1)) or {}) if fm_match else {}
+        today_d = date.today()
+
+        grace_until = parse_iso_date(str(fm.get("retention_grace_until", "")))
+        in_grace = grace_until is not None and today_d <= grace_until
+
+        def retention_hit(msg: str) -> None:
+            if in_grace:
+                warnings.append(f"{msg} (in grace until {grace_until.isoformat()}, from gtm.py migrate)")
+            else:
+                problems.append(msg)
+
+        total_words = len(doc.split())
+        if total_words > SPEC_WORD_BUDGET:
+            retention_hit(
+                f"spec is {total_words} words, over the {SPEC_WORD_BUDGET}-word retention "
+                f"budget -- trim stale content into research/<slug>/wiki/ or the archive"
+            )
+
+        last_reviewed = parse_iso_date(str(fm.get("last_reviewed", "")))
+        if last_reviewed:
+            days = (today_d - last_reviewed).days
+            if days > LAST_REVIEWED_STALE_DAYS:
+                retention_hit(
+                    f"last_reviewed is {days} days ago (budget {LAST_REVIEWED_STALE_DAYS}) "
+                    f"-- revisit the spec with the user before trusting it further"
+                )
+        else:
+            warnings.append("frontmatter last_reviewed is missing or unparseable")
+
+        for a in extract_assumption_ledger(doc):
+            status = a.get("status", "").strip().lower()
+            if status in ("retired", "invalidated"):
+                continue
+            renewed = parse_iso_date(a.get("renewed") or a.get("logged", ""))
+            if not renewed:
+                warnings.append(f"assumption [{a['id']}] has no Logged date")
+                continue
+            days = (today_d - renewed).days
+            if days > STALE_ASSUMPTION_DAYS:
+                retention_hit(
+                    f"assumption [{a['id']}] is overdue for renewal ({days} days since "
+                    f"logged/renewed, budget {STALE_ASSUMPTION_DAYS}) -- revalidate, "
+                    f"renew, or retire it"
+                )
+
+        for s in extract_ledger(doc):
+            retrieved = parse_iso_date(s.get("retrieved", ""))
+            if not retrieved or s["id"] not in cited:
+                continue  # an uncited stale row is a prune candidate, not a build failure
+            days = (today_d - retrieved).days
+            if days > STALE_LEDGER_DAYS:
+                retention_hit(
+                    f"source [{s['id']}] retrieved {days} days ago (budget "
+                    f"{STALE_LEDGER_DAYS}) and still cited -- re-verify it still holds"
+                )
+
+    # 7. Link liveness (opt-in; it's a network call per source).
     if args.links:
         urls = [s["url"] for s in extract_ledger(doc)]
         with httpx.Client(headers={"User-Agent": UA}, timeout=15.0, follow_redirects=True) as c:
@@ -1309,6 +1717,202 @@ def cmd_verify(args, paths: Paths) -> None:
             print(f"    ✗ {p}")
         sys.exit(1)
     print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
+
+
+# Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS/FALLBACK_BANDS exactly, so a
+# scaffolded file and the panel's in-code fallback agree from the first day either is used.
+DEFAULT_KPI_TARGETS: dict = {
+    "watchBand": 0.15,
+    "freshDays": {"onTrack": 30, "watch": 90},
+    "targets": [
+        {"key": "geo.citation_rate.overall", "label": "GEO citation rate", "target": 0.5, "direction": "gte"},
+        {"key": "geo.citation_rate.openai", "label": "Citation rate: OpenAI", "target": 0.5, "direction": "gte"},
+        {"key": "geo.citation_rate.anthropic", "label": "Citation rate: Anthropic", "target": 0.5, "direction": "gte"},
+        {"key": "geo.citation_rate.google", "label": "Citation rate: Gemini", "target": 0.5, "direction": "gte"},
+        {"key": "geo.citation_rate.perplexity", "label": "Citation rate: Perplexity", "target": 0.5, "direction": "gte"},
+        {"key": "geo.brand_mention_rate.overall", "label": "Brand mention rate", "target": 0.5, "direction": "gte"},
+        {"key": "spec.word_count", "label": "Spec word count", "target": SPEC_WORD_BUDGET, "direction": "lte"},
+        {"key": "spec.dangling_citations", "label": "Spec dangling citations", "target": 0, "direction": "lte"},
+        {"key": "spec.stale_ledger_rows", "label": "Spec stale cited sources", "target": 0, "direction": "lte"},
+        {"key": "spec.assumptions_due_renewal", "label": "Assumptions due renewal", "target": 0, "direction": "lte"},
+        {
+            "key": "spec.last_reviewed_days",
+            "label": "Days since spec last reviewed",
+            "target": LAST_REVIEWED_STALE_DAYS,
+            "direction": "lte",
+        },
+    ],
+}
+
+
+def git_blame_date(root: Path, rel_path: Path, line_no: int) -> str:
+    """Best-effort commit date (YYYY-MM-DD) the given 1-based line was introduced on.
+    Returns '' on any failure (no git, untracked file, line out of range) -- migrate
+    reports a candidate either way, just without a logged date attached."""
+    try:
+        out = subprocess.run(
+            ["git", "blame", "-L", f"{line_no},{line_no}", "--porcelain", "--", str(rel_path)],
+            cwd=root, capture_output=True, text=True, timeout=10,
+        )
+        if out.returncode != 0:
+            return ""
+        m = re.search(r"^author-time (\d+)$", out.stdout, re.M)
+        if not m:
+            return ""
+        return datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc).strftime("%Y-%m-%d")
+    except Exception:
+        return ""
+
+
+def cmd_migrate(args, paths: Paths) -> None:
+    """Idempotent, policy_version-stamped housekeeping for an existing spec that
+    predates the day-1000 conventions. Never invents ledger content -- it archives,
+    scaffolds, and proposes; a human still decides what an assumption candidate
+    means or whether a dangling citation should resolve to a new source."""
+    if not paths.spec_md.exists():
+        die(f"{paths.spec_md} not found. Run: gtm.py init")
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    dry = not args.apply
+
+    doc = paths.spec_md.read_text(encoding="utf-8")
+    fm_match = re.match(r"^---\n(.*?)\n---\n?", doc, re.S)
+    if not fm_match:
+        die(f"{paths.spec_md} has no YAML frontmatter to migrate")
+    fm = yaml.safe_load(fm_match.group(1)) or {}
+    body = doc[fm_match.end():]
+
+    current_version = int(fm.get("policy_version") or 0)
+    mode = "dry-run (pass --apply to write)" if dry else "apply"
+    print(f"gtm.py migrate: {mode}")
+    print(f"policy_version: {current_version} -> {MIGRATE_POLICY_VERSION}")
+
+    if current_version >= MIGRATE_POLICY_VERSION:
+        print("already current. Nothing to do.")
+        return
+
+    actions: list[str] = []
+    new_body = body
+    new_fm = dict(fm)
+
+    # 1. Archive Review History rows beyond the window (day-1000 plan step 7).
+    for head, text in split_sections(body):
+        if "review history" not in head.lower():
+            continue
+        header, sep, rows = parse_table(text)
+        if len(rows) <= REVIEW_HISTORY_WINDOW or not header:
+            break
+        archived = rows[: len(rows) - REVIEW_HISTORY_WINDOW]
+        kept = rows[len(rows) - REVIEW_HISTORY_WINDOW :]
+        archive_path = paths.out / "spec-history-archive.md"
+        actions.append(
+            f"archive {len(archived)} Review History row(s) -> "
+            f"{archive_path.relative_to(paths.root)} (keep newest {REVIEW_HISTORY_WINDOW})"
+        )
+        if not dry:
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            with archive_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
+            old_table = "\n".join([header, sep, *rows])
+            pointer = (
+                f"| {today()} | migrate | Review History | archived {len(archived)} older "
+                f"row(s) -> {archive_path.relative_to(paths.root)} |"
+            )
+            new_table = "\n".join([header, sep, *kept, pointer])
+            new_body = new_body.replace(old_table, new_table, 1)
+        break
+
+    # 2. Scaffold a missing kpi-targets.json (day-1000 plan step 8's control-panel
+    #    consumer reads this; the fallback in seed.ts only covers a bootable-empty
+    #    template, not a real company clone).
+    targets_path = paths.out / "kpi-targets.json"
+    if not targets_path.exists():
+        actions.append(f"scaffold {targets_path.relative_to(paths.root)} with default targets")
+        if not dry:
+            targets_path.parent.mkdir(parents=True, exist_ok=True)
+            targets_path.write_text(json.dumps(DEFAULT_KPI_TARGETS, indent=2) + "\n")
+
+    # 3. Bare [Assumption] promotion candidates: proposed, never auto-inserted --
+    #    extracting the assumption text and a validation path from a sentence isn't
+    #    reliable to automate, so this writes a review list, not a ledger edit.
+    candidates = []
+    rel_spec = paths.spec_md.relative_to(paths.root)
+    for i, ln in enumerate(body.splitlines(), start=1):
+        s = ln.strip()
+        if "[Assumption]" not in ln or s.startswith((">", "#", "```", "|")):
+            continue  # blockquote (the evidence-key legend), heading, fence or table row
+        candidates.append({
+            "line": i,
+            "text": ln.strip(),
+            "introduced": git_blame_date(paths.root, rel_spec, i + doc[: fm_match.end()].count("\n")),
+        })
+    if candidates:
+        cand_path = paths.work / "migrate-assumption-candidates.json"
+        actions.append(
+            f"write {len(candidates)} bare [Assumption] promotion candidate(s) -> "
+            f"{cand_path.relative_to(paths.root)} (review, then promote by hand to [A#])"
+        )
+        if not dry:
+            cand_path.write_text(json.dumps(candidates, indent=2))
+
+    # 4. Repo-wide dangling-citation reconciliation: report only. A dangling [S#]/[A#]
+    #    needs a human to say what it should have cited -- migrate can't invent that.
+    cited_map = repo_wide_citations(paths.root)
+    ledger_ids = {s["id"] for s in f.sources}
+    assumption_ledger_ids = {a["id"] for a in f.assumptions}
+    dangling_s = sorted(i for i in cited_map if i.startswith("S") and i not in ledger_ids)
+    dangling_a = sorted(i for i in cited_map if i.startswith("A") and i not in assumption_ledger_ids)
+    if dangling_s or dangling_a:
+        print(f"\n{len(dangling_s) + len(dangling_a)} dangling citation(s) found repo-wide (not fixed by migrate):")
+        for i in dangling_s + dangling_a:
+            print(f"  [{i}] cited in: {', '.join(cited_map[i])}")
+
+    # 5. Retention grace period: only granted if the spec, as it stands today, would
+    #    actually trip one of verify's retention checks -- an already-compliant spec
+    #    gets no grace field, since it doesn't need one.
+    today_d = date.today()
+    total_words = len(doc.split())
+    would_fail = total_words > SPEC_WORD_BUDGET
+    last_reviewed = parse_iso_date(str(fm.get("last_reviewed", "")))
+    if last_reviewed and (today_d - last_reviewed).days > LAST_REVIEWED_STALE_DAYS:
+        would_fail = True
+    for a in extract_assumption_ledger(body):
+        if a.get("status", "").strip().lower() in ("retired", "invalidated"):
+            continue
+        renewed = parse_iso_date(a.get("renewed") or a.get("logged", ""))
+        if renewed and (today_d - renewed).days > STALE_ASSUMPTION_DAYS:
+            would_fail = True
+    cited = set(re.findall(r"\[(S\d+)\]", doc))
+    for s in f.sources:
+        retrieved = parse_iso_date(s.get("retrieved", ""))
+        if retrieved and s["id"] in cited and (today_d - retrieved).days > STALE_LEDGER_DAYS:
+            would_fail = True
+
+    if would_fail:
+        grace_until = today_d + timedelta(days=RETENTION_GRACE_DAYS)
+        new_fm["retention_grace_until"] = grace_until.isoformat()
+        actions.append(
+            f"grant retention_grace_until: {grace_until.isoformat()} -- this spec would fail "
+            f"verify's retention gate today; the grace window turns those into warnings until "
+            f"a real Revisit session catches it up"
+        )
+
+    new_fm["policy_version"] = MIGRATE_POLICY_VERSION
+    actions.append(f"stamp policy_version: {MIGRATE_POLICY_VERSION}")
+
+    print(f"\n{len(actions)} action(s):")
+    for a in actions:
+        print(f"  - {a}")
+
+    if dry:
+        print("\ndry-run: no files written. Re-run with --apply to write these changes.")
+        return
+
+    new_fm_text = yaml.safe_dump(new_fm, sort_keys=False, allow_unicode=True).rstrip("\n")
+    new_doc = f"---\n{new_fm_text}\n---\n{new_body}"
+    paths.spec_md.write_text(new_doc, encoding="utf-8")
+    print(f"\nwrote {paths.spec_md}")
 
 
 def cmd_diff(args, paths: Paths) -> None:
@@ -2054,6 +2658,221 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
            " (also written to work/digest-bundle.md)")
 
 
+def parse_frontmatter(raw: str) -> tuple[dict, str, str]:
+    """Returns (frontmatter dict, body, error). error is '' unless the YAML block
+    failed to parse -- callers must surface that instead of silently treating a
+    malformed page as if it carried no frontmatter at all."""
+    fm: dict = {}
+    body = raw
+    err = ""
+    if raw.startswith("---"):
+        end = raw.find("\n---", 3)
+        if end != -1:
+            try:
+                fm = yaml.safe_load(raw[3:end]) or {}
+            except yaml.YAMLError as e:
+                err = str(e).splitlines()[0]
+            body = raw[end + 4:]
+    return fm, body, err
+
+
+def first_line_under(body: str, *headings: str) -> str:
+    """First non-empty prose line under the first matching '## heading' (tried in
+    order, case-insensitive prefix match -- pages drift from the schema's exact
+    wording over time, e.g. 'Summary' vs 'Entity'), or '' if none match."""
+    wanted = [h.lower() for h in headings]
+    capture = False
+    for ln in body.splitlines():
+        s = ln.strip()
+        if s.startswith("## "):
+            if capture:
+                break
+            head = s[3:].strip().lower()
+            capture = any(head.startswith(w) for w in wanted)
+            continue
+        if capture and s and not s.startswith(("#", "-", "|")):
+            return s
+    return ""
+
+
+def one_line(text: str, max_len: int = 140) -> str:
+    """First sentence of text, capped at max_len chars with an ellipsis."""
+    if not text:
+        return ""
+    end = text.find(". ")
+    sentence = text[:end + 1] if end != -1 else text
+    if len(sentence) > max_len:
+        return sentence[: max_len - 1].rstrip() + "…"
+    return sentence
+
+
+def h1_title(body: str) -> str:
+    for ln in body.splitlines():
+        s = ln.strip()
+        if s.startswith("# "):
+            return s[2:].strip()
+    return ""
+
+
+WIKI_CATEGORIES = ["sources", "people", "companies", "themes", "concepts",
+                    "analyses", "questions", "digests"]
+WIKI_CATEGORY_HEADS = {
+    "sources": "Sources", "people": "People", "companies": "Companies",
+    "themes": "Themes", "concepts": "Concepts", "analyses": "Analyses",
+    "questions": "Questions", "digests": "Digests",
+}
+
+
+def wiki_page_entries(wiki_root: Path, category: str) -> list[dict]:
+    entries = []
+    d = wiki_root / category
+    if not d.exists():
+        return entries
+    for path in sorted(d.glob("*.md")):
+        raw = path.read_text(encoding="utf-8", errors="ignore")
+        fm, body, err = parse_frontmatter(raw)
+        entries.append({"slug": path.stem, "fm": fm, "body": body, "path": path, "fm_error": err})
+    return entries
+
+
+def render_index_line(category: str, e: dict) -> tuple[str, str]:
+    """Return (sort_key, markdown_line) for one wiki-index.md row."""
+    slug, fm, body = e["slug"], e["fm"], e["body"]
+    if category == "sources":
+        summary = one_line(first_line_under(body, "Summary", "Entity", "Source")) or "(no summary)"
+        tier = fm.get("tier", "?")
+        retrieved = fm.get("retrieved", "")
+        return str(retrieved), f"- [[{slug}]]: {summary} (tier {tier}, retrieved {retrieved})"
+    if category in ("people", "companies"):
+        relevance = one_line(str(fm.get("relevance", "")).strip()) or "(no relevance noted)"
+        return str(fm.get("updated", fm.get("created", ""))), f"- [[{slug}]]: {relevance}"
+    if category == "themes":
+        state = one_line(first_line_under(body, "State of the discussion")) or "(no state recorded)"
+        momentum = fm.get("momentum", "?")
+        return str(fm.get("last_activity", fm.get("updated", ""))), f"- [[{slug}]]: {state} ({momentum})"
+    if category == "concepts":
+        definition = one_line(first_line_under(body, "What it is")) or "(no definition)"
+        return str(fm.get("updated", fm.get("created", ""))), f"- [[{slug}]]: {definition}"
+    if category == "analyses":
+        title = h1_title(body) or slug
+        return str(fm.get("updated", fm.get("created", ""))), f"- [[{slug}]]: {title}"
+    if category == "questions":
+        title = h1_title(body) or slug
+        status = fm.get("status", "open")
+        created = fm.get("created", "")
+        if status == "resolved":
+            line = f"- [[{slug}]]: resolved; {title}"
+        else:
+            line = f"- [[{slug}]]: open since {created}; {title}"
+        return str(created), line
+    if category == "digests":
+        period = fm.get("period", "")
+        return str(fm.get("created", "")), f"- [[{slug}]]: window {period}"
+    return "", f"- [[{slug}]]"
+
+
+def build_wiki_index(wiki_root: Path) -> tuple[str, list[str]]:
+    out = ["# Wiki index", ""]
+    fm_errors: list[str] = []
+    for cat in WIKI_CATEGORIES:
+        entries = wiki_page_entries(wiki_root, cat)
+        for e in entries:
+            if e["fm_error"]:
+                fm_errors.append(f"{e['path'].relative_to(wiki_root)}: {e['fm_error']}")
+        out.append(f"## {WIKI_CATEGORY_HEADS[cat]}")
+        if not entries:
+            out.append("(none yet)")
+            out.append("")
+            continue
+        rendered = sorted((render_index_line(cat, e) for e in entries),
+                           key=lambda kv: kv[0], reverse=True)
+        out.extend(line for _, line in rendered)
+        out.append("")
+    return "\n".join(out).rstrip() + "\n", fm_errors
+
+
+def cmd_wiki_index(args, paths: Paths) -> None:
+    """Regenerate index.md deterministically from page frontmatter (day-1000 plan
+    step 2): the index used to require a hand-maintained update on every ingest --
+    'no exceptions' was a rule that depended on nobody forgetting it. This makes
+    the catalog a build artifact instead of a discipline."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    wiki_root = paths.out / "wiki"
+    if not wiki_root.exists():
+        die(f"{wiki_root} not found. Bootstrap the wiki skill first.")
+    content, fm_errors = build_wiki_index(wiki_root)
+    index_path = wiki_root / "index.md"
+    if args.check:
+        current = index_path.read_text(encoding="utf-8") if index_path.exists() else ""
+        stale = current.strip() != content.strip()
+        if fm_errors:
+            eprint(f"{len(fm_errors)} page(s) have unparseable frontmatter (fix these -- their "
+                   "fields are dropped, not just missing):")
+            for e in fm_errors:
+                eprint(f"  - {e}")
+        if stale:
+            print("index.md is STALE -- run `gtm.py wiki-index` to regenerate.")
+            sys.exit(1)
+        print("index.md is up to date.")
+        return
+    index_path.write_text(content, encoding="utf-8")
+    total = sum(len(wiki_page_entries(wiki_root, c)) for c in WIKI_CATEGORIES)
+    print(f"wrote {index_path} ({total} pages across {len(WIKI_CATEGORIES)} categories)")
+    if fm_errors:
+        eprint(f"\n{len(fm_errors)} page(s) have unparseable frontmatter (fix these -- their "
+               "fields are dropped, not just missing):")
+        for e in fm_errors:
+            eprint(f"  - {e}")
+
+
+def cmd_wiki_find(args, paths: Paths) -> None:
+    """Lens-ranked search across every wiki page (day-1000 plan step 2): a text
+    match on the query terms, boosted when a page's tags intersect the interest
+    lens's terms/themes, so the ranking reflects what this company's wiki exists
+    to track, not just raw term frequency."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    wiki_root = paths.out / "wiki"
+    if not wiki_root.exists():
+        die(f"{wiki_root} not found. Bootstrap the wiki skill first.")
+
+    lens_terms: set[str] = set()
+    lens_path = wiki_root / "work" / "lens.json"
+    if lens_path.exists():
+        try:
+            lens = json.loads(lens_path.read_text(encoding="utf-8"))
+            lens_terms = {str(t).lower() for t in lens.get("terms", [])}
+            lens_terms |= {str(t).lower() for t in lens.get("themes", [])}
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    query_terms = [q.lower() for q in args.query]
+    if not query_terms:
+        die("wiki-find needs at least one query term")
+
+    results: list[tuple[int, str, str, str]] = []
+    for cat in WIKI_CATEGORIES:
+        for e in wiki_page_entries(wiki_root, cat):
+            haystack = " ".join([e["slug"], json.dumps(e["fm"], default=str), e["body"][:4000]]).lower()
+            hits = sum(haystack.count(q) for q in query_terms)
+            if hits == 0:
+                continue
+            tags = {str(t).lower() for t in (e["fm"].get("tags") or [])}
+            score = hits + 2 * len(tags & lens_terms)
+            _, line = render_index_line(cat, e)
+            results.append((score, cat, e["slug"], line))
+
+    if not results:
+        print(f"no wiki pages matched: {' '.join(args.query)}")
+        return
+
+    results.sort(key=lambda r: r[0], reverse=True)
+    print(f"{len(results)} match(es) for: {' '.join(args.query)}\n")
+    for score, cat, slug, line in results[: args.limit]:
+        print(f"[{cat}] score {score}  {line}")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -2070,6 +2889,12 @@ def main() -> None:
 
     p = sub.add_parser("validate", help="parse company_specification.md, flag gaps")
     p.set_defaults(fn=cmd_validate)
+
+    p = sub.add_parser("spec", help="print exact spec sections instead of the whole file")
+    p.add_argument("--file", help="file to read (default: company_specification.md)")
+    p.add_argument("--sections", nargs="*",
+                   help="section numbers or name fragments; omit to list all sections")
+    p.set_defaults(fn=cmd_spec)
 
     p = sub.add_parser("discover", help="find competitors via search API")
     p.add_argument("--limit", type=int, default=20)
@@ -2096,6 +2921,10 @@ def main() -> None:
     p.add_argument("--file", help="file to check (default: company_specification.md)")
     p.add_argument("--links", action="store_true", help="also check every source URL is live")
     p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("migrate", help="idempotent housekeeping for a pre-day-1000 spec")
+    p.add_argument("--apply", action="store_true", help="write changes (default: dry-run, prints only)")
+    p.set_defaults(fn=cmd_migrate)
 
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)
@@ -2126,6 +2955,16 @@ def main() -> None:
     p.add_argument("--since", default="7d",
                    help="window: Nd (default 7d) or an ISO start date (2026-08-01)")
     p.set_defaults(fn=cmd_wiki_digest)
+
+    p = sub.add_parser("wiki-index", help="regenerate index.md deterministically from page frontmatter")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if index.md is stale instead of rewriting it")
+    p.set_defaults(fn=cmd_wiki_index)
+
+    p = sub.add_parser("wiki-find", help="lens-ranked search across every wiki page")
+    p.add_argument("query", nargs="+", help="search terms")
+    p.add_argument("--limit", type=int, default=15)
+    p.set_defaults(fn=cmd_wiki_find)
 
     args = ap.parse_args()
     root = Path(args.root).resolve() if args.root else find_root()

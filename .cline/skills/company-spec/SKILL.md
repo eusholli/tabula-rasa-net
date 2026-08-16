@@ -94,6 +94,32 @@ Then:
     Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
    (`Date | Investigated | Sections Touched | Notes`).
+9. **Retire** (day-1000 retention policy, step 6): before running `verify`, resolve anything the
+   retention gate would fail on rather than letting it surprise you at the gate. For each
+   `## Assumption Ledger` row touched this session — or overdue regardless of topic — either renew
+   it (bump `Renewed` to today, still holds), retire it (`Status: retired`/`invalidated`, no longer
+   relevant or now settled by real evidence), or replace it with a sourced `[S#]` claim now that
+   evidence exists. For a Source Ledger row `verify` flags as stale-and-cited, re-fetch and confirm
+   it still holds, or soften the citing claim. If the spec is over its word budget, trim: promote
+   encyclopedic detail into `research/<slug>/wiki/`, fold duplicate sections, or archive superseded
+   Review History rows rather than leaving everything to accumulate forever. This step is what keeps
+   the retention gate from becoming an ambush — do it as routine housekeeping, every revisit.
+   When an `## Open Questions` entry gets answered this session, move it to `## Decision Log`
+   (`Date | Resolved | Resolution | Evidence`) instead of deleting it — state, episode and decision
+   stay separate (day-1000 plan step 7), and a later session should see a question was already
+   settled rather than re-asking it. `gtm.py validate`'s health report flags `## Review History`
+   once it passes 12 rows; `gtm.py migrate` (when run) archives the older rows, this step doesn't
+   need to do that by hand.
+10. **Rot canary** (day-1000 plan step 9, human process, not a gate): if
+    `research/<slug>/canary/questions.md` exists and this Revisit's cadence lines up with the last
+    canary run (see `.cline/shared/references/rot-canary.md`), run it now, right after this
+    session's edits land — a fresh session, no prior context, answers the fixed questions from
+    `company_specification.md` and `strategy.md` alone, and the verdicts (held / drifted /
+    improved) get logged to `research/<slug>/canary/log.md`. This is never scripted and never part
+    of `verify`: judging whether an answer's meaning eroded is a human call, not a diff. No
+    `questions.md` yet means the canary hasn't been set up for this company yet: worth doing once the
+    spec has stabilized enough that the anti-ICP, concessions and kill criteria aren't still
+    actively being rewritten every session.
 
 ## Generate / Update
 
@@ -107,10 +133,18 @@ document doesn't need to be stitched together from parts.
 uv run $G verify --file company_specification.md --links
 ```
 
-Fails on: an untagged statistic, a dangling citation, slop vocabulary, style violations (em
-dash, gated AI-tell vocabulary per `writing-style.md`), and (with `--links`) a dead source URL. **Fix what it reports. Do not route around it, and do not skip `--links` just to get a
+Fails on: an untagged statistic, a dangling `[S#]` or `[A#]` citation, slop vocabulary, style
+violations (em dash, gated AI-tell vocabulary per `writing-style.md`), and (with `--links`) a dead
+source URL. **Fix what it reports. Do not route around it, and do not skip `--links` just to get a
 pass** — a dead link in a living document is a real problem, since it will be cited from memory in
 a future session long after this one ends.
+
+**Retention gate (day-1000 plan step 6, spec-only).** `verify` also fails when the spec itself has
+gone stale: `last_reviewed` older than 120 days, a cited Source Ledger row older than 365 days, an
+`## Assumption Ledger` row not renewed in 180 days, or the document over its ~6000-word budget. This
+is designed to fail sessions that would otherwise pass silently — that's the point, not a bug. Run
+the Retire step above before `verify` so these are resolved as routine housekeeping, not a surprise
+at the gate.
 
 **Gotcha:** the untagged-statistic check is per physical *line*, not per sentence. Keep a number and
 its `[S#]`/`[Inferred]`/`[Assumption]` tag on the same line — a wrapped paragraph that splits them

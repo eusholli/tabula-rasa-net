@@ -24,7 +24,22 @@ uv run $G <command>
 
 ## Phase 1 — Load context
 
-Read `company_specification.md` in full. If `strategy.md` exists at repo root, read it first: it is
+Read the spec's frontmatter block (company/website/category — a few lines) directly, then print
+exact sections instead of the whole file (day-1000 retention policy — a bounded read, not a
+scoped-down analysis):
+
+```bash
+uv run .cline/shared/scripts/gtm.py spec --sections 4 5 6 7 8 "source ledger"
+```
+
+This is deliberately the same section set Phase 1 has always named below, mechanized rather than
+read whole. It excludes §1/§2/§9, Open Questions, Quarantine and Review History — none of which
+this phase's own guidance below ever cites. If a sweep's findings ever seem to need one of those
+(a company-overview fact, a friction point), pull it explicitly: `gtm.py spec --sections 1` (or
+`2`, `9`). Never fall back to reading the whole file by default — an absent section is a gap to
+name in the findings, not a reason to widen the read every session.
+
+If `strategy.md` exists at repo root, read it first: it is
 the committed category POV, positioning and message house that every draft must speak from — judge
 gaps against its §1 category decision and §3 message house, and treat its §4 GEO/SEO targets as the
 query list that matters. The spec remains the evidence base for citations and proof. If it doesn't

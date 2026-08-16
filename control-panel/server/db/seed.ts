@@ -1,6 +1,12 @@
 import { db, schema } from "./client";
 import { readTargetsFile } from "../state/targetsFile";
 
+// Mirrors gtm.py's day-1000 retention-gate constants (SPEC_WORD_BUDGET,
+// LAST_REVIEWED_STALE_DAYS) so a fresh template's seeded targets match the
+// thresholds the gate itself enforces. kpi-targets.json overrides these once one exists.
+const SPEC_WORD_BUDGET = 6000;
+const LAST_REVIEWED_STALE_DAYS = 120;
+
 // Targets come from the shared research/<slug>/kpi-targets.json so the dashboard
 // and the cmo skill evaluate status against the same definition. The fallback
 // keeps a fresh template (no research/ tree) seedable.
@@ -11,6 +17,16 @@ const FALLBACK_TARGETS: { key: string; label: string; target: number; direction:
   { key: "geo.citation_rate.google", label: "Citation rate: Gemini", target: 0.5, direction: "gte" },
   { key: "geo.citation_rate.perplexity", label: "Citation rate: Perplexity", target: 0.5, direction: "gte" },
   { key: "geo.brand_mention_rate.overall", label: "Brand mention rate", target: 0.5, direction: "gte" },
+  { key: "spec.word_count", label: "Spec word count", target: SPEC_WORD_BUDGET, direction: "lte" },
+  { key: "spec.dangling_citations", label: "Spec dangling citations", target: 0, direction: "lte" },
+  { key: "spec.stale_ledger_rows", label: "Spec stale cited sources", target: 0, direction: "lte" },
+  { key: "spec.assumptions_due_renewal", label: "Assumptions due renewal", target: 0, direction: "lte" },
+  {
+    key: "spec.last_reviewed_days",
+    label: "Days since spec last reviewed",
+    target: LAST_REVIEWED_STALE_DAYS,
+    direction: "lte",
+  },
 ];
 
 const fromFile = readTargetsFile().targets;

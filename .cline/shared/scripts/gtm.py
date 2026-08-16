@@ -811,20 +811,35 @@ def cmd_init(args, paths: Paths) -> None:
 
 
 def repo_wide_citations(root: Path) -> dict[str, list[str]]:
-    """Every [S#] or [A#] cited anywhere under root, mapped to the relative paths
-    that cite it (mixed in one dict; filter by id prefix to split source citations
-    from assumption citations). Markdown only, vendored/build directories skipped.
-    This is what makes the health report's dangling/orphan counts repo-wide instead
-    of spec-only -- the day-1000 report's own first-pass number (7 orphans) turned
-    out to be wrong precisely because it only scanned the spec.
+    """Every [S#] or [A#] that resolves against the SPEC's ledgers, cited anywhere
+    under root, mapped to the relative paths that cite it (mixed in one dict; filter
+    by id prefix to split source citations from assumption citations). Markdown only,
+    vendored/build directories skipped. This is what makes the health report's
+    dangling/orphan counts repo-wide instead of spec-only -- the day-1000 report's
+    own first-pass number (7 orphans) turned out to be wrong precisely because it
+    only scanned the spec.
 
-    The wiki (research/<slug>/wiki/) is excluded: its source pages carry their own
-    local [S#] numbering scheme, explicitly exempt from the spec's ledger coupling
-    -- a gated document cites the original source a wiki page records, never the
-    wiki page or its numbering (CLAUDE.md). Including it produces false dangling
-    hits where a wiki source's own report number coincidentally collides with the
-    spec ledger's ID space."""
-    SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", "wiki"}
+    Three exclusions, all the same underlying rule: only scan documents whose
+    citations are *supposed* to resolve against company_specification.md.
+
+    1. The wiki (research/<slug>/wiki/): its source pages carry their own local [S#]
+       numbering scheme, explicitly exempt from the spec's ledger coupling -- a gated
+       document cites the original source a wiki page records, never the wiki page or
+       its numbering (CLAUDE.md).
+    2. The engine itself (.cline/): SKILL.md files and references document the [S1]
+       and [A1] syntax in their own prose. They are instructions, not company claims.
+    3. Any document carrying its own ledger table. A research report with an embedded
+       `## Source Ledger` numbers its sources from S1 independently of the spec, so
+       its S1 and the spec's S1 are different sources with the same name. Scanning it
+       here flags whichever of its IDs happen to overflow the spec's range while
+       silently missing every genuine collision below that -- worse than not scanning
+       it at all. Nothing is lost: `verify --file` checks those documents against
+       their own ledger, which is the only check that can be correct for them.
+
+    The spec itself is always scanned, ledger or not -- it is the document whose
+    ledger everything else resolves against."""
+    SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", "wiki", ".cline"}
+    spec = (root / "company_specification.md").resolve()
     hits: dict[str, list[str]] = {}
     for path in root.rglob("*.md"):
         if any(part in SKIP_DIRS for part in path.parts):
@@ -833,6 +848,8 @@ def repo_wide_citations(root: Path) -> dict[str, list[str]]:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        if path.resolve() != spec and (extract_ledger(text) or extract_assumption_ledger(text)):
+            continue  # resolves against its own ledger; verify --file owns it
         for sid in set(re.findall(r"\[([SA]\d+)\]", text)):
             hits.setdefault(sid, []).append(str(path.relative_to(root)))
     return hits

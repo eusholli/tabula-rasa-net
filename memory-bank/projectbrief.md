@@ -2,11 +2,11 @@
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for twelve Cline skills that share one engine**
+`mkt-agents` is not an application — it is a **host for thirteen Cline skills that share one engine**
 (`.cline/shared/scripts/gtm.py`), built permanently around a single focus company. It is a *generic
 template repo*, cloned once per managed company; company data never enters this repo's history.
 
-## The twelve skills (`.cline/skills/`)
+## The thirteen skills (`.cline/skills/`)
 
 1. **company-spec** — maintains `company_specification.md`, the living strategic digital twin,
    debated and revised with the user session over session (never regenerated from scratch).
@@ -37,8 +37,13 @@ template repo*, cloned once per managed company; company data never enters this 
 12. **content-review** — the pre-commit gate for the writing skills: explains the uncommitted
     changes to `company_specification.md`, `strategy.md`, and `research/` in plain language (with
     verify + proof-gap flags), gets approval, and commits only on request.
+13. **client-update** — the client-facing executive summary, in Axios Smart Brevity: where the
+    spec's Assumption Ledger stands, what the Decision Log settled, what shipped on the site, and
+    what is still unproven. Writes a `verify`-gated `research/<slug>/client-update/<date>.md` and a
+    paste-ready `<date>.txt` rendered from it by `render_email.py`. Outward-facing sibling of
+    `cmo`, and internal to the engine: never promoted on a managed company's public website.
 
-All twelve are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
+All thirteen are **manually invoked** (via Cline skill matching or `/skill-name`) — no cron automation,
 with one scheduled exception that is not a skill run: a per-instance launchd job fires `gtm.py
 wiki-scan --notify` at 07:00 local (deterministic preprocessing only; synthesis stays in sessions).
 

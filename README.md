@@ -1,6 +1,6 @@
 # tabula-rasa
 
-An agentic marketing team for a single tech company, built as twelve agent skills sharing one
+An agentic marketing team for a single tech company, built as thirteen agent skills sharing one
 engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -22,6 +22,10 @@ engine (`.cline/shared/scripts/gtm.py`):
   and remotes) for drift and proposes follow-ups; run it weekly or whenever
 - **cmo** — advises what to do next from the same status the control panel displays (shared
   artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
+- **client-update** — writes the client-facing executive summary of where your assumptions stand
+  and what changed since the last one, in Axios Smart Brevity: a verified dated record plus a
+  paste-ready plain-text copy for email. Internal to the engine; never promoted on a managed
+  company's public site
 - **wiki** — maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
   current who to follow and what the category is discussing, all driven by the spec's lens.
@@ -145,7 +149,7 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All twelve skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
+All thirteen skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
 runs on a timer. The one scheduled exception is the wiki's 0700 `wiki-scan` launchd job: deterministic
 local preprocessing (no API calls, no page writes), never a skill run — synthesis stays in
 sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
@@ -162,6 +166,7 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
+| client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `proof-points.md` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages, dated digests) |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
 | website-review | uncommitted changes under `website/` only; reads `gtm.py changes --path website` | plain-language review + approval; optional commit of the reviewed `website/` paths |
@@ -169,7 +174,8 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
 decisions). brand-kit, website-builder, content-radar, content-writer and geo-audit are the **execution layer**
-that consumes both. cmo is the **advisory layer** that reads everything once it exists.
+that consumes both. cmo is the **advisory layer** that reads everything once it exists, and client-update is the
+**reporting layer** that tells the client what all of it adds up to.
 wiki is the **research layer** the other skills read: your clipped sources become a
 maintained, cross-referenced knowledge base. update-check maintains the engine itself and
 is independent of company data.
@@ -194,6 +200,9 @@ After the clone setup above (instance mode committed, spec scaffolded):
 7. **cmo** — first briefing, once the artifacts above exist. If `kpi-targets.json` is missing it
    says so and treats metrics as informational (no flags); create it then — the briefing proposes
    targets — so the control panel and cmo compute flags from the same file.
+8. **client-update** — the first client report, once the spec has an Assumption Ledger worth
+   reporting on. It is the only skill that produces something you send outside the team, so it runs
+   last and only on your approval.
 
 Steps 3, 5 and 6 depend only on steps 1–2, not on each other — order them as you like. But run
 brand-kit before website-builder and content-writer (both want the look and feel), and run geo-audit before the
@@ -214,6 +223,7 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 | `strategy.md` revised | website-builder, content-radar and content-writer execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
 | New site ships or a redesign lands | brand-kit refresh against the live domain, then geo-audit to measure citation movement |
 | Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
+| On your client-reporting cadence | client-update: what the assumptions say now, what changed, what shipped |
 | Quarterly, once the category settles | full company-spec + strategy revisit |
 | Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
 | Before committing a session's work | content-review (spec/strategy/research) and website-review (site): plain-language review, approve or revise, then optional commit |
@@ -354,7 +364,7 @@ historical trace.
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
 | Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native) |
-| The twelve skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
+| The thirteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard | `control-panel/` (see the section below) |

@@ -36,12 +36,21 @@
   plain, non-developer language, get approval, and commit only the reviewed paths on request. Both
   read a new `gtm.py changes` subcommand, a bounded digest of uncommitted tracked changes with
   optional `--path` filters. They are the pre-commit greenlight for the writing and site skills.
+- Thirteenth skill **`client-update`** (2026-08-16): writes the client-facing executive summary of
+  assumption status and what changed since the last report, in Axios Smart Brevity, plus a
+  paste-ready `.txt` rendered deterministically from the gated `.md` by `render_email.py`. It
+  carries the repo's only writing-rule carve-out (bolded Smart Brevity signposts, recorded in
+  `.clinerules/03-writing.md`), and tracks state by embedding the full Assumption Ledger as a
+  snapshot table in each report rather than adding a state file or a `gtm.py` subcommand. Takes
+  free-text run instructions at invocation. Internal: never promoted on a managed company's
+  public website.
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 
 ## Current status
 
-- Template verified clean: 100 tracked files, `git status` empty, ignored set exactly as designed,
+- Template verified clean: 123 tracked files (2026-08-16, after `.agents/skills/` joined the
+  tracked set and `client-update` landed), `git status` empty, ignored set exactly as designed,
   history contains zero company-data paths, no company-name strings in tracked files.
 - Remotes: `origin` → https://github.com/eusholli/tabula-rasa.git — live and pushed (the five
   upstream commits of 2026-08-13 arrived from it). The ng-voice instance's `upstream` points at

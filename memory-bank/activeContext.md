@@ -19,6 +19,31 @@ working tree.
 
 ## Recent changes
 
+- **Client-update skill added (2026-08-16):** a thirteenth skill, `client-update`, writes the
+  client-facing executive summary of assumption status and what changed since the last report, in
+  Axios Smart Brevity. The spec's `## Assumption Ledger` is the spine: the report embeds a full
+  snapshot table in the spec's own six-column shape, below a `<!-- internal -->` sentinel, so the
+  next run diffs it with the existing `extract_assumption_ledger()` rather than new code and no new
+  state file or `gtm.py` subcommand was needed. Two artifacts per run because the constraints
+  conflict: the `.md` is hard-wrapped and evidence-tagged for `verify`, and `render_email.py`
+  strips tags and unwraps paragraphs into the `.txt` the user pastes into email. That script
+  refuses to write when markdown, a tag, an em dash or a dangling conjunction survives, the last of
+  which catches a real trap (`closing both [A3] and [A4]` renders as `closing both and`). Smart
+  Brevity's bolded signposts needed an explicit carve-out from writing rule 8, recorded in
+  `.clinerules/03-writing.md` and scoped to this skill's output only. The skill is deliberately
+  unpublished: counts moved twelve to thirteen across the repo's rosters, but the tabula-rasa-net
+  website's twelve-role grid is unchanged, with a note in that instance's `proof-points.md` saying
+  why.
+
+- **`.agents/` distribution fixed (2026-08-16):** the README's claim that agents.md-convention
+  clients read the same skills was false. `.gitignore` ignores `.agents/` and `.claude/` wholesale
+  and only `.claude/skills/*` had been force-added, so `.agents/` never reached a clone (ezra-ai
+  had no `.agents/` directory at all). Force-added all thirteen symlinks, rewrote the `.gitignore`
+  comment so the exception reads as deliberate, and added a root `AGENTS.md` — the convention does
+  not expand imports, so unlike `CLAUDE.md` it names the five `.clinerules/*.md` files to read.
+  Note the earlier claim in this file that `.agents/skills/` was "untracked" was accurate, and the
+  separate claim that `.agents/skills/wiki` was missing was not: all twelve links existed locally.
+
 - **Pre-commit review skills added (2026-08-14):** two new skills, `website-review` and
   `content-review`, review uncommitted changes in plain, non-developer language, get approval, and
   commit only the reviewed paths on request. `website-review` covers `website/`; `content-review`

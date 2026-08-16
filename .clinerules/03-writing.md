@@ -42,3 +42,12 @@ Company voice for public copy: `strategy.md` §3 decides what we say, the brand-
 descriptors decide how it sounds, these rules decide how clean the prose is. `gtm.py verify`
 fails on em dashes and the clear AI tells. Review every prose output against these rules
 before delivering.
+
+One carve-out, deliberate and bounded. The `client-update` skill writes in Axios Smart
+Brevity, whose signpost lead-ins (`Why it matters:`, `What's next:`, `Bottom line:`) are
+exactly the bolded-lead bullets rule 8 bans. That format is the point of the skill: it is
+what makes a client report skimmable in fifteen seconds. So bolded signposts are permitted
+in `research/<slug>/client-update/` output and nowhere else, and only for the fixed set of
+signposts `.cline/skills/client-update/references/smart-brevity.md` names. Every other rule
+still applies there, `verify` still gates the file, and decorative bold mid-sentence stays
+banned. If another skill wants the exception, it gets argued here first.

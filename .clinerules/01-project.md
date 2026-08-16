@@ -5,7 +5,7 @@ These rules guide Cline when working in this repository. Migrated from Claude Co
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for twelve Cline skills that share one
+`mkt-agents` is not an application — it is a **host for thirteen Cline skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -74,6 +74,18 @@ engine**, built permanently around a single focus company:
   only (never the control-panel database), mirrors the dashboard's flags from the shared
   `research/<slug>/kpi-targets.json`, debates priorities with the user, and writes a dated,
   verify-gated briefing to `research/<slug>/cmo/`.
+- **`client-update`** (`.cline/skills/client-update/`) writes the client-facing executive summary
+  of where the engagement's assumptions stand and what changed since the last one, in Axios Smart
+  Brevity form. The spec's `## Assumption Ledger` is the spine (new, renewed, status-changed,
+  overdue per ID against the previous report's embedded snapshot table); `## Decision Log` rows
+  dated since then supply what actually got settled; visitor-visible `website/` commits and
+  `proof-points.md` supply what shipped and which claims still have no artifact behind them; and
+  `strategy.md`'s untracked `[Assumption]` lines land in a trim-before-sending appendix. Writes a
+  verify-gated `research/<slug>/client-update/<date>.md` plus a paste-ready `<date>.txt` rendered
+  deterministically by `render_email.py`, so the sent copy provably matches the gated record. Takes
+  free-text instructions for a single run. It is the outward-facing sibling of `cmo`: that skill
+  decides what to do next, this one reports what we know. **Internal to the engine — never promoted
+  on a managed company's public website.**
 - **`wiki`** (`.cline/skills/wiki/`) maintains the research knowledge base: an Obsidian vault
   at `research/<slug>/wiki/` implementing the Karpathy LLM-wiki pattern. The user curates
   sources into `raw/` (clips, PDFs, images); the skill ingests them into interlinked source,
@@ -86,7 +98,7 @@ engine**, built permanently around a single focus company:
   activity (log + frontmatter, never `raw/`) for the skill's interactive weekly digest
   phase, filed under `digests/`.
 
-All twelve are **manually invoked** — there is no cron automation, because review cadence is a
+All thirteen are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on. The one scheduled exception is
 not a skill run: `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
@@ -222,6 +234,8 @@ research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional i
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
 research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
+research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated record + the
+                                                  paste-ready client copy rendered from it
 research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
                                                   sources + maintained pages; wiki/work/ ignored)
         │

@@ -1,6 +1,6 @@
 ---
 name: cmo
-description: Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work.
+description: Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update).
 compatibility: "Requires uv (Python 3.11+). Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli

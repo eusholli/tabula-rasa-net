@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 // The CMO briefing viewer: executive summary of the latest analysis and
 // advice, the full current report, and past briefings via ?date=YYYY-MM-DD.
-// Read-only: briefings are written by the cmo skill in Cline sessions.
+// Briefings are written by the cmo skill in skill sessions.
 export default async function CmoPage({
   searchParams,
 }: {
@@ -20,11 +20,11 @@ export default async function CmoPage({
   if (dates.length === 0) {
     return (
       <div className="space-y-4">
-        <Link href="/" className="text-xs text-blue-600 hover:underline">
+        <Link href="/" className="tag-lockup text-micro text-primary hover:underline">
           ← Overview
         </Link>
-        <h1 className="text-lg font-semibold">CMO Briefings</h1>
-        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-sm text-gray-500">
+        <h1 className="text-h2">CMO Briefings</h1>
+        <div className="panel-empty p-5 text-small text-neutral-600">
           No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
           verify-gated briefings to research/&lt;slug&gt;/cmo/.
         </div>
@@ -36,20 +36,20 @@ export default async function CmoPage({
   if (!b) notFound();
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href="/" className="text-xs text-blue-600 hover:underline">
+    <div className="space-y-section-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/" className="tag-lockup text-micro text-primary hover:underline">
           ← Overview
         </Link>
-        <nav className="flex flex-wrap gap-2 text-xs">
+        <nav className="flex flex-wrap gap-2">
           {dates.map((d) => (
             <Link
               key={d}
               href={`/cmo?date=${d}`}
               className={
                 d === b.date
-                  ? "rounded-md border border-blue-300 bg-blue-50 px-2 py-0.5 font-medium text-blue-700"
-                  : "rounded-md border border-gray-200 px-2 py-0.5 text-gray-500 hover:border-gray-300"
+                  ? "font-mono-data rounded-md border-2 border-primary px-2 py-0.5 text-micro text-primary"
+                  : "font-mono-data rounded-md border-2 border-neutral-300 px-2 py-0.5 text-micro text-neutral-600 transition-colors hover:border-primary hover:text-primary"
               }
             >
               {d}
@@ -59,18 +59,19 @@ export default async function CmoPage({
       </div>
 
       <div>
-        <h1 className="text-lg font-semibold">{b.title}</h1>
-        <div className="mt-0.5 text-xs text-gray-400">
-          parsed from research/&lt;slug&gt;/cmo/{b.date}.md · written by the cmo skill, verify-gated
+        <div className="micro-label">CMO briefing</div>
+        <h1 className="mt-1 text-h2">{b.title}</h1>
+        <div className="mt-1 font-mono-data text-micro text-neutral-600">
+          research/&lt;slug&gt;/cmo/{b.date}.md · written by the cmo skill, verify-gated
         </div>
       </div>
 
       <BriefingExec b={b} />
       <BriefingReport b={b} />
 
-      <details className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <summary className="cursor-pointer text-sm font-semibold text-gray-700">Raw markdown</summary>
-        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-gray-600">
+      <details className="panel p-5">
+        <summary className="micro-label cursor-pointer select-none">Raw markdown</summary>
+        <pre className="mt-4 overflow-x-auto whitespace-pre-wrap font-mono text-micro text-neutral-600">
           {b.rawMarkdown}
         </pre>
       </details>

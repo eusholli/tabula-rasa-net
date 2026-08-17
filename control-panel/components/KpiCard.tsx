@@ -6,15 +6,15 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
   return (
     <Link
       href={`/kpis/${kpi.key}`}
-      className="block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-300"
+      className="panel block p-4 transition-colors hover:border-primary"
     >
-      <div className="text-xs text-gray-500">{kpi.label}</div>
-      <div className="mt-1 flex items-baseline justify-between gap-2">
-        <span className="text-2xl font-semibold">{kpi.display}</span>
+      <div className="micro-label">{kpi.label}</div>
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="stat">{kpi.display}</span>
         <StatusBadge s={kpi.flag} />
       </div>
       {kpi.target !== undefined && (
-        <div className="mt-1 text-xs text-gray-400">
+        <div className="mt-2 font-mono-data text-micro text-neutral-600">
           target {kpi.unit === "ratio" ? `${(kpi.target * 100).toFixed(0)}%` : String(kpi.target)}
           {kpi.capturedAt ? ` · ${new Date(kpi.capturedAt).toLocaleDateString()}` : ""}
         </div>

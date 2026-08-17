@@ -1,12 +1,202 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-brand: #0066ff;
+/*
+ * Tabula Rasa console theme.
+ *
+ * The token names and values are lifted verbatim from the Tabula Rasa website
+ * (website/src/app/globals.css in the tabula-rasa-net instance) so the console
+ * and the marketing site share one brand vocabulary. Two deliberate
+ * differences, both because this is a dashboard rather than a marketing page:
+ *
+ *  - The page ground is neutral-100 and cards are panel white, instead of a
+ *    white page. Cards need to read as cards without shadows, and a 2px border
+ *    on a tinted ground is what does that here.
+ *  - Amber carries two intensities (see .flag-* below). The site's rule is
+ *    "amber appears once per view"; a status dashboard's whole job is showing
+ *    flags, so severity needs more than one step. Everything stays inside the
+ *    brand palette: no green, no red, no third accent.
+ */
+
+:root {
+  --brand-panel: #ffffff;
+  --brand-ink: #0b0e14;
+  --brand-primary: #2f5cff;
+  --brand-secondary: #ff5a1f;
+  --brand-neutral-100: #f5f6f8;
+  --brand-neutral-300: #e4e7ec;
+  --brand-neutral-400: #b7bec9;
+  --brand-neutral-600: #5b6472;
+  /* One radius, everywhere. Declared here (not only in @theme) so the
+     component classes below can reference it directly. */
+  --brand-radius: 0.375rem;
+}
+
+@theme inline {
+  --radius-md: var(--brand-radius);
+  --color-panel: var(--brand-panel);
+  --color-ink: var(--brand-ink);
+  --color-primary: var(--brand-primary);
+  --color-secondary: var(--brand-secondary);
+  --color-neutral-100: var(--brand-neutral-100);
+  --color-neutral-300: var(--brand-neutral-300);
+  --color-neutral-400: var(--brand-neutral-400);
+  --color-neutral-600: var(--brand-neutral-600);
+  --font-display: var(--font-space-grotesk);
+  --font-body: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+
+  --spacing-gutter: 1.5rem;
+  --container-max: 72rem;
+  --container-max-narrow: 48rem;
+  --container-max-prose: 65ch;
+  --spacing-section-sm: 2.5rem;
+  --spacing-section-md: 4rem;
+  --spacing-section-lg: 5rem;
+
+  /* Type scale. Tailwind v4 auto-generates a text-{name} utility, with paired
+     line-height, from each --text-name / --text-name--line-height pair. */
+  --text-display: 3.5rem;
+  --text-display--line-height: 1.05;
+  --text-h1: 2.25rem;
+  --text-h1--line-height: 1.15;
+  --text-h2: 1.75rem;
+  --text-h2--line-height: 1.2;
+  --text-h3: 1.375rem;
+  --text-h3--line-height: 1.3;
+  --text-h4: 1.125rem;
+  --text-h4--line-height: 1.4;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.6;
+  --text-body: 1rem;
+  --text-body--line-height: 1.65;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.55;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.4;
 }
 
 body {
-  background: #f7f8fa;
-  color: #111827;
+  background-color: var(--brand-neutral-100);
+  color: var(--brand-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 500;
+  color: var(--brand-ink);
+}
+
+/*
+ * The visual idiom lives here rather than being retyped across every page:
+ * 2px borders, one radius, zero shadows. A component that needs a surface
+ * uses .panel; one that needs a caption uses .micro-label. Keeping these in
+ * one file is what stops the nine pages drifting apart the way the website's
+ * per-element padding rules once did.
+ */
+.panel {
+  background-color: var(--brand-panel);
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+}
+
+.panel-quiet {
+  background-color: var(--brand-neutral-100);
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+}
+
+.panel-empty {
+  background-color: var(--brand-panel);
+  border: 2px dashed var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+}
+
+/* Uppercase mono caption that sits above a normal-case heading. */
+.micro-label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  line-height: var(--text-micro--line-height);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-neutral-600);
+}
+
+/* Big blue mono numeral. Every metric on the dashboard reads this way. */
+.stat {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-h2);
+  line-height: var(--text-h2--line-height);
+  font-weight: 500;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-data {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.wordmark {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag-lockup {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/*
+ * Flag language, one definition. Four levels inside the brand palette:
+ * primary blue = target met, ink = on track / done, quiet amber = watch,
+ * loud amber = alert. Neutral is the absence of a signal, never a signal.
+ */
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 2px solid transparent;
+  border-radius: var(--brand-radius);
+  padding: 0.0625rem 0.5rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flag-met {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.flag-ok {
+  border-color: var(--brand-neutral-300);
+  color: var(--brand-ink);
+}
+
+.flag-watch {
+  border-color: var(--brand-secondary);
+  color: var(--brand-secondary);
+}
+
+.flag-alert {
+  border-color: var(--brand-secondary);
+  background-color: var(--brand-secondary);
+  color: var(--brand-panel);
+}
+
+.flag-none {
+  border-color: var(--brand-neutral-300);
+  color: var(--brand-neutral-600);
 }

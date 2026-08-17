@@ -18,7 +18,7 @@ export function InlineMd({ text }: { text: string }) {
       parts.push(<strong key={k++}>{tok.slice(2, -2)}</strong>);
     } else if (tok.startsWith("`")) {
       parts.push(
-        <code key={k++} className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[0.85em]">
+        <code key={k++} className="rounded-md bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em]">
           {tok.slice(1, -1)}
         </code>,
       );
@@ -31,7 +31,7 @@ export function InlineMd({ text }: { text: string }) {
             href={lm[2]}
             target="_blank"
             rel="noreferrer"
-            className="text-blue-600 hover:underline"
+            className="text-primary hover:underline"
           >
             {lm[1]}
           </a>,

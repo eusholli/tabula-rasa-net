@@ -1,41 +1,69 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { COMPANY_NAME } from "@/server/paths";
 import "./globals.css";
 
+// The three brand faces, self-hosted by next/font and exposed as CSS
+// variables that app/globals.css maps onto --font-display / --font-body /
+// --font-mono. Same families, same variable names as the Tabula Rasa website,
+// so a token copied from the brand kit means the same thing in both places.
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: `${COMPANY_NAME} CMO Status`,
-  description: "Read-only status dashboard over the marketing skill team's artifacts",
+  title: `${COMPANY_NAME} Console`,
+  description: "Status dashboard over the marketing skill team's artifacts",
   robots: { index: false, follow: false },
 };
 
 const NAV = [
   { href: "/", label: "Overview" },
+  { href: "/chat", label: "Assistant" },
   { href: "/cmo", label: "Briefing" },
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <header className="border-b border-gray-200 bg-white">
-          <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">
-                {COMPANY_NAME}
-              </span>
-              <span className="font-semibold">CMO Status</span>
+      <body
+        className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
+      >
+        <header className="border-b-2 border-neutral-300 bg-panel">
+          <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-3 px-gutter py-4">
+            <div className="flex items-baseline gap-3">
+              <span className="wordmark text-h4">Tabula Rasa</span>
+              <span className="tag-lockup text-micro text-neutral-600">{COMPANY_NAME}</span>
             </div>
-            <nav className="flex gap-4 text-sm text-gray-600">
+            <nav className="flex gap-5 text-small">
               {NAV.map((n) => (
-                <Link key={n.href} href={n.href} className="hover:text-gray-900">
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className="text-neutral-600 transition-colors hover:text-primary"
+                >
                   {n.label}
                 </Link>
               ))}
             </nav>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-6 py-6">{children}</main>
+        <main className="mx-auto max-w-[var(--container-max)] px-gutter py-8">{children}</main>
       </body>
     </html>
   );

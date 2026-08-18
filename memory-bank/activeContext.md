@@ -22,6 +22,28 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 
 ## Recent changes
 
+- **Upstream merge — the client console (2026-08-18, `70722bc`):** merged `upstream/main` (3
+  commits, `ffeaa2b`→`55e6c65`) bringing the template's approved client console: a standalone
+  `control-panel/agent/` process (Claude Agent SDK, its own npm package, loopback only on
+  `127.0.0.1:8787`, the only thing here holding `ANTHROPIC_API_KEY`), a `/chat` surface in the
+  Next.js app reached through the `app/api/agent/[...path]` proxy route (the app itself never
+  imports a provider SDK), a PreToolUse permissions hook denying `Write`/`Edit`/every `git`
+  call/any mutating shell command (`permissionMode: "auto"`, never `bypassPermissions`; 40/40
+  policy tests), exactly one file written per conversation — the transcript, by the server, to
+  `research/<slug>/strategy/interviews/console/` — and an hourly `collect-chats.ts` job that
+  collapses them onto a `new-chat` branch via git plumbing (never moving the working tree). The
+  chat is strategy-only: `console-mode.md` is appended to its system prompt. `.clinerules/01`
+  and `04` were rewritten by the merge: this instance's old "no chat without an explicit user
+  decision" rule is superseded by the template's design, which keeps the Next.js app read-only
+  and isolates the model behind loopback + proxy (invariants 4-7). The chat reads the repo and
+  searches the web; it cannot change a file. Docs: `control-panel/docs/console-guide.md`,
+  `deployment-hetzner.md`. Merged conflict-free (the `.gitattributes` merge=ours hardening held).
+  Verified here: `gtm.py validate` + `verify` green; control-panel `build` + `lint` clean; agent
+  tests 40/40 + typecheck clean; website build green; live smoke — dashboard KPI payload real,
+  `/api/sync` runs, Playwright pass over the overview (Tabula Rasa Console brand) and `/chat`
+  (onboarding renders, zero console errors), agent boots reading the repo-root `.env`, Next →
+  agent proxy hop confirmed. `ANTHROPIC_API_KEY` is already in this instance's `.env`, so `/chat`
+  is usable as-is. The merge commit is local-only so far (not pushed to origin).
 - **Upstream merge + day-1000 migration (2026-08-17):** merged `upstream/main` (9 commits,
   `7cc3dbb`→`ffeaa2b`). Brought: the day-1000 context-rot plan (a `verify` retention gate on the
   spec: 6000-word budget, 120-day `last_reviewed`, 365-day cited sources, 180-day assumption
@@ -247,6 +269,9 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 - First `client-update` run is now possible: the Assumption Ledger it reads as its spine exists.
   Rot canary (`research/<slug>/canary/`) deliberately not set up yet: the skill itself advises
   waiting until the anti-ICP, concessions and kill criteria stop changing every session.
+- Console first use: a colleague opens `/chat`; the transcript lands in
+  `research/<slug>/strategy/interviews/console/` and the next `strategy` Phase 0 weighs it.
+- Push `main` to origin once the merge review passes (`70722bc` is local-only so far).
 - Keep this memory bank current after significant work.
 
 ## Important notes
@@ -257,5 +282,7 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 - `website/` exists and is live-in-progress (six pages, built 2026-08-11; roster update
   2026-08-15). It deliberately still says twelve roles: `client-update` is internal to the
   engine and never promoted on the public site (recorded in proof-points.md).
-- No `.env`: `discover` uses the browser-search fallback, `geo-audit` skips keyless providers,
-  Reddit rate limits apply to `voices`.
+- `.env` exists with the geo-audit provider keys (ANTHROPIC, OPENAI, GOOGLE, PERPLEXITY) and
+  PLAUSIBLE; no search keys, so `discover` uses the browser-search fallback and Reddit rate
+  limits apply to `voices`. `ANTHROPIC_API_KEY` doubles as the console key (read by
+  `control-panel/agent/` at startup).

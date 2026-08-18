@@ -50,6 +50,12 @@
   pre-day-1000 specs. This instance migrated the same day (`13e3179`).
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
+- The **client console** (arrived via upstream merge 2026-08-18, `70722bc`): `control-panel/agent/`
+  runs the Claude Agent SDK as its own loopback package (the only process holding a key); `/chat`
+  in the Next.js app is a read-only strategy conversation (no writes, no git — a PreToolUse hook
+  enforces it); transcripts go to `research/<slug>/strategy/interviews/console/` and feed
+  `strategy` Phase 0; an hourly `collect-chats.ts` collapses them onto a `new-chat` branch via
+  plumbing commits. Docs: `console-guide.md`, `deployment-hetzner.md`.
 
 ## Current status
 
@@ -65,6 +71,10 @@
   Spec migrated to the retention model the same day (`13e3179`): policy_version 2,
   `kpi-targets.json` scaffolded, Assumption Ledger A1-A15, empty Decision Log;
   `verify --links` green; control panel rebuilt and smoke-tested.
+- Merged `upstream/main` again on 2026-08-18 (3 commits, `ffeaa2b`→`55e6c65`, merge `70722bc`):
+  the remote client console (see What works). Conflict-free; the `.gitignore`/`memory-bank`
+  merge=ours hardening held. Verified: engine gate green, both Next.js apps build, agent policy
+  tests 40/40 + typecheck, dashboard + `/chat` smoke pass. Merge not yet pushed to origin.
 - The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
   instance at `/Users/eusholli/dev/ng-voice`.
 

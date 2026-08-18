@@ -23,6 +23,16 @@
   independently optional by key; bounded digest to stdout, raw payloads stay in script files.
 - `gtm.py changes` (2026-08-14): bounded digest of uncommitted tracked changes with optional
   `--path` filters; feeds the `content-review` and `website-review` skills.
+- Console agent (2026-08-18): `control-panel/agent/` is its own npm package running the Claude
+  Agent SDK (`@anthropic-ai/claude-agent-sdk`) via `tsx` from the app's root `node_modules`
+  (`../node_modules/.bin/tsx`); loopback-only on `AGENT_PORT` (8787). The Next.js app proxies
+  `/api/agent/*` to it (`server/agentOrigin.ts`); it is the only process holding a key and reads
+  the repo-root `.env` at startup. Env vars (all optional, defaulted — `.env.example`):
+  `AGENT_PORT`, `AGENT_ORIGIN`, `CONSOLE_MODEL`, `CONSOLE_EFFORT`, `CONSOLE_GIT_REMOTE`,
+  `CONSOLE_CHAT_BRANCH`, `CONSOLE_CHAT_QUIET_SECONDS`, `MKT_AGENTS_ROOT`. `npm test` in `agent/`
+  runs the permissions policy cases (40); `npm run collect` runs the hourly transcript
+  collector. `console-mode.md` (`.cline/shared/references/`) is appended to the chat's system
+  prompt.
 
 ## Website (`website/`, only in company clones / local working copies)
 

@@ -36,6 +36,18 @@
   plain, non-developer language, get approval, and commit only the reviewed paths on request. Both
   read a new `gtm.py changes` subcommand, a bounded digest of uncommitted tracked changes with
   optional `--path` filters. They are the pre-commit greenlight for the writing and site skills.
+- Thirteenth skill **`client-update`** (arrived via upstream merge 2026-08-17): writes the
+  client-facing executive summary of assumption status in Axios Smart Brevity, a verify-gated
+  `.md` record plus a paste-ready `.txt` rendered from it deterministically. Tracks state by
+  embedding the full Assumption Ledger as a snapshot table in each report. Internal to the
+  engine: never promoted on the managed company's public website.
+- Day-1000 context-rot plan (arrived via upstream merge 2026-08-17): `verify` retention gate on
+  the living spec (word budget, `last_reviewed` staleness, stale cited sources, overdue
+  assumptions), spec Assumption Ledger with `[A#]` citations, windowed Review History with a
+  Decision Log split out, `validate` writes a `spec-health.json` sidecar the control panel
+  imports as `spec.*` KPIs, generated wiki index (`gtm.py wiki-index`), and the human-run rot
+  canary process. `gtm.py migrate` is the idempotent, policy_version-stamped upgrader for
+  pre-day-1000 specs. This instance migrated the same day (`13e3179`).
 - Template/instance lifecycle: documented in root `README.md`, dress-rehearsed end-to-end in
   /tmp, and now executed for real: the ng-voice instance split off cleanly on 2026-07-20.
 
@@ -47,11 +59,14 @@
   user finalize. Spec, strategy and research content are committed (latest: `ed30a4b`, the
   2026-08-15 twelve-role roster update, via content-review); the `website/` roster changes are
   committed too (`f9331de`, via website-review, after the proof-ledger and brand-kit sync `bb32e27`).
+- Merged `upstream/main` on 2026-08-17 (9 commits, `7cc3dbb`→`ffeaa2b`, merge `3055e8e`):
+  day-1000 retention plan, `client-update` skill, `.agents/` + `AGENTS.md`, control-panel
+  fixes. Conflict-free thanks to the new `.gitattributes` merge=ours hardening (`e44bfe8`).
+  Spec migrated to the retention model the same day (`13e3179`): policy_version 2,
+  `kpi-targets.json` scaffolded, Assumption Ledger A1-A15, empty Decision Log;
+  `verify --links` green; control panel rebuilt and smoke-tested.
 - The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
   instance at `/Users/eusholli/dev/ng-voice`.
-- Merged `upstream/main` on 2026-08-13 (7 commits through `dd71e59`): Next.js aligned to 16.3
-  stable, verification checklist browser-required tags, Keystatic GitHub App made optional in
-  production, a Playwright-install fix for non-Cline clients. See activeContext for detail.
 
 ## Known issues / gotchas (from project rules — they've cost time before)
 

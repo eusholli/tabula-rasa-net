@@ -8,7 +8,16 @@
   (wiki-scan PDF extraction), plus optional search/Reddit APIs.
 - `gtm.py` wiki commands: `wiki-scan` (hash + extract `research/<slug>/wiki/raw/` into
   `wiki/work/` queue; `--notify` for the 0700 launchd job), `wiki-sweep` (HN/Reddit/competitor
-  candidates, lens-ranked, manual only), `wiki-inbox` (approved candidates → `raw/inbox/`).
+  candidates, lens-ranked, manual only), `wiki-inbox` (approved candidates → `raw/inbox/`),
+  `wiki-index` (regenerate `index.md` from page frontmatter; `--check` for lint),
+  `wiki-find` (lens-ranked full-text search across pages).
+- `gtm.py spec` (2026-08-17): print exact `##` sections by number or name fragment; the skills'
+  bounded-read mechanism for the spec.
+- `gtm.py migrate` (2026-08-17): idempotent, `policy_version`-stamped housekeeping for specs
+  that predate the day-1000 retention model (archives Review History overflow past 12 rows,
+  scaffolds/tops up `kpi-targets.json`, lists bare-`[Assumption]` promotion candidates from git
+  blame, reports repo-wide dangling citations, grants a 30-day retention grace only if the spec
+  would otherwise fail the new gate). Dry-run by default; `--apply` writes.
 - `brand-kit/extract_brand.py`: CSS/HTML parsing + Pillow pixel-sampling; no LLM calls.
 - `geo-audit/run_audit.py`: provider API dispatch (Anthropic/OpenAI/Google/Perplexity), each
   independently optional by key; bounded digest to stdout, raw payloads stay in script files.

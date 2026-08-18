@@ -22,6 +22,31 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 
 ## Recent changes
 
+- **Upstream merge + day-1000 migration (2026-08-17):** merged `upstream/main` (9 commits,
+  `7cc3dbb`→`ffeaa2b`). Brought: the day-1000 context-rot plan (a `verify` retention gate on the
+  spec: 6000-word budget, 120-day `last_reviewed`, 365-day cited sources, 180-day assumption
+  renewal; new `gtm.py` subcommands `migrate`, `spec`, `wiki-index`, `wiki-find`; `validate` now
+  writes `research/<slug>/work/spec-health.json`, which the control panel imports as `spec.*`
+  KPIs), the thirteenth skill `client-update` (client-facing Axios Smart Brevity assumption
+  reports under `research/<slug>/client-update/`, the repo's only writing-rule carve-out, recorded
+  in `.clinerules/03-writing.md`), tracked `.agents/skills/` symlinks plus a root `AGENTS.md`, a
+  repo-wide citation scoping fix (documents with their own ledger, and `.cline/`, are no longer
+  scanned against the spec's ID space), and control-panel fixes (`no_target` flag, percent
+  formatting for ratio units only, `watchBand` read from kpi-targets.json). The merge was
+  conflict-free: new `.gitattributes` (`e44bfe8`) sets `merge=ours` on `.gitignore` and
+  `memory-bank/**`, the README's optional hardening, now active in this instance.
+- **Spec migrated to the new storage approach (2026-08-17, `13e3179`):** `gtm.py migrate --apply`
+  stamped `policy_version: 2` and scaffolded `research/tabula-rasa/kpi-targets.json` (12 default
+  targets; seeded the rebuilt control-panel DB from it). By hand: created the spec's
+  `## Assumption Ledger` (15 rows A1-A15, promoted from the 20 bare-`[Assumption]` candidates
+  migrate listed, 5 of them folded into A6, the section-wide buyer-language row) and an empty
+  `## Decision Log`; evidence key now documents `[A#]`; `last_reviewed` bumped. `verify --links`
+  and `validate` both green. Control panel verified end to end after its upstream changes:
+  `npm run build` + `lint` clean, `data/` deleted and rebuilt from artifacts (migrate + seed +
+  sync), dashboard smoke with a Playwright pass shows six `spec.*` KPI cards, all target_met.
+  Housekeeping lesson: a days-old `next dev` process was still holding port 3100 and served
+  stale KPI numbers until killed; if the panel ever contradicts `spec-health.json`, check for a
+  stale dev server first.
 - **Upstream merge (2026-08-14):** pulled two new review skills and the `gtm.py changes`
   subcommand from the template (`0159e24`). `website-review` reviews the uncommitted changes under
   `website/` in plain, non-developer language, gets approval, and optionally commits only the
@@ -217,7 +242,11 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
   a site exists to extract from; brand direction comes from strategy.md + the founder until then.
 - Founder answers remaining Open Questions (1 identity, 2 HQ, 3 founded, 4 seed ratification,
   7 name-collision appetite; 5 and 6 directionally answered by strategy).
-- Engine improvements flow in via `git fetch upstream && git merge upstream/main`.
+- Engine improvements flow in via `git fetch upstream && git merge upstream/main` (the
+  `.gitattributes` hardening makes the two recurring conflicts auto-resolve).
+- First `client-update` run is now possible: the Assumption Ledger it reads as its spine exists.
+  Rot canary (`research/<slug>/canary/`) deliberately not set up yet: the skill itself advises
+  waiting until the anti-ICP, concessions and kill criteria stop changing every session.
 - Keep this memory bank current after significant work.
 
 ## Important notes
@@ -225,6 +254,8 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
 - This working copy IS a company instance: `company_specification.md` and `research/` are real
   company data and get committed here; they must never flow back to the template (cherry-pick
   or format-patch generic engine improvements only, per README).
-- `website/` does not exist yet; `website-builder` creates it once strategy is committed.
+- `website/` exists and is live-in-progress (six pages, built 2026-08-11; roster update
+  2026-08-15). It deliberately still says twelve roles: `client-update` is internal to the
+  engine and never promoted on the public site (recorded in proof-points.md).
 - No `.env`: `discover` uses the browser-search fallback, `geo-audit` skips keyless providers,
   Reddit rate limits apply to `voices`.

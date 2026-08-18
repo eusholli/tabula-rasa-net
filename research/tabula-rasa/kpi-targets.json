@@ -1,0 +1,81 @@
+{
+  "watchBand": 0.15,
+  "freshDays": {
+    "onTrack": 30,
+    "watch": 90
+  },
+  "targets": [
+    {
+      "key": "geo.citation_rate.overall",
+      "label": "GEO citation rate",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "geo.citation_rate.openai",
+      "label": "Citation rate: OpenAI",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "geo.citation_rate.anthropic",
+      "label": "Citation rate: Anthropic",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "geo.citation_rate.google",
+      "label": "Citation rate: Gemini",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "geo.citation_rate.perplexity",
+      "label": "Citation rate: Perplexity",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "geo.brand_mention_rate.overall",
+      "label": "Brand mention rate",
+      "target": 0.5,
+      "direction": "gte"
+    },
+    {
+      "key": "spec.word_count",
+      "label": "Spec word count",
+      "target": 6000,
+      "direction": "lte"
+    },
+    {
+      "key": "spec.dangling_citations",
+      "label": "Spec dangling citations",
+      "target": 0,
+      "direction": "lte"
+    },
+    {
+      "key": "spec.stale_ledger_rows",
+      "label": "Spec stale cited sources",
+      "target": 0,
+      "direction": "lte"
+    },
+    {
+      "key": "spec.assumptions_due_renewal",
+      "label": "Assumptions due renewal",
+      "target": 0,
+      "direction": "lte"
+    },
+    {
+      "key": "spec.review_history_rows",
+      "label": "Review History rows",
+      "target": 12,
+      "direction": "lte"
+    },
+    {
+      "key": "spec.last_reviewed_days",
+      "label": "Days since spec last reviewed",
+      "target": 120,
+      "direction": "lte"
+    }
+  ]
+}

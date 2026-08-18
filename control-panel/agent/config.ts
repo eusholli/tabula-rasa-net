@@ -34,10 +34,17 @@ export const PORT = Number(process.env.AGENT_PORT ?? 8787);
 
 /**
  * The console lane is Anthropic-only, a deliberate deviation from
- * model-selection.md's multi-vendor tiering. Sonnet is the default; the
- * operator can raise a session to Opus for strategy and company-spec work.
+ * model-selection.md's multi-vendor tiering.
+ *
+ * Sonnet 5 at medium effort is pinned for every conversation, and there is no
+ * per-session override: the console is one kind of work (a strategy interview
+ * that reads the repo and argues), so a client picking a model would be picking
+ * a spend level for someone else's budget. `CONSOLE_MODEL` and `CONSOLE_EFFORT`
+ * stay as operator-level escape hatches, set in the environment on the host,
+ * not in a request body.
  */
 export const DEFAULT_MODEL = process.env.CONSOLE_MODEL ?? "claude-sonnet-5";
+export const DEFAULT_EFFORT = process.env.CONSOLE_EFFORT ?? "medium";
 
 /** Tool results are truncated before they cross the wire. The client reads documents in /docs, not in chat. */
 export const MAX_TOOL_RESULT_CHARS = 4000;

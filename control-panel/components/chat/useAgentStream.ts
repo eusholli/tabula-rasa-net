@@ -17,18 +17,44 @@ import { type ChatState, initialState, reduce } from "./state";
  * rejoins the conversation instead of starting a blank one. The browser is a
  * viewer here, never the owner of the run: a run started before a refresh is
  * still going when the page comes back.
+ *
+ * A conversation does not start until someone says who they are. The name and
+ * role go into the transcript's frontmatter, which is how the next strategy
+ * session knows whose view it is weighing. Collecting them in a form is more
+ * reliable than asking the model to parse them out of a first message, and it
+ * costs no turn.
  */
 
 const STORAGE_KEY = "console.sessionId";
+const IDENTITY_KEY = "console.participant";
+
+export type Identity = { name: string; role: string };
 
 export type ChatApi = ChatState & {
   connected: boolean;
   send: (text: string) => Promise<void>;
   respond: (requestId: string, approved: boolean) => Promise<void>;
   interrupt: () => Promise<void>;
-  startNew: () => Promise<void>;
+  /** Start a conversation as this person. Also used to begin the first one. */
+  startNew: (who: Identity) => Promise<void>;
+  /** The name and role this browser last used, so a returning client is not re-asked. */
+  knownIdentity: Identity | null;
+  /** True once we know there is no conversation to attach to and none started. */
+  needsIdentity: boolean;
   busy: boolean;
 };
+
+function readIdentity(): Identity | null {
+  try {
+    const raw = window.localStorage.getItem(IDENTITY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Identity>;
+    if (!parsed.name) return null;
+    return { name: parsed.name, role: parsed.role ?? "" };
+  } catch {
+    return null;
+  }
+}
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/agent${path}`, {
@@ -45,14 +71,17 @@ export function useAgentStream(): ChatApi {
   const [state, dispatch] = useReducer(reduce, initialState);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [needsIdentity, setNeedsIdentity] = useState(false);
+  const [knownIdentity, setKnownIdentity] = useState<Identity | null>(null);
   const sourceRef = useRef<EventSource | null>(null);
 
-  // Resolve which session to attach to: the stored one if the server still has
-  // it, otherwise a fresh one.
+  // Rejoin the stored conversation if the server still has it. If it does not,
+  // wait: a session is only created once someone has said who they are.
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
+      if (!cancelled) setKnownIdentity(readIdentity());
       const stored = window.localStorage.getItem(STORAGE_KEY);
       if (stored) {
         try {
@@ -62,16 +91,10 @@ export function useAgentStream(): ChatApi {
             return;
           }
         } catch {
-          // Agent down. Fall through and try to create; the error surfaces there.
+          // Agent down. The identity form surfaces the error on first send.
         }
       }
-      try {
-        const { sessionId: id } = await api<{ sessionId: string }>("/session", {});
-        window.localStorage.setItem(STORAGE_KEY, id);
-        if (!cancelled) setSessionId(id);
-      } catch {
-        if (!cancelled) setConnected(false);
-      }
+      if (!cancelled) setNeedsIdentity(true);
     })();
 
     return () => {
@@ -123,9 +146,13 @@ export function useAgentStream(): ChatApi {
     await api(`/session/${sessionId}/interrupt`, {});
   }, [sessionId]);
 
-  const startNew = useCallback(async () => {
-    const { sessionId: id } = await api<{ sessionId: string }>("/session", {});
+  const startNew = useCallback(async (who: Identity) => {
+    const identity = { name: who.name.trim(), role: who.role.trim() };
+    const { sessionId: id } = await api<{ sessionId: string }>("/session", identity);
     window.localStorage.setItem(STORAGE_KEY, id);
+    window.localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
+    setKnownIdentity(identity);
+    setNeedsIdentity(false);
     sourceRef.current?.close();
     // No reset needed: the new session's snapshot carries a different
     // sessionId, and the reducer clears the transcript on that.
@@ -140,6 +167,8 @@ export function useAgentStream(): ChatApi {
     respond,
     interrupt,
     startNew,
+    knownIdentity,
+    needsIdentity,
     busy: state.phase === "running" || state.phase === "awaiting_approval",
   };
 }

@@ -66,6 +66,19 @@ export function Transcript({ turns, onRespond }: Props) {
             case "approval":
               return <ApprovalCard key={turn.id} turn={turn} onRespond={onRespond} />;
 
+            // Shown rather than swallowed: a client who watches the console
+            // change the subject deserves to know it hit a wall, and which one.
+            case "refused":
+              return (
+                <div
+                  key={turn.id}
+                  className="max-w-[85%] rounded-md border-2 border-dashed border-neutral-300 px-4 py-3"
+                >
+                  <p className="micro-label mb-1">Not allowed here: {turn.toolName}</p>
+                  <p className="text-small text-neutral-600">{turn.reason}</p>
+                </div>
+              );
+
             case "skill":
               return (
                 <div key={turn.id} className="flex items-center gap-3 py-1">

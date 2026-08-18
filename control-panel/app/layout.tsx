@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 
 const NAV = [
   { href: "/", label: "Overview" },
-  { href: "/chat", label: "Assistant" },
+  { href: "/chat", label: "Strategy" },
   { href: "/cmo", label: "Briefing" },
 ];
 

@@ -34,6 +34,10 @@ export type ConsoleEvent =
       skills?: string[];
       /** Cumulative spend for this session, in USD. */
       costUsd: number;
+      /** Where this conversation is being recorded, repo-relative. */
+      transcriptPath?: string;
+      /** Who the console believes it is talking to, from POST /session. */
+      participant?: { name: string; role: string };
     }
   /**
    * Emitted once the SDK reports what it actually loaded. The snapshot a client
@@ -50,6 +54,17 @@ export type ConsoleEvent =
       costUsd: number;
       turns: number;
       durationMs: number;
+      /**
+       * Token counts behind the dollar figure, summed across every model the
+       * run used. Shown beside the cost so a client can see what the estimate
+       * is made of rather than being handed a bare number.
+       */
+      tokens?: {
+        input: number;
+        output: number;
+        cacheRead: number;
+        cacheWrite: number;
+      };
     }
   | { type: "RUN_ERROR"; seq: number; runId: string; message: string }
 
@@ -105,6 +120,18 @@ export type ConsoleEvent =
       seq: number;
       requestId: string;
       approved: boolean;
+    }
+  /**
+   * A tool call was refused without ever reaching the client: either the policy
+   * denied it outright or the auto classifier declined it. Surfaced so a
+   * participant sees that the console tried something and could not, rather
+   * than watching it silently skip.
+   */
+  | {
+      type: "PERMISSION_DENIED";
+      seq: number;
+      toolName: string;
+      reason: string;
     }
 
   // ---- progress ----------------------------------------------------------

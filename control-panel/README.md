@@ -5,10 +5,16 @@ marketing site); completely separate trust boundary, local-first, no public depl
 name, slug and website are read from `company_specification.md` frontmatter at runtime
 (env overrides: `COMPANY_SLUG`, `COMPANY_WEBSITE`, `MKT_AGENTS_ROOT`).
 
-**The dashboard only displays status. All interaction, analysis and execution happen in Cline
-sessions** — the `/cmo` skill advises on next steps from the same artifacts and targets shown
-here, and the other skills do the work. There is no chat, no agent, no run queue and no
-approval flow in this app, and it makes no LLM calls.
+**The dashboard itself only displays status and makes no LLM calls.** Analysis and execution
+happen in Cline sessions; the `/cmo` skill advises on next steps from the same artifacts and
+targets shown here, and the other skills do the work.
+
+`/chat` is the one conversation this app hosts, and it is narrow on purpose: the strategy, read
+only. It reaches the `strategy` skill and no other, and it cannot change a file. What it does
+produce is one transcript per conversation, written by the server rather than the model, which the
+next `/strategy` run reads and argues through. It talks to a sibling process, `agent/`, the only
+thing here that holds an API key; the Next.js app you're reading about below never does. See
+`docs/console-guide.md` for how to use it and `docs/deployment-hetzner.md` for production.
 
 - **Latest CMO briefing**: an executive summary of the newest briefing the cmo skill wrote
   (flag counts, the status table, the top recommended actions), parsed deterministically
@@ -49,16 +55,46 @@ npm run dev                # http://localhost:3100
 Set `CONTROL_PANEL_TOKEN` to require `Authorization: Bearer <token>` on the one mutating
 route (`POST /api/sync`) for non-localhost hosts.
 
+`/chat` needs the agent process as well, in its own terminal:
+
+```bash
+cd agent
+npm install                # its own node_modules; not a workspace of the app
+npm run dev                # http://127.0.0.1:8787, loopback only
+```
+
+It reads `ANTHROPIC_API_KEY` from the repo-root `.env` at startup. The dashboard pages work
+without it; only `/chat` does not.
+
+The third piece is a scheduled job, not a process. Once an hour it collapses the finished
+conversations into one commit and pushes it to the remote's `new-chat` branch, where the operator
+merges it before the next `/strategy` run:
+
+```bash
+cd agent
+npm run collect -- --dry-run   # list what would be published
+npm run collect                # collapse and push
+```
+
+It needs no API key and makes no model calls.
+
 ## How it fits together
 
 ```
 app/            overview page, /cmo briefing viewer, /artifacts/[id] and /kpis/[key]
-                drill-downs, API routes (dashboard, sync)
+                drill-downs, /chat page, API routes (dashboard, sync, agent proxy)
 server/state/   read services: kpis, metrics, artifactStatus, artifactDetails,
                 briefing (cmo briefing parser), targetsFile
 server/skills/  artifacts.ts (geo-audit -> metrics parser) + import.ts (the sync)
 server/db/      Drizzle schema, client (WAL), migrate + seed scripts
-components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd
+server/agentOrigin.ts   where the sibling agent process is reachable (loopback only)
+components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd, chat/*
+agent/          standalone service: runs the Claude Agent SDK, the only process
+                with an API key. Never imported by the Next.js app.
+  permissions.ts  the PreToolUse hook: what the chat may and may not do
+  transcript.ts   writes the one file the chat produces
+  git.ts          commits it with plumbing only, never moving the working tree
+  collect-chats.ts  the hourly collector (no API key, no model calls)
 ```
 
 All drill-downs are read-only and derived from the artifacts on each request; no schema change

@@ -1,10 +1,10 @@
 import http from "node:http";
 import { loadEnv, PORT, REPO_ROOT } from "./config.ts";
 import {
-  busySessionId,
   createSession,
   getSession,
   listSessions,
+  runningSessionIds,
   type Session,
 } from "./session.ts";
 
@@ -100,8 +100,11 @@ function withSession(
 
 // ---- routes --------------------------------------------------------------
 
+// Reachable from the browser through the console's proxy, so it says whether
+// the service is up and nothing else. The absolute repo path it used to return
+// is exactly what redact.ts exists to keep off the wire.
 route("GET", "/health", (_req, res) => {
-  json(res, 200, { ok: true, repoRoot: REPO_ROOT, sessions: listSessions().length });
+  json(res, 200, { ok: true, sessions: listSessions().length });
 });
 
 route("GET", "/sessions", (_req, res) => {
@@ -113,29 +116,38 @@ route("GET", "/sessions", (_req, res) => {
       costUsd: s.costUsd,
       createdAt: s.createdAt,
       viewers: s.viewerCount,
+      participant: s.participant,
+      transcriptPath: s.transcriptPath,
     })),
-    busy: busySessionId(),
+    running: runningSessionIds(),
   });
 });
 
+/**
+ * Start a conversation.
+ *
+ * The name and role are collected by the browser before the first message and
+ * go straight into the transcript's frontmatter, so the next strategy session
+ * knows whose view it is weighing. Asking the model to extract them from free
+ * text would spend a turn and get it wrong sometimes.
+ *
+ * There is no `model` in this body any more. The lane is pinned to Sonnet 5 at
+ * medium effort in config.ts, and a client is not the right person to choose
+ * someone else's spend level.
+ */
 route("POST", "/session", async (req, res) => {
-  const body = await readJson<{ model?: string }>(req);
-  const s = createSession(body.model);
-  json(res, 200, { sessionId: s.id });
+  const body = await readJson<{ name?: string; role?: string }>(req);
+  const s = createSession({ name: body.name, role: body.role });
+  json(res, 200, { sessionId: s.id, transcriptPath: s.transcriptPath });
 });
 
 route("POST", "/session/:id/message", async (req, res, params) => {
   const s = withSession(res, params);
   if (!s) return;
 
-  const busy = busySessionId();
-  if (busy && busy !== s.id) {
-    json(res, 409, {
-      error: "busy",
-      message: "Something else is running right now. Only one job runs at a time so they cannot trip over each other.",
-    });
-    return;
-  }
+  // Serialised per conversation, not across the service: colleagues talking at
+  // the same time is the normal case, and nothing a conversation does can
+  // collide with another one now that none of them can write.
   if (s.phase === "running" || s.phase === "awaiting_approval") {
     json(res, 409, { error: "busy", message: "Still working on the last message." });
     return;

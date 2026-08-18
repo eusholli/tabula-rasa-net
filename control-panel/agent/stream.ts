@@ -68,6 +68,19 @@ export class MessageTranslator {
       this.skills = this.enabledSkills.length ? this.enabledSkills : (msg.skills ?? []);
       return [{ type: "SESSION_INFO", model: msg.model, skills: this.skills }];
     }
+
+    // A refusal the auto classifier settled, so the participant was never asked.
+    // Hook denials do not arrive here (sdk.d.ts is explicit that they resolve
+    // before this fires); the session emits those itself from the hook.
+    if (msg.subtype === "permission_denied") {
+      return [
+        {
+          type: "PERMISSION_DENIED",
+          toolName: msg.tool_name,
+          reason: redactPaths(msg.decision_reason ?? msg.message),
+        },
+      ];
+    }
     return [];
   }
 

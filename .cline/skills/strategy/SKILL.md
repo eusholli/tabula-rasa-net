@@ -64,6 +64,19 @@ line of `strategy.md` exists because you and the user debated it *this session*.
      quarterly refresh). Scope the work to that; never re-open everything by default. Then run only
      the implicated phases, and re-run Phase 7's gate at the end.
 4. **Open the interview archive** (below) — every session writes one.
+5. **Ingest console interviews.** Read every file under
+   `research/<slug>/strategy/interviews/console/` whose frontmatter says `status: pending-ingest`.
+   These are conversations colleagues had with the client console: verbatim, written by the server,
+   and structurally incapable of having changed any company file (the console has no write tool).
+   For each one, summarize into *this* session's archive entry: who said it and in what role, which
+   phase each point implicates, and which points are genuinely new against the spec's evidence
+   rather than restatements of it. Take nothing on trust — internal opinion is `[Assumption]` until
+   it is sourced, whoever said it. Offer each transcript's `## References offered` URLs to
+   `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> …` for the research vault, and
+   append any that become cited evidence to the **spec's** Source Ledger before citing them (rule 1
+   of the evidence/decision split). Then set each file's frontmatter to `status: ingested` with the
+   date, and carry the list into Phase 8's handoff. If a point is worth re-litigating, it becomes
+   part of the session's scope in step 3 above.
 
 ## Interview archive — the session record
 
@@ -85,6 +98,22 @@ paraphrase.
   reasoning as geo-audit's `citation-report.json`); `strategy.md` is the gated artifact.
 - **Revisit sessions read the archive before Phase 1**, so a re-litigation starts from what was
   actually said, not from a summary of a summary.
+
+### Console interviews — the same archive, written by the server
+
+`research/<slug>/strategy/interviews/console/<date>-<time>-<session>.md` holds conversations
+colleagues had with the client console (`control-panel/`), one file per conversation, named for the
+session id that produced it so two people talking at once can never collide. The console writes
+them itself, turn by turn, and commits each one on its own git branch; an hourly collector
+collapses those onto the remote `new-chat` branch, which the operator merges before running this
+skill. Same doctrine as the archive above: verbatim, not `verify`-gated, company data under
+`research/<slug>/`.
+
+Two differences worth holding on to. The participant is usually not the operator, so the
+frontmatter records their name and role and Phase 0 step 5 weighs the point accordingly. And the
+console cannot write anything, so a transcript is a proposal, never a change: nothing in that
+directory has touched `strategy.md` or the spec, and every point in it still has to earn its place
+through this interview.
 
 ## Phase 1 — Evidence briefing (the challenge baseline)
 
@@ -234,14 +263,19 @@ last_reviewed: <date>
    should not contradict the committed decision, but edits to it happen with the user's explicit
    assent (company-spec's rule), typically in the next `company-spec` session or immediately if
    the user asks.
-2. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
+2. **Console report.** For every transcript ingested at Phase 0 step 5, say what happened to it:
+   which points were adopted into a decision, which were deferred and what evidence would settle
+   them, which were declined and why, and which URLs went to the wiki or the spec's ledger. Name
+   the participant. Someone who spent twenty minutes arguing with the console should be able to
+   read one paragraph and see where their argument landed, including when the answer is no.
+3. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
    `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets. Note the
    two review gates that close the loop on this session's output: `content-review` gates the
    `strategy.md` and `research/` changes before any commit (plain-language approve-then-commit,
    with `verify` status as a flag), and `website-review` gates the `website/` output that
    `website-builder` realizes from §2–§4. If Phase 0's Retire check flagged the spec as stale,
    repeat that flag here so it isn't lost between sessions.
-3. Summarize what changed and end every session, verbatim:
+4. Summarize what changed and end every session, verbatim:
 
 > "Are you happy to finalize this version, or would you like to continue the interview and research
 > loop to refine it further?"
@@ -252,7 +286,8 @@ last_reviewed: <date>
 
 Tell the user concretely: which framework stage was worked, which decisions were committed vs.
 left open (with their falsifiers), which contradictions with the spec surfaced and how they were
-resolved, whether `verify` passed, which review gate runs next (`content-review` before
+resolved, which console transcripts were ingested and what became of each, whether `verify`
+passed, which review gate runs next (`content-review` before
 committing the strategy and research output, `website-review` once `website-builder` has changed
 the site), and what the next session should re-litigate. Never report a
 section as "done" that the user hasn't actually debated.

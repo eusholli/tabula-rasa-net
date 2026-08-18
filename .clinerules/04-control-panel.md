@@ -9,9 +9,17 @@ Same Next.js warning as `website/`: the pinned Next 16 has breaking changes vers
 Read `control-panel/node_modules/next/dist/docs/` (or `website/node_modules/next/dist/docs/`, same
 version) before writing Next code. Heed deprecation notices.
 
-The control panel is a **read-only status dashboard**. All interaction, analysis and execution
-happen in Cline sessions; the `/cmo` skill is the advisory layer. Do not reintroduce a chat, an
-agent loop, a run queue or an approval flow here without an explicit user decision.
+The control panel's Next.js app is a **read-only status dashboard that never holds a secret or
+calls an LLM itself**. The console adds one deliberate, isolated exception: `control-panel/agent/`
+is a separate process running the Claude Agent SDK, reachable from the browser only through the
+Next.js app's proxy route (`app/api/agent/[...path]/route.ts`) to `http://127.0.0.1:8787`. It is
+the only thing in this app that holds `ANTHROPIC_API_KEY`, is never reachable from outside the
+host, and the Next.js app itself never imports it or any provider SDK. Do not reintroduce a run
+queue or bypass this split (e.g. giving the Next.js app its own API key, or exposing the agent's
+port) without an explicit user decision. A third piece, `agent/collect-chats.ts`, runs hourly on
+the host rather than as a service: it collapses the conversation transcripts onto a `new-chat`
+branch for the operator to merge. It holds no API key and makes no model calls. See
+`docs/console-guide.md` and `docs/deployment-hetzner.md` for how it's used and deployed.
 
 Architecture invariants (do not undo):
 
@@ -27,8 +35,33 @@ Architecture invariants (do not undo):
    advised flags are identical by construction. Never hardcode targets or bands in app code
    (the fallbacks in `server/state/targetsFile.ts` and the seed exist only to keep a fresh
    template bootable).
-4. **No LLM calls, no secrets.** The panel needs no API keys. Do not add a dependency on the
-   repo-root `.env` or on any provider SDK.
+4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
+   dependency on the repo-root `.env` or on any provider SDK. This holds precisely because the
+   sibling `agent/` process is the one place that does both, isolated behind loopback and the
+   proxy route. The invariant is about the console app, not a claim that no process in this
+   directory ever touches an LLM.
+5. **The chat reads the repo and writes exactly one file.** That file is the transcript of the
+   conversation, under `research/<slug>/strategy/interviews/console/`, and the server writes it —
+   `agent/transcript.ts` — never the model. `agent/permissions.ts` denies `Write`, `Edit`,
+   `NotebookEdit`, every `git` call and every mutating shell command in a `PreToolUse` hook, which
+   resolves before any permission mode can soften it. Several colleagues talk to the console at
+   once from different machines; a model editing `strategy.md` or `company_specification.md` from
+   one of those sessions would be both a correctness risk and a guaranteed merge conflict. The
+   conversation's points reach the documents through `strategy` Phase 0, argued and adopted or
+   declined there, never by direct edit.
+6. **Never `git checkout` in the agent's cwd.** It is one working tree shared by the dashboard
+   sync, the operator's own session and every live conversation. `agent/git.ts` and
+   `agent/collect-chats.ts` build commits with plumbing against a private `GIT_INDEX_FILE`
+   (`hash-object` → `read-tree` → `update-index` → `write-tree` → `commit-tree` → `update-ref`),
+   so `HEAD`, the working tree and the operator's index never move. Anything added later does the
+   same.
+7. **`permissionMode: "auto"`, never `bypassPermissions`.** The console runs the model classifier
+   rather than the shipped `"default"`, deliberately: invariant 5 makes the destructive surface
+   empty, so the remaining decisions are ones a client cannot meaningfully judge, and a prompt
+   they cannot judge is an interruption rather than a control. `canUseTool` stays wired as the
+   escalation surface for whatever the classifier declines to settle; a card appearing often is a
+   signal to move the case into the hook, not to widen the mode. `bypassPermissions` disables the
+   hook layer as well and is never used here.
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "../node_modules/.bin/tsx watch server.ts",
     "start": "../node_modules/.bin/tsx server.ts",
+    "collect": "../node_modules/.bin/tsx collect-chats.ts",
     "test": "../node_modules/.bin/tsx permissions.test.ts",
     "typecheck": "../node_modules/.bin/tsc --noEmit -p ."
   },

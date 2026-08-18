@@ -4,16 +4,19 @@ import fs from "node:fs";
 import {
   query,
   type CanUseTool,
+  type EffortLevel,
   type HookCallback,
+  type ModelUsage,
   type Query,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { DEFAULT_MODEL, MAX_HISTORY_EVENTS, REPO_ROOT } from "./config.ts";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, MAX_HISTORY_EVENTS, REPO_ROOT } from "./config.ts";
 import type { ConsoleEvent, SessionPhase } from "./events.ts";
 import { isHistorical } from "./events.ts";
 import { decide } from "./permissions.ts";
 import { redactPaths, redactValue } from "./redact.ts";
 import { MessageTranslator, type EmittedEvent } from "./stream.ts";
+import { Transcript, type Participant } from "./transcript.ts";
 
 /**
  * A conversation with the agent, owned by the server rather than the browser.
@@ -26,6 +29,11 @@ import { MessageTranslator, type EmittedEvent } from "./stream.ts";
  * input queue — rather than a fresh `resume` per turn. A strategy interview is
  * one conversation in which the agent asks and waits, and that maps directly
  * onto a query whose input iterable has not yet produced its next message.
+ *
+ * The session also owns the record. Every turn, both sides of it, goes to a
+ * `Transcript` that writes one file and commits it on a ref named for this
+ * session. The model is not involved in that and has no write tool to be
+ * involved with: the conversation is captured whatever it says or forgets.
  */
 
 /** A queue that reads as an async iterable, so it can be handed to `query()` as the prompt. */
@@ -73,19 +81,41 @@ export class Session {
   private subscribers = new Set<Subscriber>();
   private pending = new Map<string, (approved: boolean) => void>();
   private input = new InputQueue<SDKUserMessage>();
-  /** The repo's own skills, resolved once so the console and the SDK agree. */
-  private enabledSkills = discoverProjectSkills();
+  /**
+   * One skill, not thirteen. The console is the strategy conversation, and a
+   * client who wanted a website build or a geo audit would be asking for a job
+   * this lane cannot run anyway now that it cannot write.
+   *
+   * The SDK is explicit that `skills` is a context filter rather than a sandbox
+   * (sdk.d.ts): the other twelve stay on disk and are readable. permissions.ts
+   * is the guarantee; this is the focus.
+   */
+  private readonly enabledSkills = ["strategy"];
   private translator = new MessageTranslator(this.enabledSkills);
   private q: Query | null = null;
   private pump: Promise<void> | null = null;
+  private readonly transcript: Transcript;
+  /** Assistant text accumulating per message id, flushed to the transcript at end of block. */
+  private openText = new Map<string, string>();
 
   phase: SessionPhase = "idle";
   costUsd = 0;
   turns = 0;
   title = "New conversation";
 
-  /** Session-level model override, so the operator can raise strategy work to Opus. */
-  constructor(private readonly model: string = DEFAULT_MODEL) {}
+  constructor(participant?: Partial<Participant>) {
+    this.transcript = new Transcript(this.id, this.createdAt, DEFAULT_MODEL, DEFAULT_EFFORT);
+    if (participant) this.transcript.setParticipant(participant);
+  }
+
+  /** Where this conversation is being written, repo-relative. Shown to the client. */
+  get transcriptPath(): string {
+    return this.transcript.relPath;
+  }
+
+  get participant(): Participant {
+    return this.transcript.who;
+  }
 
   // ---- event plumbing ----------------------------------------------------
 
@@ -124,9 +154,11 @@ export class Session {
       sessionId: this.id,
       phase: this.phase,
       history: this.history.filter((e) => e.seq > sinceSeq),
-      model: this.translator.model ?? this.model,
+      model: this.translator.model ?? DEFAULT_MODEL,
       skills: this.translator.skills ?? this.enabledSkills,
       costUsd: this.costUsd,
+      transcriptPath: this.transcript.relPath,
+      participant: this.transcript.who,
     };
     fn(snapshot);
     this.subscribers.add(fn);
@@ -159,16 +191,22 @@ export class Session {
     const permissionDecision =
       decision.kind === "allow" ? "allow" : decision.kind === "deny" ? "deny" : "ask";
 
+    // The SDK's own permission_denied message does not fire for hook denials
+    // (they resolve before that path runs), so the refusal is announced here or
+    // not at all. A participant should see the console hit a wall rather than
+    // watch it quietly change the subject.
+    if (decision.kind === "deny") {
+      const reason = redactPaths(decision.reason);
+      this.emit({ type: "PERMISSION_DENIED", toolName: input.tool_name, reason });
+      this.transcript.recordRefusal(input.tool_name, reason);
+    }
+
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision,
         permissionDecisionReason:
-          decision.kind === "allow"
-            ? "Routine work inside the project."
-            : decision.kind === "deny"
-              ? decision.reason
-              : decision.reason,
+          decision.kind === "allow" ? "Reading the project, which the console may do." : decision.reason,
       },
     };
   };
@@ -229,6 +267,7 @@ export class Session {
     }
 
     this.emit({ type: "USER_MESSAGE", text, at: new Date().toISOString() });
+    this.transcript.recordParticipant(text);
 
     const message: SDKUserMessage = {
       type: "user",
@@ -264,20 +303,33 @@ export class Session {
         // a client's session — measured: adding 'user' pulled 16 personal
         // skills into the client's skill list alongside the repo's own.
         settingSources: ["project"],
-        // The repo's skills, named explicitly rather than 'all'. Same result on
-        // a clean box, but deterministic on a developer machine, and it keeps a
-        // stray skill in a parent directory out of a client conversation.
+        // Named explicitly rather than 'all', so a stray skill in a parent
+        // directory can never appear in a client conversation.
         skills: this.enabledSkills,
         systemPrompt: consoleMode
           ? { type: "preset", preset: "claude_code", append: consoleMode }
           : { type: "preset", preset: "claude_code" },
-        // Never bypassPermissions. canUseTool is the gate.
-        permissionMode: "default",
+        /**
+         * 'auto' hands whatever the hook left as 'ask' to a model classifier
+         * instead of to the browser. That is a deliberate loosening of the
+         * 'default' this shipped with, and it is safe here only because the
+         * hook denies every write, every git call and every path out of the
+         * repo before the classifier is consulted: the widest thing the
+         * classifier can approve is a read.
+         *
+         * The point is the client's experience. A participant asked to approve
+         * `stat strategy.md` learns nothing and cannot judge it; an approval
+         * card should mean a real decision. Never bypassPermissions, which
+         * would skip the hook's escalation path as well.
+         */
+        permissionMode: "auto",
         canUseTool: this.canUseTool,
         hooks: { PreToolUse: [{ hooks: [this.preToolUse] }] },
         includePartialMessages: true,
         persistSession: true,
-        model: this.model,
+        // Pinned, not chosen per session. See config.ts.
+        model: DEFAULT_MODEL,
+        effort: DEFAULT_EFFORT as EffortLevel,
         stderr: (d) => process.stderr.write(`[sdk] ${d}`),
       },
     });
@@ -289,17 +341,29 @@ export class Session {
     if (!this.q) return;
     try {
       for await (const msg of this.q) {
-        for (const e of this.translator.translate(msg)) this.emit(e);
+        for (const e of this.translator.translate(msg)) {
+          this.captureAssistantText(e);
+          this.emit(e);
+        }
 
         if (msg.type === "result") {
-          this.costUsd += msg.total_cost_usd ?? 0;
-          this.turns += msg.num_turns ?? 0;
+          /**
+           * Assignment, not `+=`. `total_cost_usd` is documented as the running
+           * total for the whole `query()` call, and a streaming-input session
+           * like this one is a single call, so every result carries the sum so
+           * far. Adding them showed roughly N(N+1)/2 turn-costs: three times the
+           * real figure by turn five, ten times by turn twenty. `num_turns` is
+           * cumulative in the same way.
+           */
+          this.costUsd = msg.total_cost_usd ?? this.costUsd;
+          this.turns = msg.num_turns ?? this.turns;
           this.emit({
             type: "RUN_FINISHED",
             runId: this.currentRunId ?? "unknown",
             costUsd: this.costUsd,
-            turns: msg.num_turns ?? 0,
+            turns: this.turns,
             durationMs: Date.now() - this.runStartedAt,
+            tokens: sumUsage(msg.modelUsage),
           });
           this.setPhase("idle");
         }
@@ -311,6 +375,30 @@ export class Session {
         message: (err as Error).message,
       });
       this.setPhase("error");
+    }
+  }
+
+  /**
+   * Reassemble the console's own words for the record.
+   *
+   * The text the client reads arrives as deltas, so the transcript is built
+   * from the same stream rather than from a second copy of the message. A block
+   * is written when it closes, which is also when the client has finished
+   * reading it.
+   */
+  private captureAssistantText(e: EmittedEvent): void {
+    if (e.type === "TEXT_MESSAGE_START") {
+      this.openText.set(e.messageId, "");
+      return;
+    }
+    if (e.type === "TEXT_MESSAGE_CONTENT") {
+      this.openText.set(e.messageId, (this.openText.get(e.messageId) ?? "") + e.delta);
+      return;
+    }
+    if (e.type === "TEXT_MESSAGE_END") {
+      const text = this.openText.get(e.messageId);
+      this.openText.delete(e.messageId);
+      if (text) this.transcript.recordConsole(text);
     }
   }
 
@@ -329,29 +417,39 @@ export class Session {
     this.input.close();
     await this.q?.interrupt().catch(() => {});
     await this.pump?.catch(() => {});
+    await this.transcript.settle();
     this.subscribers.clear();
   }
 }
 
 /**
- * The skills this repo ships, read from the tracked `.claude/skills/` symlink
- * registry. Read at runtime rather than listed here, so the file promotes to
- * the template and to any instance without edits.
+ * Tokens behind the cost, across every model a run touched.
+ *
+ * `usage` is the tempting field and the wrong one: the SDK marks it main-agent
+ * only and per-turn, while `modelUsage` covers the same calls the cost figure
+ * does. Reading a different denominator than the numerator would produce a
+ * token count that quietly disagrees with the dollars beside it.
  */
-function discoverProjectSkills(): string[] {
-  const dir = path.join(REPO_ROOT, ".claude", "skills");
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() || e.isSymbolicLink())
-    .map((e) => e.name)
-    .filter((name) => fs.existsSync(path.join(dir, name, "SKILL.md")))
-    .sort();
+function sumUsage(
+  modelUsage: Record<string, ModelUsage> | undefined,
+): { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined {
+  if (!modelUsage) return undefined;
+  const total = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const u of Object.values(modelUsage)) {
+    total.input += u.inputTokens ?? 0;
+    total.output += u.outputTokens ?? 0;
+    total.cacheRead += u.cacheReadInputTokens ?? 0;
+    total.cacheWrite += u.cacheCreationInputTokens ?? 0;
+  }
+  return total;
 }
 
 /**
- * The one place skills adapt to the console. Appended to the system prompt so
- * the thirteen SKILL.md files stay untouched.
+ * The console's mandate, appended to the preset system prompt.
+ *
+ * It lives in the repo rather than in this file so it is reviewed as writing,
+ * alongside the skills it constrains, and so the strategy SKILL.md stays
+ * untouched by console concerns.
  */
 function loadConsoleMode(): string | null {
   const p = path.join(REPO_ROOT, ".cline", "shared", "references", "console-mode.md");
@@ -363,8 +461,8 @@ function loadConsoleMode(): string | null {
 
 const sessions = new Map<string, Session>();
 
-export function createSession(model?: string): Session {
-  const s = new Session(model);
+export function createSession(participant?: Partial<Participant>): Session {
+  const s = new Session(participant);
   sessions.set(s.id, s);
   return s;
 }
@@ -378,12 +476,17 @@ export function listSessions(): Session[] {
 }
 
 /**
- * One active run at a time across the whole repo. Two runs against one working
- * tree corrupt each other, and no client-facing feature is worth that.
+ * Which conversations are mid-run, for the operator's session list.
+ *
+ * This used to be a lock: one run at a time across the whole repo, because two
+ * runs against one working tree corrupt each other. Nothing running here can
+ * touch the working tree any more — no write tool, no shell that mutates, and
+ * transcript commits are built through a private index — so several colleagues
+ * can now think out loud at the same time, which is the point of the console.
+ * The only remaining serialisation is per conversation, in server.ts.
  */
-export function busySessionId(): string | null {
-  for (const s of sessions.values()) {
-    if (s.phase === "running" || s.phase === "awaiting_approval") return s.id;
-  }
-  return null;
+export function runningSessionIds(): string[] {
+  return [...sessions.values()]
+    .filter((s) => s.phase === "running" || s.phase === "awaiting_approval")
+    .map((s) => s.id);
 }

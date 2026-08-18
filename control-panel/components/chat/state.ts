@@ -38,15 +38,22 @@ export type Turn =
       /** undefined while the client has not answered yet. */
       approved?: boolean;
     }
-  | { kind: "skill"; id: string; skill: string };
+  | { kind: "skill"; id: string; skill: string }
+  /** Something the console tried and was refused. Shown, never hidden. */
+  | { kind: "refused"; id: string; toolName: string; reason: string };
 
 export type ChatState = {
   sessionId: string | null;
   phase: SessionPhase;
   turns: Turn[];
   costUsd: number;
+  /** Token counts behind the cost, so the figure is legible rather than magic. */
+  tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
   model?: string;
   skills: string[];
+  /** Where this conversation is being recorded, repo-relative. */
+  transcriptPath?: string;
+  participant?: { name: string; role: string };
   /** The approval blocking the run, if any. Drives the action bar. */
   pending: Extract<Turn, { kind: "approval" }> | null;
   lastSeq: number;
@@ -89,6 +96,9 @@ export function reduce(state: ChatState, event: ConsoleEvent): ChatState {
         costUsd: event.costUsd,
         model: event.model,
         skills: event.skills ?? [],
+        transcriptPath: event.transcriptPath,
+        participant: event.participant,
+        tokens: sameSession ? state.tokens : undefined,
         lastSeq: event.seq,
         turns: sameSession ? state.turns : [],
         pending: sameSession ? state.pending : null,
@@ -112,6 +122,7 @@ export function reduce(state: ChatState, event: ConsoleEvent): ChatState {
         ...s,
         phase: "idle",
         costUsd: event.costUsd,
+        tokens: event.tokens ?? s.tokens,
         // A run cannot end with an approval still open.
         pending: null,
         turns: s.turns.map((t) =>
@@ -202,6 +213,15 @@ export function reduce(state: ChatState, event: ConsoleEvent): ChatState {
         turns: patch(s.turns, event.requestId, (t) =>
           t.kind === "approval" ? { ...t, approved: event.approved } : t,
         ),
+      };
+
+    case "PERMISSION_DENIED":
+      return {
+        ...s,
+        turns: [
+          ...s.turns,
+          { kind: "refused", id: `d${event.seq}`, toolName: event.toolName, reason: event.reason },
+        ],
       };
 
     case "SKILL_STARTED":

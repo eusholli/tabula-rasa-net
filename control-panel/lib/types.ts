@@ -5,7 +5,7 @@ export interface Kpi {
   display: string;
   value: number;
   unit?: string;
-  flag: "on_track" | "watch" | "alert" | "target_met";
+  flag: "on_track" | "watch" | "alert" | "target_met" | "no_target";
   target?: number;
   capturedAt?: string;
 }
@@ -20,7 +20,7 @@ export interface ArtifactStatus {
   name: string;
   updatedAt: string | null;
   ageDays: number | null;
-  flag: "on_track" | "watch" | "alert" | "target_met";
+  flag: "on_track" | "watch" | "alert" | "target_met" | "no_target";
   details: ArtifactDetail[];
 }
 

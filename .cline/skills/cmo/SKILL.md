@@ -1,6 +1,6 @@
 ---
 name: cmo
-description: Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work.
+description: Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update).
 compatibility: "Requires uv (Python 3.11+). Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli
@@ -79,6 +79,9 @@ For every target in `kpi-targets.json`, compute the flag exactly as the control 
 - **target_met** when the latest value meets the target in the given direction
 - **watch** when the relative gap to target is at most `watchBand` (0.15)
 - **alert** otherwise
+- **no_target** when a metric exists but `kpi-targets.json` defines no target for it. Report it
+  as a definition gap and propose a target; never read it as "on track", and never propose work
+  to move a number that nothing has agreed a goal for.
 
 The latest values come from the same artifacts the panel imports (`citation-report.json` rates
 per engine and overall, brand mention rate). Spec/strategy freshness uses the shared band:

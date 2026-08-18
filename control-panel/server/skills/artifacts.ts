@@ -12,6 +12,30 @@ interface CitationRow {
   brand_mentioned?: boolean;
 }
 
+// Headline rates window to the trailing 3 runs (a "run" = a distinct sweep date),
+// not the whole append-only log — see day-1000 plan step 1. An all-time average
+// over N runs can only move by 1/N per sweep, so it stops telling the CMO whether
+// recent work is landing. The full log stays intact for run_audit.py's own
+// per-query trend detection, which already windows correctly and is untouched.
+const TRAILING_RUNS = 3;
+
+// Bumps whenever the aggregation formula changes (not the source file). The
+// mtime+size signature below only detects a changed citation-report.json, so a
+// formula change alone would leave the stale all-time value in the projection
+// until the next real sweep. Gating on both means a formula change self-heals
+// on the very next sync with no manual data/control.db deletion required.
+const FORMULA_VERSION = 2;
+
+function runDate(ts: string): string {
+  return ts.slice(0, 10);
+}
+
+function trailingWindowRows(rows: CitationRow[]): CitationRow[] {
+  const dates = [...new Set(rows.map((r) => runDate(r.timestamp)))].sort();
+  const window = new Set(dates.slice(-TRAILING_RUNS));
+  return rows.filter((r) => window.has(runDate(r.timestamp)));
+}
+
 // File-signature gate: re-import only when the artifact changed since the last
 // import. The signature rides in every metric row's meta, so the check is a
 // lookup, not a parse. This is what makes frequent syncs cheap and safe.
@@ -22,8 +46,16 @@ function signature(file: string): { mtimeMs: number; size: number } {
 
 function alreadyImported(sig: { mtimeMs: number; size: number }): boolean {
   const latest = latestMetrics("geo.").find((m) => m.key === "geo.citation_rate.overall");
-  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
-  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
+  const meta = (latest?.meta ?? {}) as {
+    sourceMtimeMs?: number;
+    sourceSize?: number;
+    formulaVersion?: number;
+  };
+  return (
+    meta.sourceMtimeMs === sig.mtimeMs &&
+    meta.sourceSize === sig.size &&
+    meta.formulaVersion === FORMULA_VERSION
+  );
 }
 
 // Reads the geo-audit artifacts and records metric snapshots. Metrics are a time
@@ -36,9 +68,15 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
   if (alreadyImported(sig)) return { keys: [], skipped: true };
 
   const source = path.relative(REPO_ROOT, paths.citationReport);
-  const metaBase = { source, sourceMtimeMs: sig.mtimeMs, sourceSize: sig.size };
+  const metaBase = {
+    source,
+    sourceMtimeMs: sig.mtimeMs,
+    sourceSize: sig.size,
+    formulaVersion: FORMULA_VERSION,
+  };
   const keys: string[] = [];
-  const rows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
+  const allRows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
+  const rows = trailingWindowRows(allRows);
   const byEngine = new Map<string, { rows: number; cited: number; brand: number; brandRows: number }>();
 
   for (const r of rows) {
@@ -60,6 +98,7 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
       ...metaBase,
       rows: a.rows,
       cited: a.cited,
+      window: `trailing_${TRAILING_RUNS}_runs`,
     });
     keys.push(`geo.citation_rate.${engine}`);
     if (a.brandRows > 0) {
@@ -67,6 +106,7 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
         ...metaBase,
         rows: a.brandRows,
         mentioned: a.brand,
+        window: `trailing_${TRAILING_RUNS}_runs`,
       });
       keys.push(`geo.brand_mention_rate.${engine}`);
     }
@@ -79,8 +119,59 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
       ...metaBase,
       rows: totRows,
       cited: totCited,
+      window: `trailing_${TRAILING_RUNS}_runs`,
+      allTimeRows: allRows.length,
     });
     keys.push("geo.citation_rate.overall");
   }
+  return { keys, skipped: false };
+}
+
+// Spec decay sidecar: gtm.py validate (day-1000 plan step 4/8) writes a fresh
+// research/<slug>/work/spec-health.json every run. Same file-signature gate and
+// same "latest per key" time-series pattern as the geo-audit importer above.
+interface SpecHealthJson {
+  word_count: number;
+  word_budget: number;
+  dangling_source_citations: number;
+  dangling_assumption_citations: number;
+  stale_ledger_rows: number;
+  assumptions_due_renewal: number;
+  review_history_rows: number;
+  review_history_window: number;
+  last_reviewed_days: number | null;
+  last_reviewed_budget_days: number;
+}
+
+function alreadyImportedSpecHealth(sig: { mtimeMs: number; size: number }): boolean {
+  const latest = latestMetrics("spec.").find((m) => m.key === "spec.word_count");
+  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
+  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
+}
+
+export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean } {
+  const none = { keys: [] as string[], skipped: false };
+  if (!fs.existsSync(paths.specHealth)) return none;
+
+  const sig = signature(paths.specHealth);
+  if (alreadyImportedSpecHealth(sig)) return { keys: [], skipped: true };
+
+  const source = path.relative(REPO_ROOT, paths.specHealth);
+  const metaBase = { source, sourceMtimeMs: sig.mtimeMs, sourceSize: sig.size };
+  const h = JSON.parse(fs.readFileSync(paths.specHealth, "utf8")) as SpecHealthJson;
+  const keys: string[] = [];
+
+  const put = (key: string, value: number, unit?: string) => {
+    recordMetric(key, value, unit, metaBase);
+    keys.push(key);
+  };
+
+  put("spec.word_count", h.word_count, "words");
+  put("spec.dangling_citations", h.dangling_source_citations + h.dangling_assumption_citations, "count");
+  put("spec.stale_ledger_rows", h.stale_ledger_rows, "count");
+  put("spec.assumptions_due_renewal", h.assumptions_due_renewal, "count");
+  put("spec.review_history_rows", h.review_history_rows, "count");
+  if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
+
   return { keys, skipped: false };
 }

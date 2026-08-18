@@ -1,6 +1,10 @@
 import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-export const PERF_FLAGS = ["on_track", "watch", "alert", "target_met"] as const;
+// no_target is not a performance verdict, it is the absence of one: the metric was
+// imported but kpi-targets.json defines no target for it. It exists so a definition
+// gap reads as a gap instead of as green -- a metric silently flagged "on track"
+// because nobody set a target is how a real alert stays hidden.
+export const PERF_FLAGS = ["on_track", "watch", "alert", "target_met", "no_target"] as const;
 export type PerfFlag = (typeof PERF_FLAGS)[number];
 
 // Read-only status dashboard: the DB holds only a rebuildable projection of the

@@ -41,6 +41,7 @@ export const paths = {
   proofPoints: research("website", "proof-points.md"),
   cmoDir: research("cmo"),
   kpiTargets: research("kpi-targets.json"),
+  specHealth: research("work", "spec-health.json"),
   gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
   geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),
   brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),

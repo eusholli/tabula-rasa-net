@@ -15,7 +15,7 @@ export function KpiCard({ kpi }: { kpi: Kpi }) {
       </div>
       {kpi.target !== undefined && (
         <div className="mt-1 text-xs text-gray-400">
-          target {(kpi.target * 100).toFixed(0)}%
+          target {kpi.unit === "ratio" ? `${(kpi.target * 100).toFixed(0)}%` : String(kpi.target)}
           {kpi.capturedAt ? ` · ${new Date(kpi.capturedAt).toLocaleDateString()}` : ""}
         </div>
       )}

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { COMPANY_WEBSITE, REPO_ROOT, paths } from "../paths";
 import type { PerfFlag } from "../db/schema";
-import { flagFor, latestMetrics, metricSeries } from "./metrics";
+import { flagFor, getTargets, latestMetrics, metricSeries } from "./metrics";
 import { readTargetsFile } from "./targetsFile";
 
 // Extended per-panel readers behind the overview cards. Everything here is
@@ -38,6 +38,22 @@ interface CitationRow {
 function rowEngine(r: CitationRow): string {
   if (r.engine) return r.engine;
   return (r.model_used ?? "unknown").split("/")[0];
+}
+
+// Headline rates window to the trailing 3 runs, matching skills/artifacts.ts —
+// see day-1000 plan step 1. An all-time average over N runs can only move by 1/N
+// per sweep, which is why this file's rate must not diverge from what the sync
+// actually records into geo.citation_rate.*.
+const TRAILING_RUNS = 3;
+
+function runDate(ts?: string): string {
+  return (ts ?? "").slice(0, 10);
+}
+
+function trailingWindowRows(rows: CitationRow[]): CitationRow[] {
+  const dates = [...new Set(rows.map((r) => runDate(r.timestamp)))].sort();
+  const window = new Set(dates.slice(-TRAILING_RUNS));
+  return rows.filter((r) => window.has(runDate(r.timestamp)));
 }
 
 export interface GeoEngineDetail {
@@ -80,8 +96,12 @@ export function geoAuditDetail(): GeoAuditDetail {
   let totalRows = 0;
 
   if (fs.existsSync(paths.citationReport)) {
-    const rows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
-    totalRows = rows.length;
+    const allRows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
+    totalRows = allRows.length;
+    for (const r of allRows) {
+      if (r.timestamp && (!newest || r.timestamp > newest)) newest = r.timestamp;
+    }
+    const rows = trailingWindowRows(allRows);
     for (const r of rows) {
       const engine = rowEngine(r);
       const agg = byEngine.get(engine) ?? { rows: 0, cited: 0, brandRows: 0, brand: 0 };
@@ -92,7 +112,6 @@ export function geoAuditDetail(): GeoAuditDetail {
         if (r.brand_mentioned) agg.brand += 1;
       }
       byEngine.set(engine, agg);
-      if (r.timestamp && (!newest || r.timestamp > newest)) newest = r.timestamp;
     }
   }
 
@@ -487,8 +506,13 @@ export function kpiDetail(key: string): KpiDetail | null {
     };
   }
 
-  if (!key.startsWith("geo.")) return null;
-  const t = tfile.targets.find((x) => x.key === key);
+  if (!key.startsWith("geo.") && !key.startsWith("spec.")) return null;
+  // Targets come from the DB (seeded from kpi-targets.json, falling back to
+  // FALLBACK_TARGETS when no file exists) so this drill-down agrees with the
+  // overview cards, which read the same table via getTargets(). tfile.targets
+  // is the raw file only — empty whenever kpi-targets.json is absent, which
+  // used to make this page show no target and no flag while the overview did.
+  const t = getTargets().find((x) => x.key === key);
   const latest = latestMetrics(key).find((m) => m.key === key);
   if (!latest && !t) return null;
 

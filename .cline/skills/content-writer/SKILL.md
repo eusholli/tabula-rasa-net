@@ -36,8 +36,20 @@ uv run $G <command>
 ## Phase 1 — Load context
 
 Read `strategy.md` first: §2 positioning and §3 message house decide what the piece says, and §4
-decides which buyer queries the piece should be findable for. Then read `company_specification.md`
-in full: it is the evidence base and the citation target. If a brand-kit exists at
+decides which buyer queries the piece should be findable for. Then, instead of reading
+`company_specification.md` whole, print its evidence sections plus the ledger (day-1000 retention
+policy — a bounded read of the same evidence base, not a narrower one):
+
+```bash
+uv run .cline/shared/scripts/gtm.py spec --sections 3 4 6 7 8 9 "source ledger"
+```
+
+A piece's topic is not known in advance, so this excludes only what carries no evidentiary
+value for a draft regardless of topic: §1/§2 (company overview and purpose, already covered by
+`strategy.md`'s §1/§2), Open Questions, Quarantine and Review History (append-only logs, not
+claims to cite). If a topic genuinely needs company-overview facts, pull them explicitly:
+`gtm.py spec --sections 1 2`. This is the evidence base and the citation target either way — the
+change is in how it reaches context, not what it contains. If a brand-kit exists at
 `research/<slug>/brand-kit/brand-kit.json`, load `voice.descriptors`; that decides how the piece
 sounds (the company voice layer in `writing-style.md`). Load the shared references
 `.cline/shared/references/writing-style.md` and `.cline/shared/references/evidence-rules.md`.

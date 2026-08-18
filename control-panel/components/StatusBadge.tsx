@@ -18,6 +18,7 @@ const MAP: Record<string, { icon: string; label: string; cls: string }> = {
   failed: { icon: "🔴", label: "Failed", cls: "border-red-300 bg-red-50 text-red-800" },
   alert: { icon: "🔴", label: "Alert", cls: "border-red-300 bg-red-50 text-red-800" },
   target_met: { icon: "🔵", label: "Target met", cls: "border-blue-300 bg-blue-50 text-blue-800" },
+  no_target: { icon: "⚪", label: "No target", cls: "border-gray-300 bg-gray-50 text-gray-600" },
   completed: { icon: "✅", label: "Completed", cls: "border-gray-300 bg-gray-50 text-gray-700" },
   executed: { icon: "✅", label: "Executed", cls: "border-gray-300 bg-gray-50 text-gray-700" },
   approved: { icon: "✅", label: "Approved", cls: "border-gray-300 bg-gray-50 text-gray-700" },

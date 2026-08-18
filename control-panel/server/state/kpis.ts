@@ -31,7 +31,7 @@ export function computeKpis(): Kpi[] {
   const tmap = new Map(getTargets().map((t) => [t.key, t]));
   const kpis: Kpi[] = [];
 
-  for (const m of latestMetrics("geo.")) {
+  for (const m of [...latestMetrics("geo."), ...latestMetrics("spec.")]) {
     const t = tmap.get(m.key);
     kpis.push({
       key: m.key,

@@ -96,6 +96,10 @@ git commit -m "Switch to instance mode"
 cp .env.example .env                       # fill in whatever keys you have; all are optional
 uv run .cline/shared/scripts/gtm.py init   # scaffold company_specification.md
 
+# Optional: to run the control-panel's remote chat (see "Control panel" below),
+# also install its agent process separately — it is not part of the npm workspace above:
+cd control-panel && npm install && cd agent && npm install && cd ../..
+
 # fill in the spec (the /company-spec skill drives this), then:
 git add -A
 git commit -m "Initial company specification"
@@ -367,17 +371,37 @@ historical trace.
 | The thirteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
-| Status dashboard | `control-panel/` (see the section below) |
+| Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Cline's continuity docs | `memory-bank/` |
 
 ## Control panel
 
-`control-panel/` is a read-only status dashboard that ships with the repo: KPI performance
-flags and per-artifact freshness, computed from `research/<slug>/` and the shared
-`research/<slug>/kpi-targets.json` — the same sources the `/cmo` skill reads, so the
-dashboard and the advice never diverge. It runs locally in an instance (`npm run dev` inside
-`control-panel/`), keeps a rebuildable SQLite projection of the artifacts in a gitignored
-file, makes no LLM calls, and never touches the public marketing site. All interaction and
-execution happen in Cline sessions. See `control-panel/README.md` and
-`.clinerules/04-control-panel.md`.
+`control-panel/` ships two things in one Next.js app: a status dashboard and, optionally, a
+remote strategy-collaborator chat.
+
+The dashboard is read-only: KPI performance flags and per-artifact freshness, computed from
+`research/<slug>/` and the shared `research/<slug>/kpi-targets.json` — the same sources the
+`/cmo` skill reads, so the dashboard and the advice never diverge. It runs locally in an
+instance (`npm run dev` inside `control-panel/`), keeps a rebuildable SQLite projection of the
+artifacts in a gitignored file, makes no LLM calls itself, and never touches the public
+marketing site.
+
+The optional `/chat` surface adds a second, separate process, `control-panel/agent/`, that
+hosts the Claude Agent SDK behind loopback (`127.0.0.1`, not reachable from outside the host).
+It is the only thing in this app that holds `ANTHROPIC_API_KEY`; the Next.js app reaches it
+only through a proxy route and never imports a provider SDK itself. Colleagues without repo
+access can debate strategy through this chat from a browser; the model can read the repo but
+cannot write, edit, or run `git` or any mutating shell command, and every conversation is
+recorded to `research/<slug>/strategy/interviews/console/` for `strategy` Phase 0 to read
+later — the conversation itself never edits `strategy.md` or `company_specification.md`
+directly. A separate hourly job, `control-panel/agent/collect-chats.ts`, collapses those
+transcripts onto a `new-chat` branch for the operator to merge; it holds no API key and makes
+no model calls.
+
+This split is a deliberate architecture invariant, not an implementation detail — see
+`.clinerules/04-control-panel.md` for the full list of what must not be undone. Running the
+console is optional: a clone that only wants the dashboard can skip `control-panel/agent/`
+entirely and ignore the console-specific env vars below. See `control-panel/README.md`,
+`control-panel/docs/console-guide.md` (what the chat can and can't do, day to day), and
+`control-panel/docs/deployment-hetzner.md` (running it on a shared host) for the rest.

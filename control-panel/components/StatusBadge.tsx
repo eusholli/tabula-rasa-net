@@ -1,42 +1,39 @@
 // The two status axes, rendered: execution states (runs, actions) and
-// performance flags (metrics vs targets). Colors follow the agreed flag language.
-const MAP: Record<string, { icon: string; label: string; cls: string }> = {
-  running: { icon: "🟢", label: "Active", cls: "border-green-300 bg-green-50 text-green-800" },
-  on_track: { icon: "🟢", label: "On track", cls: "border-green-300 bg-green-50 text-green-800" },
-  awaiting_approval: {
-    icon: "🟡",
-    label: "Pending approval",
-    cls: "border-amber-300 bg-amber-50 text-amber-800",
-  },
-  proposed: {
-    icon: "🟡",
-    label: "Pending approval",
-    cls: "border-amber-300 bg-amber-50 text-amber-800",
-  },
-  watch: { icon: "🟡", label: "Watch", cls: "border-amber-300 bg-amber-50 text-amber-800" },
-  blocked: { icon: "🔴", label: "Blocked", cls: "border-red-300 bg-red-50 text-red-800" },
-  failed: { icon: "🔴", label: "Failed", cls: "border-red-300 bg-red-50 text-red-800" },
-  alert: { icon: "🔴", label: "Alert", cls: "border-red-300 bg-red-50 text-red-800" },
-  target_met: { icon: "🔵", label: "Target met", cls: "border-blue-300 bg-blue-50 text-blue-800" },
-  no_target: { icon: "⚪", label: "No target", cls: "border-gray-300 bg-gray-50 text-gray-600" },
-  completed: { icon: "✅", label: "Completed", cls: "border-gray-300 bg-gray-50 text-gray-700" },
-  executed: { icon: "✅", label: "Executed", cls: "border-gray-300 bg-gray-50 text-gray-700" },
-  approved: { icon: "✅", label: "Approved", cls: "border-gray-300 bg-gray-50 text-gray-700" },
-  queued: { icon: "⚪", label: "Queued", cls: "border-gray-300 bg-gray-50 text-gray-600" },
-  idle: { icon: "⚪", label: "Idle", cls: "border-gray-300 bg-gray-50 text-gray-600" },
-  rejected: { icon: "✖️", label: "Rejected", cls: "border-gray-300 bg-gray-50 text-gray-600" },
-  executing: { icon: "🟢", label: "Executing", cls: "border-green-300 bg-green-50 text-green-800" },
+// performance flags (metrics vs targets).
+//
+// Colors come from the four .flag-* classes in app/globals.css, not from
+// per-badge Tailwind utilities, so the flag language has exactly one
+// definition. The brand palette has no green and no red, so severity is
+// carried by blue (target met) → ink (on track) → outlined amber (watch) →
+// solid amber (alert), with neutral reserved for the absence of a signal.
+// Glyphs are mono characters rather than emoji: emoji render at a different
+// size and weight per platform and break the monospace alignment.
+const MAP: Record<string, { glyph: string; label: string; cls: string }> = {
+  running: { glyph: "▶", label: "Active", cls: "flag-met" },
+  executing: { glyph: "▶", label: "Executing", cls: "flag-met" },
+  target_met: { glyph: "◆", label: "Target met", cls: "flag-met" },
+  on_track: { glyph: "●", label: "On track", cls: "flag-ok" },
+  completed: { glyph: "✓", label: "Completed", cls: "flag-ok" },
+  executed: { glyph: "✓", label: "Executed", cls: "flag-ok" },
+  approved: { glyph: "✓", label: "Approved", cls: "flag-ok" },
+  watch: { glyph: "▲", label: "Watch", cls: "flag-watch" },
+  awaiting_approval: { glyph: "▲", label: "Pending approval", cls: "flag-watch" },
+  proposed: { glyph: "▲", label: "Pending approval", cls: "flag-watch" },
+  alert: { glyph: "■", label: "Alert", cls: "flag-alert" },
+  blocked: { glyph: "■", label: "Blocked", cls: "flag-alert" },
+  failed: { glyph: "■", label: "Failed", cls: "flag-alert" },
+  no_target: { glyph: "○", label: "No target", cls: "flag-none" },
+  queued: { glyph: "○", label: "Queued", cls: "flag-none" },
+  idle: { glyph: "○", label: "Idle", cls: "flag-none" },
+  rejected: { glyph: "✕", label: "Rejected", cls: "flag-none" },
 };
 
 export function StatusBadge({ s }: { s: string }) {
-  const { icon, label, cls } = MAP[s] ?? {
-    icon: "⚪",
-    label: s,
-    cls: "border-gray-300 bg-gray-50 text-gray-600",
-  };
+  const { glyph, label, cls } = MAP[s] ?? { glyph: "○", label: s, cls: "flag-none" };
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${cls}`}>
-      {icon} {label}
+    <span className={`flag ${cls}`}>
+      <span aria-hidden="true">{glyph}</span>
+      {label}
     </span>
   );
 }

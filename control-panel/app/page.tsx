@@ -8,9 +8,9 @@ import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
 import type { DashboardData, SyncInfo } from "@/lib/types";
 
-// Read-only status dashboard. The only action here is "Sync now", which
-// re-imports repo artifacts into the metrics projection (idempotent, local).
-// Everything else is computed from research/<slug>/ on every poll.
+// Status dashboard. The only action here is "Sync now", which re-imports repo
+// artifacts into the metrics projection (idempotent, local). Everything else
+// is computed from research/<slug>/ on every poll.
 export default function OverviewPage() {
   const { data, mutate } = useSWR<DashboardData>("/api/dashboard", fetcher, {
     refreshInterval: 5000,
@@ -18,7 +18,7 @@ export default function OverviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!data) return <div className="text-sm text-gray-400">loading…</div>;
+  if (!data) return <div className="micro-label">loading…</div>;
 
   const syncNow = async () => {
     setBusy(true);
@@ -40,37 +40,37 @@ export default function OverviewPage() {
       : "no artifacts found";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-gray-400">
+    <div className="space-y-section-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="font-mono-data text-micro text-neutral-600">
           last checked {new Date(data.sync.syncedAt).toLocaleTimeString()} · {imported}
-          {error && <span className="text-red-600"> · {error}</span>}
+          {error && <span className="text-secondary"> · {error}</span>}
         </div>
         <button
           onClick={syncNow}
           disabled={busy}
-          className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50 disabled:opacity-50"
+          className="tag-lockup rounded-md border-2 border-neutral-300 px-3 py-1.5 text-micro transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
         >
           {busy ? "Syncing…" : "Sync now"}
         </button>
       </div>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Key performance flags</h2>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <h2 className="mb-3 text-h3">Key performance flags</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {data.kpis.map((k) => (
             <KpiCard key={k.key} kpi={k} />
           ))}
         </div>
-        <p className="mt-2 text-xs text-gray-400">
+        <p className="mt-3 max-w-[var(--container-max-prose)] text-micro text-neutral-600">
           Flags come from research/&lt;slug&gt;/kpi-targets.json, the same file the cmo skill
           reads. Trend claims need 3+ frozen-spine sweeps; a single-run shift is sampling noise.
         </p>
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Artifact status</h2>
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <h2 className="mb-3 text-h3">Artifact status</h2>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {data.artifacts.map((a) => (
             <ArtifactCard key={a.id} a={a} />
           ))}
@@ -78,21 +78,20 @@ export default function OverviewPage() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Latest CMO briefing</h2>
+        <h2 className="mb-3 text-h3">Latest CMO briefing</h2>
         {data.briefing ? (
           <BriefingSummaryCard b={data.briefing} />
         ) : (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-xs text-gray-500">
+          <div className="panel-empty p-5 text-small text-neutral-600">
             No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
             verify-gated briefings to research/&lt;slug&gt;/cmo/.
           </div>
         )}
       </section>
 
-      <p className="text-xs text-gray-400">
-        Read-only by design: all interaction, analysis and execution happen in Cline sessions.
-        Ask the cmo skill (/cmo) what to do next; it reads the same artifacts and targets
-        shown here.
+      <p className="max-w-[var(--container-max-prose)] text-micro text-neutral-600">
+        Analysis and execution happen in skill sessions. Ask the cmo skill (/cmo) what to do
+        next; it reads the same artifacts and targets shown here.
       </p>
     </div>
   );

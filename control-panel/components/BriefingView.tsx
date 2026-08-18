@@ -7,6 +7,11 @@ import { StatusBadge } from "./StatusBadge";
 // Presentational views over a parsed CMO briefing. Client-safe on purpose:
 // only type imports cross the server boundary (the fs-reading parser stays
 // server-side), so the client overview page can import the summary card.
+//
+// Table styling convention, used by every table here and on the drill-down
+// pages: a 2px neutral-300 rule under the head (a structural divider, the
+// brand's border weight), 1px between body rows (an inner rule, not a
+// component boundary), and mono for anything numeric.
 
 function countsOf(rows: BriefingStatusRow[]): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -25,35 +30,49 @@ function FlagChips({ counts }: { counts: Record<string, number> }) {
       {entries.map(([flag, n]) => (
         <span key={flag} className="flex items-center gap-1">
           <StatusBadge s={flag} />
-          <span className="text-xs text-gray-500">×{n}</span>
+          <span className="font-mono-data text-micro text-neutral-600">×{n}</span>
         </span>
       ))}
     </div>
   );
 }
 
+function Th({ children }: { children: React.ReactNode }) {
+  return <th className="micro-label border-b-2 border-neutral-300 pb-2 pr-4 text-left">{children}</th>;
+}
+
+function Td({ children, mono = false }: { children: React.ReactNode; mono?: boolean }) {
+  return (
+    <td
+      className={`border-b border-neutral-300 py-2 pr-4 text-ink ${mono ? "font-mono-data whitespace-nowrap" : ""}`}
+    >
+      {children}
+    </td>
+  );
+}
+
 export function StatusTable({ rows, compact = false }: { rows: BriefingStatusRow[]; compact?: boolean }) {
   return (
     <div className="overflow-x-auto">
-      <table className={`w-full border-collapse text-left ${compact ? "text-xs" : "text-sm"}`}>
+      <table
+        className={`w-full border-collapse text-left ${compact ? "text-micro" : "text-small"}`}
+      >
         <thead>
           <tr>
             {["Metric", "Value", "Target", "Flag"].map((h) => (
-              <th key={h} className="border-b border-gray-200 pb-1.5 pr-4 text-xs font-semibold text-gray-500">
-                {h}
-              </th>
+              <Th key={h}>{h}</Th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className="align-top">
-              <td className="border-b border-gray-100 py-1.5 pr-4 text-gray-700">{r.metric}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 whitespace-nowrap text-gray-700">{r.value}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 whitespace-nowrap text-gray-700">{r.target}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4">
+              <Td>{r.metric}</Td>
+              <Td mono>{r.value}</Td>
+              <Td mono>{r.target}</Td>
+              <Td>
                 <StatusBadge s={r.flag} />
-              </td>
+              </Td>
             </tr>
           ))}
         </tbody>
@@ -65,28 +84,26 @@ export function StatusTable({ rows, compact = false }: { rows: BriefingStatusRow
 function ActionsTable({ actions }: { actions: BriefingAction[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-xs">
+      <table className="w-full border-collapse text-left text-micro">
         <thead>
           <tr>
             {["#", "Action", "Owner", "Cost", "Kill criterion"].map((h) => (
-              <th key={h} className="border-b border-gray-200 pb-1.5 pr-4 font-semibold text-gray-500">
-                {h}
-              </th>
+              <Th key={h}>{h}</Th>
             ))}
           </tr>
         </thead>
         <tbody>
           {actions.map((a) => (
             <tr key={a.n} className="align-top">
-              <td className="border-b border-gray-100 py-1.5 pr-4 text-gray-400">{a.n}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 text-gray-700">
+              <Td mono>{a.n}</Td>
+              <Td>
                 <InlineMd text={a.action} />
-              </td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 whitespace-nowrap text-gray-700">{a.owner}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 whitespace-nowrap text-gray-700">{a.cost}</td>
-              <td className="border-b border-gray-100 py-1.5 pr-4 text-gray-700">
+              </Td>
+              <Td mono>{a.owner}</Td>
+              <Td mono>{a.cost}</Td>
+              <Td>
                 <InlineMd text={a.kill} />
-              </td>
+              </Td>
             </tr>
           ))}
         </tbody>
@@ -97,7 +114,7 @@ function ActionsTable({ actions }: { actions: BriefingAction[] }) {
 
 function BulletList({ items }: { items: string[] }) {
   return (
-    <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
+    <ul className="list-disc space-y-1.5 pl-5 text-small text-neutral-600">
       {items.map((it, i) => (
         <li key={i}>
           <InlineMd text={it} />
@@ -110,13 +127,11 @@ function BulletList({ items }: { items: string[] }) {
 function GenericTable({ header, rows }: { header: string[]; rows: string[][] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-xs">
+      <table className="w-full border-collapse text-left text-micro">
         <thead>
           <tr>
             {header.map((h, i) => (
-              <th key={i} className="border-b border-gray-200 pb-1.5 pr-4 font-semibold text-gray-500">
-                {h}
-              </th>
+              <Th key={i}>{h}</Th>
             ))}
           </tr>
         </thead>
@@ -124,9 +139,9 @@ function GenericTable({ header, rows }: { header: string[]; rows: string[][] }) 
           {rows.map((r, i) => (
             <tr key={i} className="align-top">
               {r.map((c, j) => (
-                <td key={j} className="border-b border-gray-100 py-1.5 pr-4 text-gray-700">
+                <Td key={j}>
                   <InlineMd text={c} />
-                </td>
+                </Td>
               ))}
             </tr>
           ))}
@@ -139,7 +154,7 @@ function GenericTable({ header, rows }: { header: string[]; rows: string[][] }) 
 function BlockView({ block }: { block: BriefingBlock }) {
   if (block.type === "para") {
     return (
-      <p className="text-sm leading-6 text-gray-700">
+      <p className="max-w-[var(--container-max-prose)] text-body text-neutral-600">
         <InlineMd text={block.text} />
       </p>
     );
@@ -153,43 +168,41 @@ function BlockView({ block }: { block: BriefingBlock }) {
 export function BriefingSummaryCard({ b }: { b: BriefingSummary }) {
   const top = b.actions.slice(0, 3);
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <Link href="/cmo" className="panel block p-5 transition-colors hover:border-primary">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="font-medium">{b.title}</div>
-          <div className="text-xs text-gray-400">briefing date {b.date}</div>
+          <h3 className="text-h4">{b.title}</h3>
+          <div className="mt-0.5 font-mono-data text-micro text-neutral-600">
+            briefing date {b.date}
+          </div>
         </div>
         <FlagChips counts={b.flagCounts} />
       </div>
       {b.statusRows.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-4">
           <StatusTable rows={b.statusRows} compact />
         </div>
       )}
       {top.length > 0 && (
-        <div className="mt-3">
-          <div className="mb-1 text-xs font-semibold text-gray-500">Top recommended actions</div>
-          <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-700">
+        <div className="mt-4">
+          <div className="micro-label mb-1.5">Top recommended actions</div>
+          <ol className="list-decimal space-y-1 pl-5 text-micro text-neutral-600">
             {top.map((a) => (
               <li key={a.n}>
                 <InlineMd text={a.action} />
-                {a.owner && <span className="text-gray-400"> ({a.owner})</span>}
+                {a.owner && <span className="text-neutral-400"> ({a.owner})</span>}
               </li>
             ))}
           </ol>
           {b.actions.length > top.length && (
-            <div className="mt-1 text-xs text-gray-400">
+            <div className="mt-1 text-micro text-neutral-400">
               and {b.actions.length - top.length} more in the full briefing
             </div>
           )}
         </div>
       )}
-      <div className="mt-3">
-        <Link href="/cmo" className="text-xs font-medium text-blue-600 hover:underline">
-          Read the full briefing →
-        </Link>
-      </div>
-    </div>
+      <div className="tag-lockup mt-4 text-micro text-primary">Read the full briefing →</div>
+    </Link>
   );
 }
 
@@ -198,13 +211,13 @@ export function BriefingSummaryCard({ b }: { b: BriefingSummary }) {
 // the deferred list, all parsed from the briefing artifact.
 export function BriefingExec({ b }: { b: Briefing }) {
   return (
-    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-gray-700">Executive summary</h2>
+    <section className="panel space-y-5 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-h3">Executive summary</h2>
         <FlagChips counts={countsOf(b.statusRows)} />
       </div>
       {b.intro.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {b.intro.map((blk, i) => (
             <BlockView key={i} block={blk} />
           ))}
@@ -213,25 +226,25 @@ export function BriefingExec({ b }: { b: Briefing }) {
       {b.statusRows.length > 0 && <StatusTable rows={b.statusRows} />}
       {b.changed.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold text-gray-500">What changed</h3>
+          <div className="micro-label mb-2">What changed</div>
           <BulletList items={b.changed} />
         </div>
       )}
       {b.actions.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold text-gray-500">Recommended actions</h3>
+          <div className="micro-label mb-2">Recommended actions</div>
           <ActionsTable actions={b.actions} />
         </div>
       )}
       {b.decisions.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold text-gray-500">User decisions recorded</h3>
+          <div className="micro-label mb-2">User decisions recorded</div>
           <BulletList items={b.decisions} />
         </div>
       )}
       {b.deferred.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold text-gray-500">Deferred or unchanged</h3>
+          <div className="micro-label mb-2">Deferred or unchanged</div>
           <BulletList items={b.deferred} />
         </div>
       )}
@@ -243,20 +256,18 @@ export function BriefingExec({ b }: { b: Briefing }) {
 // order, prose included. The raw markdown is shown below it on /cmo.
 export function BriefingReport({ b }: { b: Briefing }) {
   return (
-    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-700">Full report</h2>
+    <section className="panel space-y-5 p-6">
+      <h2 className="text-h3">Full report</h2>
       {b.intro.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {b.intro.map((blk, i) => (
             <BlockView key={`intro-${i}`} block={blk} />
           ))}
         </div>
       )}
       {b.sections.map((s, i) => (
-        <div key={i} className="space-y-2">
-          <h3 className="border-b border-gray-100 pb-1 text-sm font-semibold text-gray-700">
-            {s.heading}
-          </h3>
+        <div key={i} className="space-y-3">
+          <h3 className="border-b-2 border-neutral-300 pb-1.5 text-h4">{s.heading}</h3>
           {s.blocks.map((blk, j) => (
             <BlockView key={j} block={blk} />
           ))}

@@ -100,11 +100,18 @@ engine**, built permanently around a single focus company:
 
 All thirteen are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
-"we debate, we update" conversation `company-spec` depends on. The one scheduled exception is
-not a skill run: `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
-`gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
-+ extract into the ingest queue; zero API calls, zero page writes) — the wiki synthesis itself
-still happens interactively in a `wiki` session.
+"we debate, we update" conversation `company-spec` depends on. Two scheduled jobs exist, and
+neither is a skill run:
+
+- `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
+  `gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
+  + extract into the ingest queue; zero API calls, zero page writes) — the wiki synthesis itself
+  still happens interactively in a `wiki` session.
+- the console's transcript collector (`control-panel/agent/collect-chats.ts`) runs hourly on the
+  host serving `/chat`. It collapses the per-conversation git refs the console writes into one
+  commit and pushes it to a `new-chat` branch only it writes. It qualifies on the same grounds:
+  deterministic, zero API calls, zero model calls, no judgment. The reading of those transcripts
+  happens interactively, in `strategy` Phase 0. See `.clinerules/04-control-panel.md`.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts (see `website-builder`'s `SKILL.md` and
@@ -238,11 +245,14 @@ research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated 
                                                   paste-ready client copy rendered from it
 research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
                                                   sources + maintained pages; wiki/work/ ignored)
+research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
+                                                  conversation; read by `strategy` Phase 0
         │
         ▼
 website/                     ← website-builder: Next.js 16.3 + Keystatic, git-native content, no DB
-control-panel/               ← read-only status dashboard over the artifacts (Next.js, rebuildable
-                               SQLite projection; no chat, no agent, no LLM calls)
+control-panel/               ← status dashboard over the artifacts (Next.js, rebuildable SQLite
+                               projection) plus one read-only strategy chat, whose agent process is
+                               the only thing here that calls a model. See 04-control-panel.md
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/

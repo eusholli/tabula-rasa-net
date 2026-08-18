@@ -4,32 +4,29 @@ import { StatusBadge } from "./StatusBadge";
 
 // Presentational status card for one artifact area (GEO audit, brand kit,
 // content sweeps, website proof ledger, CMO briefings). Links to the
-// drill-down page for the area; the panel stays read-only.
+// drill-down page for the area.
 export function ArtifactCard({ a }: { a: ArtifactStatus }) {
   const href = a.id === "cmo" ? "/cmo" : `/artifacts/${a.id}`;
   return (
-    <Link
-      href={href}
-      className="block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-300"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="font-medium">{a.name}</div>
+    <Link href={href} className="panel block p-4 transition-colors hover:border-primary">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-h4">{a.name}</h3>
         <StatusBadge s={a.flag} />
       </div>
-      <div className="mt-1 text-xs text-gray-400">
+      <div className="mt-1 font-mono-data text-micro text-neutral-600">
         {a.updatedAt
           ? `updated ${new Date(a.updatedAt).toLocaleString()} · ${a.ageDays}d ago`
           : "no artifact yet"}
       </div>
-      <div className="mt-2 space-y-1">
+      <div className="mt-3 space-y-1">
         {a.details.map((d) => (
-          <div key={d.label} className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-gray-500">{d.label}</span>
-            <span className="text-right text-gray-700">{d.value}</span>
+          <div key={d.label} className="flex items-baseline justify-between gap-2 text-micro">
+            <span className="text-neutral-600">{d.label}</span>
+            <span className="text-right font-mono-data text-ink">{d.value}</span>
           </div>
         ))}
       </div>
-      <div className="mt-2 text-xs font-medium text-blue-600">View details →</div>
+      <div className="tag-lockup mt-3 text-micro text-primary">View details →</div>
     </Link>
   );
 }

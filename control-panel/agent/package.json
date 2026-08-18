@@ -1,0 +1,17 @@
+{
+  "name": "console-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent service for the client console. Runs the Claude Agent SDK against the repo root and streams to the console over SSE. This is the ONLY process that holds API keys — the console proxies to it, which is what keeps control-panel invariant 4 true.",
+  "scripts": {
+    "dev": "../node_modules/.bin/tsx watch server.ts",
+    "start": "../node_modules/.bin/tsx server.ts",
+    "collect": "../node_modules/.bin/tsx collect-chats.ts",
+    "test": "../node_modules/.bin/tsx permissions.test.ts",
+    "typecheck": "../node_modules/.bin/tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.233"
+  }
+}

@@ -73,7 +73,13 @@ engine**, built permanently around a single focus company:
   artifacts, competitor cache changes, and the committed strategy. It reads repo artifacts
   only (never the control-panel database), mirrors the dashboard's flags from the shared
   `research/<slug>/kpi-targets.json`, debates priorities with the user, and writes a dated,
-  verify-gated briefing to `research/<slug>/cmo/`.
+  verify-gated briefing to `research/<slug>/cmo/`. Each briefing opens with a state-of-belief
+  read assembled from the spec's Assumption Ledger, both decision logs and the newest research
+  verdicts: what we believe is true, what is still open grouped by what would close it, and the
+  standing concerns, which no file in the repo keeps and which this skill therefore derives every
+  run. Its sharpest check is for a ledger row that is fresh by date and wrong by evidence, where
+  newer research reached a verdict and applying it was deferred to a `company-spec` session that
+  has not run.
 - **`client-update`** (`.cline/skills/client-update/`) writes the client-facing executive summary
   of where the engagement's assumptions stand and what changed since the last one, in Axios Smart
   Brevity form. The spec's `## Assumption Ledger` is the spine (new, renewed, status-changed,

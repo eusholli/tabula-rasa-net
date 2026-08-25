@@ -33,7 +33,7 @@
     {
       "name": "react",
       "type": "npm",
-      "current": "19.2.4",
+      "current": "19.2.8",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/react/latest",
       "on_drift": "Report only; upgrade together with next/react-dom when the Next.js line calls for it."

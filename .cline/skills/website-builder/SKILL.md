@@ -1,10 +1,10 @@
 ---
 name: website-builder
-description: Generate or iterate on the company's marketing website — a Next.js (App Router) + Keystatic (git-native CMS, no database) app in website/ — taking primary direction from strategy.md when present (positioning §2, message house §3, IA/page priorities and fix-first list §4 — the decision of record), with company_specification.md (§1–§9) as the market-research and evidence base and research/<slug>/brand-kit/brand-kit.json for look and feel, with GEO/SEO built into every page, every claim's proof points recorded in research/<slug>/website/proof-points.md (verify-gated, never rendered on the public site), a live local dev server, and a continuous iteration loop with the user. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
+description: Build and iterate on the company's marketing website in website/ (Next.js App Router, Tailwind 4, shadcn/ui, built the way v0 builds). On a new site it follows brand-kit's two specifications, research/<slug>/brand-kit/brand-kit.md and site-design.md, and refuses to build without them. On an existing site the site wins: gtm.py site-audit reconciles the specifications to what was actually shipped, then a change interview drives the work, and approved changes are written back into the specifications. strategy.md is the decision of record for positioning and messaging, company_specification.md the evidence base, and every claim's proof lands in research/<slug>/website/proof-points.md (verify-gated, never rendered). Keystatic is an opt-in CMS layer, not the default. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site.
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # website-builder
@@ -14,13 +14,34 @@ skill in this repo that writes application source code and manages a long-runnin
 rather than producing a document. Primary direction — positioning, messaging, information
 architecture and page priorities — comes from `strategy.md` when it exists (the decision of
 record); `company_specification.md` supplies the market research and evidence underneath it (ICP
-segments, competitor dossiers, proof points, graded customer evidence, objection answers); look and
-feel come from `research/<slug>/brand-kit/brand-kit.json`; content persistence is
-**git-native, never a database** — [Keystatic](https://keystatic.com) in GitHub mode stores every
-page and setting as a plain MDX/YAML file under `website/content/`, edited through a real Admin UI,
-committed via git like everything else in this repo. This supersedes the smaller "website updates"
+segments, competitor dossiers, proof points, graded customer evidence, objection answers); look,
+feel and structure come from `brand-kit`'s two specifications (below). Content persistence is
+**git-native, never a database**. By default that means plain TSX in the repo. When a non-developer
+needs to edit copy, [Keystatic](https://keystatic.com) is added as a layer: it stores every page and
+setting as a plain MDX/YAML file under `website/content/`, edited through a real Admin UI and
+committed via git like everything else here. This supersedes the smaller "website updates"
 satellite the project roadmap once anticipated (copy-change proposals only) — this skill
 builds and runs the actual site.
+
+**The two specifications are the build brief, and the brief is followed.** `brand-kit` writes
+`research/<slug>/brand-kit/brand-kit.md` (positioning, voice, colour, type, visual direction,
+component styles) and `research/<slug>/brand-kit/site-design.md` (sitemap, section lists,
+wireframes, fold discipline, exact copy, motion budget, build notes). v0's own instruction about a
+generated design brief is that it must be followed rather than reinterpreted, and these two
+documents are that brief authored deliberately. This skill builds what they say and argues with the
+user when it disagrees, rather than quietly substituting its own judgment. How v0 builds, and where
+this repo overrides it, is in [references/v0-method.md](references/v0-method.md); read it before the
+scaffold path.
+
+**Precedence, when sources disagree:**
+
+1. **The live site wins over the specifications** on an iterate run. Someone edited a real page for
+   a real reason. Phase 2.5 reconciles the specs to the site, not the other way round.
+2. `strategy.md` wins over `brand-kit.md` on positioning and messaging.
+3. `brand-kit.md` and `site-design.md` win over this document's own defaults on anything they
+   decide: colour, type, layout, the section list, the motion budget.
+4. This document's defaults fill what the specs leave silent, and every silence filled that way gets
+   reported as a spec gap rather than absorbed.
 
 **Proof points are recorded, never rendered.** Every claim published on the site traces to a
 proof point, and that mapping lives in `research/<slug>/website/proof-points.md` — an internal,
@@ -62,8 +83,9 @@ territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is t
 ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
 gated — see Phase 6 and Open risk #4 in [references/risks.md](references/risks.md).
 
-**Keystatic is a smaller, newer project than most of what this repo otherwise touches.** Before
-Phase 4 writes `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
+**Keystatic is an opt-in layer, and it is a smaller, newer project than most of what this repo
+otherwise touches.** Everything about it in this document applies only once the user has asked for a
+CMS (Phase 4). Before writing `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
 via whatever web fetch/search and browser tools the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch) rather than trusting this document's API
 sketches from memory — they are
@@ -92,9 +114,29 @@ dossiers, proof points, citations, graded customer evidence) every claim on the 
 back to. When absent, derive from the spec as before and note in Reporting back that no committed
 strategy exists yet.
 
-Locate `research/<slug>/brand-kit/brand-kit.json`. If missing, offer to invoke the `brand-kit` skill
-now; if the user declines, proceed with Tailwind's neutral default palette and flag this plainly in
-Reporting back — **never guess a brand color**.
+**Locate the two specifications: `research/<slug>/brand-kit/brand-kit.md` and
+`research/<slug>/brand-kit/site-design.md`.** What happens when they are missing depends on the
+path:
+
+- **Scaffold path (no `website/` yet): both are required.** Stop and say so:
+  *"No brand kit and site design specification. Run `brand-kit init` first, or `brand-kit import`
+  if there is an existing site or repo to start from. Building without them means inventing the
+  brand at the keyboard, and what comes out looks like every other generated site."* Do not offer to
+  proceed with defaults. This is the one hard gate in this phase, and it exists because a site built
+  from nothing is expensive to unbuild.
+- **Iterate path (`website/` exists): missing specs are a gap, not a stop.** Say that reconciliation
+  and spec write-back are unavailable this run, offer `brand-kit import <the live URL>` to create
+  them from what already exists, and continue if the user declines.
+
+Read both in full when they exist. `site-design.md`'s copy tables are exact strings, not
+descriptions: they are what Phase 2.5 compares the built site against.
+
+Also read `research/<slug>/brand-kit/brand-kit.json` when present. It is a projection of
+`brand-kit.md` for machine readers, so the document wins wherever the two disagree, and a
+disagreement is worth reporting because it means the projection is stale. On an older instance with
+a `brand-kit.json` but no specifications, treat the JSON as the brand source and note in Reporting
+back that the site is being built without a design brief. **Never guess a brand colour** in any
+case.
 
 Optionally read `research/<slug>/geo-audit/citation-report.json` if present. Handle both row shapes
 that coexist in that file (legacy `model_used` field vs. newer `engine`/`model`/`region_localized`
@@ -151,9 +193,66 @@ has no CMS (or a hand-rolled one), provide a **no-CMS fallback**: a static route
 until Keystatic lands. Never leave the GEO baseline absent because the CMS isn't installed yet —
 that is precisely the failure mode this audit exists to catch.
 
+## Phase 2.5 — Reconcile the specifications to the site (iterate path)
+
+Skip on a scaffold run. On an iterate run this comes before any new work, and nothing else in this
+skill happens until it is settled.
+
+**The site wins.** Someone edited a real page for a real reason, possibly a typo they spotted at
+7am, possibly a rewrite they thought hard about. The specifications describe the site; when the two
+disagree, the specifications are what gets corrected. That is the opposite of how a design brief
+usually works, and it is deliberate: a brief that overwrites the user's own edits stops being worth
+keeping.
+
+**Read the drift mechanically, not by reading files.** A model re-reading `website/**` on every run
+to spot a changed word is an expensive way to find nothing, and most runs find nothing:
+
+```bash
+uv run .cline/shared/scripts/gtm.py site-audit --site website          # what moved
+uv run .cline/shared/scripts/gtm.py site-audit --site website --write  # record the new baseline
+```
+
+The manifest lives at `research/<slug>/website/site-manifest.json`. The first run against a site
+with no baseline prints an inventory (routes, tokens, fonts, components, per-route section order)
+and says to re-run with `--write`. Every later run prints only what moved, sorted into three
+buckets, and you act on each differently:
+
+| Bucket | What it means | What you do |
+|---|---|---|
+| **Material** | The specifications are now wrong about something structural: a route, a design token, a font, a component, a section list or its order, a site setting, or a spec-quoted string that was genuinely rewritten | Bring each one to the user. Argue whether the site or the spec is right. Usually the site is, and the spec gets updated to match |
+| **Editorial** | A spec-quoted string changed by about a typo's worth (90% or more similar) | Patch the specification verbatim. No debate, no user question, no rewrite of the surrounding sentence |
+| **Cosmetic** | Everything else that got touched | Nothing. The output says "Do not read these files" and it means it |
+
+A clean run prints six lines and ends. That is the common case and it should stay cheap.
+
+**Handle material items one at a time, and get approval per item.** For each: say what the site now
+does, say what the specification currently claims, and recommend which one is right. A section
+removed from a page might be a deliberate cut or an accident during an edit, and only the user
+knows which. Record every resolution in `site-design.md`'s audit log with a date and a priority.
+
+**Then rewrite the specifications to match**, bump their `version` and `last_reviewed`, and add a
+change-log entry naming what the site taught them. Re-record the baseline with `--write` only after
+the specifications actually match, because the baseline's whole job is to mean "the specs describe
+this".
+
+**When the extraction warns**, part of the site could not be read mechanically. Treat that area as
+unverified rather than unchanged, and say so in Reporting back. A warning is not a pass.
+
+**When no specifications exist**, skip this phase, say it was skipped and why, and offer
+`brand-kit import <live URL>` to create them. Do not fabricate a specification from the site as a
+side effect of a build run: that is `brand-kit`'s interview, and it needs the user in the room.
+
 ## Phase 3 — Plan the site: IA and content mapping
 
-Build a concrete page/block plan from the mapping table in "Spec/brand-kit → website mapping" below,
+**When `site-design.md` exists, it already is this plan.** Its sitemap is the route list, its
+per-page section lists are the block plan, its copy tables are the strings, and its motion table is
+the animation budget. Do not re-derive any of that from the spec: read it, and bring anything it
+does not cover to the user as a gap in the specification rather than filling it silently. The
+mapping table below then applies only to what `site-design.md` leaves open, and the default IA is
+overridden entirely.
+
+Without `site-design.md`, build a concrete page/block plan from the mapping table in
+"Spec/brand-kit → website mapping" below,
 plus brand-kit's voice descriptors (the company voice layer, required for drafting per
 `writing-style.md`; never a stored field).
 Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page ↔ query-map list,
@@ -181,13 +280,38 @@ evidence doesn't back:
 
 ## Phase 4 — Scaffold or extend the codebase
 
-**Scaffold** (no `website/` yet): create it as a Next.js App Router app on the latest stable
-Next.js line (16.3.x as of 2026-08; `create-next-app@latest` installs it) + `src/` + TypeScript strict +
-Tailwind CSS + Keystatic, following Keystatic's current official Next.js quickstart (confirm exact
-commands per this file's header note) and then layering the structure below on top.
+**Scaffold** (no `website/` yet): build it the way v0 builds, per
+[references/v0-method.md](references/v0-method.md). Read that file before running anything here;
+what follows is the short form.
+
+- Next.js App Router on the latest stable line (`create-next-app@latest`), `src/`, TypeScript
+  strict, React.
+- **Tailwind 4, CSS-first.** `@import "tailwindcss"` and a `@theme` block in `app/globals.css`,
+  `@tailwindcss/postcss` in the build pipeline, `tailwind-merge` for class merging. **Never create a
+  `tailwind.config.js`**: that is the v3 pattern, and the sections of this document that mention one
+  apply only to a pre-existing v3 site.
+- shadcn/ui as the component base. Any other registry is a deliberate addition named in
+  `site-design.md` §6, declared in `components.json`'s `registries` map, never a prerequisite.
+- The design floors in `v0-method.md` §6 always apply, and `brand-kit.md` and `site-design.md`
+  override them wherever they decide something more specific.
+
+**Content model on a scaffold: plain TSX by default.** Copy lives in components, in the repo, under
+git, reviewed as a diff like everything else. Keystatic is an **opt-in layer added after the site is
+approved**, and only when someone other than the builder will edit copy. Do not scaffold a CMS into
+a site that has one editor: it doubles the moving parts, adds a schema to keep in sync with every
+block, and buys nothing until a non-developer needs the admin UI. Every Keystatic instruction below
+(schema, storage mode, reader, output-file tracing, the GitHub App) applies once that layer is
+added, and not before. `site-design.md` §6 records which model this site chose.
+
+**Without a CMS the GEO baseline still ships in full.** Use the no-CMS fallback described in the
+baseline audit above: a static route manifest driving `sitemap.ts` and `robots.ts`, and hand-kept
+`public/llms.txt` and `public/llms-full.txt` updated in the same diff as any route change. A missing
+CMS is never a reason for a missing baseline.
 
 **Iterate** (`website/` exists): extend only what Phase 3 identified as new. Leave existing
-hand-edited files untouched.
+hand-edited files untouched. Match the site's existing stack rather than upgrading it mid-run: if it
+is on Tailwind 3 with a config file, keep working in that shape and raise the upgrade as a material
+item for the user to decide.
 
 Apply brand tokens with an **explicit human-confirmation checkpoint** before writing `logo.primary`
 or the top-ranked font family into source — `brand-kit.json` itself documents false-positive risk on
@@ -466,6 +590,43 @@ or a dead process.
 **The loop ends only when the user says they're done.** Keep proposing/making changes and checking
 back for direction until then.
 
+### The change interview
+
+Once Phase 2.5 has left the specifications and the site agreeing, ask what should change. Not "any
+feedback?", which gets "looks good". Ask against the documents, because they are what makes a
+specific question possible:
+
+- Walk the pages in `site-design.md`'s priority order and ask, per page, what it is failing to do.
+- Name what you would change first if it were your site, and why. A proposal gets a real answer;
+  an open question gets a shrug.
+- Check the things the specifications flagged and the build could not resolve: every
+  `[OPEN DECISION]` still open, every claim in `proof-points.md` with status **gap**, every item in
+  `site-design.md`'s audit log left unresolved.
+- Where the user asks for something the specifications rule out (a sixth hue, a third animated
+  component, a section with no proof behind it), say which rule it breaks and what it costs, then
+  do what they decide. They own the brand. Log the departure.
+
+**Implement, then show the result before writing anything back.** Run the dev server, walk the
+changed pages with the user, and run the relevant verification items. A change the user has not
+seen rendered is not approved, whatever they said about the description of it.
+
+**On approval, write the changes back into the specifications.** This is the half of the loop that
+gets skipped, and skipping it is what makes a specification stale enough to be ignored, which
+eventually makes it worthless:
+
+1. Update `site-design.md`: section lists, wireframes, copy tables with the exact new strings, the
+   motion table, the audit log.
+2. Update `brand-kit.md` for anything that touched colour, type, component styles or voice. New
+   colour pairings mean re-running `contrast.py --strict` and pasting the new output into §3, never
+   editing a ratio by hand.
+3. Bump `version` and `last_reviewed` in both, and add a change-log entry saying what changed and
+   why. Name what did **not** change too: a reader six months out needs to know which parts of the
+   build are still described correctly.
+4. Regenerate `brand-kit.json` from the updated `brand-kit.md` if the brand kit moved.
+5. Re-record the site baseline: `gtm.py site-audit --site website --write`. Do this last, after the
+   specifications match, because the baseline means "the specs describe this site" and recording it
+   early makes that a lie.
+
 ## Phase 8 — Mark changes for review
 
 One unified surface — a real simplification versus a database-backed CMS: `git status`/`git diff` on
@@ -473,6 +634,15 @@ One unified surface — a real simplification versus a database-backed CMS: `git
 Report code/component diffs and content diffs **separately in prose** for readability, but there is
 only one mechanical review path underneath — no draft-vs-published split to keep straight. Never
 auto-commit; leave everything in the working tree for the user's own review.
+
+State plainly whether the specifications were written back (Phase 7) and whether the site baseline
+was re-recorded. `gtm.py site-audit --site website --check` exits 0 only when nothing material sits
+outside the specifications, and running it here is the cheapest way to be sure the two documents
+still describe what is about to be reviewed. A non-zero exit is not a blocker for the user's review,
+but it is something they need told.
+
+The plain-language walkthrough and the commit itself belong to `website-review`. Hand off to it
+rather than explaining the diff twice.
 
 ## Phase 9 — Deployment prep only
 
@@ -581,11 +751,14 @@ The full pre-Phase-8 checklist lives in [references/verification.md](references/
 environment and build, dev-server smoke test, GEO schema-by-page-type assertions, responsive and
 heading-semantics checks, visual audit on layout-touching runs, Keystatic live edit, iterate-path
 re-run, the proof-ledger gate, leak greps (proof apparatus, internal framing, style), and the
-metadata/analytics spot-check. Run every item; any failure is baseline debt — fix before Phase 8.
+metadata/analytics spot-check, the `site-audit --check` clean-diff item, and the design floors from
+the two specifications. Run every item; any failure is baseline debt, fixed before Phase 8.
 
 ## Reporting back
 
-Summarize: scaffold vs. iterate; what changed (a single `git diff --stat` covering code and content
+Summarize: scaffold vs. iterate; the Phase 2.5 reconciliation result (material items and how each
+was resolved, editorial patches applied, or "nothing moved"); whether the specifications were
+written back and their new versions; what changed (a single `git diff --stat` covering code and content
 together, described in plain sentences); which brand assets were applied vs. flagged for human
 confirmation; GEO/SEO artifacts written; dev server URL and whether it's still running; the proof
 ledger path and its `verify` result; every rendered claim traceable to a ledger-flagged proof gap,

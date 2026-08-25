@@ -1,209 +1,308 @@
 ---
 name: brand-kit
-description: Extract the company's visual identity (logo, color palette, typography) and tone-of-voice writing style from its live website, cross-referenced against company_specification.md's positioning and messaging, and write a reusable brand-kit.json + brand-kit.md to research/<slug>/brand-kit/. Use when the user asks for a brand kit, style guide, logo/colors extraction, brand voice analysis, or asset package for downstream design/content/website work.
-compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website; a web search/fetch tool is used for voice gap-fill when no harvest cache exists."
+description: Own the company's brand and site-design specifications. Three modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes the two specifications a website is built from: brand-kit.md (positioning, voice, colour, type, visual direction, components) and site-design.md (sitemap, section lists, wireframes, copy, motion budget). `import` does the same starting from an existing site, given either a git URL (the repo becomes website/) or a website URL (read-only). Use when the user asks for a brand kit, style guide, design system, colour or contrast work, site structure, or a specification for website-builder to build from.
+compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # brand-kit
 
-Pulls a company's **visual identity** (logo, color palette, typography) and **tone-of-voice**
-(writing-style descriptors backed by verbatim quotes) into one reusable local artifact, cross-
-referenced against — never duplicating — the verbal identity `company-spec` already maintains in
-`company_specification.md` §2 and §6. The result is a durable snapshot at
-`research/<slug>/brand-kit/`, meant to be read by a human or a future automated flow when generating
-on-brand website copy, ads, or other content assets.
+Owns two documents. Everything else this skill produces exists to serve them.
 
-**Every invocation refreshes the snapshot in place** — no cron, no bootstrap/revisit branching, no
-append-only history (unlike `geo-audit`'s `citation-report.json`). Re-running against a redesigned
-site overwrites `brand-kit.json`/`.md`/`assets/`.
+| File | What it decides |
+|---|---|
+| `research/<slug>/brand-kit/brand-kit.md` | Positioning and messaging, voice, colour, type, visual direction, component styles, logo directions |
+| `research/<slug>/brand-kit/site-design.md` | Sitemap, per-page section lists, wireframes, fold discipline, exact copy, motion budget, build notes |
 
-## Phase 1 — Resolve the target URL
+`website-builder` reads both and builds what they say. v0's own guidance is that a generated design
+brief must be followed rather than reinterpreted, so these two documents are that brief, authored
+deliberately instead of accepted from a generator. See
+`.cline/skills/website-builder/references/v0-method.md`.
 
-Priority, identical in shape to `geo-audit`'s `--domain` resolution:
+Supporting artifacts in the same directory:
 
-1. A URL/domain given explicitly in the user's request wins.
-2. Otherwise read `company_specification.md`'s `website:` frontmatter field.
-3. Otherwise **hard-fail**: *"No target URL: give one explicitly, or add `website:` to
+| File | Written by | Role |
+|---|---|---|
+| `brand-kit.json` | model, from the finished specs | Projection of the specs for machine readers (the control panel reads it). Never hand-authored ahead of the specs, never the place a decision is made first |
+| `palette.json` | model | Input to `contrast.py`. Every ratio in `brand-kit.md` §3 comes out of that script |
+| `extraction.md` | `extract` mode | What was observed on the live site, as opposed to decided. Lands in `brand-kit.md` §9 |
+| `live-site-manifest.json` | `extract --structure` | Every route, heading, CTA string and landmark on the current site |
+| `assets/` | `extract_brand.py` | Downloaded logo candidates |
+
+---
+
+## Phase 0 — Preflight (every mode)
+
+**1. Pick the mode.** From what the user asked for:
+
+| The user said | Mode |
+|---|---|
+| "brand kit", "extract our colours", "what fonts does the site use", "refresh the snapshot" | `extract` |
+| "design a brand", "we need a site spec", "start from scratch", "interview me" | `init` |
+| "import `<git url>`", "use this repo as our site", "base it on `<website url>`", "we have a site already" | `import` |
+
+If the request is ambiguous, ask which of the three, and say in one line what each does. Do not
+guess: `init` on a company that already has a site wastes an hour, and `extract` on a company
+expecting a specification delivers a colour list.
+
+**2. For `init` and `import`, state the model requirement before starting.** Say this to the user
+verbatim, once:
+
+> This is a long adversarial interview and it needs the strongest model. Run `/model opus` and
+> `/effort high` before we start. On a smaller model I will agree with you too easily, and an
+> interview I agree with produces a brand indistinguishable from every other AI-designed site.
+
+Then wait for their go-ahead. If they decline, proceed anyway and record in the decision log which
+model ran the interview, so a later reader knows how hard the arguments were pushed.
+
+**3. Read the evidence.**
+
+- `company_specification.md` is **required** for `init` and `import`. Without it there is no ICP,
+  no differentiation and no proof, and the interview has nothing to argue from. Hard-fail with:
+  *"No `company_specification.md`. Run `company-spec` first: the brand argues from the company's
+  evidence, and there is none here yet."* `extract` still runs without it, under a slug derived
+  from the domain.
+- `strategy.md` is expected. If it is missing, warn once: the messaging section will be built from
+  the spec alone, which means positioning gets decided here rather than where it belongs. Offer to
+  stop and run `strategy` first. If the user chooses to continue, every messaging decision carries
+  `[Assumption]` and lands in the open-decisions table.
+- Where `brand-kit.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
+  corrected. Never the reverse.
+
+**4. Resolve the target URL** (`extract`, and `import <website-url>`):
+
+1. A URL or domain in the user's request wins.
+2. Otherwise `company_specification.md`'s `website:` frontmatter field.
+3. Otherwise hard-fail: *"No target URL: give one explicitly, or add `website:` to
    `company_specification.md`'s frontmatter."*
 
-**No MOCK fallback.** `geo-audit` mocks because it must synthesize four dimensions (personas,
-stages, regions, terms) from nothing; `brand-kit` needs exactly one input the user can always supply
-directly, and inventing a placeholder logo or hex palette would violate `evidence-rules.md`'s
-"no invented statistics" doctrine applied to color.
+No mock fallback in any mode. Inventing a placeholder palette is the colour equivalent of inventing
+a statistic, and `evidence-rules.md` bans it for the same reason.
 
-If the spec exists, also note its `company:`/`slug:` frontmatter (for JSON provenance) — a spec-less
-run still works, but write output under a slug derived from the domain (e.g. `example-com`) and flag
-in the final report that no spec was found, so a later `company-spec` bootstrap in the same directory
-naturally reconciles.
+---
 
-## Phase 2 — Scripted visual extraction
+## Mode `extract` — what the live site actually is
 
-Run `extract_brand.py`:
+Scripted, no judgment. This is evidence gathering, and it is also the first half of
+`import <website-url>`.
 
 ```bash
 uv run .cline/skills/brand-kit/extract_brand.py \
   --url "<resolved URL>" --slug "<slug>" --out "research/<slug>/brand-kit" \
-  [--max-stylesheets 5] [--no-fonts] [--no-logo-sample] [--plan-only]
+  [--structure [--max-pages 12]] [--max-stylesheets 5] [--no-fonts] [--no-logo-sample] [--plan-only]
 ```
 
-Pure scripted extraction — no LLM call, no `gtm.py` involvement (its domain, image/CSS parsing, is
-orthogonal to `gtm.py`'s httpx+trafilatura text-harvest model, same reasoning `geo-audit/run_audit.py`
-already established for provider-API dispatch). `--plan-only` prints the homepage URL and what it
-would fetch, without fetching — useful before running against a slow or bot-defended site.
+Bulk I/O stays in the script per the project's first invariant: HTML, CSS and image bytes never
+enter context, only a bounded digest. `--plan-only` prints what it would fetch and exits, which is
+worth running first against a slow or bot-defended site.
 
-Every capability degrades independently — one failing never aborts the others, and the script prints
-a one-line stderr `WARN ...` for each:
+Every capability degrades independently, each with a one-line stderr `WARN`:
 
 | Capability | Source | Degrades to |
 |---|---|---|
-| Logo | `<link rel="icon"\|"apple-touch-icon">`, `og:image`, header/nav `<img>` matching `logo` in class/alt/src | Empty candidate list, warning — never an invented placeholder |
-| Colors (declared) | inline `<style>`, up to `--max-stylesheets` linked sheets, `<meta name="theme-color">`, CSS custom properties | Empty palette, warning |
-| Colors (sampled) | Pillow pixel-sampling of the downloaded logo (raster); regex `fill=`/`stroke=`/`stop-color` scan (SVG) | Per-format gap noted (e.g. `fill="currentColor"`), not fatal |
-| Typography | `font-family` regex across all collected CSS | Optional, `--no-fonts` strips it; on by default |
+| Logo | `<link rel="icon"\|"apple-touch-icon">`, `og:image`, header/nav `<img>` matching `logo` | Empty candidate list plus a warning, never an invented placeholder |
+| Colours (declared) | inline `<style>`, linked sheets up to the cap, `<meta name="theme-color">`, CSS custom properties | Empty palette plus a warning |
+| Colours (sampled) | Pillow pixel sampling of a raster logo; `fill`/`stroke`/`stop-color` scan of an SVG | Per-format gap noted, not fatal |
+| Typography | `font-family` scan across collected CSS | Optional, `--no-fonts` strips it |
+| Structure | `--structure`: robots.txt then sitemap.xml then nav links, one fetch per route | Homepage-only outline plus a warning |
 
-Output: `research/<slug>/brand-kit/brand-kit.json` (with `voice`/`verbal_identity` stubbed
-`"status": "pending-model-phase"`) and downloaded assets under `research/<slug>/brand-kit/assets/`
-(`logo-primary.<ext>` plus every runner-up candidate kept, never silently discarded — ambiguous
-cases, like a dark-mode variant vs. a square social-share crop, are common). Read the script's stdout
-digest; it is bounded and mirrors `gtm.py harvest`'s digest discipline (full palette/candidate list
-on disk, only the top few in the digest).
+`--structure` writes `live-site-manifest.json`: per route the heading outline in document order, the
+exact CTA strings and their hrefs, the landmark shape, image alt coverage and word count. That file
+is what turns a live site into a sitemap and a set of section lists without a model reading any
+HTML. Use it whenever the goal is a specification rather than a palette.
 
-## Phase 3 — Brand voice (model-judgment phase)
+### Voice
 
-No new fetch code — reuse `gtm.py harvest`'s existing cache for the target domain:
+Reuse `gtm.py harvest`'s cache rather than fetching again:
 
-- If `research/<slug>/work/harvest-index.json` already lists pages for this domain, read the cached
-  text directly from `research/.cache/pages/<hash>.json` (per the index's `cache` field) — do not
-  re-fetch.
-- If nothing is cached yet, **say so explicitly** to the user, then either wait for them to run
-  `uv run .cline/shared/scripts/gtm.py harvest` first, or run a small scoped harvest yourself
-  (`--pages 6`) covering just the homepage and a handful of discovered on-site pages — voice only
-  needs a sample of on-site writing, not a full competitive harvest.
+- If `research/<slug>/work/harvest-index.json` lists pages for this domain, read the cached text
+  from `research/.cache/pages/<hash>.json`.
+- If nothing is cached, say so, then either wait for the user to run `gtm.py harvest` or run a
+  scoped `--pages 6` covering the homepage and a few on-site pages. Voice needs a sample of the
+  company's own writing, not a competitive sweep.
 
-From that cached text, derive tone-of-voice descriptors — formality register, sentence length/
-rhythm, vocabulary patterns — **each one anchored to at least one verbatim quoted sentence with its
-source URL**. This is `evidence-rules.md`'s discipline applied informally: no descriptor without a
-quote backing it, and if the cached text is too thin to support a confident read, say so rather than
-guessing.
+Derive tone descriptors (formality register, sentence rhythm, vocabulary patterns), **each anchored
+to at least one verbatim quoted sentence with its source URL**. A descriptor with no quote behind it
+does not get written. If the cached text is too thin for a confident read, report that instead of
+guessing. Write the descriptors per `.cline/shared/references/writing-style.md`: name the speaker,
+not a mood. Quotes stay verbatim, dashes and all.
 
-Write the descriptor notes per `.cline/shared/references/writing-style.md`: no em-dash
-splices, no AI-tell vocabulary, and each descriptor names who the speaker is, not a
-mood (rule 10). Apply the writing-style keep-list: a descriptor must preserve the
-site's odd specifics. The quotes stay verbatim, dashes and all. These descriptors
-are the company voice layer that `writing-style.md` tells downstream skills (website-builder,
-content-radar) to load before drafting public copy.
+### Output
 
-## Phase 4 — Cross-reference verbal identity (pointer, not copy)
+`extract` writes `brand-kit.json`, `assets/`, `live-site-manifest.json` (with `--structure`), and
+`extraction.md`: a prose report of logo picks and alternates, the ranked palette with per-colour
+provenance and confidence, fonts, voice descriptors with their quotes, the live-site structure, and
+a warnings block naming every degraded capability. Report an empty channel as a finding. Zero
+discoverable colours is a fact about the site, not a hole to fill.
 
-Read `company_specification.md` §2 (Core Purpose & Differentiation) and §6 (Positioning &
-Messaging) directly. Extract **by reference only**:
+No `verify` gate here, for the same reason `geo-audit`'s report has none: hex codes, file paths and
+font names are structured data, and `verify`'s untagged-statistic and Source Ledger checks are built
+for citation-ledger prose. Tested rather than assumed: run against these documents it reports slop
+on the CSS word `elevated` and untagged statistics on bare values like `60px` and `12%`, all four
+false. Do not re-gate them on the argument that everything else in the repo is gated.
 
-- The positioning statement's opening clause as a short excerpt (attribution, not the full
-  paragraph).
-- Messaging pillar *names* only (e.g. `"Pillar 1 — Built by the people who wrote IMS"`) — never
-  their proof paragraphs.
-- A pointer object naming the spec file and section headings.
+**A legacy `brand-kit.md` from before v2.** Older runs of this skill wrote their extraction report
+to `brand-kit.md`, which is now the specification's name. If that file exists and contains an
+extraction report rather than a specification (no `document: brand-kit` frontmatter), do not
+overwrite it. Rename it to `extraction.md`, tell the user you did, and carry its content into
+`brand-kit.md` §9 when `init` or `import` next runs.
 
-This is the load-bearing anti-duplication rule: the spec is hand-authored and debated by the user
-session over session, and `brand-kit` must never fork a second, driftable copy of it. If a future
-`company-spec` revision changes §2/§6, this pointer means `brand-kit.md`'s readers go back to the
-spec for the current text rather than trusting a stale excerpt.
+---
 
-## Phase 5 — Assemble and write
+## Mode `init` — design the brand by argument
 
-Read back `research/<slug>/brand-kit/brand-kit.json`, fill in `voice` (Phase 3) and
-`verbal_identity` (Phase 4) in place of their `"pending-model-phase"` stubs, rewrite the file, then
-write `research/<slug>/brand-kit/brand-kit.md` as a prose rendering: Logo (image reference +
-alternates), Color Palette (hex / confidence / sources, sorted best-corroborated first), Typography,
-Brand Voice (descriptors + verbatim quotes with links), Verbal Identity (pointer + short excerpt,
-labeled *"see `company_specification.md` §2/§6 for the full, current text — do not copy this section
-elsewhere"*), and a Warnings/Known Gaps block listing every degraded capability by name.
+An adversarial interview producing both specifications. Follow
+`references/interview-guide.md` phase by phase. It is the orchestrator for this mode; this
+section covers only what surrounds it.
 
-**No `gtm.py verify` gate** — deliberate, same reasoning `geo-audit` already applied to
-`citation-report.json`: `brand-kit.json` is structured data (hex codes, file paths, font names), and
-`brand-kit.md`'s prose carries no `[S#]`-taggable claims in the sense `verify` checks for. Its
-untagged-statistic regex, Source Ledger resolution, and slop-vocabulary checks are built for
-citation-ledger prose and don't map onto a color-swatch table or a file-path list. The prose still
-honors `evidence-rules.md`'s spirit informally (every voice descriptor quote-backed, every
-verbal-identity excerpt a pointer never a paraphrase) without running the mechanical gate.
+**Before the interview:**
 
-## Phase 5.5 — Optional: type/spacing scale for a designed-from-scratch brand
+1. Run `extract` if the company has any web presence at all, even a landing page. Something
+   observed beats something imagined, and the extraction is the interview's opening position.
+2. Pre-fill every answer the repo already holds. `company_specification.md` gives the ICP, the
+   differentiation and the proof. `strategy.md` gives the category, the positioning and the message
+   house. The user should never be asked a question this repo can answer: asking one wastes the
+   attention needed for the questions only they can answer.
+3. Copy `references/brand-kit-spec-template.md` and `references/site-design-spec-template.md` into
+   `research/<slug>/brand-kit/` under their final names.
 
-`extract_brand.py`'s Phase 2 typography extraction is a `font-family` regex scan only — real-site
-CSS is too fragmented across component-scoped styles, breakpoints and minified bundles to reliably
-regex a coherent numeric type scale or spacing system out of it, and this stays a documented
-ceiling of the scripted approach, not a gap to promise away. Never claim Phase 2 produced a type
-scale; it did not and cannot.
+**During:** the interview is adversarial by design and the user decides. Argue first, concede when
+they hold. Every decision lands in `brand-kit.md` §8 with what was recommended, what was chosen and
+why. A decision log where every recommendation was accepted means the interview was too soft, and
+saying so at the end is part of the job.
 
-When `source_mode` is `"designed-from-scratch"` (Phase 1 found no live site to scrape) — or when a
-later design pass over an already-scraped brand-kit establishes explicit spacing/type conventions
-that didn't exist before — add two optional fields, populated only when a real scale was actually
-decided, never with a placeholder:
+**After:** the closing sequence in the guide. Write both documents in full, delete every remaining
+`<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, generate
+`brand-kit.json` from the finished specifications, and show the user the decision log and the
+open-decisions list before anything else.
 
-```json
-"typography": {
-  "...": "existing families/status/warnings unchanged",
-  "type_scale": {
-    "status": "designed | extracted | pending",
-    "scale": [
-      {"role": "display", "size": "3.5rem", "line_height": 1.05, "weight": 500},
-      {"role": "h1", "size": "2.25rem", "line_height": 1.15, "weight": 500}
-    ],
-    "note": "Present only when a scale was actually established; omit the key entirely rather than emit a placeholder scale."
-  }
-},
-"layout": {
-  "status": "designed | pending",
-  "container_max": "72rem",
-  "container_max_narrow": "48rem",
-  "gutter": "1.5rem",
-  "section_rhythm": {"compact": "3rem", "standard": "5rem", "hero": "6rem"},
-  "note": "Optional. Populated when a design pass established explicit spacing conventions; downstream website-builder runs should still apply its own generic whitespace guidance if this key is absent."
-}
+**Re-running `init` against existing specifications is a revisit, not a rebuild.** Read what is
+there, argue the sections that have gone stale or that new evidence contradicts, and bump the
+version. The same doctrine `company-spec` follows: these documents are debated forward, never
+regenerated.
+
+---
+
+## Mode `import` — start from a site that already exists
+
+Two sources, one destination. Both produce the same pair of specifications, and both finish with
+the same interview, because neither source carries intent.
+
+| Source | Gives you | Does not give you |
+|---|---|---|
+| `import <git-url>` | Token names and their roles, component structure, exact section order, the copy as written, the dependency set | Why any of it was chosen |
+| `import <website-url>` | Rendered values, structure, copy | Token names, component provenance, anything below the surface |
+
+A URL import therefore produces more `[OPEN DECISION]` markers and a longer interview than a git
+import. Say so up front so the length is expected.
+
+### `import <website-url>`
+
+Read-only. It writes specifications and **never touches `website/`**. If the user wants that site's
+code as the company's site, they need its repository, and that is the git path.
+
+1. `extract --structure --max-pages 12` against the URL.
+2. Build the first draft of `site-design.md` from `live-site-manifest.json`: routes become the
+   sitemap, heading outlines become section lists, the extracted headings and CTA strings become the
+   copy tables verbatim. Where a section's purpose is not obvious from its headings, mark it
+   `[OPEN DECISION]` rather than inventing a rationale.
+3. Build the first draft of `brand-kit.md` from the palette, fonts and voice descriptors. Every
+   extracted colour needs a role assigned before it is a palette, and the extraction cannot assign
+   one. Those are interview questions.
+4. Run the interview from `references/interview-guide.md`, skipping what the extraction settled and
+   spending the time on what it could not: roles, intent, the fold, the motion budget, and every
+   claim's proof.
+
+### `import <git-url>`
+
+Clones the repository into `website/` as the company's site, then specifies it.
+
+**Preflight, in this order, before any clone:**
+
+1. **Hard-stop on a dirty tree.** If `git status --porcelain -- website/` is non-empty, stop:
+   *"`website/` has uncommitted changes. Commit or stash them first: importing would destroy work
+   that is not in history."* No override.
+2. **Public HTTPS only in v1.** No SSH remotes, no credential prompts, no `--branch` or
+   subdirectory selection. If the URL is not an HTTPS URL that clones without authentication, say
+   so and stop.
+3. **If `website/` already exists, get explicit confirmation.** Show what is there (route count,
+   last commit touching it) and ask in plain terms: this deletes the current site and replaces it
+   with the imported one, and both specifications get rewritten to describe the new site. Proceed
+   only on an unambiguous yes. Not "sounds good" to a different question.
+
+**The import:**
+
+```bash
+git clone --depth 1 "<https url>" <tmpdir>
+rm -rf <tmpdir>/.git                  # the imported code joins this repo's history, not its own
+
+# only after the confirmation above, and only if website/ exists:
+git rm -r website || rm -rf website   # tracked: git removes index and tree. untracked: plain rm
+mv <tmpdir> website
 ```
 
-`layout` is a new top-level key alongside `logo`/`colors`/`typography`/`voice`/`verbal_identity`.
-Render both sections in `brand-kit.md`'s Phase 5 output only when present, following the same
-never-fabricate-a-fallback discipline already used for colors and logo — an absent `type_scale`/
-`layout` key means the brand kit simply has no opinion yet, not a section rendered empty.
+Removing a tracked `website/` through `git rm` is what keeps it recoverable: the deletion becomes a
+commit, and the previous site stays in history. An untracked `website/` was never in history and
+plain `rm` is all there is, which is worth telling the user before they confirm. Never `git
+checkout` to undo any of this: the working tree is shared with the dashboard sync and the operator's
+own session.
+
+**Then specify what was imported.** Run `gtm.py site-audit --site website --inventory` to read the
+site's real structure at zero model cost, and build both specification drafts from it exactly as the
+URL path does, with three additions the code makes possible: token names and roles come from
+`app/globals.css`'s `@theme` block rather than being inferred from rendered values, component
+provenance comes from `components.json` and the dependency set, and the inventory's **intent
+markers** carry the only rationale a build has. A marker naming a component belongs in
+`site-design.md` §5.4 as planned-not-built. A marker that contradicts either specification is an
+audit-log finding, never a fact to adopt: the code records what someone intended at the time, the
+specification records what was decided since, and a marker left from a reversed decision will
+otherwise be read back in as a requirement. Record the stack as it is, then
+compare it against `v0-method.md` §3 and name every divergence as an open decision rather than
+silently upgrading it.
+
+**Finally, the interview.** Same guide, same adversarial posture. Inherited decisions get argued
+exactly as proposed ones do. A colour that exists because a previous developer liked it is not a
+decision, and this is where it either earns a role or leaves the palette.
+
+**On completion**, write the manifest and hand off: the site is in `website/`, both specifications
+describe it, and `website-builder` takes it from there. Do not run a build, a dev server or a deploy
+as part of the import.
+
+---
 
 ## Known gaps (read before running against an unfamiliar site)
 
-- **Scraper-blocking incumbents.** Some sites 403 or redirect-loop `httpx` (same risk as
-  gotcha #3 for `gtm.py` in `.clinerules/01-project.md`). Expect zero extraction from bot-defended marketing sites —
-  degrade with a warning, never fabricate a fallback palette.
-- **JS-rendered sites.** `httpx` fetches raw server HTML only, no headless browser. A React/Vue SPA
-  injecting its logo/colors client-side (CSS-in-JS with no static stylesheet) yields a legitimately
-  empty extraction — a known ceiling of this approach, not a bug.
-- **SVG logos with no explicit fill** (`fill="currentColor"`, externally-applied CSS classes) — the
-  regex scan finds zero colors. Expected, logged as a warning.
-- **Ambiguous multiple logo candidates** (header mark vs. favicon vs. `og:image` disagree — common
-  with a dark-mode variant or a social-share crop). Every candidate is downloaded and kept; only the
-  top-scored one is `primary`.
-- **Zero discoverable brand colors.** Report the emptiness plainly in `brand-kit.md`'s Warnings
-  section — never invent a plausible-looking palette to avoid an empty-looking deliverable.
-- **Logo-color background bias.** A raster logo flattened onto a white/transparent background can
-  otherwise rank the background as a "brand color" — `sample_logo_colors` filters near-transparent,
-  near-white, near-black and near-gray pixels before ranking; `logo-sample`-only colors still get
-  lower confidence than anything corroborated by CSS or `theme-color`.
-- **Voice phase depends on an existing `harvest` cache.** If none exists for the domain, say so
-  explicitly rather than silently skipping the voice section.
-- **Favicon-only fallback.** A site with no header logo and no `og:image` leaves a 16×16/32×32 icon
-  as `primary` — legitimate but too small to color-sample reliably; flagged in `logo.warnings` so a
-  human knows to source a better asset manually.
-- **Type/spacing scale is never scripted-extracted.** `extract_brand.py`'s Phase 2 finds only
-  `font-family` names; a numeric type scale (font-size/line-height/weight ramp) or a spacing/
-  container-width system is out of reach for regex-based CSS scraping across real sites. When
-  `source_mode: "designed-from-scratch"`, the model proposes a scale directly per Phase 5.5, as a
-  design decision with a stated rationale — never as something "extracted."
+- **Scraper-blocking sites.** Some hosts return 403 or redirect-loop `httpx`. Expect zero extraction
+  from bot-defended marketing sites, degrade with a warning, and never fabricate a fallback palette.
+- **JS-rendered sites.** `httpx` fetches server HTML only, with no headless browser. A client-side
+  SPA with CSS-in-JS yields a legitimately empty extraction and an empty structure manifest. This is
+  a ceiling of the approach, not a bug. When it happens, say so and fall back to the interview.
+- **SVG logos with no explicit fill** (`fill="currentColor"`, external classes) sample zero colours.
+- **Ambiguous logo candidates.** Header mark, favicon and `og:image` often disagree, especially with
+  a dark-mode variant or a social crop. Every candidate is downloaded and kept; only the top-scored
+  is `primary`.
+- **Favicon-only fallback.** A site with no header logo and no `og:image` leaves a 32×32 icon as
+  primary, too small to sample reliably. Flagged in `logo.warnings`.
+- **Type and spacing scales are never extracted.** The typography pass finds `font-family` names and
+  nothing else: real-site CSS is too fragmented across component scopes, breakpoints and minified
+  bundles for a regex to recover a numeric ramp. A scale is always a decision made in the interview,
+  recorded as one, and never described as extracted.
+- **Structure crawl is capped** at `--max-pages` (default 12) and skips non-HTML routes. A large
+  site's long tail is deliberately out of scope: a specification for 200 blog posts is a template
+  decision, not 200 section lists.
+- **Voice depends on a harvest cache.** With none for the domain, say so rather than skipping the
+  voice section silently.
 
 ## Reporting back
 
-Summarize what was found: logo pick + alternate count; palette size and how many independent
-sources corroborate the top entries (CSS vs. logo-sample vs. `theme-color`); fonts, or "none found";
-voice — pages analyzed and quote count. Call out every degraded capability by name (per the tables
-above), state plainly that this is a refreshable snapshot at a fixed path (re-running overwrites it,
-unlike `geo-audit`'s append-only log), and give the output file paths.
+For `extract`: logo pick and alternate count, palette size and how many independent sources
+corroborate the top entries, fonts or "none found", pages analysed and quote count for voice, route
+count for structure. Name every degraded capability. State that the snapshot refreshes in place.
+
+For `init` and `import`: the decision log first, with the count of decisions where the
+recommendation lost, then the open decisions and which of them block a build, then the proof gaps
+written to `research/<slug>/website/proof-points.md`, then the file paths. Close with the one thing
+that most needs a human: usually a logo that needs a designer and a trademark search, or a claim
+with no artifact behind it.

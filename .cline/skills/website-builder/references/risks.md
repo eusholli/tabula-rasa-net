@@ -33,3 +33,18 @@ stable: SKILL.md and Phase 6 refer to these by number (e.g. "Open risk #4").
    throws a missing-content error at request time. Mitigate with the `outputFileTracingIncludes`
    entry in Phase 4's `next.config.ts` snippet; this shipped as a real production incident once
    already (a live "siteSettings singleton is missing" error), not a hypothetical.
+9. **The audit reads structure, not meaning.** `gtm.py site-audit` compares routes, tokens, fonts,
+   components, section order and spec-quoted strings. It cannot see that a paragraph now says
+   something the company no longer believes, that an image was swapped for a worse one, or that a
+   page reads badly. A clean audit means the specifications are structurally accurate, not that the
+   site is good. The change interview (Phase 7) is where the rest gets caught, and its warnings
+   list names any area that could not be read mechanically at all.
+10. **The editorial bucket patches the specification without asking.** A change 90% or more similar
+   to the recorded string is treated as a typo fix and copied in verbatim. A deliberate one-word
+   change that reverses a claim ("supports" to "supported") lands in that bucket too. Cheapness is
+   the point of the bucket, and the tradeoff is real: skim the editorial list rather than accepting
+   it blind, and any patch that changes the meaning gets raised with the user.
+11. **Specification write-back is procedural, not gated.** Nothing forces Phase 7's write-back to
+   happen, and a run that skips it leaves specifications describing a site that has moved on.
+   Verification item 12 (`site-audit --check`) is the mechanical catch, and it only fires on
+   material drift. Two or three skipped runs are how a design brief becomes fiction.

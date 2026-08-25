@@ -1,11 +1,13 @@
 # Project rules — mkt-agents
 
-These rules guide Cline when working in this repository. Migrated from Claude Code (`CLAUDE.md` and
-`.claude/`) — the pre-migration state is preserved at git tag `final-claude-code`.
+These rules guide every agent working in this repository, whichever client it runs in. Cline reads
+`.clinerules/` natively; Claude Code arrives through `CLAUDE.md`, and agents.md-convention tools
+through `AGENTS.md`. Both entry points are pointers only, so this directory is the source of truth.
+The pre-migration Claude Code state is preserved at git tag `final-claude-code`.
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for thirteen Cline skills that share one
+`mkt-agents` is not an application — it is a **host for thirteen skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -45,18 +47,33 @@ engine**, built permanently around a single focus company:
   Plausible AI-referral pull (`ai-referral-report.json`; lower bound only, no crawler
   visibility), and a `--summarize` trend reader. Trend claims come only from the frozen verbatim
   query spine across runs; single-run shifts are sampling noise.
-- **`brand-kit`** (`.cline/skills/brand-kit/`) extracts the company's visual identity (logo, color
-  palette, typography) and tone-of-voice writing style from its live website, cross-referenced
-  against §2 Core Purpose & Differentiation and §6 Positioning & Messaging, and writes a reusable
-  `brand-kit.json`/`brand-kit.md` snapshot to `research/<slug>/brand-kit/` for downstream
-  design/content/website work.
-- **`website-builder`** (`.cline/skills/website-builder/`) generates or iterates on the company's
-  actual marketing website — a Next.js 16.3 + Keystatic (git-native CMS, no database) app in
-  `website/` — from `company_specification.md`'s positioning and `brand-kit.json`'s look and feel,
-  with GEO/SEO built into every page, every claim's proof points recorded in
-  `research/<slug>/website/proof-points.md` (verify-gated, never rendered), and a live local dev
-  server for continuous iteration with the user. Supersedes the smaller "website updates" satellite this file once roadmapped as
-  copy-change-proposals-only; this skill builds and runs the real site instead.
+- **`brand-kit`** (`.cline/skills/brand-kit/`) owns the two documents a website gets built from:
+  `research/<slug>/brand-kit/brand-kit.md` (positioning and messaging, voice, colour, type, visual
+  direction, component styles, logo directions) and `site-design.md` (sitemap, per-page section
+  lists, wireframes, fold discipline, exact copy, motion budget, build notes). Three modes.
+  `extract` scrapes the live site for logo, palette, typography, voice and, with `--structure`, the
+  full route and heading outline, as evidence rather than decision. `init` runs a deliberately
+  adversarial interview against `company_specification.md` and `strategy.md` and writes both
+  documents; the user has the final say and every argued decision lands in a decision log. `import`
+  does the same starting from what exists, taking either a git URL (the repo becomes `website/`,
+  behind a clean-tree hard stop and an explicit delete confirmation) or a website URL (read-only,
+  specs only). Colour work is not eyeballed: `contrast.py` computes every WCAG ratio, and the
+  interview argues from its output. `init` and `import` are long interviews that need Opus at high
+  effort, and the skill says so before starting. `brand-kit.json` survives as a projection of the
+  finished spec for machine readers.
+- **`website-builder`** (`.cline/skills/website-builder/`) builds and iterates on the company's
+  actual marketing website in `website/`: Next.js App Router, Tailwind 4 CSS-first, shadcn/ui, built
+  the way Vercel v0 builds (`references/v0-method.md` records how, with sources). On a new site it
+  follows the two specifications and refuses to build without them. On an existing site **the site
+  wins**: `gtm.py site-audit` reads the drift mechanically and sorts it into material, editorial and
+  cosmetic, so a typo fixed directly in a page costs nothing and a genuine rewrite gets argued;
+  reconciliation updates the specs to match what shipped, then a change interview drives the run and
+  approved changes are written back into the specs with a version bump. Content is git-native and
+  plain TSX by default; Keystatic is an opt-in CMS layer added once a non-developer needs to edit
+  copy. GEO/SEO ships on every page with or without a CMS, and every claim's proof points are
+  recorded in `research/<slug>/website/proof-points.md` (verify-gated, never rendered). Supersedes
+  the smaller "website updates" satellite this file once roadmapped as copy-change-proposals-only;
+  this skill builds and runs the real site instead.
 - **`website-review`** (`.cline/skills/website-review/`) explains the uncommitted changes under
   `website/` in plain language a non-developer can understand, gets approval, and commits them only
   on request. It groups the site's pending edits (new or changed pages, layout and styling, site
@@ -140,6 +157,8 @@ uv run $G voices                              # mine HN (no key) + Reddit for bu
 uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
 uv run $G diff                                # which cached pages changed since the last harvest
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
+uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic
+uv run $G site-audit --site website --write   # record the baseline once the specs match the site
 uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
 uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
 uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)
@@ -178,9 +197,46 @@ lines merged in) and `memory-bank/` (both sides update it — keep the instance'
 template notes by hand).
 
 The entry points (`CLAUDE.md`, `AGENTS.md`) and both symlink registries (`.claude/skills/`,
-`.agents/skills/`) arrive through that same merge. They sit under a `.gitignore` rule that ignores
-`.agents/` and `.claude/` wholesale, and are force-added past it on purpose: a tracked file beats
-the ignore rule. Never untrack them to tidy up — the clone would silently lose every skill.
+`.agents/skills/`) arrive through that same merge, because all four are tracked in the template.
+`CLAUDE.md` and `AGENTS.md` are ignored by nothing. The registries sit under a template
+`.gitignore` rule that ignores `.agents/` and `.claude/` wholesale, and are force-added past it on
+purpose: a tracked file beats the ignore rule. Never untrack any of them to tidy up, and never add
+an ignore rule that would catch them — a clone would silently lose every skill, or land with no
+entry point for two of its three clients.
+
+### Keeping the entry points in step
+
+`CLAUDE.md` and `AGENTS.md` are pointers. They hold no rules, and no rule is ever added to them:
+a rule that lands in one entry point is a rule the clients reading the other one never see. What
+they do hold is a map of where everything lives, and **a stale map is the same failure as a
+missing rule** — an agent that cannot find `.cline/shared/references/` does not load it.
+
+So any change to the *shape* of the instructions or the skills updates both entry points in the
+same commit:
+
+| When you | Update in both entry points |
+|---|---|
+| add, remove or rename a file in `.clinerules/` | the imported/listed five, in both files |
+| add or remove a skill | nothing, if `.cline/skills/<name>/` and both symlinks follow the existing pattern; the map points at the directory, not at each skill |
+| move or rename anything the map names | the affected row |
+| add a top-level directory or document an agent needs | a new row |
+
+Two standing checks on that map: every path it names must exist, and the two files must stay
+identical apart from their loading paragraph (Claude Code expands `@` imports; the agents.md
+convention does not, so `AGENTS.md` tells the reader to open all five itself) and the order of the
+two registry rows. Both are one command each:
+
+```bash
+# every path the map names resolves
+grep -o '^| `[^`]*`' CLAUDE.md | tr -d '|` ' | sed 's|[*<].*||' \
+  | while read -r p; do [ -e "$p" ] || echo "MISSING: $p"; done
+# both maps cover the same paths
+diff <(grep -o '^| `[^`]*`' CLAUDE.md | sort) <(grep -o '^| `[^`]*`' AGENTS.md | sort)
+```
+
+Both files are tracked in the template and are engine files, not instance files: an improvement to
+either is a candidate to send back upstream by the cherry-pick route below, and a commit that
+changes a rule or a skill without updating them is an incomplete commit.
 
 To send a generic improvement made in a clone back to the template: cherry-pick or format-patch
 the specific commits — NEVER merge or push an instance branch into the template (its history
@@ -242,7 +298,10 @@ research/<slug>/work/        ← intermediates (gitignored)
         harvest-index.json   ← content hashes; `diff` reads this
 research/content/<date>/     ← content-radar's findings digest + drafts
 research/content/latest      ← symlink to the newest dated dir
-research/<slug>/brand-kit/brand-kit.json        ← from `brand-kit`
+research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
+research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
+research/<slug>/brand-kit/brand-kit.json        ← projection of brand-kit.md for machine readers
+research/<slug>/website/site-manifest.json      ← `gtm.py site-audit` baseline: "the specs describe this site"
 research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
 research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
@@ -255,7 +314,8 @@ research/<slug>/strategy/interviews/console/    ← written by the control panel
                                                   conversation; read by `strategy` Phase 0
         │
         ▼
-website/                     ← website-builder: Next.js 16.3 + Keystatic, git-native content, no DB
+website/                     ← website-builder: Next.js App Router + Tailwind 4 + shadcn/ui,
+                               git-native content, no DB (Keystatic optional)
 control-panel/               ← status dashboard over the artifacts (Next.js, rebuildable SQLite
                                projection) plus one read-only strategy chat, whose agent process is
                                the only thing here that calls a model. See 04-control-panel.md

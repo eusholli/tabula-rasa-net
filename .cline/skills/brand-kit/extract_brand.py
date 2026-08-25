@@ -21,7 +21,14 @@ papered over with an invented placeholder (company_specification.md's evidence-r
 
 Usage:
   uv run extract_brand.py --url https://www.example.com/ --slug acme --out research/acme/brand-kit \
-      [--max-stylesheets 5] [--no-fonts] [--no-logo-sample] [--plan-only]
+      [--max-stylesheets 5] [--no-fonts] [--no-logo-sample] [--structure [--max-pages 12]] \
+      [--plan-only]
+
+--structure adds a second, independent pass: crawl the site's own routes (robots.txt -> sitemap.xml
+-> nav links) and record per route the heading outline, the exact CTA strings, the landmark shape
+and the image alt coverage, into live-site-manifest.json. That file is what `brand-kit import
+<website-url>` reads to reconstruct a sitemap and per-page section lists it could otherwise only
+guess at.
 
 voice/verbal_identity are intentionally left stubbed here ("status": "pending-model-phase") — those
 are a model-judgment phase (SKILL.md Phases 3-4), not something this script can determine.
@@ -422,6 +429,219 @@ def extract_fonts(css_texts: list[str]) -> list[str]:
     return families[:20]
 
 
+# ---- live-site structure pass ---------------------------------------------------------------
+# Only runs with --structure. The palette/logo/font passes above answer "what does it look like";
+# this one answers "what is on it": every route, and per route the heading outline, the exact
+# strings in headings and calls to action, and the landmark shape. `brand-kit import <website-url>`
+# needs that to write site-design.md's sitemap, section lists and copy tables without a model ever
+# reading a page of HTML. Same bulk-I/O discipline as the rest of this script: full manifest to
+# disk, bounded digest to stdout.
+
+SKIP_ROUTE_EXT = {".pdf", ".zip", ".xml", ".json", ".jpg", ".jpeg", ".png", ".svg", ".webp",
+                  ".gif", ".ico", ".css", ".js", ".mp4", ".webm", ".txt"}
+CTA_CLASS_RE = re.compile(r"\b(btn|button|cta)\b", re.IGNORECASE)
+SITEMAP_LOC_RE = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.IGNORECASE)
+ROBOTS_SITEMAP_RE = re.compile(r"^\s*sitemap:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
+
+
+def _same_site(url: str, netloc: str) -> bool:
+    p = urlparse(url)
+    if p.scheme not in ("http", "https"):
+        return False
+    a = p.netloc.lower().removeprefix("www.")
+    b = netloc.lower().removeprefix("www.")
+    return a == b
+
+
+def _canonical_route(url: str) -> str | None:
+    """A route key: path only, no query, no fragment, no trailing slash (except root)."""
+    p = urlparse(url)
+    path = p.path or "/"
+    if Path(path).suffix.lower() in SKIP_ROUTE_EXT:
+        return None
+    if len(path) > 1:
+        path = path.rstrip("/")
+    return path or "/"
+
+
+def discover_routes(client: httpx.Client, base_url: str, home_html: str, cap: int,
+                    warnings: Warnings) -> tuple[list[str], list[str]]:
+    """Return (routes, sources). Sitemap first because it is authoritative about what exists;
+    nav links second because they are authoritative about what the site wants you to see."""
+    netloc = urlparse(base_url).netloc
+    found: dict[str, str] = {}
+    sources: list[str] = []
+
+    sitemap_urls = [urljoin(base_url, "/sitemap.xml")]
+    try:
+        r = client.get(urljoin(base_url, "/robots.txt"), headers={"User-Agent": UA})
+        if r.status_code == 200:
+            for m in ROBOTS_SITEMAP_RE.finditer(r.text):
+                # robots.txt is supposed to carry an absolute Sitemap: URL and often does not
+                sm_url = urljoin(base_url, m.group(1).strip())
+                if sm_url not in sitemap_urls:
+                    sitemap_urls.append(sm_url)
+    except Exception:
+        pass
+
+    seen_sitemaps: set[str] = set()
+    queue = list(sitemap_urls)
+    while queue and len(seen_sitemaps) < 4:
+        sm = queue.pop(0)
+        if sm in seen_sitemaps:
+            continue
+        seen_sitemaps.add(sm)
+        try:
+            r = client.get(sm, headers={"User-Agent": UA})
+            if r.status_code != 200 or "<loc" not in r.text.lower():
+                continue
+        except Exception as e:
+            warnings.add(f"sitemap fetch failed ({sm}): {e}")
+            continue
+        is_index = "<sitemapindex" in r.text.lower()
+        locs = SITEMAP_LOC_RE.findall(r.text)
+        if is_index:
+            queue.extend(loc for loc in locs if _same_site(loc, netloc))
+            continue
+        sources.append(sm)
+        for loc in locs:
+            if not _same_site(loc, netloc):
+                continue
+            route = _canonical_route(loc)
+            if route and route not in found:
+                found[route] = "sitemap"
+
+    if home_html:
+        try:
+            tree = HTMLParser(home_html)
+            nav_nodes = tree.css("header a[href], nav a[href], footer a[href]")
+            for n in nav_nodes:
+                href = (n.attributes.get("href") or "").strip()
+                if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+                    continue
+                absolute = urljoin(base_url, href)
+                if not _same_site(absolute, netloc):
+                    continue
+                route = _canonical_route(absolute)
+                if route and route not in found:
+                    found[route] = "nav"
+            if nav_nodes:
+                sources.append("nav links")
+        except Exception as e:
+            warnings.add(f"nav link discovery failed: {e}")
+
+    found.setdefault("/", "homepage")
+    routes = sorted(found, key=lambda r: (r != "/", r.count("/"), r))
+    if len(routes) > cap:
+        warnings.add(f"{len(routes)} routes discovered, capped at {cap} "
+                     f"(raise with --max-pages); dropped: {', '.join(routes[cap:][:8])}"
+                     + (" ..." if len(routes) - cap > 8 else ""))
+        routes = routes[:cap]
+    return routes, sources
+
+
+def outline_page(html: str, route: str) -> dict:
+    """Heading outline in document order, exact CTA strings, landmark shape, image alt coverage."""
+    tree = HTMLParser(html)
+    title_node = tree.css_first("title")
+    desc_node = tree.css_first('meta[name="description"]')
+
+    headings = []
+    for n in tree.css("h1, h2, h3"):
+        text = n.text(strip=True)
+        if text:
+            headings.append({"level": int(n.tag[1]), "text": " ".join(text.split())[:200]})
+
+    ctas: list[dict] = []
+    seen_cta: set[tuple[str, str]] = set()
+    for n in tree.css("a[href], button"):
+        cls = n.attributes.get("class") or ""
+        text = " ".join((n.text(strip=True) or "").split())
+        if not text or len(text) > 60:
+            continue
+        if n.tag != "button" and not CTA_CLASS_RE.search(cls):
+            continue
+        href = (n.attributes.get("href") or "").strip()
+        key = (text, href)
+        if key in seen_cta:
+            continue
+        seen_cta.add(key)
+        ctas.append({"text": text, "href": href or None})
+
+    landmarks = {tag: len(tree.css(tag)) for tag in
+                 ("header", "nav", "main", "section", "article", "aside", "footer", "form")}
+    images = tree.css("img")
+    body = tree.css_first("body")
+    words = len((body.text(separator=" ", strip=True) if body else "").split())
+
+    return {
+        "route": route,
+        "title": title_node.text(strip=True) if title_node else None,
+        "meta_description": (desc_node.attributes.get("content") if desc_node else None),
+        "headings": headings,
+        "h1_count": sum(1 for h in headings if h["level"] == 1),
+        "ctas": ctas[:20],
+        "landmarks": landmarks,
+        "images": len(images),
+        "images_missing_alt": sum(1 for i in images if not (i.attributes.get("alt") or "").strip()),
+        "word_count": words,
+    }
+
+
+def run_structure_pass(client: httpx.Client, base_url: str, home_html: str, cap: int) -> dict:
+    warnings = Warnings()
+    routes, sources = discover_routes(client, base_url, home_html, cap, warnings)
+    pages = []
+    for route in routes:
+        url = urljoin(base_url, route)
+        if route == "/" and home_html:
+            html = home_html
+        else:
+            fetched = fetch_html(client, url, warnings)
+            if fetched is None:
+                continue
+            html, _ = fetched
+        try:
+            page = outline_page(html, route)
+        except Exception as e:
+            warnings.add(f"outline failed for {route}: {e}")
+            continue
+        page["url"] = url
+        pages.append(page)
+
+    for p in pages:
+        if p["h1_count"] == 0:
+            warnings.add(f"{p['route']}: no h1")
+        elif p["h1_count"] > 1:
+            warnings.add(f"{p['route']}: {p['h1_count']} h1 elements")
+        if not p["meta_description"]:
+            warnings.add(f"{p['route']}: no meta description")
+
+    return {
+        "generated_at": now_iso(),
+        "source_url": base_url,
+        "discovery": sources or ["homepage only"],
+        "route_count": len(pages),
+        "pages": pages,
+        "warnings": warnings.items,
+    }
+
+
+def build_structure_digest(manifest: dict) -> str:
+    lines = [f"STRUCTURE  {manifest['route_count']} routes via {', '.join(manifest['discovery'])}"]
+    for p in manifest["pages"]:
+        h = p["headings"]
+        top = next((x["text"] for x in h if x["level"] == 1), "(no h1)")
+        lines.append(f"  {p['route']:<28} {len(h):>2} headings  {len(p['ctas']):>2} ctas  "
+                     f"{p['word_count']:>5}w  h1: {top[:60]}")
+    if manifest["warnings"]:
+        lines.append(f"  warnings ({len(manifest['warnings'])}): "
+                     + "; ".join(manifest["warnings"][:5])
+                     + (" ..." if len(manifest["warnings"]) > 5 else ""))
+    lines.append("  full outline (every heading, every CTA string): live-site-manifest.json")
+    return "\n".join(lines)
+
+
 def build_digest(result: dict) -> str:
     lines = [f"brand-kit extraction: {result['source_url']}"]
 
@@ -462,6 +682,11 @@ def main() -> int:
     ap.add_argument("--max-stylesheets", type=int, default=5)
     ap.add_argument("--no-fonts", action="store_true")
     ap.add_argument("--no-logo-sample", action="store_true")
+    ap.add_argument("--structure", action="store_true",
+                     help="also crawl the site's routes and write live-site-manifest.json "
+                          "(heading outline, CTA strings, landmarks per page)")
+    ap.add_argument("--max-pages", type=int, default=12,
+                     help="cap on routes crawled by --structure (default 12)")
     ap.add_argument("--plan-only", action="store_true",
                      help="print planned fetch targets and exit; no network calls")
     args = ap.parse_args()
@@ -477,6 +702,10 @@ def main() -> int:
               file=sys.stderr)
         print(f"PLAN: would download the top-scored logo candidate + all runner-ups to "
               f"{args.out / 'assets'}", file=sys.stderr)
+        if args.structure:
+            print(f"PLAN: would read robots.txt + sitemap.xml + nav links, then fetch up to "
+                  f"{args.max_pages} routes and outline each into "
+                  f"{args.out / 'live-site-manifest.json'}", file=sys.stderr)
         return 0
 
     logo_warnings = Warnings()
@@ -562,6 +791,14 @@ def main() -> int:
         except Exception as e:
             font_warnings.add(f"font extraction failed: {e}")
 
+    # --- live-site structure (opt-in) --------------------------------------------------
+    structure = None
+    if args.structure:
+        try:
+            structure = run_structure_pass(client, base_url, html, args.max_pages)
+        except Exception as e:
+            eprint(f"WARN structure pass failed: {e}")
+
     result = {
         "generated_at": now_iso(),
         "slug": args.slug,
@@ -602,11 +839,23 @@ def main() -> int:
     }
 
     args.out.mkdir(parents=True, exist_ok=True)
+    if structure is not None:
+        manifest_path = args.out / "live-site-manifest.json"
+        manifest_path.write_text(json.dumps(structure, indent=2))
+        result["structure"] = {
+            "status": "extracted",
+            "manifest": str(Path(manifest_path.name)),
+            "route_count": structure["route_count"],
+            "warnings": structure["warnings"],
+        }
+
     json_path = args.out / "brand-kit.json"
     json_path.write_text(json.dumps(result, indent=2))
     result["_json_path"] = str(json_path)
 
     print(build_digest(result))
+    if structure is not None:
+        print(build_structure_digest(structure))
     return 0
 
 

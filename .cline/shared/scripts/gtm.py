@@ -19,6 +19,7 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
+  site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
   wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
@@ -2919,6 +2920,641 @@ def cmd_wiki_find(args, paths: Paths) -> None:
         print(f"[{cat}] score {score}  {line}")
 
 
+# ---------------------------------------------------------------- site-audit (website <-> specs)
+#
+# The reconciliation problem website-builder has to solve: the website is the truth about what
+# exists, the two specification documents are the truth about what was intended, and the user
+# edits the website directly. Running a model over the whole tree to find out what moved is
+# exactly the kind of bulk reading this file exists to prevent.
+#
+# So the comparison is mechanical. This command extracts the facts the specs actually assert --
+# routes, design tokens, fonts, per-page section order, the strings the specs quote, and a hash
+# per file -- into research/<slug>/website/site-manifest.json, and classifies every delta since
+# the last run into four buckets:
+#
+#   material   the specs are now wrong about something structural. Argue it with the user.
+#   editorial  a spec-quoted string changed by about a typo's worth. Patch the spec verbatim.
+#   intent     a comment marker moved. Never visitor-visible, and never adopted without argument.
+#   cosmetic   everything else. The model never reads it.
+#
+# A run where the user fixed six typos and reworded a paragraph therefore costs no model reading
+# at all, which is the whole point.
+
+SA_SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".turbo", ".vercel", "coverage"}
+SA_HASH_EXT = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", ".scss",
+    ".mdoc", ".md", ".mdx", ".yaml", ".yml", ".json", ".svg",
+}
+SA_HASH_ALWAYS = {"package.json", "next.config.mjs", "next.config.ts", "next.config.js",
+                  "postcss.config.mjs", "keystatic.config.ts", "components.json", "tsconfig.json"}
+# Attribute names a site design specification quotes verbatim. Everything else in a block is
+# still captured, but these are the ones whose drift makes the spec factually wrong.
+SA_SPEC_BOUND = {
+    "title", "titleaccent", "intro", "definition", "question", "text", "heading",
+    "label", "name", "description", "ctalabel", "ctahref", "href", "note", "eyebrow",
+    "subtitle", "subhead", "kicker", "quote", "attribution",
+}
+SA_EDITORIAL_RATIO = 0.90  # difflib similarity above which a string change is a typo, not a rewrite
+
+# Intent markers. A build records what was chosen and nothing about why, except here: a mount
+# point, a TODO or a NOTE is the only channel through which code carries rationale. Tool
+# pragmas share the syntax and carry none, so they are filtered rather than reported.
+SA_INTENT_TAGS = ("TODO", "FIXME", "NOTE", "HACK", "XXX")
+SA_INTENT_NOISE = re.compile(
+    r"^(eslint|prettier|stylelint|biome|oxlint|ts-|@ts-|jsx-a11y|c8 |istanbul |"
+    r"webpackChunkName|#__PURE__|@jsxImportSource|noinspection)", re.I)
+SA_INTENT_CAP = 40  # beyond this the repo is commenting in volume; report the count, not the list
+SA_INTENT_BLOCK = re.compile(r"\{\s*/\*(.*?)\*/\s*\}", re.S)
+SA_INTENT_LINE = re.compile(
+    r"//\s*(" + "|".join(SA_INTENT_TAGS) + r")\b[:\s]*(.*)", re.I)
+
+
+def _sa_rel(site: Path, p: Path) -> str:
+    return p.relative_to(site.parent).as_posix()
+
+
+def _sa_iter_files(site: Path) -> Iterable[Path]:
+    for p in sorted(site.rglob("*")):
+        if not p.is_file():
+            continue
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        if p.name in SA_HASH_ALWAYS or p.suffix in SA_HASH_EXT:
+            yield p
+
+
+def _sa_hash(p: Path) -> str:
+    return hashlib.sha1(p.read_bytes()).hexdigest()[:12]
+
+
+def _sa_line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
+
+
+def _sa_read(p: Path) -> str:
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def _sa_css_tokens(text: str, rel: str) -> tuple[dict, dict]:
+    """Custom properties from :root and @theme blocks. Tailwind 4 keeps the design tokens in CSS,
+    so this is where the palette, the type ramp and the radius live -- there is no config file."""
+    values: dict[str, dict] = {}
+    aliases: dict[str, dict] = {}
+    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+);", text):
+        name, raw = f"--{m.group(1)}", m.group(2).strip()
+        entry = {"value": raw, "file": rel, "line": _sa_line_of(text, m.start())}
+        if raw.startswith("var("):
+            aliases[name] = entry
+        else:
+            values[name] = entry
+    return values, aliases
+
+
+def _sa_fonts(site: Path) -> list[dict]:
+    fonts: list[dict] = []
+    for p in sorted(site.rglob("*.ts*")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        text = _sa_read(p)
+        if "next/font" not in text and "@font-face" not in text:
+            continue
+        rel = _sa_rel(site, p)
+        for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*[\"']next/font/(\w+)[\"']", text):
+            for fam in m.group(1).split(","):
+                fam = fam.strip().split(" as ")[0].strip()
+                if fam:
+                    fonts.append({"family": fam, "source": f"next/font/{m.group(2)}",
+                                  "file": rel, "line": _sa_line_of(text, m.start())})
+    for p in sorted(site.rglob("*.css")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        text = _sa_read(p)
+        for m in re.finditer(r"@font-face\s*\{[^}]*?font-family\s*:\s*[\"']?([^;\"']+)", text, re.S):
+            fonts.append({"family": m.group(1).strip(), "source": "@font-face",
+                          "file": _sa_rel(site, p), "line": _sa_line_of(text, m.start())})
+    seen, out = set(), []
+    for f in fonts:
+        key = (f["family"], f["source"])
+        if key not in seen:
+            seen.add(key)
+            out.append(f)
+    return out
+
+
+def _sa_attr_strings(raw: str, prefix: str, rel: str, base_line: int, block_text: str) -> list[dict]:
+    """String attributes out of a Markdoc block's attribute text. Handles key="value" and the
+    inline object arrays these blocks use for lists, keyed by index so a reordered list reads as
+    a reorder rather than as every item changing."""
+    out: list[dict] = []
+    for m in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*"((?:[^"\\]|\\.)*)"', raw):
+        key, val = m.group(1), m.group(2).replace('\\"', '"')
+        out.append({"key": f"{prefix}.{key}", "value": val, "file": rel,
+                    "line": base_line + _sa_line_of(raw, m.start()) - 1,
+                    "spec_bound": key.lower() in SA_SPEC_BOUND})
+    for am in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*\[(.*?)\]\s*(?=\n\s*[A-Za-z_]+\s*=|\n?\s*/%\})',
+                          raw, re.S):
+        list_key, body = am.group(1), am.group(2)
+        for idx, om in enumerate(re.finditer(r"\{(.*?)\}", body, re.S)):
+            for pm in re.finditer(r'([A-Za-z_][\w]*)\s*:\s*"((?:[^"\\]|\\.)*)"', om.group(1)):
+                key, val = pm.group(1), pm.group(2).replace('\\"', '"')
+                out.append({
+                    "key": f"{prefix}.{list_key}[{idx}].{key}", "value": val, "file": rel,
+                    "line": base_line + _sa_line_of(raw, am.start() + om.start()) - 1,
+                    "spec_bound": key.lower() in SA_SPEC_BOUND,
+                })
+    return out
+
+
+def _sa_parse_mdoc(text: str, rel: str) -> tuple[dict, list[dict], list[dict]]:
+    """Frontmatter, ordered block tags, and the strings inside them."""
+    fm: dict = {}
+    fm_m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    body_offset = 0
+    if fm_m:
+        try:
+            fm = yaml.safe_load(fm_m.group(1)) or {}
+        except yaml.YAMLError:
+            fm = {}
+        body_offset = fm_m.end()
+    sections: list[dict] = []
+    strings: list[dict] = []
+    counts: dict[str, int] = {}
+    body = text[body_offset:]
+
+    # Blocks and prose headings both structure a page, so they are collected in document order.
+    # A page whose narrative sits in Markdoc prose between two blocks has that prose as part of
+    # its section list; reading only the tags would report the page as half its actual length.
+    found: list[tuple[int, str, str, str]] = []  # (offset, kind, name, attrs)
+    for m in re.finditer(r"\{%\s*(/?)\s*([A-Za-z][\w]*)\b(.*?)(/?)%\}", body, re.S):
+        if m.group(1) == "/":
+            continue  # closing half of a paired tag; the opening half already counted
+        found.append((m.start(), "block", m.group(2), m.group(3)))
+    for m in re.finditer(r"^(#{2,3})\s+(.+?)\s*$", body, re.M):
+        found.append((m.start(), "prose", m.group(2).strip(), ""))
+    found.sort(key=lambda t: t[0])
+
+    for start_off, kind, name, raw in found:
+        start = body_offset + start_off
+        line = _sa_line_of(text, start)
+        label = name if kind == "block" else f"prose:{name}"
+        counts[label] = counts.get(label, 0) + 1
+        occurrence = f"{label}#{counts[label]}" if counts[label] > 1 else label
+        sections.append({"block": name, "kind": kind, "occurrence": occurrence, "line": line})
+        if kind == "block":
+            strings.extend(_sa_attr_strings(raw, occurrence, rel, line, text))
+        else:
+            strings.append({"key": f"{occurrence}.heading", "value": name, "file": rel,
+                            "line": line, "spec_bound": True})
+    for key in ("title",):
+        if isinstance(fm.get(key), str):
+            strings.append({"key": f"frontmatter.{key}", "value": fm[key], "file": rel,
+                            "line": 1, "spec_bound": True})
+    seo = fm.get("seo") if isinstance(fm.get("seo"), dict) else {}
+    for key in ("title", "description"):
+        if isinstance(seo.get(key), str):
+            strings.append({"key": f"seo.{key}", "value": seo[key], "file": rel,
+                            "line": 1, "spec_bound": True})
+    return fm, sections, strings
+
+
+def _sa_parse_jsx_page(text: str, rel: str) -> tuple[list[dict], list[dict]]:
+    """A plain scaffold has no content layer: section order is the order of the capitalised JSX
+    elements in the page, and the quoted strings are the heading and the calls to action."""
+    sections: list[dict] = []
+    strings: list[dict] = []
+    counts: dict[str, int] = {}
+    local = {m.group(1) for m in re.finditer(r"^\s*(?:export\s+)?function\s+([A-Z]\w*)", text, re.M)}
+    for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text):
+        name = m.group(1)
+        if name in local:
+            continue
+        counts[name] = counts.get(name, 0) + 1
+        occurrence = f"{name}#{counts[name]}" if counts[name] > 1 else name
+        sections.append({"block": name, "occurrence": occurrence,
+                         "line": _sa_line_of(text, m.start())})
+    for tag, key in (("h1", "h1"), ("h2", "h2")):
+        for m in re.finditer(rf"<{tag}\b[^>]*>(.*?)</{tag}>", text, re.S):
+            inner = re.sub(r"<[^>]+>", " ", m.group(1))
+            inner = re.sub(r"\{[^{}]*\}", " ", inner)
+            inner = " ".join(inner.split())
+            if inner:
+                strings.append({"key": key, "value": inner, "file": rel,
+                                "line": _sa_line_of(text, m.start()), "spec_bound": key == "h1"})
+    for m in re.finditer(r"(?:title|description)\s*:\s*[\"'](.+?)[\"']", text):
+        strings.append({"key": "metadata", "value": m.group(1), "file": rel,
+                        "line": _sa_line_of(text, m.start()), "spec_bound": True})
+    return sections, strings
+
+
+def _sa_route_for_content(slug: str) -> str:
+    return "/" if slug in ("home", "index") else f"/{slug}"
+
+
+def _sa_route_for_app(p: Path, app_root: Path) -> str | None:
+    parts = []
+    for part in p.relative_to(app_root).parent.parts:
+        if part.startswith("(") and part.endswith(")"):
+            continue
+        if part.startswith("[") or part.startswith("@"):
+            return None  # dynamic or parallel: it renders the content layer, not a fixed route
+        parts.append(part)
+    return "/" + "/".join(parts) if parts else "/"
+
+
+def _sa_settings(site: Path) -> dict:
+    """Site-wide values the specs assert: nav and footer labels, and the brand colours a content
+    layer exposes for editing. These change without any code changing, so hashes never see them."""
+    out: dict = {}
+    for cand in sorted(site.rglob("siteSettings/*.yaml")):
+        if any(part in SA_SKIP_DIRS for part in cand.relative_to(site).parts):
+            continue
+        try:
+            data = yaml.safe_load(_sa_read(cand)) or {}
+        except yaml.YAMLError:
+            continue
+        rel = _sa_rel(site, cand)
+        if isinstance(data.get("brand"), dict):
+            out["brand"] = {k: v for k, v in data["brand"].items() if isinstance(v, (str, int))}
+        header = data.get("header") if isinstance(data.get("header"), dict) else {}
+        if isinstance(header.get("nav"), list):
+            out["nav"] = [f"{i.get('label')} -> {i.get('href')}" for i in header["nav"]
+                          if isinstance(i, dict)]
+        for k in ("ctaLabel", "ctaHref"):
+            if isinstance(header.get(k), str):
+                out[f"header.{k}"] = header[k]
+        footer = data.get("footer") if isinstance(data.get("footer"), dict) else {}
+        cols = footer.get("columns") if isinstance(footer.get("columns"), list) else []
+        labels: list[str] = []
+        for col in cols:
+            if not isinstance(col, dict):
+                continue
+            for link in col.get("links") or []:
+                if isinstance(link, dict):
+                    labels.append(f"{col.get('heading')}/{link.get('label')} -> {link.get('href')}")
+        if labels:
+            out["footer"] = labels
+        out["_file"] = rel
+    return out
+
+
+def _sa_intent(site: Path) -> tuple[list[dict], int]:
+    """JSX block comments and tagged line comments, which are the only place a build carries
+    intent. A marker naming a component is a plan; a marker contradicting a specification is a
+    finding, not a fact to adopt. Returns the markers and how many were dropped by the cap."""
+    found: list[dict] = []
+    for p in _sa_iter_files(site):
+        if p.suffix not in (".tsx", ".jsx"):
+            continue
+        text, rel = _sa_read(p), _sa_rel(site, p)
+        hits: list[tuple[int, str]] = []
+        for m in SA_INTENT_BLOCK.finditer(text):
+            hits.append((_sa_line_of(text, m.start()), m.group(1)))
+        for m in SA_INTENT_LINE.finditer(text):
+            hits.append((_sa_line_of(text, m.start()), f"{m.group(1).upper()}: {m.group(2)}"))
+        for line, raw in hits:
+            body = " ".join(raw.split())
+            if not body or SA_INTENT_NOISE.match(body):
+                continue
+            found.append({"file": rel, "line": line, "text": body[:160]})
+    found.sort(key=lambda x: (x["file"], x["line"]))
+    return found[:SA_INTENT_CAP], max(0, len(found) - SA_INTENT_CAP)
+
+
+def _sa_deps(site: Path) -> dict:
+    pkg = site / "package.json"
+    if not pkg.exists():
+        return {}
+    try:
+        data = json.loads(_sa_read(pkg))
+    except json.JSONDecodeError:
+        return {}
+    deps = {}
+    for key in ("dependencies", "devDependencies"):
+        deps.update(data.get(key) or {})
+    return deps
+
+
+def _sa_build_manifest(root: Path, site: Path) -> dict:
+    warnings: list[str] = []
+    src = site / "src" if (site / "src").is_dir() else site
+
+    tokens: dict[str, dict] = {}
+    aliases: dict[str, dict] = {}
+    for css in sorted(src.rglob("*.css")):
+        if any(part in SA_SKIP_DIRS for part in css.relative_to(site).parts):
+            continue
+        if css.name.endswith(".module.css"):
+            continue
+        v, a = _sa_css_tokens(_sa_read(css), _sa_rel(site, css))
+        tokens.update(v)
+        aliases.update(a)
+    if not tokens:
+        warnings.append("no CSS custom properties found: the spec's colour section cannot be "
+                        "reconciled mechanically")
+
+    routes: list[dict] = []
+    sections: dict[str, list] = {}
+    strings: dict[str, list] = {}
+
+    content_pages = sorted((site / "content" / "pages").glob("*/index.mdoc"))
+    mode = "content" if content_pages else "jsx"
+    for page in content_pages:
+        slug = page.parent.name
+        route = _sa_route_for_content(slug)
+        rel = _sa_rel(site, page)
+        _, secs, strs = _sa_parse_mdoc(_sa_read(page), rel)
+        routes.append({"route": route, "source": rel, "kind": "content"})
+        sections[route] = secs
+        strings[route] = strs
+        if not secs:
+            warnings.append(f"{rel}: no blocks parsed; section order unknown for {route}")
+
+    app_root = next((c for c in (src / "app", site / "app") if c.is_dir()), None)
+    if app_root:
+        for page in sorted(app_root.rglob("page.tsx")) + sorted(app_root.rglob("page.jsx")):
+            if any(part in SA_SKIP_DIRS for part in page.relative_to(site).parts):
+                continue
+            route = _sa_route_for_app(page, app_root)
+            if route is None or route.startswith("/keystatic"):
+                continue
+            rel = _sa_rel(site, page)
+            if any(r["route"] == route for r in routes):
+                continue
+            routes.append({"route": route, "source": rel, "kind": "app"})
+            if mode == "jsx" or route not in sections:
+                secs, strs = _sa_parse_jsx_page(_sa_read(page), rel)
+                sections[route] = secs
+                strings[route] = strs
+    else:
+        warnings.append("no app/ directory found: routes may be incomplete")
+
+    blocks: list[dict] = []
+    for holder in ("blocks", "components"):
+        base = src / holder
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*.tsx")):
+            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+                continue
+            name = p.parent.name if p.stem in ("index", "Index") else p.stem
+            blocks.append({"name": name, "file": _sa_rel(site, p), "kind": holder})
+
+    hashes = {_sa_rel(site, p): _sa_hash(p) for p in _sa_iter_files(site)}
+    deps = _sa_deps(site)
+    intent, intent_over = _sa_intent(site)
+    if intent_over:
+        warnings.append(f"{intent_over} intent markers beyond the first {SA_INTENT_CAP} were not "
+                        "recorded: read them in the source rather than from this manifest")
+
+    return {
+        "generated": today(),
+        "site_root": site.relative_to(root).as_posix(),
+        "mode": mode,
+        "framework": {k: deps.get(k) for k in
+                      ("next", "react", "tailwindcss", "@keystatic/next", "shadcn", "motion")
+                      if deps.get(k)},
+        "routes": sorted(routes, key=lambda r: r["route"]),
+        "tokens": tokens,
+        "token_aliases": aliases,
+        "fonts": _sa_fonts(site),
+        "blocks": blocks,
+        "sections": sections,
+        "strings": strings,
+        "settings": _sa_settings(site),
+        "intent": intent,
+        "hashes": hashes,
+        "warnings": warnings,
+    }
+
+
+def _sa_norm(s: str) -> str:
+    return " ".join(s.lower().replace("’", "'").split())
+
+
+def _sa_similar(a: str, b: str) -> float:
+    import difflib
+    return difflib.SequenceMatcher(None, _sa_norm(a), _sa_norm(b)).ratio()
+
+
+def _sa_classify(prev: dict, cur: dict) -> dict:
+    material: list[str] = []
+    editorial: list[str] = []
+    intent_changes: list[str] = []
+
+    def _diff_map(name: str, pm: dict, cm: dict, fmt) -> None:
+        for k in sorted(set(cm) - set(pm)):
+            material.append(f"{name} added: {fmt(k, cm[k])}")
+        for k in sorted(set(pm) - set(cm)):
+            material.append(f"{name} removed: {fmt(k, pm[k])}")
+        for k in sorted(set(pm) & set(cm)):
+            a, b = pm[k], cm[k]
+            av = a.get("value") if isinstance(a, dict) else a
+            bv = b.get("value") if isinstance(b, dict) else b
+            if av != bv:
+                material.append(f"{name} changed: {k}  {av}  ->  {bv}")
+
+    _diff_map("token", prev.get("tokens", {}), cur.get("tokens", {}),
+              lambda k, v: f"{k} = {v.get('value')}")
+    _diff_map("token alias", prev.get("token_aliases", {}), cur.get("token_aliases", {}),
+              lambda k, v: f"{k} = {v.get('value')}")
+
+    pr = {r["route"]: r for r in prev.get("routes", [])}
+    cr = {r["route"]: r for r in cur.get("routes", [])}
+    for r in sorted(set(cr) - set(pr)):
+        material.append(f"route added: {r}  ({cr[r]['source']})")
+    for r in sorted(set(pr) - set(cr)):
+        material.append(f"route removed: {r}")
+
+    pf = {(f["family"], f["source"]) for f in prev.get("fonts", [])}
+    cf = {(f["family"], f["source"]) for f in cur.get("fonts", [])}
+    for f in sorted(cf - pf):
+        material.append(f"font added: {f[0]} ({f[1]})")
+    for f in sorted(pf - cf):
+        material.append(f"font removed: {f[0]} ({f[1]})")
+
+    pb = {b["name"] for b in prev.get("blocks", [])}
+    cb = {b["name"] for b in cur.get("blocks", [])}
+    for b in sorted(cb - pb):
+        material.append(f"component added: {b}")
+    for b in sorted(pb - cb):
+        material.append(f"component removed: {b}")
+
+    pi = {i["text"] for i in prev.get("intent", [])}
+    ci = {i["text"] for i in cur.get("intent", [])}
+    cloc = {i["text"]: f"{i['file']}:{i['line']}" for i in cur.get("intent", [])}
+    for t in sorted(ci - pi):
+        intent_changes.append(f"added   {cloc[t]}  {t}")
+    for t in sorted(pi - ci):
+        intent_changes.append(f"gone    {t}")
+
+    ps, cs = prev.get("sections", {}), cur.get("sections", {})
+    for route in sorted(set(ps) & set(cs)):
+        a = [s["occurrence"] for s in ps[route]]
+        b = [s["occurrence"] for s in cs[route]]
+        if a != b:
+            added, removed = [x for x in b if x not in a], [x for x in a if x not in b]
+            if added or removed:
+                material.append(f"section list changed on {route}: "
+                                f"+{added or 'none'} -{removed or 'none'}")
+            else:
+                material.append(f"section order changed on {route}: {a} -> {b}")
+
+    pset, cset = prev.get("settings", {}), cur.get("settings", {})
+    for key in sorted(set(pset) | set(cset)):
+        if key.startswith("_"):
+            continue
+        if pset.get(key) != cset.get(key):
+            material.append(f"site setting changed: {key}  {pset.get(key)}  ->  {cset.get(key)}")
+
+    pst, cst = prev.get("strings", {}), cur.get("strings", {})
+    for route in sorted(set(pst) | set(cst)):
+        pm = {s["key"]: s for s in pst.get(route, [])}
+        cm = {s["key"]: s for s in cst.get(route, [])}
+        for k in sorted(set(cm) - set(pm)):
+            if cm[k].get("spec_bound"):
+                material.append(f"new spec-bound string on {route}: {k} = \"{cm[k]['value']}\"")
+        for k in sorted(set(pm) - set(cm)):
+            if pm[k].get("spec_bound"):
+                material.append(f"spec-bound string gone from {route}: {k} "
+                                f"(was \"{pm[k]['value']}\")")
+        for k in sorted(set(pm) & set(cm)):
+            if pm[k]["value"] == cm[k]["value"]:
+                continue
+            entry = (f"{route} {k} ({cm[k]['file']}:{cm[k]['line']})\n"
+                     f"      was: {pm[k]['value']}\n      now: {cm[k]['value']}")
+            if not cm[k].get("spec_bound"):
+                continue
+            if _sa_similar(pm[k]["value"], cm[k]["value"]) >= SA_EDITORIAL_RATIO:
+                editorial.append(entry)
+            else:
+                material.append("copy rewritten: " + entry)
+
+    ph, ch = prev.get("hashes", {}), cur.get("hashes", {})
+    touched = sorted({f for f in set(ph) | set(ch) if ph.get(f) != ch.get(f)})
+    return {"material": material, "editorial": editorial,
+            "intent": intent_changes, "touched_files": touched}
+
+
+def _sa_print_list(title: str, items: list[str], cap: int = 40) -> None:
+    print(f"## {title} ({len(items)})\n")
+    for i in items[:cap]:
+        print(f"  - {i}")
+    if len(items) > cap:
+        print(f"  ... and {len(items) - cap} more")
+    print()
+
+
+def cmd_site_audit(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    site = paths.root / (args.site or "website")
+    if not site.is_dir():
+        die(f"no site at {site.relative_to(paths.root)} — nothing to audit")
+
+    out_dir = paths.out / "website"
+    manifest_path = Path(args.manifest) if args.manifest else out_dir / "site-manifest.json"
+
+    cur = _sa_build_manifest(paths.root, site)
+
+    if args.inventory or not manifest_path.exists():
+        print(f"# Site inventory — {f.company} — {cur['generated']}\n")
+        print(f"Mode: {cur['mode']}  ·  root: {cur['site_root']}")
+        if cur["framework"]:
+            print("Framework: " + ", ".join(f"{k} {v}" for k, v in cur["framework"].items()))
+        print(f"\nRoutes ({len(cur['routes'])}): "
+              + ", ".join(r["route"] for r in cur["routes"]))
+        print(f"Tokens: {len(cur['tokens'])} values, {len(cur['token_aliases'])} aliases")
+        print("Fonts: " + (", ".join(x["family"] for x in cur["fonts"]) or "none found"))
+        print(f"Components: {len(cur['blocks'])}")
+        if cur.get("intent"):
+            print(f"\nIntent markers ({len(cur['intent'])}) — what the code says about itself. "
+                  "A marker naming a component is a plan; one that contradicts a specification is "
+                  "a finding, not a fact to adopt:")
+            for i in cur["intent"]:
+                print(f"  {i['file']}:{i['line']}  {i['text']}")
+        print(f"Files hashed: {len(cur['hashes'])}")
+        for route in cur["routes"]:
+            secs = cur["sections"].get(route["route"]) or []
+            if secs:
+                print(f"\n{route['route']}: " + " -> ".join(s["occurrence"] for s in secs))
+        if cur["warnings"]:
+            print("\nWarnings:")
+            for w in cur["warnings"]:
+                print(f"  ! {w}")
+        if not manifest_path.exists():
+            print("\nNo baseline manifest yet. Run again with --write to record one; every later "
+                  "run then reports only what moved.")
+
+    if manifest_path.exists():
+        try:
+            prev = json.loads(manifest_path.read_text())
+        except json.JSONDecodeError:
+            die(f"{manifest_path} is not readable JSON; delete it and re-record a baseline")
+        delta = _sa_classify(prev, cur)
+        print(f"# Site audit — {f.company} — {cur['generated']}\n")
+        print(f"Baseline recorded {prev.get('generated', 'unknown')}. "
+              f"{len(delta['touched_files'])} file(s) changed since.\n")
+
+        if delta["material"]:
+            _sa_print_list("Material — the specifications are now wrong about these", delta["material"])
+        else:
+            print("## Material (0)\n\n  Nothing structural moved. The specifications still "
+                  "describe this site correctly.\n")
+
+        if delta["editorial"]:
+            print(f"## Editorial ({len(delta['editorial'])}) — a spec-quoted string changed by "
+                  f"about a typo's worth\n")
+            for e in delta["editorial"][:40]:
+                print(f"  - {e}")
+            if len(delta["editorial"]) > 40:
+                print(f"  ... and {len(delta['editorial']) - 40} more")
+            print("\n  Copy the new text into the specification verbatim. No debate needed.\n")
+
+        if delta["intent"]:
+            print(f"## Intent ({len(delta['intent'])}) — what the code now says about itself\n")
+            for e in delta["intent"][:40]:
+                print(f"  - {e}")
+            if len(delta["intent"]) > 40:
+                print(f"  ... and {len(delta['intent']) - 40} more")
+            print("\n  Not visitor-visible, and not a fact to adopt. A marker naming a component "
+                  "belongs\n  in site-design.md as planned-not-built. A marker that contradicts "
+                  "either specification\n  is an audit-log finding: the code records what someone "
+                  "intended at the time, the\n  specification records what was decided since.\n")
+
+        cosmetic = [t for t in delta["touched_files"]]
+        if cosmetic and not (delta["material"] or delta["editorial"] or delta["intent"]):
+            print(f"## Cosmetic ({len(cosmetic)} file(s))\n")
+            for t in cosmetic[:40]:
+                print(f"  ~ {t}")
+            if len(cosmetic) > 40:
+                print(f"  ... and {len(cosmetic) - 40} more")
+            print("\n  Nothing here reaches the specifications. Do not read these files.\n")
+        elif cosmetic:
+            print(f"## Files touched ({len(cosmetic)})\n")
+            for t in cosmetic[:40]:
+                print(f"  ~ {t}")
+            if len(cosmetic) > 40:
+                print(f"  ... and {len(cosmetic) - 40} more")
+            print()
+
+        if cur["warnings"]:
+            print("## Extraction warnings\n")
+            for w in cur["warnings"]:
+                print(f"  ! {w}")
+            print("\n  A warning means part of the site could not be read mechanically. Treat that "
+                  "area as unverified rather than unchanged.\n")
+
+        if args.check and delta["material"]:
+            die(f"{len(delta['material'])} material change(s) not yet reflected in the specifications")
+
+    if args.write:
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(cur, indent=2, sort_keys=False) + "\n")
+        print(f"Baseline written: {manifest_path.relative_to(paths.root)}")
+    elif manifest_path.exists():
+        print("Baseline unchanged. Re-run with --write once the specifications match the site.")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -2980,6 +3616,21 @@ def main() -> None:
     p.add_argument("--path", nargs="*",
                    help="only paths under these prefixes, e.g. website, research, company_specification.md")
     p.set_defaults(fn=cmd_changes)
+
+    p = sub.add_parser("site-audit",
+                       help="reconcile website/ against the brand-kit and site-design specs")
+    p.add_argument("--site", default=None,
+                   help="site directory relative to the repo root (default: website)")
+    p.add_argument("--manifest", default=None,
+                   help="manifest path (default: research/<slug>/website/site-manifest.json)")
+    p.add_argument("--write", action="store_true",
+                   help="record the current site as the new baseline; do this only once the "
+                        "specifications match it")
+    p.add_argument("--inventory", action="store_true",
+                   help="print the full extracted inventory as well as the delta")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if any material change is unreflected in the specifications")
+    p.set_defaults(fn=cmd_site_audit)
 
     p = sub.add_parser("wiki-scan", help="hash + extract wiki raw/ into the ingest queue")
     p.add_argument("--notify", action="store_true",

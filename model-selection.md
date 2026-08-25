@@ -76,13 +76,14 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 |---|---|---|---|---|
 | update-check | DeepSeek v4-flash | low | Qwen3-Coder-Flash, Haiku 4.5 | Mechanical digest reading |
 | geo-audit | Sonnet 5 | low/medium | Qwen3-Coder-Flash for `--summarize` reads | Scripts make the API calls; the model reads JSON and argues noise vs trend |
-| brand-kit | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |
+| brand-kit `extract` | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |
+| brand-kit `init` / `import` | Opus 5 | high | none | An adversarial interview is only as good as the model's willingness to argue; a cheaper model agrees, and the output is a brand indistinguishable from every other generated one. The skill states this requirement before it starts |
 | content-radar | Sonnet 5 | medium | none | Prose must pass the style gate; cheap models cost more in retry loops |
 | cmo | Sonnet 5 | medium | Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate |
 | client-update | Sonnet 5 | medium | Opus 5 high when the news is bad and the framing matters | Short outward-facing prose under a format constraint; the ledger diff is mechanical, the honesty is not |
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
-| website-builder | Sonnet 5 | medium | Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the eight: build, lint and Playwright loops on pinned Next 16 |
+| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the eight: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
 
 ## Deviation rules
 

@@ -36,3 +36,10 @@ control-panel/.env.*.local
 
 # Playwright MCP scratch (snapshots/screenshots written to cwd)
 .playwright-mcp/
+
+# tool-generated skill scaffolding (this repo's skills live in .cline/skills/ only, and every
+# client reads them through a symlink registry). The symlinks under .claude/skills/ and
+# .agents/skills/ are force-added and therefore tracked: being tracked beats this rule, which is
+# deliberate. Do not "clean this up" by untracking them — a clone would then see no skills at all.
+.agents/
+.claude/

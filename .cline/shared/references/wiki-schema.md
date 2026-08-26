@@ -80,6 +80,13 @@ tags: [category-relevant, lowercase]
 ```
 
 - Source pages add `url:`, `retrieved:`, `tier:` (A/B/C/D per `evidence-rules.md`).
+- **X-list bundles**: an approved sweep candidate from an X List becomes ONE source page
+  per list per day, never one page per post. Filename `sources/<date>-x-<list-slug>.md`;
+  its Summary covers the day's approved posts and their linked articles. Frontmatter adds
+  nothing new beyond `tier:`, but the body records each contributing tweet as
+  `- @<handle>, <date>: https://x.com/<handle>/status/<id> — one-line gist`, so citations
+  from gated documents resolve to a specific post, and an author's position can be
+  followed across days through their people/ page.
 - Entity pages (person/company) add `status: watch | active | dormant` and
   `relevance:` (one line: why the lens cares).
 - Theme pages add `momentum: rising | steady | cooling` and `last_activity:`.

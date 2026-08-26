@@ -31,6 +31,9 @@
   printed query pack via a web search tool and hand-write `work/discover.json` (never `harvest
   --urls`).
 - `REDDIT_CLIENT_ID`/`_SECRET` → higher Reddit rate limit; HN needs no key.
+- `X_API_BEARER_TOKEN` + `X_LIST_IDS` → wiki-sweep's X Lists channel (Developer API v2, Basic tier
+  or up); either missing skips just that channel. Current contract: `post.fields`,
+  `pagination_token`, no `start_time` (3-day window filtered client-side).
 - `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` → geo-audit
   engines; a missing key skips just that engine. Microsoft Copilot: no public API, manual check only.
 

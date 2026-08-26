@@ -115,6 +115,9 @@ engine**, built permanently around a single focus company:
   people, company, theme and concept pages — all ranked against an interest lens derived from
   the spec — and keeps `watchlist.md` (who to follow) and the theme pages (latest
   discussions) current. `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox` do the bulk I/O; the
+  sweep also pulls the user's curated X Lists through the X Developer API (posts from the
+  last 3 days plus the articles they link), gated on `X_API_BEARER_TOKEN`/`X_LIST_IDS`,
+  either missing meaning that channel alone is skipped with a notice. The
   vault is lint-checked, not `verify`-gated, and gated documents cite the original sources
   its source pages record, never the wiki page. Open questions live as first-class pages in
   `questions/`; a deterministic `wiki-digest` collector assembles the last N days of vault
@@ -395,7 +398,9 @@ customer interviews. Never synthesise sentiment from adjacent noise.
 
 All optional, all degrade gracefully (see `.env.example`). `EXA_API_KEY` / `BRAVE_API_KEY` /
 `SERPER_API_KEY` (free-tier) enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` (free) raise the Reddit
-rate limit. Hacker News never needs a key. `geo-audit`'s four LLM-provider keys —
+rate limit; `X_API_BEARER_TOKEN` + `X_LIST_IDS` (X Developer API, Basic tier or up) enable the wiki
+sweep's X Lists channel — either missing means that channel alone is skipped with a one-line notice.
+Hacker News never needs a key. `geo-audit`'s four LLM-provider keys —
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` — are paid, unlike
 the free-tier keys above, but each is independently optional: a missing key skips just that engine
 (a one-line stderr notice), never the whole audit. Microsoft Copilot has no public API for the

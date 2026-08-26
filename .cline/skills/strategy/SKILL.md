@@ -53,7 +53,10 @@ line of `strategy.md` exists because you and the user debated it *this session*.
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
    `buyer-questions.md` (Phases 4–5). If a research wiki exists at
    `research/<slug>/wiki/index.md`, read the index and drill into pages relevant to the
-   session's scope; it is the pre-digested research layer. Facts cited from it still enter
+   session's scope; it is the pre-digested research layer. Pay particular attention to
+   recent X-derived sources (posts from the user's curated X Lists, ingested via the wiki
+   sweep): when tracked experts are converging or splitting against this strategy's bets,
+   that is exactly what a Phase 0 scan exists to catch. Facts cited from it still enter
    `strategy.md` via rule 1 of the evidence/decision split: cite the original source the
    wiki's source page records (appended to the spec's ledger first), never the wiki page.
 3. Branch:

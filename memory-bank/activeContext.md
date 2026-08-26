@@ -19,6 +19,26 @@ working tree.
 
 ## Recent changes
 
+- **X Lists as a wiki-sweep channel (2026-08-26):** `gtm.py wiki-sweep` gained a fourth channel
+  pulling the user's curated X Lists through the X Developer API v2 (app-only Bearer; public lists —
+  private ones need user-context OAuth). Gated on `.env`'s `X_API_BEARER_TOKEN`/`X_LIST_IDS`, either
+  missing skipping just the channel with a notice. Posts from the last 3 days only (client-side
+  window — see below); article-linked posts propose the linked article as candidate with the tweet
+  as context, text-only posts must clear the lens-term bar, dedup via the sweep's seen-set plus
+  in-run suppression, per-run cap ~300 posts/list. Validated end to end live against the user's
+  ai-native-sdlc-engineer list: 191 posts fetched, 18 article-linked proposed, and one article taken
+  through wiki-inbox fetch+cache. **Live API contract diverges from both the older docs and pasted
+  guidance:** request params are `post.fields` (not `tweet.fields`) and `pagination_token`; there is
+  NO `start_time`. Response shape unchanged (`meta.next_token`, `includes.users`,
+  `entities.urls[].expanded_url`). Errors can arrive in-band inside HTTP 200 (`{"errors": [...]}`) —
+  surfacing that detail was needed twice during testing. Docs wired: wiki SKILL.md Phase 3 + the new
+  Phase 6 "Agreement & disagreement" digest section, wiki-schema.md X-bundle convention (one source
+  page per list per day), evidence-rules.md X-post tiering (named practitioner/vendor = Tier A
+  attributed; journalists/analysts = B; anonymous never cited), consumer pointers in content-radar,
+  cmo and strategy Phase 0/1, rosters in .clinerules/01-project.md and README, keys in .env.example.
+  Mocked end-to-end test suite (/tmp/test_x_sweep.py, not committed) asserts classification, dedup
+  and pagination under httpx MockTransport.
+
 - **Client-update skill added (2026-08-16):** a thirteenth skill, `client-update`, writes the
   client-facing executive summary of assumption status and what changed since the last report, in
   Axios Smart Brevity. The spec's `## Assumption Ledger` is the spine: the report embeds a full

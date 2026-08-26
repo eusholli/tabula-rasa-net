@@ -140,16 +140,28 @@ never run it on verbatim source quotes.
 ## Phase 3 — Sweep (manual; it is external traffic)
 
 ```bash
-uv run $G wiki-sweep                  # HN + Reddit + competitor-page changes, lens-ranked
+uv run $G wiki-sweep                  # HN + Reddit + X Lists + competitor-page changes, lens-ranked
 uv run $G wiki-inbox --pick 2 5       # materialize approved candidates into raw/inbox/
 uv run $G wiki-inbox --urls <url...>  # or explicit URLs the user pastes
 ```
 
 The sweep proposes; nothing enters the vault without Phase 1 approval. It uses the free
-APIs (HN needs no key; Reddit public JSON works, creds raise the limit) and reads the
-harvest diff state for changed competitor pages, but it IS external traffic, which is why
+APIs (HN needs no key; Reddit public JSON works, creds raise the limit), the user's
+curated **X Lists** (`GET /2/lists/:id/tweets`, Developer API v2), and reads the harvest
+diff state for changed competitor pages, but it IS external traffic, which is why
 it runs only when the user asks and never on the 0700 job. An empty sweep is a finding,
 not a failure (same doctrine as `voices`): report the quiet channels plainly.
+
+**The X channel.** Gated twice on `.env`: without `X_API_BEARER_TOKEN` or `X_LIST_IDS`
+it prints a one-line skip notice and the other channels run unchanged. It pulls only
+posts from the last 3 days (older is out of date), per list capped at ~300 posts per
+run. Posts carrying an external article link propose the *article* as the candidate
+(the tweet is context; `wiki-inbox` fetches the article through the normal page cache);
+text-only posts must clear the same lens-term bar as HN/Reddit hits, and everything
+below that bar is counted in the digest rather than proposed. Multiple list members
+linking the same article produce one candidate. Posts surface in digests and theme
+pages like any other source, which makes the weekly **agreement map** possible: where
+the voices on these lists converge, split, and why (Phase 6).
 
 ## Phase 4 — Query
 
@@ -191,7 +203,11 @@ re-summary. Then, in-session:
    with `[[wikilinks]]` to the full pages, contradictions recorded in the window, open
    questions added in the window and still unresolved, and one line on any theme with
    unusually heavy activity. Under 500 words: a pointer to the pages, not a replacement
-   for reading them.
+   for reading them. When the window's ingests include X-derived sources, add an
+   **Agreement & disagreement** summary: where the list members' positions converge,
+   where they split, and why, each point linked back to the bundled source pages. Name
+   the dissenters; a split among tracked experts is usually worth more than another
+   convergence.
 3. Present the draft before filing. Contradictions get the user's direct attention:
    surface them, never auto-resolve.
 4. File the digest, append a `digest` entry to `log.md`, then run `uv run $G wiki-index`

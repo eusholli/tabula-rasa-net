@@ -21,7 +21,7 @@ greps the cache when it genuinely needs a detail.
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
   site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
-  wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
+  wiki-sweep   propose wiki source candidates (HN, Reddit, X lists, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
   wiki-digest  assemble the last N days of vault activity into a bounded digest bundle
   wiki-index   regenerate index.md deterministically from page frontmatter
@@ -55,6 +55,8 @@ from selectolax.parser import HTMLParser
 UA = "Mozilla/5.0 (compatible; gtm-research/1.0; +https://github.com/) research-bot"
 TIMEOUT = 20.0
 MAX_WORKERS = 8
+# X list pulls look back only this far: older than three days is out of date.
+X_WINDOW_DAYS = 3
 
 # Rough token estimate. Good enough for budgeting; we are not billing on it.
 CHARS_PER_TOKEN = 4
@@ -2361,6 +2363,128 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             except Exception as e:
                 eprint(f"  reddit '{t}': {type(e).__name__}")
 
+    # --- X lists (Developer API v2), newest first: member posts plus the
+    # external articles they link. Gated twice: either env var missing skips the
+    # channel with a one-line notice and every other channel runs unchanged.
+    tok = os.environ.get("X_API_BEARER_TOKEN")
+    list_ids = [s.strip() for s in (os.environ.get("X_LIST_IDS") or "").split(",") if s.strip()]
+    if not tok or not list_ids:
+        miss = ", ".join(n for n, v in (("X_API_BEARER_TOKEN", tok), ("X_LIST_IDS", list_ids)) if not v)
+        eprint(f"  x lists skipped: {miss} not set (see .env.example)")
+    else:
+        since = datetime.now(timezone.utc) - timedelta(days=X_WINDOW_DAYS)
+        with httpx.Client(headers={"Authorization": f"Bearer {tok}", "User-Agent": UA},
+                          timeout=TIMEOUT) as c:
+            x_posts = x_arts = x_below = 0
+            for lid in list_ids:
+                lname = ""
+                try:  # label only; the timeline call reports its own failures
+                    lr = c.get(f"https://api.x.com/2/lists/{lid}",
+                               params={"list.fields": "name"})
+                    lr.raise_for_status()
+                    lj = lr.json()
+                    lerr = (lj.get("errors") or [{}])[0]
+                    if not lj.get("data") and lerr.get("detail"):
+                        eprint(f"  x list {lid}: {lerr['detail']}")
+                    else:
+                        lname = (lj.get("data") or {}).get("name") or ""
+                except Exception:
+                    pass
+                src = f"x:{slugify(lname)[:30]}" if lname else f"x:list-{lid}"
+                try:
+                    # NOTE: the current API takes post.fields (not tweet.fields),
+                    # pagination via pagination_token, and has NO start_time —
+                    # the 3-day window is filtered client-side off created_at.
+                    params: dict[str, Any] = {
+                        "max_results": 100,
+                        "post.fields": "created_at,author_id,text,entities,public_metrics",
+                        "expansions": "author_id", "user.fields": "username,name",
+                    }
+                    users: dict[str, dict] = {}
+                    proposed: set[str] = set()  # articles already emitted this run
+                    got = 0
+                    for _page in range(3):  # caps quota burn at ~300 posts/list/run
+                        r = c.get(f"https://api.x.com/2/lists/{lid}/tweets", params=params)
+                        if r.status_code == 429:
+                            eprint("  x: rate-limited; stopping the X channel early")
+                            break
+                        if r.status_code in (401, 403):
+                            eprint(f"  x list {lid}: {r.status_code} — check "
+                                   "X_API_BEARER_TOKEN and that the app tier can read lists")
+                            break
+                        r.raise_for_status()
+                        j = r.json()
+                        jerr = (j.get("errors") or [{}])[0]  # X reports some errors
+                        if not j.get("data") and jerr.get("detail"):  # inside HTTP 200
+                            eprint(f"  x list {lid}: {jerr['detail']}")
+                            break
+                        users.update(
+                            {u["id"]: u for u in (j.get("includes") or {}).get("users", [])})
+                        tweets = j.get("data") or []
+                        got += len(tweets)
+                        older = 0  # newest first: a full page past the window ends it
+                        for tw in tweets:
+                            au = users.get(tw.get("author_id"), {})
+                            handle = au.get("username", "")
+                            turl = f"https://x.com/{handle}/status/{tw.get('id')}"
+                            txt = re.sub(r"\s+", " ", tw.get("text") or "").strip()
+                            try:
+                                cat = datetime.strptime(
+                                    (tw.get("created_at") or "")[:19],
+                                    "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                            except ValueError:
+                                continue
+                            if cat < since:
+                                older += 1
+                                continue
+                            x_posts += 1
+                            dt = (tw.get("created_at") or "")[:10]
+                            m = tw.get("public_metrics") or {}
+                            pts = int(m.get("like_count") or 0) + int(m.get("retweet_count") or 0)
+                            arts = [ue.get("expanded_url") for ue in
+                                    ((tw.get("entities") or {}).get("urls") or [])
+                                    if domain_of(ue.get("expanded_url") or "")
+                                    not in {"t.co", "twitter.com", "x.com"}
+                                    and "/status/" not in (ue.get("expanded_url") or "")]
+                            if arts:
+                                art = next((u for u in arts
+                                            if u not in seen and u not in proposed), None)
+                                if art is None:
+                                    continue
+                                x_arts += 1
+                                proposed.add(art)
+                                cands.append({
+                                    "source": src, "term": "", "title": txt[:80],
+                                    "url": art, "date": dt, "points": pts,
+                                    "thread": turl, "excerpt": f"@{handle}: {txt[:300]}",
+                                })
+                            else:
+                                # Text-only post must clear the same lens bar as HN/Reddit.
+                                if len(txt) < 40 or (dpat and not dpat.search(txt)):
+                                    x_below += 1
+                                    continue
+                                if turl in seen:
+                                    continue
+                                who = f"{au.get('name') or ''} (@{handle})".strip("( )") or "@?"
+                                cands.append({
+                                    "source": src, "term": "", "title": txt[:80],
+                                    "url": turl, "date": dt, "points": pts,
+                                    "excerpt": f"{who}: {txt[:400]}",
+                                })
+                        if older == len(tweets) and tweets:
+                            done = True  # whole page outside the window
+                            break
+                        nt = (j.get("meta") or {}).get("next_token")
+                        if not nt or got >= args.x_max:
+                            break
+                        params["pagination_token"] = nt
+                    if got == 0:
+                        eprint(f"  x list {lid}: no posts in the last {X_WINDOW_DAYS} days")
+                except Exception as e:
+                    eprint(f"  x '{src}': {type(e).__name__}")
+            eprint(f"--- x channel: {len(list_ids)} list(s), {x_posts} posts fetched, "
+                   f"{x_arts} article-linked, {x_below} text-only below lens threshold")
+
     # --- Competitor pages that changed since the last harvest (read-only peek at
     # the diff state; cmd_diff stays the owner of rotating harvest-index.prev.json).
     idx, prev_idx = paths.work / "harvest-index.json", paths.work / "harvest-index.prev.json"
@@ -3637,9 +3761,11 @@ def main() -> None:
                    help="macOS notification with the queue count (the 0700 launchd job)")
     p.set_defaults(fn=cmd_wiki_scan)
 
-    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, competitor changes)")
+    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, X lists, competitor changes)")
     p.add_argument("--terms", nargs="*", help="extra search terms beyond spec + lens")
     p.add_argument("--limit", type=int, default=25)
+    p.add_argument("--x-max", type=int, default=100,
+                   help="max posts pulled per X list per run (paginated, capped at ~300)")
     p.set_defaults(fn=cmd_wiki_sweep)
 
     p = sub.add_parser("wiki-inbox", help="write approved candidates/URLs into raw/inbox/")

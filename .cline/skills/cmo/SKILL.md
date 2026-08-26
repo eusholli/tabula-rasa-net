@@ -75,7 +75,9 @@ Then read, in this order (all cheap):
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`,
    `research/<slug>/website/proof-points.md`, dated content pieces (`research/content/<date>/`
    with the `latest` symlink, from `content-radar` and `content-writer`), and the research wiki (`research/<slug>/wiki/index.md` plus
-   the tail of `wiki/log.md`: research freshness and what got ingested lately). Grep an
+   the tail of `wiki/log.md`: research freshness and what got ingested lately — including
+   any X-derived sources from the user's curated X Lists, a leading indicator of where
+   tracked voices are moving). Grep an
    artifact for a specific number only when the briefing needs it; never load whole JSON
    files.
 

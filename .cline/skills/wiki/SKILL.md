@@ -1,10 +1,10 @@
 ---
 name: wiki
-description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, generate the weekly research digest, lint it, or asks who to follow or what is being discussed in the category. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
+description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources (articles, PDFs, images) and that this skill ingests, cross-references and keeps current: source pages, people and companies to follow, theme pages tracking the latest discussions, all ranked against the focus company's interest lens — and that produces the signal report, the vault's one output: what the market is saying now and whether that changed direction. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, produce or refresh the signal report, run an unattended expert sweep-and-file pass, lint it, or asks who to follow or what is being discussed in the category. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
 compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # wiki — the research knowledge base
@@ -18,8 +18,8 @@ compounds instead of being re-derived on every query. The vault lives at
   skill reads, never modifies. `raw/inbox/` is the approval queue: candidates land there
   and enter the wiki only when the user approves them into `raw/` proper.
 - **The wiki pages** — `sources/`, `people/`, `companies/`, `themes/`, `concepts/`,
-  `analyses/`, `questions/`, `digests/`, plus `index.md`, `log.md`, `overview.md`,
-  `watchlist.md`. The skill owns these entirely.
+  `analyses/`, `questions/`, `signals/`, plus `index.md`, `log.md`, `overview.md`,
+  `signal-report.md`, `watchlist.md`. The skill owns these entirely.
 - **The schema** — `.cline/shared/references/wiki-schema.md`. **Load it before writing any
   page.** It co-evolves with use; propose changes when a convention fights the work.
 
@@ -30,17 +30,25 @@ Two repo invariants apply with a wiki accent:
    scan digest, then the per-source `work/extracted/<hash>.md` for the one source you are
    ingesting. Images are the exception: read the image file itself, one at a time.
 2. **The vault is not `verify`-gated; the lint operation (Phase 5) is its health check.**
-   But wiki-derived claims entering a gated document (spec, strategy, drafts, briefings)
-   follow the full regime there: take the original URL from the wiki's source page,
-   append it to the spec's Source Ledger, then cite `[S#]`. Never cite a wiki page from a
-   gated document.
+   One page is the exception: `signal-report.md` carries its own Source Ledger and is
+   gated, because it is the page the decision skills read. Everywhere else, wiki-derived
+   claims entering a gated document (spec, strategy, drafts, briefings) follow the full
+   regime there: take the original URL from the wiki's source page, append it to the
+   spec's Source Ledger, then cite `[S#]`. Never cite a wiki page from a gated document.
+
+**What the vault is for.** Pages are the working material; the **signal report** is the
+product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy` and
+`company-spec` read, and a vault that files sources for a month without producing one has
+done no work those skills can use. Phase 6 is not the optional tidy-up at the end of a
+session. It is the reason the other phases run.
 
 **The 0700 job.** `.cline/skills/wiki/install-wiki-scan.sh` installs a per-instance
 launchd agent that runs `gtm.py wiki-scan --notify` at 07:00 local. It is deterministic
 preprocessing only: no API calls, no page writes. The user wakes to a notification that N
 sources are queued, and the synthesis happens here, interactively. This is the repo's one
 scheduled job and it is deliberately not a skill run; the no-cron doctrine otherwise
-stands. Tier-2 unattended LLM ingest is a roadmap item (bottom of this file), not built.
+stands. Unattended ingest happens in expert mode, in a session the user started, not on a
+timer.
 
 Requires `company_specification.md` at the repo root: the interest lens is derived from
 it. If it is missing, stop and point the user at the `company-spec` skill first.
@@ -61,7 +69,7 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 1. Read `company_specification.md` in full, plus `strategy.md` if present.
 2. Load `.cline/shared/references/wiki-schema.md` and create the skeleton it defines:
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
-   `concepts/`, `analyses/`, `questions/`, `digests/`, `work/`; seed `index.md`, `log.md`,
+   `concepts/`, `analyses/`, `questions/`, `signals/`, `work/`; seed `index.md`, `log.md`,
    `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
 3. **Derive the interest lens** from spec §1 (category), §4 (ICP queries), §5
    (communities, media, analysts), §7 (competitors), §8 (vectors), and `strategy.md`
@@ -77,17 +85,39 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 
 ### Steady state (vault exists)
 
-- **Lens staleness.** Compare the spec's `last_reviewed` against `work/lens.json`'s
-  `generated`. If the spec is newer, propose a lens refresh first: new competitors, new
-  positioning, and pivots should change what the wiki surfaces and sweeps for.
+- **Lens staleness.** `wiki-sweep` and `wiki-signals` both print the check now, so the
+  answer arrives without being asked for: the lens is stale when the spec's
+  `last_reviewed` is newer than the date `work/lens.json` records deriving from. When it
+  is, **refresh the lens before anything else runs in the session.** A stale lens skews
+  what the sweep proposes, what `wiki-find` ranks and what expert mode auto-files, and
+  every one of those failures is silent. Refreshing is a re-derivation from the spec
+  sections Phase 0 bootstrap names, not a rewrite from scratch: show the user the diff
+  (terms and themes added, dropped, kept) and never drop anything under `pinned`. Then
+  set `generated` to today and `spec_reviewed` to the spec's `last_reviewed`, and update
+  `overview.md`'s Interest lens section to match.
 - **Unfinished business.** If `work/pending.json` shows an unprocessed queue, that is the
   session's first job unless the user says otherwise. If `raw/inbox/` is non-empty, run
   Phase 1 before Phase 2.
-- **Digest due?** If `log.md` shows a week or more of ingest activity since the newest
-  `digests/` page (or no digest exists yet at all), offer a digest (Phase 6) as the
-  session's scope.
+- **Report due?** If `log.md` shows a week or more of activity since the newest
+  `signals/` page, or no report exists at all, say so and offer Phase 6 as the session's
+  scope. A vault with ingests and no report is the failure mode this skill is built to
+  avoid: name it plainly rather than filing more sources on top of it.
 - **Ask what the session is for** if the user gave no instruction: ingest the queue, a
-  sweep, a query, a digest, or a lint. Never silently pick a scope.
+  sweep, a query, a signal report, a lint, or an expert run. Never silently pick a scope.
+
+### Mode: attended or expert
+
+Every phase below runs in one of two modes. The mode decides which gates are a
+conversation and which are a rule; it does not change which phases run or what gets
+written.
+
+- **Attended** (default, and what `/wiki` alone means). The user approves each inbox
+  candidate, steers each ingest, and reads the report draft before it is filed.
+- **Expert** (`/wiki expert`). Sweep, auto-accept, batch ingest, lint and report, with no
+  prompts. Use it when the queue is large enough that attended ingest would eat the whole
+  session, which is most weeks once the sweep is running. The rules it substitutes for the
+  user's judgment are written out under "Expert mode" below, and every judgment call it
+  makes lands in the report's `## Check these` section. Git is the undo.
 
 ## Phase 1 — Inbox approval (when `raw/inbox/` is non-empty)
 
@@ -132,6 +162,11 @@ to batch processing only when the user asks. Per source:
 5. If a source has no honest lens relevance, do not file a page. Log the skip
    (`ingest | SKIPPED`) and tell the user why.
 
+In expert mode: process the queue in one batch, skip step 2's per-source take entirely
+(nobody is reading it), and add `ingested_by: auto` to the frontmatter of every page the
+run creates. Everything else is identical, step 5 included. `grep -l 'ingested_by: auto'
+sources/*.md` is what makes the run auditable after the fact.
+
 Page prose follows `.cline/shared/references/writing-style.md` by convention (load it
 before your first ingest of a session): the vault is read by the user and quoted into
 gated documents, so keep it quotable. Run the two-pass edit audit on pages you write;
@@ -157,11 +192,28 @@ it prints a one-line skip notice and the other channels run unchanged. It pulls 
 posts from the last 3 days (older is out of date), per list capped at ~300 posts per
 run. Posts carrying an external article link propose the *article* as the candidate
 (the tweet is context; `wiki-inbox` fetches the article through the normal page cache);
-text-only posts must clear the same lens-term bar as HN/Reddit hits, and everything
-below that bar is counted in the digest rather than proposed. Multiple list members
-linking the same article produce one candidate. Posts surface in digests and theme
-pages like any other source, which makes the weekly **agreement map** possible: where
-the voices on these lists converge, split, and why (Phase 6).
+text-only posts must clear the same lens-term bar as HN/Reddit hits. Multiple list
+members linking the same article produce one candidate. Posts surface in the signal
+report and theme pages like any other source, which makes the weekly **agreement map**
+possible: where the voices on these lists converge, split, and why (Phase 6).
+
+**Chatter: the wide end of the funnel.** A single sweep proposes a handful of candidates
+and sees several hundred posts. Everything that does not clear the proposal bar is kept,
+not counted: `wiki-sweep` appends it to `work/chatter/<date>.jsonl` with author, date,
+URL, engagement and matched lens terms. Nothing about that file enters a model context
+post by post. `gtm.py wiki-signals` counts it, ranked on distinct authors rather than
+post volume, and Phase 6 reads the counts. What two hundred practitioners repeat in a
+week is a stronger read on where a market is going than any one long-form article, and it
+is worth nothing at all if a single loud account can top the table.
+
+The sweep proposes candidates it has never proposed before plus anything the user
+rejected on an earlier run: only URLs `wiki-inbox` actually materialized are marked seen.
+A rejected candidate reappearing is correct, not a bug. If the same item keeps coming
+back and keeps being wrong, the interest lens is stale, not the sweep.
+
+When a run's chatter is worth keeping as a citable page, file it per the schema as
+`sources/<date>-chatter-<channel>.md` with `kind: aggregate` and `tier: C`: a count of
+what people said estimates sentiment, it never establishes a fact.
 
 ## Phase 4 — Query
 
@@ -186,36 +238,109 @@ On request, or roughly every fifth ingest, health-check the vault per the checkl
 drift, theme momentum accuracy, and gaps worth hunting sources for. Present findings and
 fix on approval. Append one `lint` entry to `log.md`.
 
-## Phase 6 — Digest (the weekly review)
+## Phase 6 — The signal report
+
+The vault's one output, and the page every other skill reads. Both modes end here.
 
 ```bash
-uv run $G wiki-digest                      # bounded bundle of the last 7 days' vault activity
-uv run $G wiki-digest --since 14d          # or an ISO start date: --since 2026-08-01
+uv run $G wiki-signals                     # bounded bundle: chatter + vault activity, last 7 days
+uv run $G wiki-signals --since 14d         # or an ISO start date: --since 2026-08-01
+uv run $G wiki-signals --promote           # copy the newest signals/<date>.md to signal-report.md
 ```
 
-The collector reads `log.md` and page frontmatter only: never `raw/`, no API calls, no
-page writes. The window is mechanical, so the digest cannot degrade into a whole-vault
-re-summary. Then, in-session:
+The collector reads `work/chatter/*.jsonl`, `log.md` and page frontmatter: never `raw/`,
+no API calls, no page writes. It also pastes the previous report's frontmatter signal
+table, so the delta is computed against the record rather than recalled. The window is
+mechanical, so the report cannot degrade into a whole-vault re-summary. Then, in-session:
 
-1. Read the bundle. If the window is empty, say so in one line and stop: emptiness is a
-   finding, and a manufactured digest is worse than none.
-2. Draft `digests/<today>.md` per the schema template: the 3-5 most significant findings
-   with `[[wikilinks]]` to the full pages, contradictions recorded in the window, open
-   questions added in the window and still unresolved, and one line on any theme with
-   unusually heavy activity. Under 500 words: a pointer to the pages, not a replacement
-   for reading them. When the window's ingests include X-derived sources, add an
-   **Agreement & disagreement** summary: where the list members' positions converge,
-   where they split, and why, each point linked back to the bundled source pages. Name
-   the dissenters; a split among tracked experts is usually worth more than another
+1. **Read the bundle.** If both parts are empty, say so in one line and stop: emptiness is
+   a finding, and a manufactured signal is worse than none. If Part 1 says movement is not
+   computable, honour that: report this window's counts as a standing picture and make no
+   direction claim from the chatter side. A thin prior window makes everything look new,
+   which is the most convincing wrong answer this whole command can produce.
+2. **Draft `signals/<today>.md`** per the schema template. `## What changed` leads, because
+   the delta is the only part of the page that cannot be reconstructed from the vault.
+   Three to six signals, no more. Each one needs two independent sources, or N chatter
+   posts from M distinct authors with both numbers stated in the page. Below that bar it
+   is a candidate and it belongs in `## Check these`. One window of movement is sampling
+   noise until a second window agrees: say "N authors this window against M last" and let
+   the reader judge, rather than asserting a trend the counts do not carry.
+   When the window's sources include X-derived material, put the **agreement map** into
+   `## Movers`: where the tracked voices converge, where they split, and why. Name the
+   dissenters. A split among tracked experts is usually worth more than another
    convergence.
-3. Present the draft before filing. Contradictions get the user's direct attention:
-   surface them, never auto-resolve.
-4. File the digest, append a `digest` entry to `log.md`, then run `uv run $G wiki-index`
-   to pick it up (`index.md` is generated, not hand-edited).
+3. **Fill the frontmatter `signals:` block.** Every `since_last:` value comes from matching
+   IDs against the previous table in Part 3 of the bundle. An ID in that table and absent
+   from the new one is `dropped`, and the body says why. Keep IDs stable across reports:
+   a renamed ID breaks every delta after it.
+4. **Write `## Source Ledger`** with the original URLs from the source pages the claims
+   came from, never the wiki pages themselves. Then gate the page:
 
-Weekly is the intent but cadence is the user's call, and the digest stays interactive: a
-scheduled headless digest was considered and rejected (2026-08-08). The 0700 job remains
-deterministic preprocessing only.
+   ```bash
+   uv run $G verify --file research/<slug>/wiki/signals/<today>.md
+   ```
+
+   `verify`'s repo-wide scan skips `wiki/` by design, so this call is the gate and it is
+   not optional. Fix what it reports before filing.
+5. **Present the draft before filing** in attended mode. Contradictions get the user's
+   direct attention: surface them, never auto-resolve. In expert mode, file it and let
+   `## Check these` carry what would otherwise have been asked.
+6. **Promote and log.** `uv run $G wiki-signals --promote` copies the dated page to
+   `signal-report.md` at the vault root, append a `signal-report` entry to `log.md`, and
+   run `uv run $G wiki-index` to pick it up (`index.md` is generated, not hand-edited).
+   Run `verify --file` once more against the promoted `signal-report.md`: it is the file
+   the other skills read, and an unpromoted report is a report nobody sees.
+
+Weekly is the intent; cadence is the user's call.
+
+## Expert mode
+
+`/wiki expert` runs Phase 3 → Phase 1 (mechanically) → Phase 2 → Phase 5 → Phase 6 with no
+prompts. It is the same skill under the same schema: what changes is that the rules below
+stand in for the user's judgment, and every one of them is written here so the run can be
+audited rather than trusted.
+
+**Refresh the lens first, if it is stale.** Every rule below ranks against the lens, so
+running the unattended pass on a superseded one is the fastest way to fill the vault with
+confident noise. `wiki-sweep` prints the check before it fetches. When it says stale,
+re-derive `work/lens.json` from the same spec sections Phase 0 bootstrap names, then run
+the sweep. Two bounds: **never drop a term or theme listed under `pinned`** (that block is
+the user's hand-curation and expert mode does not get a vote on it), and record the diff —
+added, dropped, kept — in the report's `## Check these`. A dropped term is the one lens
+edit a user is most likely to disagree with, so it is named rather than counted. If the
+lens is missing entirely, do not invent one unattended: stop and say a `/wiki` Phase 0
+session has to derive it.
+
+**Reject, without asking:**
+- Tier-D domains per `evidence-rules.md`: SEO market-research mills, "Top 10 X in 2026"
+  listicles. These fabricate market sizes and recent developments; they are never a source.
+- Anything whose fetch failed or extracted to a title only: 403, unreachable, paywall stub.
+  Log it, leave the file in `raw/inbox/`, and name it in `## Check these`. Never guess at
+  what a page you could not read says.
+- Anything with no lens-term match at all.
+
+**Accept everything else**, capped at 15 per run by lens rank. The cap is an assumption
+worth revisiting after the first few runs: it exists so a noisy sweep cannot bury a week.
+
+**Every auto-filed page carries `ingested_by: auto`.** A source with no honest lens
+relevance still gets `ingest | SKIPPED` in `log.md` with the reason, exactly as in
+attended mode. The report's `## Check these` section is mandatory in expert mode: list the
+auto-accepts that were marginal, any theme whose momentum moved on one source alone, and
+any signal that missed the evidence bar. If nothing was marginal, write that.
+
+**Hard stops, not negotiable.** Expert mode:
+- writes nothing outside `research/<slug>/wiki/`;
+- never edits `strategy.md` or `company_specification.md`, and never touches the spec's
+  ledgers. The report proposes; those skills dispose, argued with the user in their own
+  sessions;
+- never resolves a contradiction or closes a question;
+- never deletes a page;
+- never commits. `content-review` commits the vault as it does for every writing skill,
+  and the working tree plus `## Check these` is what the user reviews.
+
+Report back the same way an attended run does, plus: how many candidates were
+auto-rejected and on which rule, how many were accepted against the cap, and the count of
+pages now carrying `ingested_by: auto`.
 
 ---
 
@@ -228,11 +353,13 @@ the `wiki-scan` stderr, not an estimate.
 
 ## Roadmap (not built — do not improvise these)
 
-- **Tier-2 unattended ingest**: a headless agent script doing Phase 2 at 0700 against an
-  LLM API, key-gated like geo-audit's engines, loading `wiki-schema.md` as its prompt
-  contract. Revisit after roughly ten supervised ingests, once the schema has settled.
-- **Scheduled digest generation**: considered and rejected 2026-08-08 (user decision);
-  digests stay interactive Phase 6 sessions. Revisit only on explicit request.
+- **Headless unattended ingest**: expert mode (above) is the in-session answer and is
+  built. A separate headless script running Phase 2 at 0700 against an LLM API stays
+  unbuilt on purpose: it would be a second prompt contract to keep in step with
+  `wiki-schema.md`, and expert mode gets the same result without one.
+- **Scheduled report generation**: considered and rejected 2026-08-08 (user decision);
+  the report stays an interactive Phase 6, attended or expert. Revisit only on explicit
+  request. The 0700 job remains deterministic preprocessing only.
 - **Write-back from other skills**: content-radar findings filed as `analyses/` pages,
   so sweep learnings persist in the vault.
 - **Real search** (qmd or equivalent) once the vault outgrows index-first retrieval at

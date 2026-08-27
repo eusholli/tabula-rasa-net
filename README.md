@@ -32,9 +32,10 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **wiki** — maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
   current who to follow and what the category is discussing, all driven by the spec's lens.
-  Open questions are first-class pages, and an interactive weekly digest (fed by a
-  deterministic `wiki-digest` collector) reviews what changed, what contradicts, and what
-  remains open
+  Open questions are first-class pages, and the vault's one output is the **signal report**
+  (`signal-report.md`): what the market is saying now, whether that changed direction since
+  the last one, and what it implies for strategy. `/wiki expert` runs the whole loop
+  unattended in one session
 
 The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and

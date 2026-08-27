@@ -51,9 +51,13 @@ line of `strategy.md` exists because you and the user debated it *this session*.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
    (always), `.cline/shared/references/writing-style.md` (always: governs every line of
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
-   `buyer-questions.md` (Phases 4–5). If a research wiki exists at
-   `research/<slug>/wiki/index.md`, read the index and drill into pages relevant to the
-   session's scope; it is the pre-digested research layer. Pay particular attention to
+   `buyer-questions.md` (Phases 4–5). If a research wiki exists, read
+   `research/<slug>/wiki/signal-report.md` first and in full: it is the vault's one output,
+   it states what the market is saying and whether that changed direction, and its
+   `## What this means for us` proposes changes to §1/§3 that this session either adopts or
+   declines on the record. The report proposes; this skill disposes, argued with the user
+   like any other input. Then read `research/<slug>/wiki/index.md` and drill into pages
+   relevant to the session's scope; it is the pre-digested research layer. Pay particular attention to
    recent X-derived sources (posts from the user's curated X Lists, ingested via the wiki
    sweep): when tracked experts are converging or splitting against this strategy's bets,
    that is exactly what a Phase 0 scan exists to catch. Facts cited from it still enter

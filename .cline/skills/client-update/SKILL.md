@@ -1,10 +1,10 @@
 ---
 name: client-update
-description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Reads company_specification.md's Assumption Ledger as the spine, adds the Decision Log rows settled since the last report, the visitor-visible website work shipped, and strategy.md's untracked assumptions as a trim-before-sending appendix. Produces a verify-gated dated record plus a paste-ready plain-text copy for email under research/<slug>/client-update/. Accepts free-text instructions for a single run (fold in an out-of-cycle research document, name the recipient, lead on one assumption, change the window). Also reads an already-written report back in chat without regenerating it, and rebuilds today's report in place when the user wants it redone with different instructions. Use when the user asks for a client report, an executive summary, a status update for the client, an assumptions update, or to see the last report that went out. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
+description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Reads company_specification.md's Assumption Ledger as the spine, adds the Decision Log rows settled since the last report, the visitor-visible website work shipped, and strategy.md's untracked assumptions as a trim-before-sending appendix. Checks each ledger row against the wiki's signal report so a belief the market has already contradicted is reported as contested rather than renewed. Produces a verify-gated dated record plus a paste-ready plain-text copy for email under research/<slug>/client-update/. Accepts free-text instructions for a single run (fold in an out-of-cycle research document, name the recipient, lead on one assumption, change the window). Also reads an already-written report back in chat without regenerating it, and rebuilds today's report in place when the user wants it redone with different instructions. Use when the user asks for a client report, an executive summary, a status update for the client, an assumptions update, or to see the last report that went out. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
 compatibility: "Requires uv (Python 3.11+) and git. Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # client-update
@@ -21,6 +21,11 @@ Ground rules:
 - **An assumption is not a result.** The report says what is still unproven, in the client's
   language, without dressing it as progress. A ledger row that only got its `Renewed` date bumped
   means we re-confirmed we still believe it, not that we validated it. Say which one happened.
+- **Never report a belief the market has already contradicted.** The spec's ledger is the spine,
+  and it lags on purpose: `wiki` reaches verdicts about the category and writes them into the
+  signal report, and only a `company-spec` session applies them. So the ledger can be fresh by
+  date and wrong by evidence, and this report is one of the consumers that would carry the stale
+  side outward, to the one reader who cannot check it. Phase 2's market check exists to catch that.
 - Never invent numbers. Every figure comes from an artifact named on the same line.
 - Emptiness is a finding. A quiet period gets reported as a quiet period, not padded.
 - Concede. If an assumption is weakening, or a proof gap has stayed open across three reports, that
@@ -130,6 +135,20 @@ are exactly what a client should be told about.
 Read `research/<slug>/kpi-targets.json` only for `spec.assumptions_due_renewal` and
 `spec.last_reviewed_days`. The rest of that file belongs to `cmo`.
 
+Then, when `research/<slug>/wiki/signal-report.md` exists, read two sections of it and no
+others: `## What changed` and `## What this means for us`. That is the outside read on the
+category, and those two sections are the only parts written as conclusions rather than as
+evidence. Two bounds, both about scope. This is not a market newsletter: a signal reaches the
+client's report only when it moves a ledger row, and everything else in that file stays inside
+the team. And the report's `[S#]` tags resolve against its own embedded Source Ledger, not the
+spec's. Never carry an `[S#]` across by number. Either re-cite the original source through this
+report's own embedded ledger (Phase 4 decides whether there is one), or tag the claim `[Inferred]`
+with the signal-report path named on the same physical line.
+
+Note the report's date. One older than the window, or none at all, means there is no outside
+read behind this report and the market check below cannot run. Say so in a line rather than
+implying the category was quiet.
+
 Finally, read any document the Phase 0.5 instructions named.
 
 ## Phase 2 — Compute the deltas
@@ -141,6 +160,11 @@ Compare today's Assumption Ledger against the prior report's snapshot table, per
 - **status changed** — `open` → `validated`, `retired`, `invalidated`. This is the real news.
 - **overdue** — `Renewed` plus 180 days is in the past (`STALE_ASSUMPTION_DAYS`, `gtm.py:869`).
   An assumption nobody has revisited in six months is a finding whether or not it still holds.
+- **contested** — the signal report reached a verdict against the row and no `company-spec`
+  session has applied it. The ledger still reads `open`; the evidence says otherwise. Report it as
+  contested rather than as renewed, name the signal report as what contradicts it, and put closing
+  the gap in `What's next:` as a `company-spec` session. Never quietly downgrade the row's wording
+  to split the difference: this skill reports the registers, it does not edit them.
 - **unchanged** — everything else. Counted, not listed.
 
 Then take the `## Decision Log` rows dated after `<since>`. That table is where a resolved Open
@@ -173,14 +197,34 @@ The snapshot table uses **the exact six-column shape of the spec's Assumption Le
 next run parses it with `extract_assumption_ledger()` rather than new code, and this document's own
 `[A#]` citations resolve against it.
 
+**Whether this report needs its own Source Ledger, and the trap either way.** `verify` resolves
+`[S#]` against an embedded Source Ledger when the document has one, and falls back to the spec's
+only when it does not. That is all-or-nothing: there is no merging the two. So decide once, before
+drafting.
+
+- Every `[S#]` comes from `company_specification.md`'s ledger: embed nothing, and the fallback
+  resolves them. Skip `--links`; the spec's ledger was link-checked at the spec level.
+- Any `[S#]` comes from anywhere else — a category analysis, the wiki signal report, a document
+  the Phase 0.5 instructions named — the numbering is local to that document and does not match
+  the spec's. **Citing it straight through resolves silently to a different source, which is worse
+  than a dangling citation because `verify` passes.** Embed a full Source Ledger under the
+  `<!-- internal -->` sentinel covering every `[S#]` the report uses, including the ones that also
+  live in the spec, renumbered locally. Say in one line above the table why it is there. Then run
+  `verify --links`, because these rows were not link-checked anywhere else.
+
+The embedded ledger is **four columns, `| ID | Source | URL | Retrieved |`, URL third**. That is
+the row shape `extract_ledger()` parses. An extra column (a tier, a note) makes the whole table
+parse as empty, `verify` falls back to the spec's ledger without a word, and every local `[S#]`
+resolves to a stranger. Tier goes inside the Source cell.
+
 ```bash
 uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/client-update/<date>.md
 uv run .cline/skills/client-update/render_email.py research/<slug>/client-update/<date>.md
 ```
 
-No `--links`: the report carries no Source Ledger of its own, and the spec's ledger was
-link-checked at the spec level. A `verify` failure is the gate working — fix the tags or the prose
-and re-run.
+`verify` prints `ledger entries: N` — check it. `N` equal to the spec's row count when you embedded
+a ledger means the table did not parse and the fallback fired. A `verify` failure is the gate
+working: fix the tags or the prose and re-run.
 
 Keep every number on the same physical line as its tag; `verify`'s untagged-statistic check is per
 line. Table rows and lines starting with `|`, `>`, `#` or a fence are skipped, which is why the

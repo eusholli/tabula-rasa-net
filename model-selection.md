@@ -25,8 +25,11 @@ flags list, both available at medium [Inferred].
 4. **`wiki` lint sweeps**: DeepSeek v4-flash at `--thinking low`, same as the other mechanical
    sessions. Keep ingest sessions on the default: cross-referencing quality is the product,
    and an image in the queue pins the session to a vision-capable model either way [Inferred].
-   Digest sessions stay on the default as well: `wiki-digest` collection is deterministic,
-   and the synthesis is short user-facing prose.
+   Signal-report sessions stay on the default as well: `wiki-signals` collection is
+   deterministic, and the synthesis is short user-facing prose.
+5. **`wiki expert` runs**: the default judgment model, never the cheap lint model. The
+   auto-accept decision is the thing being delegated in an expert run, so paying less for it
+   is paying less for the only judgment in the run.
 
 Example invocations (confirm the exact model IDs in Cline's model picker):
 

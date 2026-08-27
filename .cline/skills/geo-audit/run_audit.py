@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27"]
+# dependencies = ["httpx>=0.27", "python-dotenv>=1.0"]
 # ///
 """geo-audit dispatch engine.
 
@@ -81,6 +81,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 import httpx
+from dotenv import load_dotenv
 
 
 def now_iso() -> str:
@@ -814,6 +815,17 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
     }
 
 
+def find_root() -> Path:
+    """Walk up for a dir containing research/ or .git, else cwd. Mirrors gtm.py's
+    finder: these are standalone single-file scripts, so the five lines are copied
+    rather than shared through a module that neither is allowed to import."""
+    cur = Path.cwd().resolve()
+    for cand in [cur, *cur.parents]:
+        if (cand / "research").is_dir() or (cand / ".git").is_dir():
+            return cand
+    return cur
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--matrix", type=Path, default=None)
@@ -834,6 +846,9 @@ def main() -> int:
     ap.add_argument("--ai-referral-output", type=Path, default=None)
     ap.add_argument("--raw-dir", type=Path, default=None)
     args = ap.parse_args()
+    # Provider keys live in the repo-root .env. override=False so an exported shell
+    # variable still wins: a one-off `OPENAI_API_KEY=... uv run ...` is deliberate.
+    load_dotenv(find_root() / ".env", override=False)
 
     matrix: dict = {}
     if args.matrix is not None:

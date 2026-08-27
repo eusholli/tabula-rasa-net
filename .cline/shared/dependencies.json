@@ -63,6 +63,13 @@
       "on_drift": "Report only until installed."
     },
     {
+      "name": "python-dotenv",
+      "type": "pypi",
+      "current": ">=1.0 (PEP 723 floors in gtm.py / run_audit.py)",
+      "check": "GET https://pypi.org/pypi/python-dotenv/json and read info.version",
+      "on_drift": "Report only. uv resolves the latest compatible release per run; raise a floor only for a security fix or a breaking API change."
+    },
+    {
       "name": "httpx",
       "type": "pypi",
       "current": ">=0.27 (PEP 723 floors in gtm.py / extract_brand.py / run_audit.py)",
@@ -122,8 +129,8 @@
       ],
       "local_copy": ".cline/skills/website-builder/references/v0-method.md",
       "synced_date": "2026-08-25",
-      "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against §4 and §9, how-to-prompt-v0 against §5, the shadcn registry docs against §9, the mirrored system prompt against §5 and §6. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
-      "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check §8 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
+      "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against \u00a74 and \u00a79, how-to-prompt-v0 against \u00a75, the shadcn registry docs against \u00a79, the mirrored system prompt against \u00a75 and \u00a76. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
+      "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check \u00a78 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
     }
   ]
 }

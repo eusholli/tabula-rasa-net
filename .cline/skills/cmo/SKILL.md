@@ -1,10 +1,10 @@
 ---
 name: cmo
-description: Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Opens with a state-of-belief read (what we believe is true, what is still open, what the standing concerns are) assembled from the spec's Assumption Ledger, both decision logs and the newest research verdicts, so a belief contradicted by evidence nobody has applied yet gets caught. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update).
+description: "Advise the CMO on what to do next, from the current status across all skills and tools — GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, and the committed strategy. Opens with a state-of-belief read (what we believe is true, what is still open, what the standing concerns are) assembled from the spec's Assumption Ledger, both decision logs and the newest research verdicts, so a belief contradicted by evidence nobody has applied yet gets caught. Produces a prioritized, evidence-tagged next-actions briefing that mirrors the control-panel dashboard (same artifacts, same targets file, same flag rule), debates it with the user, then writes a dated, verify-gated briefing under research/<slug>/cmo/. Use when the user asks what to do next, for a status briefing, for a CMO readout, or to prioritize marketing work. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update)."
 compatibility: "Requires uv (Python 3.11+). Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # cmo
@@ -80,6 +80,27 @@ Then read, in this order (all cheap):
    tracked voices are moving). Grep an
    artifact for a specific number only when the briefing needs it; never load whole JSON
    files.
+6. `research/<slug>/wiki/signal-report.md` **in full**, when it exists — the wiki's one
+   output, and the closest thing the repo has to an outside read on the category. Its
+   `## What changed` says whether the market moved since the last report and its
+   `## What this means for us` proposes changes to `strategy.md` and the spec's Assumption
+   Ledger. Those proposals are exactly the deferred-application case this skill's sharpest
+   check hunts: a report proposing a ledger change that no `company-spec` session has
+   applied is a row fresh by date and wrong by evidence. Check the report's own freshness
+   too — one older than 14 days, or a `signals/` page newer than the promoted copy, is a
+   finding worth a line in the briefing.
+
+   Two things about that file that change how it is used here. **Its `## Check these`
+   section is the report telling you where to distrust it**: auto-accepted sources that
+   were marginal, a theme that moved on one source alone, a stale interest lens. A signal
+   whose only support is flagged there is not evidence for an action, and a lens flagged
+   stale makes the whole report provisional — the action is a `wiki` session to refresh
+   the lens, before anything is built on what the report says. **And its `[S#]` tags
+   resolve against its own embedded Source Ledger, not the spec's.** Citing one straight
+   through would silently point at a different source with the same number. To use a
+   signal-report claim here, either add its original source to the spec's Source Ledger in
+   a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
+   `research/<slug>/wiki/signal-report.md` on the same physical line.
 
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),
 record the emptiness as a finding and move on.
@@ -156,7 +177,10 @@ not run yet.
 So ask both questions of every Assumption Ledger row:
 
 1. Is it past its renewal date? The dashboard answers this one.
-2. Does any research document dated after the row's `Renewed` date reach a verdict on it? If so,
+2. Does any research document dated after the row's `Renewed` date reach a verdict on it? The
+   newest signal report is the most common such document and the easiest to miss, because
+   `wiki` deliberately never edits the spec: everything it concluded about the category is
+   sitting in `## What this means for us` waiting for a session that has not run. If so,
    put the row's recorded status and the verdict side by side and name the file that holds the
    verdict. Everything reading the spec until that session runs — this briefing, the control
    panel, a `client-update` — is reading the stale side, so say which consumers are affected.
@@ -177,7 +201,7 @@ Present, in chat:
    sweeps, strategy/spec edits, shipped website work.
 3. **Recommended next actions**, prioritized. Each action gets: the owning skill
    (`geo-audit`, `content-radar`, `content-writer`, `website-builder`, `company-spec`,
-   `strategy`, `brand-kit`, `update-check`, or direct `gtm.py` work), the evidence behind it, the expected effect on a
+   `strategy`, `brand-kit`, `wiki`, `update-check`, or direct `gtm.py` work), the evidence behind it, the expected effect on a
    flagged metric, a cost flag if it spends API budget, and a kill criterion if it is an
    experiment. Tag every prose claim: `[S#]` resolves against the spec's Source Ledger (do NOT
    embed a ledger in the briefing — `verify` falls back to `company_specification.md`'s);

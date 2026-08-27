@@ -103,7 +103,11 @@ engine**, built permanently around a single focus company:
   overdue per ID against the previous report's embedded snapshot table); `## Decision Log` rows
   dated since then supply what actually got settled; visitor-visible `website/` commits and
   `proof-points.md` supply what shipped and which claims still have no artifact behind them; and
-  `strategy.md`'s untracked `[Assumption]` lines land in a trim-before-sending appendix. Writes a
+  `strategy.md`'s untracked `[Assumption]` lines land in a trim-before-sending appendix. Each row
+  is also checked against the wiki signal report's verdicts: a belief the market has already
+  contradicted, where applying the verdict was deferred to a `company-spec` session that has not
+  run, is reported as **contested** rather than renewed, so the stale side never goes outward to
+  the one reader who cannot check it. Writes a
   verify-gated `research/<slug>/client-update/<date>.md` plus a paste-ready `<date>.txt` rendered
   deterministically by `render_email.py`, so the sent copy provably matches the gated record. Takes
   free-text instructions for a single run. It is the outward-facing sibling of `cmo`: that skill
@@ -113,16 +117,30 @@ engine**, built permanently around a single focus company:
   at `research/<slug>/wiki/` implementing the Karpathy LLM-wiki pattern. The user curates
   sources into `raw/` (clips, PDFs, images); the skill ingests them into interlinked source,
   people, company, theme and concept pages — all ranked against an interest lens derived from
-  the spec — and keeps `watchlist.md` (who to follow) and the theme pages (latest
+  the spec, whose staleness `wiki-sweep` and `wiki-signals` both compute and print (the lens
+  decides what gets proposed, ranked and auto-filed, so a lens derived from a superseded spec
+  degrades all three silently; a `pinned` block in `lens.json` is the part no refresh may drop)
+  — and keeps `watchlist.md` (who to follow) and the theme pages (latest
   discussions) current. `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox` do the bulk I/O; the
   sweep also pulls the user's curated X Lists through the X Developer API (posts from the
   last 3 days plus the articles they link), gated on `X_API_BEARER_TOKEN`/`X_LIST_IDS`,
   either missing meaning that channel alone is skipped with a notice. The
   vault is lint-checked, not `verify`-gated, and gated documents cite the original sources
   its source pages record, never the wiki page. Open questions live as first-class pages in
-  `questions/`; a deterministic `wiki-digest` collector assembles the last N days of vault
-  activity (log + frontmatter, never `raw/`) for the skill's interactive weekly digest
-  phase, filed under `digests/`.
+  `questions/`. Everything a sweep sees but does not propose is kept as **chatter** in
+  `work/chatter/*.jsonl` rather than counted and thrown away: several hundred short posts a
+  run, which a deterministic `wiki-signals` collector aggregates (ranked on distinct
+  authors, never post volume) alongside the vault's own activity and the previous report's
+  signal table. That bundle feeds the skill's one output, the **signal report** at
+  `research/<slug>/wiki/signal-report.md`: what the market is saying, whether that is a
+  change of direction from last time, and what it implies for `strategy.md` and the spec.
+  It is the one page in the vault that is `verify`-gated, carrying its own Source Ledger so
+  a claim lifts into a gated document without being re-sourced, and it is what `cmo`,
+  `strategy` and `company-spec` read. An **expert mode** (`/wiki expert`) runs the whole
+  loop unattended in-session: sweep, mechanical auto-accept, batch ingest, lint, report,
+  with the judgment calls it made listed in the report's `## Check these` section. It
+  writes nothing outside the vault, never touches `strategy.md` or the spec, and never
+  commits.
 
 All thirteen are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
@@ -166,7 +184,8 @@ uv run $G init                                 # scaffold company_specification.
 uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
 uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)
 uv run $G wiki-inbox --pick 2 5                # wiki: materialize approved candidates into raw/inbox/
-uv run $G wiki-digest                          # wiki: assemble the last 7 days of vault activity (deterministic; Phase 6 input)
+uv run $G wiki-signals                         # wiki: aggregate 7 days of chatter + vault activity (deterministic; Phase 6 input)
+uv run $G wiki-signals --promote               # wiki: publish the newest signals/<date>.md as signal-report.md
 ```
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
@@ -311,6 +330,9 @@ research/<slug>/kpi-targets.json                ← shared targets: control-pane
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
 research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated record + the
                                                   paste-ready client copy rendered from it
+research/<slug>/wiki/signal-report.md           ← from `wiki`: THE output. what the market is
+                                                  saying and whether it changed direction;
+                                                  verify-gated; read by cmo/strategy/company-spec
 research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
                                                   sources + maintained pages; wiki/work/ ignored)
 research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
@@ -395,6 +417,13 @@ customer interviews. Never synthesise sentiment from adjacent noise.
    making failures harder to locate.
 
 ## Keys
+
+Every key lives in the repo-root `.env`, and both Python entry points load it themselves:
+`gtm.py` in `main()`, `run_audit.py` in `main()`, each with `override=False` so a variable
+exported in the shell beats the file. Nothing needs sourcing before `uv run`, and the 07:00
+launchd job inherits the same keys without a secret being written into its plist. A script
+that grows a new `os.environ` read needs no further wiring; a *new* script does, and copies
+the five-line loader rather than importing one (these are standalone PEP 723 files).
 
 All optional, all degrade gracefully (see `.env.example`). `EXA_API_KEY` / `BRAVE_API_KEY` /
 `SERPER_API_KEY` (free-tier) enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` (free) raise the Reddit

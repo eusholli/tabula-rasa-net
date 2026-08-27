@@ -71,8 +71,12 @@ Then:
 
 ### Revisit (file exists — every later run)
 
-1. Read `company_specification.md` in full. If a research wiki exists at
-   `research/<slug>/wiki/index.md`, read the index too and drill into pages relevant to
+1. Read `company_specification.md` in full. If a research wiki exists, read
+   `research/<slug>/wiki/signal-report.md` too, in full: its `## What this means for us`
+   names the Assumption Ledger IDs the latest research bears on, which is the cheapest way
+   to find a ledger row that is fresh by date and wrong by evidence. Adopt or decline each
+   proposal on the record in this session; a proposal left unapplied is the drift `cmo`
+   will flag. Then read `research/<slug>/wiki/index.md` and drill into pages relevant to
    the session's topic: the wiki's entity and theme pages are pre-digested research that
    can save a harvest's worth of re-derivation.
 2. **Ask the user what's being investigated this session** — a new competitor, a positioning

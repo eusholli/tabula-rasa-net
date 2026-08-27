@@ -17,6 +17,8 @@ research/*/work/
 research/*/wiki/work/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
+# Obsidian local UI state (open tabs, panes) — churns every session, not project content
+research/*/wiki/.obsidian/workspace.json
 
 # website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
 # NOTE: website/.env.example must stay tracked — it documents the Keystatic keys

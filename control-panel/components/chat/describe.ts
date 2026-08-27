@@ -54,7 +54,7 @@ const COMMANDS: [RegExp, string][] = [
   [/gtm\.py changes/, "Gathering up the pending changes"],
   [/gtm\.py wiki-scan/, "Filing newly added research material"],
   [/gtm\.py wiki-sweep/, "Looking for new sources worth reading"],
-  [/gtm\.py wiki-digest/, "Summarising this week's research activity"],
+  [/gtm\.py wiki-signals/, "Reading this week's market signals"],
   [/run_audit\.py/, "Asking the AI assistants what they say about us"],
   [/(pnpm|npm).*(run )?build/, "Rebuilding the website"],
   [/(pnpm|npm).*(run )?lint/, "Checking the website code is tidy"],

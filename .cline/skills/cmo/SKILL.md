@@ -195,11 +195,16 @@ Present all three reads in chat before moving on, and let the user challenge the
 
 Present, in chat:
 
-1. **Status table** mirroring the dashboard: one row per target (metric, value, target, flag),
+1. **The `<today>` sweep and the category**: pull the newest `research/<slug>/wiki/signal-report.md`
+   (its `## What this means for us` and any signals bearing on the committed category) into a
+   short read of what this run's sweep implies for the category and for named competitors —
+   validation, erosion, or both. If no signal report is newer than the last briefing, say so in
+   one line instead of re-summarizing the same one twice.
+2. **Status table** mirroring the dashboard: one row per target (metric, value, target, flag),
    plus freshness rows. Tables are exempt from verify's tagging rules, so keep the numbers here.
-2. **What changed** since the last briefing (or since the artifacts' dates): cache diffs, new
+3. **What changed** since the last briefing (or since the artifacts' dates): cache diffs, new
    sweeps, strategy/spec edits, shipped website work.
-3. **Recommended next actions**, prioritized. Each action gets: the owning skill
+4. **Recommended next actions**, prioritized. Each action gets: the owning skill
    (`geo-audit`, `content-radar`, `content-writer`, `website-builder`, `company-spec`,
    `strategy`, `brand-kit`, `wiki`, `update-check`, or direct `gtm.py` work), the evidence behind it, the expected effect on a
    flagged metric, a cost flag if it spends API budget, and a kill criterion if it is an
@@ -217,13 +222,21 @@ concern is retired by a session rather than a task (a contradicted ledger row ne
 Debate the list with the user: challenge priorities against strategy.md, concede uncertainty,
 and let the user cut or reorder. Do not write anything yet.
 
+Last, draft the **Executive Summary**: two to four sentences, the elevator pitch of the latest
+status. It is compression only, drawn from the sections above once they exist — the sweep and
+category read, the state of belief from Phase 3, and the headline of the action list — never a
+new claim. Tag it the same as everything else.
+
 ## Phase 5 — Write and gate
 
-Only on the user's approval, write `research/<slug>/cmo/<today>.md` containing the state
-of belief from Phase 3 (the three reads, plus any stale-by-evidence rows the staleness check
-found), the status table, the what-changed summary, and the final action list. The state of belief
-goes first: it is the part a reader who skips everything else should still see, and it is what the
-next briefing's Phase 0 compares against. Then run the gate:
+Only on the user's approval, write `research/<slug>/cmo/<today>.md` in this order: the
+Executive Summary, then the `<today>` sweep and category read, then the state of belief from
+Phase 3 (the three reads, plus any stale-by-evidence rows the staleness check found), the status
+table, the what-changed summary, and the final action list. The Executive Summary goes first: it
+is the part a reader who opens the file and reads one paragraph should still see. The sweep and
+category section follows it, ahead of the supporting detail, because it is this run's freshest
+read; state of belief comes next and is still what the next briefing's Phase 0 compares against.
+Then run the gate:
 
 ```bash
 uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/cmo/<today>.md

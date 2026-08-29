@@ -1,0 +1,118 @@
+# Blocked surfaces: what a script cannot read, and what we do about it
+
+Loaded on demand. Read this before proposing browser automation, a headless-Chrome
+service, a vision model reading screenshots, or any other way of getting at a
+login-walled page. We built one of these, ran it, and removed it. The findings below
+cost real debugging time and are recorded so nobody pays for them twice.
+
+## The surfaces
+
+| Surface | What a plain fetch gets | Route we use |
+|---|---|---|
+| X / Twitter | 401 or an empty shell; the timeline is client-rendered behind auth | X Developer API v2, Basic tier. `X_API_BEARER_TOKEN` + `X_LIST_IDS` |
+| LinkedIn | HTTP 200 and about 351 characters of sign-in boilerplate. Not a 403, not a redirect | none. The URL lands in the blocked queue; a human clips it with the Obsidian Web Clipper |
+| Reddit JSON | 403 since 2026-08 on `www.reddit.com/search.json` for unauthenticated requests. The block targets the JSON content type, not the user agent or the IP: the same request against `old.reddit.com/search` returns 200 | OAuth API with free credentials, else the HTML page (`_reddit_html_channel` in `gtm.py`), which is brittle and will not last |
+| ChatGPT, Gemini, Perplexity, Copilot chat UIs | JS-rendered, session-gated, quota-nudged | provider APIs with web search enabled, which `geo-audit` uses. The chat UIs get a manual calibration sheet, not automation |
+| Incumbent vendor sites | 403, a 301 to a consent page, or an apex domain that does not resolve where `www.` does | trade press. `.clinerules/01-project.md` gotcha 3 covers this; `gtm.py blocked` records it |
+
+## Why the browser engine went away
+
+The `fallback-scraping-service` branch added roughly 1,500 lines under
+`.cline/shared/scripts/browser/`: Stagehand v4 driving Playwright against a persistent
+Chrome profile, with a local Ollama model behind Stagehand's `generate` callback. It
+worked, sometimes. It was deleted for one reason, and it is worth stating precisely,
+because a rebuild that does not fix this reason produces the same thing again.
+
+**It put a model in the read path where deterministic code already had the data.**
+
+Every scar in those files traces back to that. The model invented URLs, so URL
+extraction moved into a `page.evaluate` DOM pass. It invented post ids, so ids moved
+there too. Pairing model output to DOM rows by id then matched nothing, so pairing
+became positional. Positional pairing misattributes text the moment the model skips a
+pinned post or an ad, and it does that silently. By the end, `x-list.mjs` called the
+model and used none of its output: text and handle both fell back to the DOM values
+sitting right there.
+
+Screenshots plus a vision model do not fix this, they make it worse. Pixels lose exactly
+the fields that carry the weight: the status id, the absolute `datetime` attribute (X
+renders relative timestamps, so "3h" is all a screenshot has), and the real href behind a
+citation chip. A vision model is also slower and less accurate on dense text than reading
+the accessibility tree, and the Ollama transport in that branch refuses image blocks by
+design.
+
+The general rule this leaves behind: **a model is for judgment, not for transport.**
+Deciding whether a post is on-lens is judgment. Reading the post's id out of the page is
+transport, and transport belongs in deterministic code.
+
+## Three defects that had nothing to do with DOM churn
+
+Recorded because a rebuild would reintroduce all three.
+
+1. **The watchdog tested its block patterns against the answer it was reading.** Its
+   regexes included `/\brate limit(er|ed)?\b/i` and `/access (denied|forbidden)/i`, and
+   it ran them over the whole page `innerText`. An AI-search answer that discussed rate
+   limiting therefore put that surface on a 24-hour cooldown. Any detection check has to
+   run against chrome, status and URL, never against the content being collected.
+2. **Citation extraction counted every off-host anchor on the page.** `collectDomLinks`
+   returned nav links, footer links, related-question links and links from earlier turns
+   in the same conversation, all as citations of the current answer. A citation count
+   built that way is not a measurement of anything.
+3. **LinkedIn extraction launched a whole Chrome session per URL, inside a dict
+   comprehension.** Ten LinkedIn links in a candidate set meant ten cold browser starts.
+
+## Facts about the surfaces, if anyone revisits this
+
+- **Chrome does not reliably flush cookies to a persistent profile on close.** Even a
+  graceful close lost cookies set in-session, and a live X login's `auth_token` never
+  reached `Default/Cookies`. The mechanism that works is explicit: dump the live cookies
+  over CDP before teardown, write them to a file, add them back to the context on the
+  next launch.
+- **A hard kill leaves a stale `SingletonLock`.** Chrome guards a profile with a
+  `SingletonLock` symlink naming `hostname-pid`. After any kill, that lock plus
+  `SingletonSocket` and `SingletonCookie` have to be cleared and orphaned Chrome
+  processes reaped, or the next launch fails with nothing useful on stderr.
+- **Ollama's grammar converter rejects regex shorthands in a JSON-schema `pattern`.**
+  `\d`, `\w` and `\s` all return HTTP 400 from llama.cpp's converter. They have to be
+  expanded to explicit character classes at the transport boundary. Stagehand emits such
+  patterns internally, so this is not avoidable by writing careful schemas.
+- **Stagehand's `act()` performs exactly one action per call.** Asked to type a query and
+  press enter in one instruction, the model filled the field and stopped. Fill and submit
+  are two calls.
+- **Perplexity replaces the answer body with a signup nudge rather than redirecting.**
+  Unauthenticated usage past its quota renders "Sign up and repeat your request" where
+  the answer would be, or a modal reading "Login or sign up for free". The page is a 200
+  and the URL is unchanged, so anything that checks status or URL alone records a quota
+  message as though the model said it.
+- **LinkedIn's wall is sometimes a join gate, not a login form.** Title "Sign Up |
+  LinkedIn", body "Join LinkedIn ... Agree & Join ... Already on LinkedIn? Sign in". The
+  words "Sign in" trail "Password" in reading order, so a pattern written for the classic
+  form never fires.
+
+## Detection safety, if it is ever built again
+
+These are constraints, not preferences. Breaking any of them risks the account, and for X
+and LinkedIn the account is the user's own.
+
+- Run headed by default. A headless flag and an automation-controlled banner are both
+  strong detection signals.
+- Pace every interaction with jittered human-scale pauses. No tight loops, no instant
+  form fills.
+- One session per profile at a time. Concurrent sessions against one logged-in profile
+  corrupt cookie state and look like a bot.
+- Set a cooldown on any block or challenge and honour it across runs. Store it with the
+  profile, not in memory.
+- Never solve a challenge, and never attempt to. Report the block and stop.
+
+## What we do instead
+
+Nothing is silently absorbed. `fetch_one` in `gtm.py` records every fetch it could not
+complete to `research/<slug>/work/blocked.jsonl`, and `gtm.py blocked` prints the queue
+grouped by host. The drain is a person: clip the page into `research/<slug>/wiki/raw/`
+with the Obsidian Web Clipper, or pass the URL to `gtm.py wiki-inbox --urls` once it is
+reachable. A logged-in human with a browser extension reads LinkedIn better than any
+script we could write, at no risk to the account.
+
+For `geo-audit`, the equivalent answer is calibration rather than automation: the asking
+stays manual, because that is where the terms-of-service and account risk live, and
+because it costs about twenty minutes a quarter. The scoring is automated, because that
+is where the tedium and the errors are.

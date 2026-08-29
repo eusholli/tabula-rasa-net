@@ -42,6 +42,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -508,6 +509,88 @@ def dedupe(xs: Iterable[str]) -> list[str]:
     return out
 
 
+# --- the blocked queue ---------------------------------------------------------
+# Every fetch this repo cannot complete gets one line in
+# research/<slug>/work/blocked.jsonl. The point is that silence was the bug:
+# a login wall, a WAF 403 and a page that simply is not there all used to
+# disappear into the same "not in the digest" hole, and the reader had no way
+# to tell a quiet market from an unreadable one. Nothing downstream branches on
+# this file. It is a note to a human, which is why every failure to write it is
+# swallowed and why an over-eager heuristic costs nothing worse than a line to
+# skim. .cline/shared/references/blocked-surfaces.md records what we do about it.
+BLOCK_STATUSES = {401, 402, 403, 407, 429}
+_LOGIN_PATH_RE = re.compile(
+    r"/(log[-_]?in|sign[-_]?in|sign[-_]?up|signup|join|checkpoint|authwall|uas/login)\b", re.I
+)
+_LOGIN_WALL_RE = re.compile(
+    r"(?i)\b(sign in|sign up|log in|join now|agree\s*&\s*join|create an account|"
+    r"continue with (google|apple|facebook)|verify you are human|enable javascript)\b"
+)
+# fetch_one runs under a thread pool, and the dedupe is a read-modify-write of
+# one file. One lock is cheaper than reasoning about interleaving, and the
+# contention is a handful of blocked URLs per run.
+_BLOCK_LOCK = threading.Lock()
+# Set once in main(), so a queue entry says which command hit the wall without
+# every caller in the file having to thread a label down to fetch_one.
+CURRENT_CMD = "?"
+
+
+def blocked_path(paths: Paths) -> Path:
+    return paths.work / "blocked.jsonl"
+
+
+def read_blocked(paths: Paths) -> list[dict]:
+    p = blocked_path(paths)
+    if not p.exists():
+        return []
+    rows = []
+    for ln in p.read_text().splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            rows.append(json.loads(ln))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def record_blocked(url: str, reason: str, paths: Paths, source: str = "") -> None:
+    """Append or bump one blocked URL. Deduped on the URL: a second run against
+    the same wall raises `count` and `last_seen` rather than growing the file."""
+    try:
+        with _BLOCK_LOCK:
+            rows = {r.get("url"): r for r in read_blocked(paths) if r.get("url")}
+            now = now_iso()
+            r = rows.get(url)
+            if r:
+                r["last_seen"] = now
+                r["count"] = int(r.get("count") or 1) + 1
+                r["reason"] = reason
+                r["source"] = source or CURRENT_CMD
+            else:
+                rows[url] = {
+                    "url": url, "host": domain_of(url), "reason": reason,
+                    "source": source or CURRENT_CMD,
+                    "first_seen": now, "last_seen": now, "count": 1,
+                }
+            p = blocked_path(paths)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("".join(json.dumps(v, ensure_ascii=False) + "\n" for v in rows.values()))
+    except (OSError, TypeError, ValueError):
+        pass  # a note to a human is never worth failing a harvest over
+
+
+def blocked_tail(paths: Paths) -> str:
+    """One line for a digest when the queue is not empty, or an empty string."""
+    rows = read_blocked(paths)
+    if not rows:
+        return ""
+    hosts = len({r.get("host") for r in rows})
+    return (f"{len(rows)} URL(s) could not be fetched ({hosts} host(s)) — "
+            "run `gtm.py blocked` to see them.")
+
+
 def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page:
     cpath = paths.pages / f"{cache_key(url)}.json"
     prev: dict | None = None
@@ -521,6 +604,8 @@ def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page
         r = client.get(url, follow_redirects=True)
         status = r.status_code
         if status >= 400:
+            if status in BLOCK_STATUSES:
+                record_blocked(url, f"http-{status}", paths)
             return Page(url=url, ok=False, status=status, error=f"HTTP {status}")
         html = r.text
     except Exception as e:  # network, TLS, DNS, redirect loops
@@ -531,7 +616,23 @@ def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page
             return p
         return Page(url=url, ok=False, error=f"{type(e).__name__}: {e}")
 
+    # follow_redirects=True means a login wall arrives as a 200 on a different
+    # path, so the status alone never sees it. Compare where we asked to go
+    # against where we landed.
+    final = str(r.url)
+    walled = final != url and bool(_LOGIN_PATH_RE.search(urlparse(final).path or ""))
+    if walled:
+        record_blocked(url, "login-redirect", paths)
+
     text = trafilatura.extract(html, include_comments=False, include_tables=True) or ""
+    # LinkedIn's other shape: HTTP 200, no redirect, and about 351 characters of
+    # sign-in boilerplate where the post should be. The only tell is that
+    # extraction produced almost nothing and what it produced reads as a wall.
+    # A heuristic, and it will occasionally catch a genuinely thin page. That
+    # costs one line in a list a person skims. Skipped when the redirect check
+    # already spoke, so one fetch never counts as two.
+    if not walled and len(text) < 400 and _LOGIN_WALL_RE.search(text):
+        record_blocked(url, "login-wall", paths)
     chash = hashlib.sha256(text.encode()).hexdigest()[:16]
     changed = not prev or prev.get("content_hash") != chash
 
@@ -1281,6 +1382,11 @@ def cmd_harvest(args, paths: Paths) -> None:
         lines.append(f"- **Cache:** grep research/.cache/pages/ — full text is on disk, not in context")
         lines.append("")
 
+    tail = blocked_tail(paths)
+    if tail:
+        lines.append(tail)
+        lines.append("")
+
     digest = "\n".join(lines)
     (paths.work / "harvest-digest.md").write_text(digest)
     (paths.work / "harvest-index.json").write_text(
@@ -1964,6 +2070,59 @@ def cmd_migrate(args, paths: Paths) -> None:
     new_doc = f"---\n{new_fm_text}\n---\n{new_body}"
     paths.spec_md.write_text(new_doc, encoding="utf-8")
     print(f"\nwrote {paths.spec_md}")
+
+
+def cmd_blocked(args, paths: Paths) -> None:
+    """Print the URLs this repo could not fetch, grouped by host.
+
+    There is no automated drain and there should not be. The surfaces in this
+    list are the ones .cline/shared/references/blocked-surfaces.md explains we
+    stopped trying to automate: a logged-in person with a browser extension
+    reads them better than any script, at no risk to the account."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    p = blocked_path(paths)
+
+    if args.clear_host:
+        host = domain_of(f"https://{args.clear_host}") or args.clear_host.lower()
+        kept = [r for r in read_blocked(paths) if r.get("host") != host]
+        p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept))
+        print(f"cleared {host} from the blocked queue; {len(kept)} entr(ies) remain.")
+        return
+    if args.clear:
+        n = len(read_blocked(paths))
+        p.write_text("")
+        print(f"cleared {n} entr(ies) from the blocked queue.")
+        return
+
+    rows = read_blocked(paths)
+    if not rows:
+        print("Blocked queue is empty. Every fetch this repo attempted came back.")
+        return
+
+    by_host: dict[str, list[dict]] = {}
+    for r in rows:
+        by_host.setdefault(r.get("host") or "?", []).append(r)
+
+    lines = [f"# Blocked URLs — {f.company} — {today()}", ""]
+    lines.append(f"{len(rows)} URL(s) across {len(by_host)} host(s). These are notes, not")
+    lines.append("errors: nothing downstream reads this file.")
+    lines.append("")
+    for host, rs in sorted(by_host.items(), key=lambda kv: -len(kv[1])):
+        reasons = ", ".join(sorted({r.get("reason") or "?" for r in rs}))
+        lines.append(f"## {host} — {len(rs)} URL(s), {reasons}")
+        for r in sorted(rs, key=lambda r: r.get("last_seen") or ""):
+            seen = (r.get("last_seen") or "")[:10]
+            times = f", seen {r['count']}x" if int(r.get("count") or 1) > 1 else ""
+            lines.append(f"- [{r.get('reason')}, via {r.get('source')}, last {seen}{times}]")
+            lines.append(f"  {r.get('url')}")
+        lines.append("")
+    lines.append("To read these: clip the page into research/<slug>/wiki/raw/ with the Obsidian")
+    lines.append("Web Clipper, or pass the URL to `gtm.py wiki-inbox --urls <u...>` once it is")
+    lines.append("reachable. `gtm.py blocked --clear` empties the queue; `--clear-host <host>`")
+    lines.append("drops one host once you have decided it is not worth chasing.")
+    print("\n".join(lines))
 
 
 def cmd_diff(args, paths: Paths) -> None:
@@ -2763,6 +2922,10 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                f"{cf.relative_to(paths.root) if cf.is_relative_to(paths.root) else cf}")
 
     lines = [f"# Wiki sweep candidates — {f.company} — {today()}", ""]
+    tail = blocked_tail(paths)
+    if tail:
+        lines.append(tail)
+        lines.append("")
     if not reddit_ran_json:
         lines.append(
             "Reddit rows this run came from the old.reddit.com HTML page, not the API. That "
@@ -4438,6 +4601,11 @@ def main() -> None:
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)
 
+    p = sub.add_parser("blocked", help="URLs no fetch could complete, grouped by host")
+    p.add_argument("--clear", action="store_true", help="empty the queue")
+    p.add_argument("--clear-host", metavar="HOST", help="drop one host from the queue")
+    p.set_defaults(fn=cmd_blocked)
+
     p = sub.add_parser("changes",
                        help="list uncommitted changes as a bounded digest (review skills)")
     p.add_argument("--path", nargs="*",
@@ -4495,6 +4663,8 @@ def main() -> None:
     p.set_defaults(fn=cmd_wiki_find)
 
     args = ap.parse_args()
+    global CURRENT_CMD
+    CURRENT_CMD = args.cmd
     root = Path(args.root).resolve() if args.root else find_root()
     # Keys live in the repo-root .env. override=False so an exported shell variable
     # still wins: a one-off `SOME_KEY=... uv run gtm.py ...` is a deliberate override.

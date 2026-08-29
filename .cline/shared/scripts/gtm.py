@@ -2315,6 +2315,100 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             pass
 
 
+_REDDIT_RESULT_START_RE = re.compile(
+    r'<div class="\s*search-result search-result-link[^"]*"\s*data-fullname="(t3_[a-z0-9]+)">',
+)
+# Field patterns are anchored specific enough (search-title, author, the
+# search-subreddit-link, the one <div class="md"> body) that .search() on a
+# block bounded by "up to the next result" always lands on the right post:
+# every field lives near the top of its own block, well before the next
+# result's start position, even though the block itself runs on past the
+# post's own footer into whatever the page renders next (sub-result teasers,
+# ads). Precision matters more here than a tight boundary.
+_REDDIT_TITLE_RE = re.compile(r'<a href="([^"]*)" class="search-title[^"]*"[^>]*>([^<]*)<')
+_REDDIT_TIME_RE = re.compile(r'datetime="([^"]*)"')
+_REDDIT_AUTHOR_RE = re.compile(r'class="author[^"]*"[^>]*>([^<]*)<')
+_REDDIT_SUB_RE = re.compile(r'class="search-subreddit-link[^"]*"[^>]*>([^<]*)<')
+_REDDIT_BODY_RE = re.compile(r'<div class="md"><p>(.*?)</p>', re.S)
+
+
+def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
+                         dpat, seen: set[str]) -> None:
+    """Fallback transport for when Reddit OAuth creds are absent or the token
+    request fails: Reddit's edge WAF started returning 403 on
+    www.reddit.com/search.json and old.reddit.com/search.json for unauthenticated
+    requests in 2026-08 (verified: curl with this script's own UA gets 403 on
+    both JSON endpoints but 200 on old.reddit.com/search — the block targets the
+    JSON content type, not the UA or the IP). This channel reads that still-open
+    HTML page directly and regex-parses the fixed old.reddit.com markup.
+
+    Understand what this is worth. Regex-parsing HTML is brittle by nature, and
+    old.reddit.com is a deprecated surface Reddit has signalled it wants to
+    retire: a markup change or a switch-off ends this channel with no warning
+    and no error worth the name (the result count simply goes to zero). It buys
+    working coverage now, not forever. The durable fix is the free API
+    credentials in REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET.
+
+    No vote score in this view (old.reddit's logged-out search omits it); every
+    row's points default to 0 rather than inventing a number.
+
+    Paced and capped on purpose. The page has no `limit` parameter and returns
+    roughly 25 results per term where the API call asks for 10, and a sweep with
+    a couple of dozen lens terms issues that many requests back to back — enough
+    to trip the edge WAF into a 403 that outlives the run. One second between
+    terms and the same 10-per-term cap the API path uses keeps the two transports
+    comparable and the request rate defensible."""
+    per_term = 10
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for n, t in enumerate(terms):
+            if n:
+                time.sleep(1.0)
+            try:
+                r = c.get(
+                    "https://old.reddit.com/search",
+                    params={"q": t, "sort": "new", "t": "month"},
+                    follow_redirects=True,
+                )
+                if r.status_code in (403, 429):
+                    eprint(f"  reddit HTML search returned {r.status_code}; the edge is "
+                           "throttling this IP. Skipping remaining terms this run.")
+                    break
+                r.raise_for_status()
+                text = r.text
+                starts = list(_REDDIT_RESULT_START_RE.finditer(text))
+                blocks = [
+                    text[m.end():(starts[i + 1].start() if i + 1 < len(starts) else len(text))]
+                    for i, m in enumerate(starts)
+                ]
+                for block in blocks[:per_term]:
+                    title_m = _REDDIT_TITLE_RE.search(block)
+                    if not title_m:
+                        continue
+                    href, title = title_m.group(1), html.unescape(title_m.group(2)).strip()
+                    url = href if href.startswith("http") else f"https://old.reddit.com{href}"
+                    time_m = _REDDIT_TIME_RE.search(block)
+                    when = (time_m.group(1)[:10] if time_m else today())
+                    author_m = _REDDIT_AUTHOR_RE.search(block)
+                    author = html.unescape(author_m.group(1)).strip() if author_m else ""
+                    sub_m = _REDDIT_SUB_RE.search(block)
+                    sub = html.unescape(sub_m.group(1)).strip() if sub_m else "r/?"
+                    body_m = _REDDIT_BODY_RE.search(block)
+                    body = html.unescape(re.sub(r"<[^>]+>", " ", body_m.group(1))).strip() if body_m else ""
+                    txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
+                    if url in seen:
+                        continue
+                    if len(txt) < 60 or (dpat and not dpat.search(txt)):
+                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
+                        continue
+                    cands.append({
+                        "source": f"reddit:{sub}", "term": t,
+                        "title": title or txt[:80], "url": url,
+                        "date": when, "points": 0, "excerpt": txt[:400],
+                    })
+            except Exception as e:
+                eprint(f"  reddit '{t}': {type(e).__name__}")
+
+
 def cmd_wiki_sweep(args, paths: Paths) -> None:
     """Propose candidate sources for the wiki inbox. Writes ONLY the candidates
     file; nothing enters the vault until the user approves (wiki-inbox, then the
@@ -2424,7 +2518,12 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             except Exception as e:
                 eprint(f"  hn '{t}': {type(e).__name__}")
 
-    # --- Reddit, newest first: OAuth if creds present, else public JSON.
+    # --- Reddit, newest first. Two transports, in order: the OAuth JSON API if
+    # REDDIT_CLIENT_ID/SECRET are set, otherwise the old.reddit.com HTML search
+    # page. The unauthenticated JSON endpoint is gone (403 since 2026-08), so
+    # without creds the HTML route is the only one left. If Reddit closes that
+    # route too, this channel goes dark until REDDIT_CLIENT_ID and
+    # REDDIT_CLIENT_SECRET are set; there is no third transport.
     rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
     token = None
     if rid and rsec:
@@ -2437,44 +2536,48 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             tr.raise_for_status()
             token = tr.json().get("access_token")
         except Exception as e:
-            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
-    base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
-    hdrs = {"User-Agent": UA}
+            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to the HTML page")
+    reddit_ran_json = False
     if token:
-        hdrs["Authorization"] = f"bearer {token}"
-    with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
-        for t in terms:
-            try:
-                r = c.get(
-                    f"{base}/search{'' if token else '.json'}",
-                    params={"q": t, "limit": 10, "sort": "new", "t": "month"},
-                    follow_redirects=True,
-                )
-                if r.status_code == 429:
-                    eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
-                    break
-                r.raise_for_status()
-                for ch in r.json().get("data", {}).get("children", []):
-                    dd = ch.get("data", {})
-                    title = (dd.get("title") or "").strip()
-                    txt = re.sub(r"\s+", " ", f"{title} {dd.get('selftext', '')}").strip()
-                    url = f"https://reddit.com{dd.get('permalink', '')}"
-                    when = datetime.fromtimestamp(
-                        dd.get("created_utc", 0), timezone.utc).strftime("%Y-%m-%d")
-                    if url in seen:
-                        continue
-                    if len(txt) < 60 or (dpat and not dpat.search(txt)):
-                        keep_chatter(f"reddit:r/{dd.get('subreddit', '?')}", txt, url, when,
-                                     dd.get("score") or 0, author=dd.get("author") or "")
-                        continue
-                    cands.append({
-                        "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
-                        "title": title or txt[:80], "url": url,
-                        "date": when,
-                        "points": dd.get("score") or 0, "excerpt": txt[:400],
-                    })
-            except Exception as e:
-                eprint(f"  reddit '{t}': {type(e).__name__}")
+        hdrs = {"User-Agent": UA, "Authorization": f"bearer {token}"}
+        with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
+            for t in terms:
+                try:
+                    r = c.get(
+                        "https://oauth.reddit.com/search",
+                        params={"q": t, "limit": 10, "sort": "new", "t": "month"},
+                        follow_redirects=True,
+                    )
+                    if r.status_code == 429:
+                        eprint("  reddit rate-limited; skipping remaining terms this run")
+                        break
+                    r.raise_for_status()
+                    reddit_ran_json = True
+                    for ch in r.json().get("data", {}).get("children", []):
+                        dd = ch.get("data", {})
+                        title = (dd.get("title") or "").strip()
+                        txt = re.sub(r"\s+", " ", f"{title} {dd.get('selftext', '')}").strip()
+                        url = f"https://reddit.com{dd.get('permalink', '')}"
+                        when = datetime.fromtimestamp(
+                            dd.get("created_utc", 0), timezone.utc).strftime("%Y-%m-%d")
+                        if url in seen:
+                            continue
+                        if len(txt) < 60 or (dpat and not dpat.search(txt)):
+                            keep_chatter(f"reddit:r/{dd.get('subreddit', '?')}", txt, url, when,
+                                         dd.get("score") or 0, author=dd.get("author") or "")
+                            continue
+                        cands.append({
+                            "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
+                            "title": title or txt[:80], "url": url,
+                            "date": when,
+                            "points": dd.get("score") or 0, "excerpt": txt[:400],
+                        })
+                except Exception as e:
+                    eprint(f"  reddit '{t}': {type(e).__name__}")
+    if not reddit_ran_json:
+        eprint("  reddit: no OAuth token; reading the old.reddit.com HTML search page "
+               "(brittle — set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the API)")
+        _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat, seen=seen)
 
     # --- X lists (Developer API v2), newest first: member posts plus the
     # external articles they link. Gated twice: either env var missing skips the
@@ -2660,6 +2763,13 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                f"{cf.relative_to(paths.root) if cf.is_relative_to(paths.root) else cf}")
 
     lines = [f"# Wiki sweep candidates — {f.company} — {today()}", ""]
+    if not reddit_ran_json:
+        lines.append(
+            "Reddit rows this run came from the old.reddit.com HTML page, not the API. That "
+            "route is brittle and carries no vote scores (every Reddit row shows 0 pts). Set "
+            "REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET (free) to read the API instead."
+        )
+        lines.append("")
     if chatter_written:
         by_ch: dict[str, int] = {}
         for rec in chatter:

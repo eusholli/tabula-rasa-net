@@ -200,7 +200,8 @@ possible: where the voices on these lists converge, split, and why (Phase 6).
 **Chatter: the wide end of the funnel.** A single sweep proposes a handful of candidates
 and sees several hundred posts. Everything that does not clear the proposal bar is kept,
 not counted: `wiki-sweep` appends it to `work/chatter/<date>.jsonl` with author, date,
-URL, engagement and matched lens terms. Nothing about that file enters a model context
+URL, engagement and matched lens terms. One row per URL per run, however many of the
+sweep's ~45 search terms found it. Nothing about that file enters a model context
 post by post. `gtm.py wiki-signals` counts it, ranked on distinct authors rather than
 post volume, and Phase 6 reads the counts. What two hundred practitioners repeat in a
 week is a stronger read on where a market is going than any one long-form article, and it
@@ -208,8 +209,9 @@ is worth nothing at all if a single loud account can top the table.
 
 The sweep proposes candidates it has never proposed before plus anything the user
 rejected on an earlier run: only URLs `wiki-inbox` actually materialized are marked seen.
-A rejected candidate reappearing is correct, not a bug. If the same item keeps coming
-back and keeps being wrong, the interest lens is stale, not the sweep.
+A rejected candidate reappearing across runs is correct, not a bug. Twice in one run is
+not: a URL is proposed once per sweep whichever search term found it. If the same item
+keeps coming back and keeps being wrong, the interest lens is stale, not the sweep.
 
 **The on-lens bar is the lens's own `terms`, matched as phrases.** A post clears it when
 one term appears in it in written order, allowing two words of slack between the parts, so

@@ -2590,7 +2590,7 @@ _REDDIT_BODY_RE = re.compile(r'<div class="md"><p>(.*?)</p>', re.S)
 
 
 def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
-                         dpat, seen: set[str]) -> None:
+                         dpat, seen: set[str], proposed: set[str]) -> None:
     """Fallback transport for when Reddit OAuth creds are absent or the token
     request fails: Reddit's edge WAF started returning 403 on
     www.reddit.com/search.json and old.reddit.com/search.json for unauthenticated
@@ -2657,6 +2657,9 @@ def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
                     if len(txt) < 60 or (dpat and not dpat.search(txt)):
                         keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
                         continue
+                    if url in proposed:
+                        continue
+                    proposed.add(url)
                     cands.append({
                         "source": f"reddit:{sub}", "term": t,
                         "title": title or txt[:80], "url": url,
@@ -2727,6 +2730,12 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
         except json.JSONDecodeError:
             pass
 
+    # Everything already emitted THIS run, which is a different question from `seen`.
+    # A story matching five of the ~45 search terms is found five times, and the digest
+    # listed it five times: a 25-row candidate list carried nine distinct items. Only
+    # the X channel deduped, and only within itself.
+    proposed: set[str] = set()
+
     cands: list[dict] = []
     # Everything below the proposal bar lands here instead of being dropped to a
     # counter. One week of what 200 practitioners repeat is a better trend signal
@@ -2734,12 +2743,21 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # `wiki-signals` aggregates it on disk and prints bounded totals.
     chatter: list[dict] = []
 
+    chattered: set[str] = set()
+
     def keep_chatter(channel: str, text: str, url: str, when: str, points: int,
                      author: str = "", handle: str = "", links: list[str] | None = None,
                      reason: str = "below-bar") -> None:
         t = (text or "").strip()
         if not t:
             return
+        # Same reason as `proposed`, on the other side of the bar: one post found by
+        # five search terms was five chatter rows, which inflates every volume count
+        # wiki-signals prints. Distinct-author ranking survived it; nothing else did.
+        if url:
+            if url in chattered:
+                return
+            chattered.add(url)
         matched = dpat.matched(t) if dpat else []
         chatter.append({
             "channel": channel, "author": author, "handle": handle,
@@ -2769,6 +2787,9 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         keep_chatter("hn", txt, url, (h.get("created_at") or "")[:10],
                                      h.get("points") or 0, author=h.get("author") or "")
                         continue
+                    if url in proposed:
+                        continue
+                    proposed.add(url)
                     cands.append({
                         "source": "hn", "term": t, "title": title or txt[:80], "url": url,
                         "date": (h.get("created_at") or "")[:10], "points": h.get("points") or 0,
@@ -2826,6 +2847,9 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                             keep_chatter(f"reddit:r/{dd.get('subreddit', '?')}", txt, url, when,
                                          dd.get("score") or 0, author=dd.get("author") or "")
                             continue
+                        if url in proposed:
+                            continue
+                        proposed.add(url)
                         cands.append({
                             "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
                             "title": title or txt[:80], "url": url,
@@ -2837,7 +2861,8 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     if not reddit_ran_json:
         eprint("  reddit: no OAuth token; reading the old.reddit.com HTML search page "
                "(brittle — set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the API)")
-        _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat, seen=seen)
+        _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat,
+                             seen=seen, proposed=proposed)
 
     # --- X lists (Developer API v2), newest first: member posts plus the
     # external articles they link. Gated twice: either env var missing skips the
@@ -2877,7 +2902,6 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         "expansions": "author_id", "user.fields": "username,name",
                     }
                     users: dict[str, dict] = {}
-                    proposed: set[str] = set()  # articles already emitted this run
                     got = 0
                     for _page in range(3):  # caps quota burn at ~300 posts/list/run
                         r = c.get(f"https://api.x.com/2/lists/{lid}/tweets", params=params)
@@ -2952,8 +2976,9 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                                     keep_chatter(src, txt, turl, dt, pts, author=who,
                                                  handle=handle)
                                     continue
-                                if turl in seen:
+                                if turl in seen or turl in proposed:
                                     continue
+                                proposed.add(turl)
                                 cands.append({
                                     "source": src, "term": "", "title": txt[:80],
                                     "url": turl, "date": dt, "points": pts,

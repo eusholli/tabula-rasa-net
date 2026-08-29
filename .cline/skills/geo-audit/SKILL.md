@@ -22,7 +22,10 @@ which competitors were mentioned. Two optional layers extend the sweep. Belief p
 strategy says decide the deal, logging which vendor each model routes the buyer to once
 constraints land (`belief-report.json`). The Plausible layer (key-gated) pulls real human
 click-throughs from AI assistants into `ai-referral-report.json`, closing the loop between what
-models say and what buyers click. A `--summarize` mode reads the log back as a trend digest.
+models say and what buyers click. A `--summarize` mode reads the log back as a trend digest. A
+third, occasional mode calibrates the instrument: `--calibrate-sheet` and `--calibrate-score`
+compare the provider APIs against what a person is actually shown in the chat UIs, captured by
+hand and scored by machine, outside the trend spine.
 **Every invocation is a fresh sweep, manually
 triggered** — no cron, no bootstrap/revisit branching. This document defines outcomes, not an
 implementation — no programming language is prescribed; pick whatever's available in the working
@@ -249,7 +252,56 @@ https://www.unusual.ai/blog/every-aeo-geo-tool-on-the-market). Consequences: rea
 changes as sampling noise, act only on shifts that hold across two or more consecutive runs (the
 digest's SUSTAINED flags), never make trend claims from fewer than three runs, and keep the trend
 spine's wording frozen. Cadence stays monthly, or after significant site/content releases,
-manually triggered.
+manually triggered. Calibration output is not part of this: `--summarize` never reads it, and no
+trend claim may cite it.
+
+## Calibration: how far the APIs sit from what a person is shown
+
+Occasional, never monthly, and never part of the trend spine. The sweep measures four provider
+APIs with web search turned on. Buyers use the chat products, which are a different system with
+different retrieval, different ranking and a signed-in history behind it. Nothing in the monthly
+numbers shows the size of that gap, so this measures it directly, roughly once a quarter or after
+a provider ships a visible change to its search behaviour.
+
+The asking is manual and stays manual. That is where the terms-of-service and account risk live,
+and running ten queries across five surfaces costs about twenty minutes. The repo already built
+and threw away the automated version; `.cline/shared/references/blocked-surfaces.md` records why,
+and anyone proposing to rebuild it reads that first. The scoring is automated, because that is
+where the tedium and the mistakes are.
+
+```bash
+R=".cline/skills/geo-audit/run_audit.py"
+O="research/<slug>/geo-audit/citation-report.json"
+uv run $R --matrix research/<slug>/geo-audit/matrix.json --output $O --calibrate-sheet
+# fill research/<slug>/geo-audit/calibration/<date>/sheet.md by hand, then:
+uv run $R --matrix research/<slug>/geo-audit/matrix.json --output $O \
+    --calibrate-score <date> --domain <target-domain>
+```
+
+`--calibrate-sheet` writes a blank capture sheet carrying the same frozen queries the sweep asks,
+one block per query per surface (ChatGPT, Gemini, Perplexity, Claude, Copilot). Ask each query
+verbatim: a reworded question scores against an API row that was asked something else. Use a
+logged-out window or a temporary chat wherever the product allows one. Gemini does not, so its
+rows are a signed-in session by construction and are not comparable to the rows beside them.
+Paste the whole sources list, not a summary, because its domain names are what get scored. Skip
+whatever you do not run: an empty block is reported as uncaptured, which is a finding, and is
+never scored as a zero.
+
+`--calibrate-score <date>` reads the sheet back through the same functions the API rows use, so a
+disagreement is always a difference in what the surfaces said and never a difference in how the
+two were read. It writes `calibration-report.json` and `calibration.md` under
+`calibration/<date>/`, pairing each surface with the engine standing in for it (ChatGPT/openai,
+Gemini/google, Perplexity/perplexity, Claude/anthropic) and reporting agreement on whether the
+target domain was cited, agreement on whether the brand was named, the overlap of the two
+cited-domain sets, and the domains each side names that the other never does. Copilot pairs with
+nothing, so its capture is the only reading of that surface this repo will ever have.
+
+Two hard rules. Nothing from a calibration run enters `citation-report.json` or is read by
+`--summarize`: the trend spine is the frozen query set run through the APIs, and mixing a
+hand-captured surface into it would make the series mean nothing. And a sheet of ten queries
+supports a claim of the form "the API and the UI disagree substantially about where citations
+come from"; it does not support a percentage, so do not quote one. `calibration.md` carries both
+rules in its own honesty section, which is part of the output and never trimmed when reporting.
 
 ## Plausible AI-referral layer
 

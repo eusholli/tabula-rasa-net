@@ -211,6 +211,17 @@ rejected on an earlier run: only URLs `wiki-inbox` actually materialized are mar
 A rejected candidate reappearing is correct, not a bug. If the same item keeps coming
 back and keeps being wrong, the interest lens is stale, not the sweep.
 
+**The on-lens bar is the lens's own `terms`, matched as phrases.** A post clears it when
+one term appears in it in written order, allowing two words of slack between the parts, so
+"MCP code context server" still matches a post saying "MCP server for code context".
+Words too generic to carry a market (`software`, `platform`, `data`) are stripped first,
+and a term left with fewer than two distinctive words is dropped from the bar while
+staying a search term. This is why a lens term worded the way practitioners write
+("comprehension debt") earns its place and a category label ("software intelligence")
+does not: `.cline/shared/references/wiki-schema.md`, "`terms` are the on-lens gate".
+Candidates thin out after a refresh that replaced phrases with labels; that is the lens to
+fix, never the bar.
+
 When a run's chatter is worth keeping as a citable page, file it per the schema as
 `sources/<date>-chatter-<channel>.md` with `kind: aggregate` and `tier: C`: a count of
 what people said estimates sentiment, it never establishes a fact.

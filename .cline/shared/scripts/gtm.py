@@ -2336,6 +2336,104 @@ def lens_notice(st: dict) -> list[str]:
     return []
 
 
+# A lens phrase matches as a phrase, not as a bag of words: its distinctive
+# words have to appear in the order the curator wrote them, with at most two
+# other words between any adjacent pair. The gap is what lets "MCP code context
+# server" match a post saying "MCP server for code context", and the ordering is
+# what stops "AI code review" matching "CHEAT CODE: $1 Pre-Roll ... review".
+_LENS_GAP = r"\W+(?:\w+\W+){0,2}"
+
+
+class LensGate:
+    """The on-lens test for wiki-sweep: does this post talk about our market?
+
+    The gate passes when any one curated lens phrase appears in the text. Two
+    earlier versions of this test were both too loose, and the failures are
+    worth keeping because each looks reasonable until it runs:
+
+    1. OR-ing the single tokens of the spec's `category:` line. A category of
+       "living software understanding" became `\\b(living|understanding)\\b`,
+       and every post containing the word "living" read as on-lens. That sweep
+       proposed r/SASSWitches, r/royalmail and r/technopaganism.
+    2. Requiring every distinctive word of a phrase, unordered. Better, and
+       still wrong for any phrase built from ordinary words: "AI code review"
+       passed a cannabis-dispensary post that said "CHEAT CODE" and "review",
+       and "context engine" passed a thread about a Mazda CX-5 engine.
+
+    So a phrase matches as a phrase (see `_LENS_GAP`). Recall barely suffers,
+    because a post only reaches this gate by matching a lens or brand term in
+    the search that returned it.
+
+    Phrases come from `work/lens.json`'s curated `terms` plus the spec's
+    category. Themes are excluded on purpose: they are sentences describing a
+    discussion ("verification as the bottleneck: the cure is disputed"), not
+    strings a post would contain.
+    """
+
+    def __init__(self, phrases: list[tuple[str, re.Pattern]]):
+        self.phrases = phrases
+
+    def __bool__(self) -> bool:
+        return bool(self.phrases)
+
+    def __len__(self) -> int:
+        return len(self.phrases)
+
+    def labels(self) -> list[str]:
+        return [label for label, _ in self.phrases]
+
+    def matched(self, text: str) -> list[str]:
+        """Every lens phrase the text carries, for the chatter record."""
+        if not text:
+            return []
+        return sorted(label for label, pat in self.phrases if pat.search(text))
+
+    def search(self, text: str):
+        """The first phrase found, or None. Named for the regex it replaced, so
+        every `dpat and not dpat.search(txt)` call site reads the same as before."""
+        if not text:
+            return None
+        for label, pat in self.phrases:
+            if pat.search(text):
+                return label
+        return None
+
+
+def lens_gate(lens: dict, category: str) -> LensGate:
+    """Build the gate from the lens's curated terms plus the spec category.
+
+    A phrase keeps only its distinctive words, in order: parenthetical
+    disambiguators are dropped ("blast radius (software)" is written that way
+    for a human reader, not to be matched), as are GENERIC_TECH words and
+    anything under three characters.
+
+    A phrase the curator wrote as several words has to contribute at least two
+    of them. "software understanding platform" reduces to "understanding", one
+    ordinary English word standing in for a three-word term, and a gate built on
+    that is the bug this class exists to fix. A one-word lens term keeps its one
+    word: the curator meant that word. Either way a phrase left with nothing
+    distinctive is dropped whole rather than allowed to match everything.
+    """
+    seen: set[tuple[str, ...]] = set()
+    out: list[tuple[str, re.Pattern]] = []
+    for raw in [*(lens.get("terms") or []), category or ""]:
+        label = str(raw).strip()
+        if not label:
+            continue
+        bare = re.sub(r"\([^)]*\)", " ", label.lower())
+        words = [w for w in re.split(r"[^a-z0-9+]+", bare) if w]
+        toks = dedupe([t for t in words if len(t) > 2 and t not in GENERIC_TECH])
+        if not toks or (len(words) > 1 and len(toks) < 2):
+            continue
+        key = tuple(toks)
+        if key in seen:
+            continue
+        seen.add(key)
+        body = _LENS_GAP.join(re.escape(t) for t in toks)
+        out.append((label, re.compile(rf"\b{body}\b", re.I)))
+    return LensGate(out)
+
+
 def _wiki_extract(src: Path, kind: str) -> tuple[str, bool]:
     """Return (text, needs_vision). Images extract nothing: the model reads them."""
     if kind == "text":
@@ -2591,11 +2689,14 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     terms = dedupe([f.company, *(f.competitors[:5]), *(lens.get("terms") or []), *(args.terms or [])])
     if f.category:
         terms.append(f.category.split("/")[0].strip())
-    dterms = domain_terms(f)
-    dpat = (
-        re.compile(r"\b(" + "|".join(re.escape(t) for t in dterms) + r")\b", re.I)
-        if dterms else None
-    )
+    # The gate is the lens's curated phrases, not the category's loose tokens: see
+    # LensGate. An empty gate means nothing distinctive survived, which is a lens
+    # problem, and it is said out loud rather than letting every post through silently.
+    dpat = lens_gate(lens, f.category)
+    if not dpat:
+        eprint("  ! no on-lens gate: neither work/lens.json's terms nor the spec category "
+               "yielded a distinctive phrase. Every post that matches a search term will "
+               "be proposed. Refresh the lens in /wiki Phase 1.")
 
     cand_path = d["work"] / "sweep-candidates.json"
     # The seen set blocks re-proposal, so it must hold only what was ACCEPTED, never
@@ -2639,7 +2740,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
         t = (text or "").strip()
         if not t:
             return
-        matched = sorted({m.group(0).lower() for m in dpat.finditer(t)}) if dpat else []
+        matched = dpat.matched(t) if dpat else []
         chatter.append({
             "channel": channel, "author": author, "handle": handle,
             "date": when, "url": url, "text": t, "points": int(points or 0),

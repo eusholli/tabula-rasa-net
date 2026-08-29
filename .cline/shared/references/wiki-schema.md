@@ -63,6 +63,35 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
 against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check
 reads, so setting `generated` alone leaves the lens permanently stale.
 
+### `terms` are the on-lens gate, so their wording carries weight
+
+`terms` do two jobs. They are search terms the sweep issues, and they are the gate every
+returned post has to clear before it can be proposed: `gtm.py wiki-sweep` builds a
+`LensGate` from `terms` plus the spec category, and a post passes when any one term
+appears in it **as a phrase**, in written order, with at most two other words between
+adjacent parts. Themes never enter the gate; they are sentences describing a discussion,
+not strings a post would contain.
+
+Two consequences for anyone writing or refreshing the list:
+
+- **A term keeps only its distinctive words.** Words in `GENERIC_TECH` (software,
+  platform, data, cloud, api and the rest), anything under three characters, and any
+  parenthetical qualifier are stripped before matching, so "blast radius (software)"
+  matches on "blast radius". A term left with fewer than two distinctive words is dropped
+  from the gate entirely, because one ordinary English word standing in for a three-word
+  term matches half the internet. On the ezra lens that drops four of thirty-nine:
+  "software understanding platform", "software verifier", "software intelligence" and
+  "software factory" all reduce to a single word. They still work as search terms.
+- **A term worded as the market words it gates well; a term worded as a category label
+  gates badly.** "comprehension debt" and "regression test selection" are things people
+  write. "software intelligence" is a label, and it buys nothing at the gate.
+
+The gate is deliberately strict, and the cost is real: a post that argues the category
+without naming it lands in chatter rather than in candidates. That is the right trade,
+because chatter is still counted by `wiki-signals`, while a candidate list full of noise
+gets skimmed and then ignored. If the sweep starts proposing nothing, widen the lens
+rather than the gate.
+
 ## Layout
 
 ```

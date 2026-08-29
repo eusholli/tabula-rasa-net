@@ -46,7 +46,13 @@ engine**, built permanently around a single focus company:
   (`belief-report.json`) that show which vendor a model routes a constrained buyer to, a key-gated
   Plausible AI-referral pull (`ai-referral-report.json`; lower bound only, no crawler
   visibility), and a `--summarize` trend reader. Trend claims come only from the frozen verbatim
-  query spine across runs; single-run shifts are sampling noise.
+  query spine across runs; single-run shifts are sampling noise. An occasional **calibration**
+  mode measures how far the provider APIs sit from what a person is shown in the chat UIs:
+  `--calibrate-sheet` writes a paste-in capture sheet over the same frozen spine, a human asks
+  the four UIs by hand (that is where the terms-of-service and account risk live), and
+  `--calibrate-score <date>` scores the filled sheet against the newest API rows with the same
+  functions the sweep uses. It lands in `research/<slug>/geo-audit/calibration/<date>/`, never
+  enters the trend spine, and never writes into `citation-report.json`.
 - **`brand-kit`** (`.cline/skills/brand-kit/`) owns the two documents a website gets built from:
   `research/<slug>/brand-kit/brand-kit.md` (positioning and messaging, voice, colour, type, visual
   direction, component styles, logo directions) and `site-design.md` (sitemap, per-page section
@@ -177,6 +183,7 @@ uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints 
 uv run $G voices                              # mine HN (no key) + Reddit for buyer language
 uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
 uv run $G diff                                # which cached pages changed since the last harvest
+uv run $G blocked                             # URLs no fetch could complete, grouped by host
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic
 uv run $G site-audit --site website --write   # record the baseline once the specs match the site
@@ -318,6 +325,7 @@ research/<slug>/work/        ← intermediates (gitignored)
         facts.json           ← from `validate`
         discover.json        ← from `discover`
         harvest-index.json   ← content hashes; `diff` reads this
+        blocked.jsonl        ← every fetch that could not complete; `blocked` reads this
 research/content/<date>/     ← content-radar's findings digest + drafts
 research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
@@ -325,6 +333,9 @@ research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site s
 research/<slug>/brand-kit/brand-kit.json        ← projection of brand-kit.md for machine readers
 research/<slug>/website/site-manifest.json      ← `gtm.py site-audit` baseline: "the specs describe this site"
 research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
+research/<slug>/geo-audit/calibration/<date>/   ← from `geo-audit --calibrate-*`: the manual
+                                                  capture sheet and its scoring. Occasional,
+                                                  outside the trend spine, never merged back
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
 research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
@@ -406,7 +417,10 @@ customer interviews. Never synthesise sentiment from adjacent noise.
 3. **The incumbents block scrapers.** Some vendors return HTTP 403, others 301-redirect, and apex
    domains may not resolve where `www.` does. Expect zero first-party harvest from the giants,
    source their dossiers from trade press, and **say so in the document** rather than papering over
-   it.
+   it. Every such fetch is now recorded rather than absorbed silently: `fetch_one` appends it to
+   `research/<slug>/work/blocked.jsonl` and `uv run $G blocked` prints the queue grouped by host.
+   `.cline/shared/references/blocked-surfaces.md` holds the per-surface detail and the reasons the
+   browser-automation route was tried and abandoned.
 4. **The harvest digest can surface false signals.** It once reported a competitor's "pricing" that
    was actually a customer's legacy maintenance cost quoted in a case study. Check the cache before
    repeating a number from the digest.

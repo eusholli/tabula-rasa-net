@@ -79,9 +79,10 @@ Two consequences for anyone writing or refreshing the list:
   parenthetical qualifier are stripped before matching, so "blast radius (software)"
   matches on "blast radius". A term left with fewer than two distinctive words is dropped
   from the gate entirely, because one ordinary English word standing in for a three-word
-  term matches half the internet. On the ezra lens that drops four of thirty-nine:
-  "software understanding platform", "software verifier", "software intelligence" and
-  "software factory" all reduce to a single word. They still work as search terms.
+  term matches half the internet. On a real lens that drops a handful of the terms
+  outright: anything shaped like "software understanding platform", "software verifier"
+  or "software factory" reduces to one word once the generic parts come off. They still
+  work as search terms, and the sweep still uses them as such.
 - **A term worded as the market words it gates well; a term worded as a category label
   gates badly.** "comprehension debt" and "regression test selection" are things people
   write. "software intelligence" is a label, and it buys nothing at the gate.

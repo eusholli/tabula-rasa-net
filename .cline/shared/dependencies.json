@@ -33,7 +33,7 @@
     {
       "name": "react",
       "type": "npm",
-      "current": "19.2.4",
+      "current": "19.2.8",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/react/latest",
       "on_drift": "Report only; upgrade together with next/react-dom when the Next.js line calls for it."
@@ -41,7 +41,7 @@
     {
       "name": "tailwindcss",
       "type": "npm",
-      "current": "^4.3.3",
+      "current": "^4",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/tailwindcss/latest",
       "on_drift": "Report only; any bump goes through a website build plus a visual check."
@@ -55,11 +55,11 @@
       "on_drift": "Report only. A next/react/tailwind split between the two apps is the finding: .clinerules/04-control-panel.md tells agents to read website/node_modules/next docs for both, which is wrong the moment the versions diverge. better-sqlite3 is native and rebuilds on a Node major change."
     },
     {
-      "name": "@vercel/analytics",
+      "name": "@vercel analytics package",
       "type": "npm",
-      "current": "1.6.1",
+      "current": "see website/package.json: @vercel/analytics or @vercel/speed-insights, whichever the instance installed",
       "manifest": "website/package.json",
-      "check": "GET https://registry.npmjs.org/@vercel%2fanalytics/latest",
+      "check": "Read the package name out of website/package.json first, then GET https://registry.npmjs.org/<that name>/latest",
       "on_drift": "Report only; bump with a website build."
     },
     {

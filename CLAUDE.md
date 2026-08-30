@@ -28,11 +28,15 @@ Claude Code expands `@` imports, so loading this file loads all five:
 | `model-selection.md` | which model and effort level each skill wants |
 | `memory-bank/` | project memory, per `.clinerules/05-custom-instructions.md` |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
-| `website/` | the company's public marketing site (Next.js). The master: see `.clinerules/02-website.md` |
 | `control-panel/` | status dashboard over the artifacts, plus the console's agent process; rules in `.clinerules/04-control-panel.md` |
 | `.env.example` | every key and environment variable the engine reads, with what each one degrades to |
 
 Add a skill by creating it under `.cline/skills/` and symlinking it into both registries.
+
+One path the table deliberately omits: `website/`, the company's public marketing site. It
+exists in a company clone and not in the template, so it is not a row the standing check can
+resolve. It is the master over every specification that describes it, and the rule that says
+so is `.clinerules/02-website.md`.
 
 ## Maintaining this file
 

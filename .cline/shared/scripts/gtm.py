@@ -1687,17 +1687,33 @@ def cmd_verify(args, paths: Paths) -> None:
         if not re.search(r"(?i)owner", body):
             warnings.append("Execution Plan names no owners")
 
-    # 4. Slop detector.
-    SLOP = [
+    # 4. Slop detector, in two tiers.
+    #
+    # SLOP_HARD fails the build. Every phrase here is marketing filler in every context a
+    # document in this repo could plausibly use it in, so a hit is a defect, not a judgement
+    # call. `.clinerules/01-project.md` has always said `verify` fails on slop vocabulary;
+    # before this it only warned, and the success banner printed "prose style clean" anyway.
+    SLOP_HARD = [
         r"(?i)\bleverage synerg", r"(?i)\bbest-in-class\b", r"(?i)\bgame[- ]chang",
         r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
         r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
+    ]
+    # SLOP_SOFT stays a warning. Each of these has a real technical sense in this domain
+    # (a feature flag unlocks, a test harness is a harness, a severity or a z-index is
+    # elevated), so promoting them would fail documents that are using the word correctly.
+    SLOP_SOFT = [
         r"(?i)\bunlock(?:s|ed|ing)?\b", r"(?i)\bharness(?:es|ed|ing)?\b",
         r"(?i)\belevat(?:e|es|ed|ing)\b",
     ]
     # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours: a check
     # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines
     # only: no table rows, no blockquotes, no URLs, no fenced code.
+    #
+    # Two more exemptions matter now that the hard tier fails the build. A quoted span is
+    # someone else's words, and an emphasized span is nearly always the document naming a
+    # word rather than using it — a brand kit banning "game-changing" must be able to write
+    # it down. Strip the list marker FIRST: a leading "* " otherwise pairs with the
+    # emphasis markers and swallows the rest of the line.
     in_fence = False
     prose_lines: list[str] = []
     for ln in doc.splitlines():
@@ -1706,11 +1722,21 @@ def cmd_verify(args, paths: Paths) -> None:
             continue
         if in_fence or ln.lstrip().startswith(("|", ">")) or "http" in ln:
             continue
+        ln = re.sub(r"^\s*[-*+]\s+", "", ln)
+        ln = re.sub(r"\"[^\"]*\"", " ", ln)
+        ln = re.sub(r"\*[^*]+\*", " ", ln)
         prose_lines.append(ln)
     prose = "\n".join(prose_lines)
-    for pat in SLOP:
+
+    def _slop_hit(m: "re.Match[str]") -> str:
+        return f"slop phrase: …{prose[max(0, m.start() - 30):m.end() + 30]}…".replace("\n", " ")
+
+    for pat in SLOP_HARD:
         for m in re.finditer(pat, prose):
-            warnings.append(f"slop phrase: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+            problems.append(_slop_hit(m))
+    for pat in SLOP_SOFT:
+        for m in re.finditer(pat, prose):
+            warnings.append(_slop_hit(m))
 
     # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
     # deliberately conservative list: an em dash is unambiguous, and these phrases are
@@ -1844,7 +1870,13 @@ def cmd_verify(args, paths: Paths) -> None:
         for p in problems[:40]:
             print(f"    ✗ {p}")
         sys.exit(1)
-    print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
+    # Don't claim a clean bill of health over the top of warnings the writer just scrolled
+    # past: passing the gate and having nothing to fix are different results.
+    if warnings:
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present."
+              f" {len(warnings)} warning(s) above are not blocking.")
+    else:
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
 
 
 # Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS/FALLBACK_BANDS exactly, so a

@@ -121,7 +121,8 @@ Notes:
 ### Verify the agent browser (every client)
 
 A few workflows need a real browser, not just fetch tools: website-builder's visual audit items
-(screenshots, responsive breakpoints, the live Keystatic edit) and the control-panel smoke pass.
+(screenshots, responsive breakpoints, and the live Keystatic edit on the clones that opted into that
+CMS layer) and the control-panel smoke pass.
 Everything else verifies with `curl` and scripts. The browser is always Playwright driving
 Chrome/Chromium, but how it arrives depends on the client:
 
@@ -175,7 +176,7 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
 | client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `proof-points.md` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
-| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages, dated digests) |
+| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
 | website-review | uncommitted changes under `website/` only; reads `gtm.py changes --path website` | plain-language review + approval; optional commit of the reviewed `website/` paths |
 | content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
@@ -230,12 +231,14 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 
 | Trigger | What to rerun, in order |
 |---|---|
-| Weekly, while the category is young | company-spec revisit (one debated section); update-check; wiki digest if sources were ingested |
+| Weekly, while the category is young | company-spec revisit (one debated section); update-check; a wiki run to produce a fresh signal report if sources were ingested |
 | `gtm.py diff` shows competitor pages changed | company-spec §7 touch-up; strategy revisit if an assumption broke; content-radar to sweep, then content-writer to write the gap into a full piece |
+| A harvest or sweep reports pages it could not fetch | `gtm.py blocked` to see the queue grouped by host. Incumbents that 403 every scraper are expected and get sourced from trade press instead; say so in the document rather than leaving the gap silent |
 | `strategy.md` revised | website-builder, content-radar and content-writer execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
 | New site ships or a redesign lands | geo-audit to measure citation movement. The specifications stay current through website-builder's own reconciliation, so no brand-kit re-run is needed unless the brand itself changed |
 | Someone edited the site by hand | nothing: the next website-builder run reads the drift with `gtm.py site-audit` and reconciles the specifications to it |
 | Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
+| Occasionally, and never in the trend spine | geo-audit calibration: `--calibrate-sheet` writes a capture sheet, you ask the four chat UIs by hand, `--calibrate-score <date>` scores the answer against the newest API rows. It measures how far the provider APIs sit from what a buyer is actually shown |
 | On your client-reporting cadence | client-update: what the assumptions say now, what changed, what shipped |
 | Quarterly, once the category settles | full company-spec + strategy revisit |
 | Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
@@ -385,7 +388,7 @@ historical trace.
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
 | Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native). Both files are pointers only, both are tracked, and both get updated in the same commit as any change to the shape of the rules or skills |
 | The thirteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
-| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
+| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `rot-canary.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |

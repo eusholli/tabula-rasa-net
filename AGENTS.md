@@ -22,13 +22,16 @@ them in for you:
 | `.clinerules/*.md` | the five rule files listed above, and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand |
-| `.cline/shared/scripts/gtm.py` | the one CLI every skill runs, invoked with `uv run` |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, eighteen subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |
 | `model-selection.md` | which model and effort level each skill wants |
 | `memory-bank/` | project memory, per `.clinerules/05-custom-instructions.md` |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
+| `website/` | the company's public marketing site (Next.js). The master: see `.clinerules/02-website.md` |
+| `control-panel/` | status dashboard over the artifacts, plus the console's agent process; rules in `.clinerules/04-control-panel.md` |
+| `.env.example` | every key and environment variable the engine reads, with what each one degrades to |
 
 Add a skill by creating it under `.cline/skills/` and symlinking it into both registries.
 

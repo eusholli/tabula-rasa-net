@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_checked": "2026-07-23",
+  "last_checked": "2026-08-30",
   "dependencies": [
     {
       "name": "no-ai-slop",
@@ -33,7 +33,7 @@
     {
       "name": "react",
       "type": "npm",
-      "current": "19.2.8",
+      "current": "19.2.4",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/react/latest",
       "on_drift": "Report only; upgrade together with next/react-dom when the Next.js line calls for it."
@@ -41,17 +41,25 @@
     {
       "name": "tailwindcss",
       "type": "npm",
-      "current": "^4",
+      "current": "^4.3.3",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/tailwindcss/latest",
       "on_drift": "Report only; any bump goes through a website build plus a visual check."
     },
     {
-      "name": "@vercel/speed-insights",
+      "name": "control-panel npm manifest",
+      "type": "npm-manifest",
+      "current": "next ^16.3.0, react ^19.2.4, drizzle-orm ^0.45.2, better-sqlite3 ^13.0.1, tailwindcss ^4.3.3",
+      "manifest": "control-panel/package.json",
+      "check": "Compare control-panel/package.json against website/package.json: the two Next.js apps are expected to track the same next/react/tailwind line, and a silent split is the drift worth catching. Then GET https://registry.npmjs.org/drizzle-orm/latest and .../better-sqlite3/latest for the two deps only this app has.",
+      "on_drift": "Report only. A next/react/tailwind split between the two apps is the finding: .clinerules/04-control-panel.md tells agents to read website/node_modules/next docs for both, which is wrong the moment the versions diverge. better-sqlite3 is native and rebuilds on a Node major change."
+    },
+    {
+      "name": "@vercel/analytics",
       "type": "npm",
-      "current": "see website/package.json",
+      "current": "1.6.1",
       "manifest": "website/package.json",
-      "check": "GET https://registry.npmjs.org/@vercel%2fspeed-insights/latest",
+      "check": "GET https://registry.npmjs.org/@vercel%2fanalytics/latest",
       "on_drift": "Report only; bump with a website build."
     },
     {
@@ -129,8 +137,8 @@
       ],
       "local_copy": ".cline/skills/website-builder/references/v0-method.md",
       "synced_date": "2026-08-25",
-      "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against \u00a74 and \u00a79, how-to-prompt-v0 against \u00a75, the shadcn registry docs against \u00a79, the mirrored system prompt against \u00a75 and \u00a76. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
-      "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check \u00a78 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
+      "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against §4 and §9, how-to-prompt-v0 against §5, the shadcn registry docs against §9, the mirrored system prompt against §5 and §6. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
+      "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check §8 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
     }
   ]
 }

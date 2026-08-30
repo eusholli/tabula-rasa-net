@@ -165,9 +165,11 @@ neither is a skill run:
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts (see `website-builder`'s `SKILL.md` and
-`.clinerules/04-control-panel.md` for their build/verification steps). Everywhere else, the only
-executable is the shared `.cline/shared/scripts/gtm.py`, and the
-only "test" that matters is `gtm.py verify`, which gates every document a skill produces.
+`.clinerules/04-control-panel.md` for their build/verification steps). Everywhere else the shared
+`.cline/shared/scripts/gtm.py` does nearly all the work, and four skills ship a script of their own
+beside it: `geo-audit/run_audit.py`, `brand-kit/extract_brand.py`, `brand-kit/contrast.py` and
+`client-update/render_email.py`. The only "test" that matters is `gtm.py verify`, which gates every
+document a skill produces.
 
 ## Commands
 
@@ -178,10 +180,12 @@ inline metadata — no venv, no `pip install`, no `requirements.txt`.
 G=".cline/shared/scripts/gtm.py"
 
 uv run $G validate                            # parse company_specification.md -> work/facts.json, list gaps
+uv run $G spec --sections 4 7                 # print exact spec sections instead of reading the whole file
 uv run $G discover --limit 20                 # rank competitor domains (needs a search key)
 uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints the digest
 uv run $G voices                              # mine HN (no key) + Reddit for buyer language
 uv run $G verify --links                      # THE GATE. exits 1 on failure. --links checks every URL
+uv run $G migrate                             # idempotent housekeeping for a pre-day-1000 spec (dry-run; --apply writes)
 uv run $G diff                                # which cached pages changed since the last harvest
 uv run $G blocked                             # URLs no fetch could complete, grouped by host
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
@@ -193,7 +197,13 @@ uv run $G wiki-sweep                           # wiki: propose source candidates
 uv run $G wiki-inbox --pick 2 5                # wiki: materialize approved candidates into raw/inbox/
 uv run $G wiki-signals                         # wiki: aggregate 7 days of chatter + vault activity (deterministic; Phase 6 input)
 uv run $G wiki-signals --promote               # wiki: publish the newest signals/<date>.md as signal-report.md
+uv run $G wiki-index                           # wiki: regenerate index.md from page frontmatter (--check exits 1 if stale)
+uv run $G wiki-find "verification gate"        # wiki: lens-ranked search across every page
 ```
+
+That is all eighteen subcommands. `spec` and `wiki-find` exist so a skill can pull the one section
+or page it needs instead of reading a whole document into context, which is invariant 1 applied to
+the repo's own files rather than to the web.
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
 document instead — e.g. a `content-radar` draft or `content-writer` piece under
@@ -299,18 +309,42 @@ transcript ingestion.
 It exits non-zero and must not be routed around. Prompting a model to "be rigorous" does not produce
 rigour; a failing check does. It fails the build on:
 
-- an **untagged statistic** — a number with no `[S#]`, `[Inferred]` or `[Assumption]` on the line
-- a **dangling citation** — `[S#]` that resolves to no Source Ledger row
+- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` on
+  the line
+- a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
+  to no Assumption Ledger row
 - an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
   such heading, so this can't fire against it — it still applies to anything that does have one)
-- an empty Risks section (same caveat as above)
-- **slop vocabulary** ("leverage synergies", "best-in-class", "game-changing", …)
+- a Risks section left at its `_(not generated)_` scaffold placeholder. Note the narrow shape: the
+  check catches a section nobody filled in, not a section filled in thinly
+- **slop vocabulary**, in two tiers. Nine unambiguous marketing phrases fail the build
+  ("leverage synergies", "best-in-class", "game-changing", "paradigm shift", "seamlessly
+  integrate", "world-class", "revolutionize", "cutting-edge", "in today's fast-paced"). Three more
+  warn rather than fail — unlock, harness, elevate — because each has a real technical sense in a
+  software document (a feature flag unlocks, a test harness is a harness, a severity or a z-index
+  is elevated), and a check that cries wolf is a check writers learn to skip
 - **style violations**: an em dash or gated AI-tell vocabulary (delve, "look no further",
   "not just … but", "experts agree", "marks a pivotal moment", …) in prose lines. The full
   system is `.cline/shared/references/writing-style.md`; its rule 9 is vendored from
   petergyang/no-ai-slop under `.cline/shared/vendor/no-ai-slop/` (pinned; `update-check`
   watches for upstream drift)
-- with `--links`, any **dead source URL**
+- with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
+  refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
+  network is not the document's fault
+
+Both slop tiers and the style gate read **prose only**. Table rows, blockquotes, fenced code, any
+line containing a URL, a leading list marker, double-quoted spans and `*emphasized*` spans are all
+stripped before matching, because quoting or naming a banned phrase is not using it: a brand kit
+has to be able to write down the words it bans.
+
+Four further gates fire **only against `company_specification.md` itself**, the living document
+they exist to protect (a one-off draft under `research/content/` has no Review History and no
+budget to enforce): the spec is over its 6,000-word retention budget; `last_reviewed` is more than
+120 days old; a live assumption has gone more than 180 days without renewal; or a still-cited
+source was retrieved more than 365 days ago. All four are downgraded from failures to warnings
+while a `retention_grace_until` date in the frontmatter is in the future, which is what
+`gtm.py migrate` sets so a pre-day-1000 spec can be brought up to the conventions in stages
+rather than in one blocking session.
 
 ## The data flow, and the coupling that will bite you
 
@@ -326,6 +360,8 @@ research/<slug>/work/        ← intermediates (gitignored)
         discover.json        ← from `discover`
         harvest-index.json   ← content hashes; `diff` reads this
         blocked.jsonl        ← every fetch that could not complete; `blocked` reads this
+        spec-health.json     ← from `verify`: word count vs budget, review and assumption
+                               staleness. Read by client-update and by the control panel
 research/content/<date>/     ← content-radar's findings digest + drafts
 research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
@@ -440,12 +476,28 @@ that grows a new `os.environ` read needs no further wiring; a *new* script does,
 the five-line loader rather than importing one (these are standalone PEP 723 files).
 
 All optional, all degrade gracefully (see `.env.example`). `EXA_API_KEY` / `BRAVE_API_KEY` /
-`SERPER_API_KEY` (free-tier) enable `discover`; `REDDIT_CLIENT_ID`/`_SECRET` (free) raise the Reddit
-rate limit; `X_API_BEARER_TOKEN` + `X_LIST_IDS` (X Developer API, Basic tier or up) enable the wiki
-sweep's X Lists channel — either missing means that channel alone is skipped with a one-line notice.
-Hacker News never needs a key. `geo-audit`'s four LLM-provider keys —
-`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `PERPLEXITY_API_KEY` — are paid, unlike
-the free-tier keys above, but each is independently optional: a missing key skips just that engine
-(a one-line stderr notice), never the whole audit. Microsoft Copilot has no public API for the
-consumer product and is never automated — it stays a manual check. `PLAUSIBLE_API_KEY` (optional)
-enables geo-audit's AI-referral pull; the Plausible site entry and goal must exist first.
+`SERPER_API_KEY` (free-tier) enable `discover`; `X_API_BEARER_TOKEN` + `X_LIST_IDS` (X Developer
+API, Basic tier or up) enable the wiki sweep's X Lists channel — either missing means that channel
+alone is skipped with a one-line notice. Hacker News never needs a key.
+
+`REDDIT_CLIENT_ID`/`_SECRET` (free) are worth setting up before the first sweep. They read as a
+rate-limit nicety, and the consequence of skipping them is larger than that. Unauthenticated,
+`voices` falls back to Reddit's public JSON endpoint and stops the whole channel on the first
+429; `wiki-sweep` falls back further, to regex-parsing the `old.reddit.com` HTML search page,
+because Reddit now 403s the logged-out JSON endpoints outright. Both fallbacks can return nothing
+for a whole run. That makes an empty Reddit result ambiguous in a way an empty HN result is not:
+it may be a real absence of buyer discussion, or it may be the fallback being blocked, and those
+two readings lead to opposite conclusions about where buyers talk. Set the credentials, or treat
+an empty Reddit sweep as unknown rather than as evidence.
+
+`geo-audit`'s four LLM-provider keys — `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` /
+`PERPLEXITY_API_KEY` — are paid, unlike the free-tier keys above, but each is independently
+optional: a missing key skips just that engine (a one-line stderr notice), never the whole audit.
+Microsoft Copilot has no public API for the consumer product and is never automated — it stays a
+manual check. `PLAUSIBLE_API_KEY` (optional) enables geo-audit's AI-referral pull; the Plausible
+site entry and goal must exist first.
+
+Two non-secret environment variables change behaviour and belong in the same `.env`.
+`GEO_AUDIT_TARGET_DOMAIN` is the domain `geo-audit` scores citations against; set it wrong and
+every run silently measures the wrong company, with no error, so it is checked before a baseline
+is trusted. `CONTROL_DB_PATH` relocates the control panel's rebuildable SQLite projection.

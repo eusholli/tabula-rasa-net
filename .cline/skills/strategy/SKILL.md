@@ -51,9 +51,17 @@ line of `strategy.md` exists because you and the user debated it *this session*.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
    (always), `.cline/shared/references/writing-style.md` (always: governs every line of
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
-   `buyer-questions.md` (Phases 4–5). If a research wiki exists at
-   `research/<slug>/wiki/index.md`, read the index and drill into pages relevant to the
-   session's scope; it is the pre-digested research layer. Facts cited from it still enter
+   `buyer-questions.md` (Phases 4–5), `icp-and-channels.md` (Phases 3 & 5: the four ICP layers
+   and the where-to-find-them test). If a research wiki exists, read
+   `research/<slug>/wiki/signal-report.md` first and in full: it is the vault's one output,
+   it states what the market is saying and whether that changed direction, and its
+   `## What this means for us` proposes changes to §1/§3 that this session either adopts or
+   declines on the record. The report proposes; this skill disposes, argued with the user
+   like any other input. Then read `research/<slug>/wiki/index.md` and drill into pages
+   relevant to the session's scope; it is the pre-digested research layer. Pay particular attention to
+   recent X-derived sources (posts from the user's curated X Lists, ingested via the wiki
+   sweep): when tracked experts are converging or splitting against this strategy's bets,
+   that is exactly what a Phase 0 scan exists to catch. Facts cited from it still enter
    `strategy.md` via rule 1 of the evidence/decision split: cite the original source the
    wiki's source page records (appended to the spec's ledger first), never the wiki page.
 3. Branch:
@@ -139,6 +147,12 @@ against the spec, devil's-advocate pass, concede-first, falsifier per decision.
 
 ## Phase 3 — Positioning interview (Dunford, in order)
 
+Load `positioning.md` and `icp-and-channels.md`. Dunford's step 4 asks who cares
+disproportionately about the value only we provide, and `icp-and-channels.md` is the test that
+answer has to pass: all four layers (firmographic, trigger, buying-committee, disqualifier), or it
+is a demographic rather than an ICP. It also holds the anti-ICP work — who to refuse, and what to
+say when they arrive inbound — which is one of the four things an eager writer skips.
+
 Load `positioning.md`. Work the five components **in sequence** — skipping to the statement is how
 you get a slogan nobody believes:
 
@@ -173,6 +187,16 @@ The handoff contract to `website-builder`, `content-radar` and `geo-audit`:
 - **Conversion paths** — per segment, what the site asks the visitor to do; check it matches the
   sales motion the spec's §8 describes.
 - **Fix-first list** — anything currently live that actively damages trust.
+
+`icp-and-channels.md`'s channel section is the check on this phase: a page map and a query map say
+where the buyer lands, not how they got there. Where the segment already is — which communities,
+which searches, whose recommendation — decides which of these pages is worth building first, and a
+channel nobody in the ICP actually uses is a page that will never be read.
+
+**The site is the master** (`.clinerules/02-website.md`). Where a site already ships, this phase
+describes what ships, not what §4 previously wished for: run `gtm.py site-audit --site website`
+first and reconcile §4 to the drift it reports. Changing the site instead is a separate decision
+that needs explicit per-item approval and routes through `website-review`.
 
 ## Phase 6 — Validation & measurement
 

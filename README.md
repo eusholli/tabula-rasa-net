@@ -13,8 +13,11 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **content-review** — the same plain-language, approve-then-commit review over your uncommitted
   spec/strategy/research/content changes, with verify + proof-gap flags, before you commit
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
-- **brand-kit** — extracts visual identity + tone of voice from the live site
-- **website-builder** — builds/iterates the real Next.js + Keystatic marketing site
+- **brand-kit** — owns the brand and site-design specifications a website gets built from, by
+  adversarial interview (`init`), from an existing site or repo (`import`), or by scraping the live
+  site for evidence (`extract`)
+- **website-builder** — builds/iterates the real Next.js marketing site from those two
+  specifications
 - **website-review** — explains the uncommitted changes under `website/` in plain, non-developer
   language, gets your approval, and commits them only on request (the greenlight step before you
   commit site work)
@@ -29,9 +32,10 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **wiki** — maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
   current who to follow and what the category is discussing, all driven by the spec's lens.
-  Open questions are first-class pages, and an interactive weekly digest (fed by a
-  deterministic `wiki-digest` collector) reviews what changed, what contradicts, and what
-  remains open
+  Open questions are first-class pages, and the vault's one output is the **signal report**
+  (`signal-report.md`): what the market is saying now, whether that changed direction since
+  the last one, and what it implies for strategy. `/wiki expert` runs the whole loop
+  unattended in one session
 
 The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
@@ -117,7 +121,8 @@ Notes:
 ### Verify the agent browser (every client)
 
 A few workflows need a real browser, not just fetch tools: website-builder's visual audit items
-(screenshots, responsive breakpoints, the live Keystatic edit) and the control-panel smoke pass.
+(screenshots, responsive breakpoints, and the live Keystatic edit on the clones that opted into that
+CMS layer) and the control-panel smoke pass.
 Everything else verifies with `curl` and scripts. The browser is always Playwright driving
 Chrome/Chromium, but how it arrives depends on the client:
 
@@ -164,14 +169,14 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 |---|---|---|
 | company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger |
 | strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
-| brand-kit | **a live website URL** (explicit, or the spec's `website:` frontmatter); cross-references spec §2/§6 | `research/<slug>/brand-kit/` |
-| website-builder | **`company_specification.md`**, `strategy.md` when present (direction of record), `brand-kit.json` (look and feel) | `website/`, `research/<slug>/website/proof-points.md` |
+| brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/`: `brand-kit.md` + `site-design.md` (the specs), `brand-kit.json`, extraction evidence |
+| website-builder | **both specs from brand-kit** on a new site (stops without them), **`company_specification.md`**, `strategy.md` when present (direction of record) | `website/`, `research/<slug>/website/proof-points.md`, `research/<slug>/website/site-manifest.json` |
 | content-radar | **`company_specification.md`**, `strategy.md` first when present | dated findings + drafts under `research/content/<date>/` |
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
 | client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `proof-points.md` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
-| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/` | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages, dated digests) |
+| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
 | website-review | uncommitted changes under `website/` only; reads `gtm.py changes --path website` | plain-language review + approval; optional commit of the reviewed `website/` paths |
 | content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
@@ -193,9 +198,12 @@ After the clone setup above (instance mode committed, spec scaffolded):
    blocked until this exists.
 2. **strategy** — commits the category, positioning, message house, website direction and the §4
    GEO/SEO target queries the measurement skills use. Requires step 1.
-3. **brand-kit** — snapshots visual identity and voice from your *current* live site. Feeds the
-   build in step 4.
-4. **website-builder** — builds and iterates the new site locally from strategy + spec + brand-kit.
+3. **brand-kit** — writes the two specifications the site is built from. Start with `extract`
+   against your current live site to gather evidence, then `init` to argue the brand out (or
+   `import` if you have a site or a repo to start from). These are long, deliberately adversarial
+   interviews: run them on Opus at high effort. They produce `brand-kit.md` and `site-design.md`.
+4. **website-builder** — builds and iterates the new site locally from those two specifications,
+   plus strategy and spec. It will not scaffold a new site without them.
 5. **geo-audit** — first citation sweep. It audits the *public* domain, so it can run as early as
    step 2 to baseline current visibility before the new site ships. One run is a snapshot; trend
    claims need 3+ runs of the same frozen query spine.
@@ -209,7 +217,8 @@ After the clone setup above (instance mode committed, spec scaffolded):
    last and only on your approval.
 
 Steps 3, 5 and 6 depend only on steps 1–2, not on each other — order them as you like. But run
-brand-kit before website-builder and content-writer (both want the look and feel), and run geo-audit before the
+brand-kit before website-builder (which requires its two specifications for a new site) and before
+content-writer (which wants the voice), and run geo-audit before the
 new site ships if you want a before/after baseline. update-check has no company dependency: run it
 weekly from day one. wiki has only a spec dependency: bootstrap the vault any time after step 1
 and it starts compounding from the sources you clip.
@@ -222,11 +231,14 @@ Steady state is a cycle: **spec** (what is true) → **strategy** (what we commi
 
 | Trigger | What to rerun, in order |
 |---|---|
-| Weekly, while the category is young | company-spec revisit (one debated section); update-check; wiki digest if sources were ingested |
+| Weekly, while the category is young | company-spec revisit (one debated section); update-check; a wiki run to produce a fresh signal report if sources were ingested |
 | `gtm.py diff` shows competitor pages changed | company-spec §7 touch-up; strategy revisit if an assumption broke; content-radar to sweep, then content-writer to write the gap into a full piece |
+| A harvest or sweep reports pages it could not fetch | `gtm.py blocked` to see the queue grouped by host. Incumbents that 403 every scraper are expected and get sourced from trade press instead; say so in the document rather than leaving the gap silent |
 | `strategy.md` revised | website-builder, content-radar and content-writer execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
-| New site ships or a redesign lands | brand-kit refresh against the live domain, then geo-audit to measure citation movement |
+| New site ships or a redesign lands | geo-audit to measure citation movement. The specifications stay current through website-builder's own reconciliation, so no brand-kit re-run is needed unless the brand itself changed |
+| Someone edited the site by hand | nothing: the next website-builder run reads the drift with `gtm.py site-audit` and reconciles the specifications to it |
 | Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
+| Occasionally, and never in the trend spine | geo-audit calibration: `--calibrate-sheet` writes a capture sheet, you ask the four chat UIs by hand, `--calibrate-score <date>` scores the answer against the newest API rows. It measures how far the provider APIs sit from what a buyer is actually shown |
 | On your client-reporting cadence | client-update: what the assumptions say now, what changed, what shipped |
 | Quarterly, once the category settles | full company-spec + strategy revisit |
 | Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
@@ -245,10 +257,17 @@ Two rules of thumb:
 
 - **Company data** (`company_specification.md`, `strategy.md`, `research/`, `website/`, content
   drafts): commit freely, at any granularity.
-- **Engine improvements** (anything under `.cline/` or `.clinerules/`, plus `README.md`,
-  `.env.example`, `.gitignore.company`): make them their **own atomic commits**, never mixed with
-  company data in the same commit. These commits are the candidates to send back upstream — a
-  mixed commit can't be cherry-picked without dragging company data with it.
+- **Engine improvements** (anything under `.cline/` or `.clinerules/`, plus `CLAUDE.md`,
+  `AGENTS.md`, `README.md`, `.env.example`, `.gitignore.company`): make them their **own atomic
+  commits**, never mixed with company data in the same commit. These commits are the candidates to
+  send back upstream — a mixed commit can't be cherry-picked without dragging company data with it.
+- **Entry points travel with the change.** `CLAUDE.md` and `AGENTS.md` hold no rules, only a map
+  of where the rules and skills live. Whenever a change to the instructions or the skills moves,
+  renames, adds or removes something that map names, both files are updated **in the same commit**
+  and stay identical to each other. A commit that changes a rule or a skill and leaves the map
+  stale is incomplete: an agent that can't find a directory doesn't read it. Both are tracked in
+  the template, ignored by nothing, and reach every clone through the merge below. The rule and
+  its two check commands are in `.clinerules/01-project.md`, "Keeping the entry points in step".
 - **Instance ignore-rule improvements:** edit `.gitignore.company` (that's the file that flows
   back to the template and out to the other clones), then `cp .gitignore.company .gitignore` to
   apply it locally.
@@ -367,9 +386,9 @@ historical trace.
 | What | Where |
 |---|---|
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
-| Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native) |
+| Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native). Both files are pointers only, both are tracked, and both get updated in the same commit as any change to the shape of the rules or skills |
 | The thirteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
-| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`) |
+| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `rot-canary.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |

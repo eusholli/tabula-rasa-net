@@ -100,3 +100,18 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
     present in the initial HTML), and no `<img>` without an `alt` attribute.
     `curl -sI localhost:3000/llms.txt` returns 200. Any miss is baseline debt; fix it
     before Phase 8.
+
+12. **The specifications describe what shipped.** `uv run .cline/shared/scripts/gtm.py site-audit
+    --site website --check` exits 0. A non-zero exit lists the material changes still sitting
+    outside `brand-kit.md`/`site-design.md`: resolve each with the user (Phase 2.5's rules apply,
+    the site wins), write the specifications back, then re-record the baseline with `--write` and
+    re-run this item. Skip only when the instance has no specifications at all, and say so in the
+    review. Editorial patches and cosmetic file churn never fail this item, by design.
+13. **Design floors.** Against `references/v0-method.md` §6 and the two specifications: hue count
+    within `brand-kit.md` §3's stated palette, font families within `brand-kit.md` §4's list,
+    animated components within `site-design.md`'s motion budget and all of them named in its motion
+    table, no gradient/blob/emoji-icon default that the specifications did not ask for, and every
+    contrast pairing at or above the level `brand-kit.md` §3 states (re-run
+    `uv run .cline/skills/brand-kit/contrast.py --palette <palette.json> --strict` rather than
+    eyeballing it). A floor broken on the user's explicit instruction is fine and belongs in the
+    decision log; one broken silently is a defect.

@@ -55,6 +55,13 @@ re-confirm it still holds instead of adding a duplicate row for the same claim.
 customer win) needs a **Tier A or B** source. If you only have Tier C/D, write:
 *"Reported by [aggregator], unverified — do not act on this without confirmation."*
 
+**X posts.** A post from your curated X Lists grades by who wrote it: a named founder,
+practitioner or vendor account speaking to their own product/pricing/roadmap is Tier A —
+as an attributed claim ("ACME's CEO states…"), exactly like a vendor site; journalists,
+analysts and independent experts grade B; anonymous or unverified accounts are context
+only and are never cited. A post is also never the sole source for a load-bearing number:
+corroborate against the primary it links, if any, before citing it at all.
+
 ## Confidence, stated plainly
 
 Attach to any judgement that drives a decision:

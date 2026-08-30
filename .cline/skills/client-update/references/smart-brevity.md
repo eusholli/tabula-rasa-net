@@ -15,6 +15,10 @@ In order. Sections with nothing in them are dropped, never padded.
    restatement of the lede.
 4. **What changed since `<date>`:** — three to five bullets, one idea each. Status changes and
    Decision Log resolutions first; renewals after; unchanged counts as a single closing line.
+   A market shift from the signal report earns a bullet here only when it moves one of these
+   rows, and the bullet leads with the row, not with the market. "Buyers now expect X, which
+   contradicts what we assumed about Y" is a bullet; "the category is talking about X" is a
+   newsletter, and this is not one.
 5. **What shipped:** — the visitor-visible website work, named by page. Any claim on those pages
    with no proof artifact behind it is stated plainly here, not buried. Drop this section entirely
    when nothing shipped, and let the lede say the period was research-only rather than implying

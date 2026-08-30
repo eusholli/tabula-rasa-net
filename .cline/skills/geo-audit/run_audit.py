@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27"]
+# dependencies = ["httpx>=0.27", "python-dotenv>=1.0"]
 # ///
 """geo-audit dispatch engine.
 
@@ -35,6 +35,16 @@ Usage:
   uv run run_audit.py --matrix matrix.json --output citation-report.json --plan-only
   uv run run_audit.py --output citation-report.json --summarize [--matrix matrix.json]
   uv run run_audit.py --output citation-report.json --plausible-only [--domain acme.com]
+  uv run run_audit.py --matrix matrix.json --output citation-report.json --calibrate-sheet
+  uv run run_audit.py --matrix matrix.json --output citation-report.json \
+      --calibrate-score 2026-08-29 [--domain acme.com]
+
+Calibration is an occasional check on the instrument: the sweep measures provider APIs,
+buyers use the chat products, and nothing in the monthly numbers shows the size of that
+gap. The asking is manual (--calibrate-sheet writes a capture sheet), the scoring is
+automated (--calibrate-score reads it back with the same functions the API rows use).
+Its output lives in <output dir>/calibration/<date>/ and is never merged into
+citation-report.json, never read by --summarize, and never cited as a trend.
 
 matrix.json shape:
   {
@@ -75,12 +85,13 @@ import re
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
 import httpx
+from dotenv import load_dotenv
 
 
 def now_iso() -> str:
@@ -814,6 +825,402 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
     }
 
 
+# --- calibration: does the API answer what a person is shown? -------------------------
+# The sweep measures four provider APIs with web search turned on. Buyers do not use
+# those APIs; they use the chat products. Those two things are not the same system, and
+# nothing in the monthly numbers reveals the size of the gap.
+#
+# So: capture by hand, score by machine. The asking stays manual because that is where
+# the terms-of-service and account risk live (see
+# .cline/shared/references/blocked-surfaces.md for why the automated version was built
+# and thrown away), and because running ten queries across five surfaces costs about
+# twenty minutes a quarter. The scoring is automated because that is where the tedium
+# and the mistakes are.
+#
+# This is a check on the instrument, not a metric. It never enters citation-report.json
+# and it is never read by --summarize: the trend spine is the frozen verbatim query set
+# run through the APIs, and mixing a hand-captured surface into it would make the series
+# mean nothing.
+
+# Surface -> the sweep engine that is supposed to stand in for it. Copilot has no API in
+# this repo at all, so it pairs with nothing and is reported on its own: its value here
+# is that it is the one surface where the manual capture is the only reading we will
+# ever have.
+CALIBRATION_SURFACES: dict[str, str | None] = {
+    "chatgpt": "openai",
+    "gemini": "google",
+    "perplexity": "perplexity",
+    "claude": "anthropic",
+    "copilot": None,
+}
+
+_ANSWER_BLOCK_RE = re.compile(r"<!--ANSWER:START-->(.*?)<!--ANSWER:END-->", re.S)
+_SOURCES_BLOCK_RE = re.compile(r"<!--SOURCES:START-->(.*?)<!--SOURCES:END-->", re.S)
+_QUERY_HEAD_RE = re.compile(r"^<!--QUERY:(\d+)-->\s*$", re.M)
+_SURFACE_HEAD_RE = re.compile(r"^<!--SURFACE:([a-z]+)-->\s*$", re.M)
+_URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+# A bare hostname pasted without a scheme, which is how most of these UIs render their
+# sources list. Deliberately narrow: at least one dot, a TLD of two or more letters, and
+# no leading dot. It will occasionally catch a sentence-ending abbreviation, which costs
+# one wrong domain in a set comparison and is worth it against losing every bare host.
+_BARE_HOST_RE = re.compile(r"(?<![\w@.-])((?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,})(?![\w-])", re.I)
+# Extensions that make a dotted token a filename rather than a host.
+_NOT_A_HOST = {"js", "ts", "py", "md", "json", "html", "css", "png", "jpg", "svg",
+               "pdf", "txt", "yml", "yaml", "sh", "go", "rs", "java", "rb", "php"}
+
+
+def domains_in_block(text: str) -> list[str]:
+    """Every domain a pasted sources block or answer names, deduped and normalized.
+    Reads full URLs first, then bare hostnames, because the chat UIs render sources
+    both ways and often in the same list."""
+    found: list[str] = []
+    for m in _URL_RE.finditer(text):
+        d = normalize_domain(m.group(0))
+        if d:
+            found.append(d)
+    stripped = _URL_RE.sub(" ", text)
+    for m in _BARE_HOST_RE.finditer(stripped):
+        host = m.group(1).lower().removeprefix("www.")
+        if host.rsplit(".", 1)[-1] in _NOT_A_HOST:
+            continue
+        found.append(host)
+    return sorted(set(found))
+
+
+def calibration_dir(output: Path, date: str) -> Path:
+    return output.parent / "calibration" / date
+
+
+def write_calibration_sheet(queries: list[dict], path: Path) -> int:
+    """Write the blank capture sheet. One numbered block per query per surface, with
+    the query text to ask verbatim, because a paraphrased query is not the same
+    measurement as the API row it will be compared against."""
+    surfaces = list(CALIBRATION_SURFACES)
+    out: list[str] = []
+    out.append(f"# GEO calibration capture sheet, {date.today().isoformat()}")
+    out.append("")
+    out.append("Purpose: find out how far the provider APIs the monthly sweep measures sit")
+    out.append("from what a person is actually shown. Occasional check, not a metric. It")
+    out.append("never enters citation-report.json and is never read as a trend.")
+    out.append("")
+    out.append("## How to fill this in")
+    out.append("")
+    out.append("1. Ask each query **verbatim**. A reworded query scores against an API row")
+    out.append("   that was asked something else, and the comparison is then meaningless.")
+    out.append("2. Use a logged-out window or a temporary chat wherever the product allows")
+    out.append("   one. Gemini requires a Google account, so its rows are a signed-in")
+    out.append("   session by construction; note that when you read the result.")
+    out.append("3. Paste the answer text between the ANSWER markers and the sources block")
+    out.append("   between the SOURCES markers. The domain names in the sources list are")
+    out.append("   what get scored, so paste the whole list, not a summary of it.")
+    out.append("4. Skip whatever you do not run. An empty block is reported as uncaptured,")
+    out.append("   which is a finding. It is never scored as a zero.")
+    out.append("5. Do not edit or reorder the `<!--QUERY:n-->` and `<!--SURFACE:x-->`")
+    out.append("   lines. The scorer reads those and nothing else.")
+    out.append("")
+    out.append(f"Surfaces: {', '.join(surfaces)}. "
+               f"{len(queries)} queries x {len(surfaces)} surfaces = "
+               f"{len(queries) * len(surfaces)} blocks, and a partial sheet is fine.")
+    out.append("")
+    for i, q in enumerate(queries, 1):
+        out.append(f"<!--QUERY:{i}-->")
+        out.append(f"## Q{i} · {q.get('pipeline_stage', '?')} · "
+                   f"{q.get('persona', '?')} · {q.get('region_label', '?')}")
+        out.append("")
+        out.append("Ask exactly this:")
+        out.append("")
+        out.append(f"> {q.get('query_text', '')}")
+        out.append("")
+        for s in surfaces:
+            out.append(f"<!--SURFACE:{s}-->")
+            out.append(f"### {s}")
+            out.append("")
+            out.append("<!--ANSWER:START-->")
+            out.append("")
+            out.append("<!--ANSWER:END-->")
+            out.append("<!--SOURCES:START-->")
+            out.append("")
+            out.append("<!--SOURCES:END-->")
+            out.append("")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(out) + "\n")
+    return len(queries) * len(surfaces)
+
+
+def parse_calibration_sheet(text: str, queries: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Read a filled sheet into (captured, uncaptured). A block counts as captured only
+    when the ANSWER markers hold something; an empty SOURCES block on a captured answer
+    is real data (the surface cited nothing), not a gap."""
+    captured: list[dict] = []
+    uncaptured: list[dict] = []
+    q_marks = list(_QUERY_HEAD_RE.finditer(text))
+    for i, qm in enumerate(q_marks):
+        qi = int(qm.group(1))
+        end = q_marks[i + 1].start() if i + 1 < len(q_marks) else len(text)
+        section = text[qm.end():end]
+        query = queries[qi - 1] if 0 < qi <= len(queries) else {}
+        s_marks = list(_SURFACE_HEAD_RE.finditer(section))
+        for j, sm in enumerate(s_marks):
+            surface = sm.group(1)
+            s_end = s_marks[j + 1].start() if j + 1 < len(s_marks) else len(section)
+            blk = section[sm.end():s_end]
+            am = _ANSWER_BLOCK_RE.search(blk)
+            srm = _SOURCES_BLOCK_RE.search(blk)
+            answer = (am.group(1).strip() if am else "")
+            sources = (srm.group(1).strip() if srm else "")
+            row = {"query_index": qi, "surface": surface,
+                   "query_text": query.get("query_text", "")}
+            if not answer:
+                uncaptured.append(row)
+                continue
+            captured.append({**row, "answer": answer, "sources": sources})
+    return captured, uncaptured
+
+
+def score_capture(row: dict, target_domain: str, brand_aliases: list[str],
+                  comps: list[Competitor]) -> dict:
+    """Score one captured block with the same functions the API rows use, so a
+    disagreement between the two is a difference in what the surfaces said and never a
+    difference in how the two were read."""
+    domains = sorted(set(domains_in_block(row["sources"]) + domains_in_block(row["answer"])))
+    brand_hits = find_mentions(row["answer"], brand_aliases)
+    return {
+        "query_index": row["query_index"],
+        "surface": row["surface"],
+        "query_text": row["query_text"],
+        "cited_domains": domains,
+        "citation_success": any(domain_matches(f"https://{d}", target_domain) for d in domains),
+        "brand_mentioned": bool(brand_hits),
+        "mention_excerpt": mention_excerpt(row["answer"], brand_aliases) if brand_hits else "",
+        "competitors_mentioned": competitors_in_text(row["answer"], comps),
+        "answer_chars": len(row["answer"]),
+    }
+
+
+def latest_api_rows(report_path: Path) -> dict[tuple[str, str], dict]:
+    """The newest row per (engine, query_text) in citation-report.json. The file is
+    append-only across runs, so the newest row is the one the calibration should be
+    compared against."""
+    if not report_path.exists():
+        return {}
+    try:
+        rows = json.loads(report_path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return {}
+    latest: dict[tuple[str, str], dict] = {}
+    for r in rows if isinstance(rows, list) else []:
+        k = (r.get("engine", ""), r.get("query_text", ""))
+        if k not in latest or (r.get("timestamp") or "") > (latest[k].get("timestamp") or ""):
+            latest[k] = r
+    return latest
+
+
+def jaccard(a: set[str], b: set[str]) -> float | None:
+    """None, not zero, when neither side named a domain. Two empty citation lists agree
+    perfectly about nothing, and averaging that in as 0.0 would understate the overlap
+    on every engine that returns no citations at all."""
+    if not a and not b:
+        return None
+    return round(len(a & b) / len(a | b), 3)
+
+
+def compare_calibration(scored: list[dict], api: dict[tuple[str, str], dict]) -> list[dict]:
+    """Pair each captured surface against the API engine that stands in for it."""
+    out: list[dict] = []
+    by_surface: dict[str, list[dict]] = {}
+    for s in scored:
+        by_surface.setdefault(s["surface"], []).append(s)
+
+    for surface, rows in sorted(by_surface.items()):
+        engine = CALIBRATION_SURFACES.get(surface)
+        rec: dict = {"surface": surface, "paired_engine": engine, "n_captured": len(rows)}
+        if not engine:
+            rec["note"] = ("no API engine stands in for this surface, so the capture is "
+                           "the only reading of it that exists")
+            rec["cited_domains_seen"] = sorted({d for r in rows for d in r["cited_domains"]})
+            rec["n_brand_mentioned"] = sum(1 for r in rows if r["brand_mentioned"])
+            rec["n_cited"] = sum(1 for r in rows if r["citation_success"])
+            out.append(rec)
+            continue
+
+        pairs = [(r, api[(engine, r["query_text"])]) for r in rows
+                 if (engine, r["query_text"]) in api]
+        rec["n_paired"] = len(pairs)
+        if not pairs:
+            rec["note"] = (f"captured, but no {engine} row in citation-report.json has "
+                           "the same query text. Run the sweep on this matrix first")
+            out.append(rec)
+            continue
+
+        cite_agree = sum(1 for u, a in pairs if u["citation_success"] == a["citation_success"])
+        brand_agree = sum(1 for u, a in pairs if u["brand_mentioned"] == bool(a["brand_mentioned"]))
+        overlaps = [jaccard(set(u["cited_domains"]),
+                            {normalize_domain(x) for x in a.get("extracted_urls", [])})
+                    for u, a in pairs]
+        measured = [o for o in overlaps if o is not None]
+        api_only: set[str] = set()
+        ui_only: set[str] = set()
+        for u, a in pairs:
+            ud = set(u["cited_domains"])
+            ad = {normalize_domain(x) for x in a.get("extracted_urls", [])} - {""}
+            api_only |= ad - ud
+            ui_only |= ud - ad
+        rec.update({
+            "cited_agreement": f"{cite_agree}/{len(pairs)}",
+            "brand_agreement": f"{brand_agree}/{len(pairs)}",
+            "domain_overlap_mean_jaccard": (round(sum(measured) / len(measured), 3)
+                                            if measured else None),
+            "both_cited_nothing": len(overlaps) - len(measured),
+            "api_only_domains": sorted(api_only)[:20],
+            "ui_only_domains": sorted(ui_only)[:20],
+        })
+        out.append(rec)
+    return out
+
+
+def render_calibration_md(date_str: str, comparisons: list[dict], scored: list[dict],
+                          uncaptured: list[dict], n_queries: int, target_domain: str) -> str:
+    surfaces_captured = sorted({s["surface"] for s in scored})
+    empty = sorted({u["surface"] for u in uncaptured} - set(surfaces_captured))
+    out: list[str] = []
+    out.append(f"# GEO calibration, {date_str}")
+    out.append("")
+    out.append(f"Target domain: {target_domain}. "
+               f"{len(scored)} captured block(s) across {len(surfaces_captured)} surface(s), "
+               f"from a sheet of {n_queries} queries.")
+    out.append("")
+    out.append("## What each surface said, against the API standing in for it")
+    out.append("")
+    for c in comparisons:
+        out.append(f"### {c['surface']}"
+                   + (f" vs {c['paired_engine']}" if c.get("paired_engine") else ""))
+        out.append("")
+        if c.get("note"):
+            out.append(f"{c['n_captured']} captured. {c['note']}.")
+            if c.get("cited_domains_seen"):
+                out.append("")
+                out.append(f"Domains cited: {', '.join(c['cited_domains_seen'][:20])}.")
+            out.append("")
+            continue
+        out.append(f"- Captured {c['n_captured']}, paired to an API row {c['n_paired']}.")
+        out.append(f"- Agreed on whether {target_domain} was cited: {c['cited_agreement']}.")
+        out.append(f"- Agreed on whether the brand was named: {c['brand_agreement']}.")
+        ov = c["domain_overlap_mean_jaccard"]
+        out.append("- Mean overlap of the cited-domain sets: "
+                   + (f"{ov}." if ov is not None else "not measurable, both sides cited nothing."))
+        if c["both_cited_nothing"]:
+            out.append(f"- Pairs where neither side named a domain: {c['both_cited_nothing']}.")
+        if c["api_only_domains"]:
+            out.append(f"- Cited by the API and never by the UI: "
+                       f"{', '.join(c['api_only_domains'][:12])}.")
+        if c["ui_only_domains"]:
+            out.append(f"- Cited by the UI and never by the API: "
+                       f"{', '.join(c['ui_only_domains'][:12])}.")
+        out.append("")
+    out.append("## What this does not tell you")
+    out.append("")
+    out.append("A logged-out window is not a buyer's session. Real buyers carry account")
+    out.append("history, a location, a subscription tier and a memory of earlier chats, and")
+    out.append("every one of those moves what an answer cites. This measures the gap between")
+    out.append("two instruments, not the gap between the sweep and a real person.")
+    out.append("")
+    out.append("A sheet of this size supports a claim of the form \"the API and the UI")
+    out.append("disagree substantially on where citations come from\". It does not support a")
+    out.append("percentage. Do not quote one.")
+    out.append("")
+    out.append("Gemini rows come from a signed-in Google session, because the product allows")
+    out.append("no other kind. They are not comparable to the logged-out rows beside them.")
+    out.append("")
+    if empty:
+        out.append(f"Left uncaptured, and therefore unscored rather than scored as zero: "
+                   f"{', '.join(empty)}.")
+    else:
+        out.append("Every surface on the sheet was captured at least once.")
+    out.append("")
+    total = n_queries * len(CALIBRATION_SURFACES)
+    out.append(f"{len(scored)} of {total} blocks on the sheet were filled. Every comparison")
+    out.append("above rests only on the filled ones, so a surface with one captured query is")
+    out.append("one observation and should be read as one.")
+    out.append("")
+    out.append("This run is not part of the trend spine. It is not in citation-report.json,")
+    out.append("`--summarize` does not read it, and no month-over-month claim may cite it.")
+    return "\n".join(out) + "\n"
+
+
+def calibrate_main(args: argparse.Namespace, matrix: dict, comps: list[Competitor]) -> int:
+    queries = matrix.get("queries") or []
+    if not queries:
+        print("calibration needs a matrix with queries", file=sys.stderr)
+        return 1
+
+    if args.calibrate_sheet:
+        d = date.today().isoformat()
+        path = calibration_dir(args.output, d) / "sheet.md"
+        n = write_calibration_sheet(queries, path)
+        print(f"Wrote {path}: {n} blocks across {len(queries)} queries.", file=sys.stderr)
+        print(f"Fill it by hand, then: --calibrate-score {d}", file=sys.stderr)
+        return 0
+
+    d = args.calibrate_score
+    sheet = calibration_dir(args.output, d) / "sheet.md"
+    if not sheet.exists():
+        print(f"no sheet at {sheet}; run --calibrate-sheet first", file=sys.stderr)
+        return 1
+
+    target_domain = args.domain or os.environ.get("GEO_AUDIT_TARGET_DOMAIN")
+    if not target_domain:
+        print("No target domain: pass --domain or set GEO_AUDIT_TARGET_DOMAIN.",
+              file=sys.stderr)
+        return 1
+    target_domain = target_domain.lower().removeprefix("www.")
+    brand_aliases = matrix.get("brand_aliases") or [target_domain]
+
+    captured, uncaptured = parse_calibration_sheet(sheet.read_text(), queries)
+    if not captured:
+        print(f"{sheet} has no filled blocks yet.", file=sys.stderr)
+        return 1
+    scored = [score_capture(r, target_domain, brand_aliases, comps) for r in captured]
+    comparisons = compare_calibration(scored, latest_api_rows(args.output))
+
+    report = {
+        "generated": now_iso(),
+        "date": d,
+        "target_domain": target_domain,
+        "sheet": str(sheet),
+        "api_report": str(args.output),
+        "n_queries": len(queries),
+        "n_captured": len(scored),
+        "uncaptured": uncaptured,
+        "captured": scored,
+        "comparisons": comparisons,
+        "not_a_trend_input": ("this file is never read by --summarize and never merged "
+                              "into citation-report.json"),
+    }
+    out_dir = calibration_dir(args.output, d)
+    (out_dir / "calibration-report.json").write_text(json.dumps(report, indent=2))
+    (out_dir / "calibration.md").write_text(
+        render_calibration_md(d, comparisons, scored, uncaptured, len(queries), target_domain))
+    print(json.dumps({
+        "captured": len(scored), "uncaptured": len(uncaptured),
+        "surfaces": sorted({s["surface"] for s in scored}),
+        "comparisons": comparisons,
+        "report": str(out_dir / "calibration-report.json"),
+        "summary": str(out_dir / "calibration.md"),
+    }, indent=2))
+    return 0
+
+
+def find_root() -> Path:
+    """Walk up for a dir containing research/ or .git, else cwd. Mirrors gtm.py's
+    finder: these are standalone single-file scripts, so the five lines are copied
+    rather than shared through a module that neither is allowed to import."""
+    cur = Path.cwd().resolve()
+    for cand in [cur, *cur.parents]:
+        if (cand / "research").is_dir() or (cand / ".git").is_dir():
+            return cand
+    return cur
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--matrix", type=Path, default=None)
@@ -833,7 +1240,14 @@ def main() -> int:
     ap.add_argument("--belief-output", type=Path, default=None)
     ap.add_argument("--ai-referral-output", type=Path, default=None)
     ap.add_argument("--raw-dir", type=Path, default=None)
+    ap.add_argument("--calibrate-sheet", action="store_true",
+                     help="write a blank manual capture sheet for the chat UIs; no API calls")
+    ap.add_argument("--calibrate-score", metavar="DATE", default=None,
+                     help="score the filled sheet under calibration/<DATE>/; no API calls")
     args = ap.parse_args()
+    # Provider keys live in the repo-root .env. override=False so an exported shell
+    # variable still wins: a one-off `OPENAI_API_KEY=... uv run ...` is deliberate.
+    load_dotenv(find_root() / ".env", override=False)
 
     matrix: dict = {}
     if args.matrix is not None:
@@ -843,6 +1257,14 @@ def main() -> int:
     if args.summarize:
         print(json.dumps(summarize(args.output, comps), indent=2))
         return 0
+
+    if args.calibrate_sheet or args.calibrate_score:
+        if not matrix:
+            print("--matrix is required for calibration: the sheet asks the same frozen "
+                  "queries the sweep asks, or the comparison is between two different "
+                  "questions", file=sys.stderr)
+            return 1
+        return calibrate_main(args, matrix, comps)
 
     belief_path = args.belief_output or args.output.parent / "belief-report.json"
     referral_path = args.ai_referral_output or args.output.parent / "ai-referral-report.json"

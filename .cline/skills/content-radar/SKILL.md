@@ -48,7 +48,10 @@ derivation. Also load `.cline/shared/references/writing-style.md`: every draft t
 produces is public-facing prose, and Phase 5 drafts in the company voice it defines. If a
 research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into
 pages relevant to this sweep: theme pages hold the current state of each discussion, and
-the people/companies pages hold the voices already tracked. The wiki is internal research:
+the people/companies pages hold the voices already tracked — including recent X-derived
+sources (posts from the user's curated X Lists, ingested via the wiki sweep), which often
+carry positioning and pricing chatter days before it reaches trade press. The wiki is
+internal research:
 claims that make it into drafts cite the original source recorded on the wiki's source
 page, appended to the spec's Source Ledger per the coupling rule — never the wiki page
 itself. Spec sections to mine, with particular attention to:

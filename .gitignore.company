@@ -17,6 +17,8 @@ research/*/work/
 research/*/wiki/work/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
+# Obsidian local UI state (open tabs, panes) — churns every session, not project content
+research/*/wiki/.obsidian/workspace.json
 
 # website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
 # NOTE: website/.env.example must stay tracked — it documents the Keystatic keys
@@ -36,3 +38,10 @@ control-panel/.env.*.local
 
 # Playwright MCP scratch (snapshots/screenshots written to cwd)
 .playwright-mcp/
+
+# tool-generated skill scaffolding (this repo's skills live in .cline/skills/ only, and every
+# client reads them through a symlink registry). The symlinks under .claude/skills/ and
+# .agents/skills/ are force-added and therefore tracked: being tracked beats this rule, which is
+# deliberate. Do not "clean this up" by untracking them — a clone would then see no skills at all.
+.agents/
+.claude/

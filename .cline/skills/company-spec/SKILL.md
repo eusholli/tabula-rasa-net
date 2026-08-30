@@ -67,12 +67,19 @@ Then:
 8. Draft all 9 sections plus the trailing sections. Load `.cline/shared/references/evidence-rules.md`
    and `.cline/shared/references/writing-style.md` before writing a single line: every claim
    is `[S#]`, `[Inferred]`, or `[Assumption]`, and the prose follows the style rules, no
-   exceptions.
+   exceptions. For §7 also load `.cline/shared/references/competitive-analysis.md`: it tiers the
+   field, and the tiers most analyses miss are the ones that win deals (DIY/open source, and the
+   status quo of doing nothing). It also carries the concede-first rule — name where each
+   competitor is genuinely better — without which a dossier reads as marketing.
 
 ### Revisit (file exists — every later run)
 
-1. Read `company_specification.md` in full. If a research wiki exists at
-   `research/<slug>/wiki/index.md`, read the index too and drill into pages relevant to
+1. Read `company_specification.md` in full. If a research wiki exists, read
+   `research/<slug>/wiki/signal-report.md` too, in full: its `## What this means for us`
+   names the Assumption Ledger IDs the latest research bears on, which is the cheapest way
+   to find a ledger row that is fresh by date and wrong by evidence. Adopt or decline each
+   proposal on the record in this session; a proposal left unapplied is the drift `cmo`
+   will flag. Then read `research/<slug>/wiki/index.md` and drill into pages relevant to
    the session's topic: the wiki's entity and theme pages are pre-digested research that
    can save a harvest's worth of re-derivation.
 2. **Ask the user what's being investigated this session** — a new competitor, a positioning
@@ -80,7 +87,9 @@ Then:
    silently pick a scope.
 3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
    changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
-4. Depending on the topic, optionally re-`discover` or re-`voices`.
+4. Depending on the topic, optionally re-`discover` or re-`voices`. If the session touches §7,
+   load `.cline/shared/references/competitive-analysis.md` before editing a dossier: it holds the
+   tiering, the concede-first rule and the win/loss discipline the section is graded on.
 5. Draft a short "what changed / what's up for debate" briefing scoped to the implicated `##`
    sections only.
 6. **Hold the conversation live — this is the point of the skill.** Debate, don't dictate. Surface

@@ -19,7 +19,8 @@ regenerable staging.
    entirely: creates pages, updates them on every ingest, maintains cross-references,
    keeps the index and log current. The user reads; the skill writes.
 3. **work/** — gitignored staging the scripts own: `wiki-state.json`, `pending.json`,
-   `extracted/`, `lens.json`, `sweep-candidates.json`, `digest-bundle.md`, `wiki-scan.log`.
+   `extracted/`, `lens.json`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
+   `wiki-accepted.json`, `wiki-scan.log`.
 
 ## The interest lens
 
@@ -27,8 +28,19 @@ Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) 
 against the focus company's interest lens, derived from `company_specification.md`
 (§1 category, §4 ICP queries, §5 communities and media, §7 competitors, §8 vectors) and
 `strategy.md` §1/§3 when present. Machine form: `work/lens.json`. Human form: the
-`## Interest lens` section of `overview.md`. Regenerate the lens when the spec's
-`last_reviewed` is newer than the lens's `generated` date.
+`## Interest lens` section of `overview.md`.
+
+**The lens is stale when the spec's `last_reviewed` is newer than the lens's
+`spec_reviewed`** (falling back to `generated` when the lens predates that field).
+`gtm.py wiki-sweep` and `gtm.py wiki-signals` both compute and print this, so the check
+never depends on a skill remembering to run it, and the signal bundle carries it into the
+report's `## Check these`. A stale lens is not cosmetic: it decides what the sweep
+proposes, how `wiki-find` ranks and what expert mode auto-files, and all three fail
+quietly. Refresh it before anything else in the session runs.
+
+`pinned` is the one part of the lens a refresh never touches. A term or theme lands there
+when the user put it in by hand, or argued for keeping it against a re-derivation that
+wanted it gone. Everything else is re-derivable from the spec; this is not.
 
 ```json
 {
@@ -36,6 +48,10 @@ against the focus company's interest lens, derived from `company_specification.m
   "spec_reviewed": "2026-07-20",
   "terms": ["category keywords for sweeps, beyond the spec-derived ones"],
   "themes": ["the 3-7 discussions this company cares about"],
+  "pinned": {
+    "terms": ["never dropped by a refresh, attended or expert"],
+    "themes": ["same"]
+  },
   "watch": {
     "people": ["names the spec already tracks (analysts, founders, standards voices)"],
     "companies": ["competitors, partners, adjacents from §7/§5"]
@@ -43,14 +59,49 @@ against the focus company's interest lens, derived from `company_specification.m
 }
 ```
 
+`generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran
+against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check
+reads, so setting `generated` alone leaves the lens permanently stale.
+
+### `terms` are the on-lens gate, so their wording carries weight
+
+`terms` do two jobs. They are search terms the sweep issues, and they are the gate every
+returned post has to clear before it can be proposed: `gtm.py wiki-sweep` builds a
+`LensGate` from `terms` plus the spec category, and a post passes when any one term
+appears in it **as a phrase**, in written order, with at most two other words between
+adjacent parts. Themes never enter the gate; they are sentences describing a discussion,
+not strings a post would contain.
+
+Two consequences for anyone writing or refreshing the list:
+
+- **A term keeps only its distinctive words.** Words in `GENERIC_TECH` (software,
+  platform, data, cloud, api and the rest), anything under three characters, and any
+  parenthetical qualifier are stripped before matching, so "blast radius (software)"
+  matches on "blast radius". A term left with fewer than two distinctive words is dropped
+  from the gate entirely, because one ordinary English word standing in for a three-word
+  term matches half the internet. On a real lens that drops a handful of the terms
+  outright: anything shaped like "software understanding platform", "software verifier"
+  or "software factory" reduces to one word once the generic parts come off. They still
+  work as search terms, and the sweep still uses them as such.
+- **A term worded as the market words it gates well; a term worded as a category label
+  gates badly.** "comprehension debt" and "regression test selection" are things people
+  write. "software intelligence" is a label, and it buys nothing at the gate.
+
+The gate is deliberately strict, and the cost is real: a post that argues the category
+without naming it lands in chatter rather than in candidates. That is the right trade,
+because chatter is still counted by `wiki-signals`, while a candidate list full of noise
+gets skimmed and then ignored. If the sweep starts proposing nothing, widen the lens
+rather than the gate.
+
 ## Layout
 
 ```
 research/<slug>/wiki/
   .obsidian/app.json     # minimal committed config: attachment folder = raw/assets
   index.md               # catalog of every page, by category; generated by `gtm.py wiki-index`
-  log.md                 # append-only chronology: ingests, queries, lints, sweeps, digests
+  log.md                 # append-only chronology: ingests, queries, lints, sweeps, reports
   overview.md            # the evolving synthesis + the interest lens, human form
+  signal-report.md       # THE current signal report: a copy of the newest signals/ page
   watchlist.md           # people and companies to follow, ranked, with why and where
   sources/               # one page per ingested source
   people/                # one page per person who matters to the lens
@@ -59,7 +110,7 @@ research/<slug>/wiki/
   concepts/              # one page per recurring idea/term worth its own page
   analyses/              # filed answers: comparisons, syntheses worth keeping
   questions/             # one page per open question the reading has surfaced
-  digests/               # dated weekly digests: the last-N-days review, filed not ephemeral
+  signals/               # dated signal reports: what the market said, and what moved
   raw/                   # user drops (immutable); raw/inbox/ approval queue; raw/assets/
   work/                  # gitignored staging (scripts own this)
 ```
@@ -72,7 +123,7 @@ research/<slug>/wiki/
 
 ```yaml
 ---
-type: source | person | company | theme | concept | analysis | question | digest
+type: source | person | company | theme | concept | analysis | question | signal-report
 created: 2026-07-26
 updated: 2026-07-26
 tags: [category-relevant, lowercase]
@@ -80,12 +131,30 @@ tags: [category-relevant, lowercase]
 ```
 
 - Source pages add `url:`, `retrieved:`, `tier:` (A/B/C/D per `evidence-rules.md`).
+- Any page a run filed without a human approving it individually adds `ingested_by: auto`.
+  Absent the key, a human approved the page. This is what makes an expert run auditable
+  after the fact: `grep -l 'ingested_by: auto' sources/*.md` names everything the machine
+  waved through.
+- **Chatter aggregates**: the sweep keeps every below-the-bar post in
+  `work/chatter/<date>.jsonl` and `gtm.py wiki-signals` counts them. When a run's chatter
+  is worth a page of its own, it files as one source page per channel per sweep,
+  `sources/<date>-chatter-<channel>.md`, with `kind: aggregate` and `tier: C` (a count of
+  what people said is an estimate of sentiment, never a fact). Its body carries the term
+  table and the exemplar posts with their URLs, so a citation resolves to a specific post.
+- **X-list bundles**: an approved sweep candidate from an X List becomes ONE source page
+  per list per day, never one page per post. Filename `sources/<date>-x-<list-slug>.md`;
+  its Summary covers the day's approved posts and their linked articles. Frontmatter adds
+  nothing new beyond `tier:`, but the body records each contributing tweet as
+  `- @<handle>, <date>: https://x.com/<handle>/status/<id> — one-line gist`, so citations
+  from gated documents resolve to a specific post, and an author's position can be
+  followed across days through their people/ page.
 - Entity pages (person/company) add `status: watch | active | dormant` and
   `relevance:` (one line: why the lens cares).
 - Theme pages add `momentum: rising | steady | cooling` and `last_activity:`.
 - Question pages add `status: open | resolved` and, when resolved, `resolved_by:` (a
   wikilink to the source or analysis page that closed it).
-- Digest pages add `period: <start>..<end>` (ISO dates covering the reviewed window).
+- Signal reports add `period: <start>..<end>` (ISO dates covering the window) and the
+  `signals:` block below.
 
 ## Citation style — the wiki is NOT verify-gated, but it is honest
 
@@ -273,45 +342,100 @@ the resolving page settles it. Never delete a resolved question: the page is the
 of what the wiki once needed to know.
 ```
 
-### digests/<date>.md
+### signals/<date>.md — the signal report
+
+The one output the whole vault exists to produce, and the only page a reader outside the
+vault is expected to open. The dated file under `signals/` is the archive; `gtm.py
+wiki-signals --promote` copies the newest one to `signal-report.md` at the vault root,
+which is what `cmo`, `strategy` and `company-spec` read.
+
+Both flows end here: the manual one and the expert one write the same page to the same
+template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
+
+**This page is `verify`-gated**, unlike every other page in the vault. It carries its own
+`## Source Ledger`, and the last step of either flow is
+`uv run $G verify --file research/<slug>/wiki/signal-report.md`. That gate is what lets a
+claim lift straight into `strategy.md` or the spec without being re-sourced: the report is
+the bridge between the ungated vault and the gated documents.
 
 ```markdown
 ---
-type: digest
-created: 2026-08-08
-period: 2026-08-01..2026-08-08
+type: signal-report
+created: 2026-08-26
+period: 2026-08-19..2026-08-26
+signals:
+  - id: verification-as-the-bottleneck
+    label: Verification is the constraint, not authoring
+    direction: rising          # rising | steady | weakening | reversed | new | dropped
+    confidence: high           # high | medium | low
+    evidence: 14               # source pages + chatter posts inside the window
+    since_last: strengthened   # new | strengthened | unchanged | weakened | reversed | dropped
 tags: []
 ---
 
-# Research digest: 2026-08-01..2026-08-08
+# Signal report: 2026-08-19..2026-08-26
 
-The last-N-days review, built from the `wiki-digest` bundle (log.md + page frontmatter,
-never raw/). Under 500 words: a pointer to the full pages, not a replacement for reading
-them. If the window held no activity, say so in one line and stop.
+## What changed
+The delta against the previous report, in one paragraph, and it leads because it is the
+only part of this page that cannot be reconstructed from the vault. Name the signals that
+moved and say which way. If this is the first report, say that instead and make no
+comparison. If nothing moved, say that: a week where the market said the same thing it
+said last week is a finding, and dressing it as movement destroys the value of every
+report after it.
 
-## Significant findings
-The 3-5 most significant new findings of the window, each with a [[wikilink]] to the full
-note. Ranked by lens impact, not by arrival order.
+## Signals
+Three to six, no more. Each one: what the market is saying, the evidence inside this
+window, its direction against the last report, and the named people and companies driving
+it, [[wikilinked]]. A signal needs two independent sources, or N chatter posts from M
+distinct authors with N and M both stated. Below that bar it is a candidate, and it goes
+in `## Check these` instead.
 
-## Contradictions
-Contradictions recorded in the window between new material and existing pages. These
-deserve the user's direct attention: surface them, never auto-resolve.
+## Movers
+People and companies that rose, fell or appeared for the first time, [[wikilinked]] to
+their pages. One line each: what they did and why it matters to the lens.
 
-## Open questions
-Questions added to questions/ in the window that remain unresolved, each linked.
+## Chatter aggregate
+What the wide end said: the top terms with their author counts, what is new against the
+prior window, and two or three exemplar posts with URLs. A channel that was quiet gets one
+line saying so. Never pad a quiet channel, and never claim a direction from a window whose
+prior baseline the bundle marked as not comparable.
 
-## Heavy activity
-One line noting any theme that received unusually heavy activity in the window: a topic
-accumulating many related notes quickly is often worth deliberate attention rather than
-passive accumulation.
+## Contradictions and open questions
+From the vault side: contradictions recorded in the window, questions opened, questions
+closed. Surface them. Neither flow resolves a contradiction.
+
+## Check these
+Judgment calls this run made that a human should look at: auto-accepted sources that were
+marginal, a theme whose momentum moved on a single source, a signal that missed the
+evidence bar. An expert run always writes this section, even if the answer is "nothing".
+A manual run writes it when something was borderline.
+
+## What this means for us
+Implications for `strategy.md` §1/§3 and the spec's Assumption Ledger, phrased as proposed
+changes with the ledger IDs they touch. This report proposes. `strategy` and
+`company-spec` dispose, in their own sessions, argued with the user. Nothing here edits
+either document.
+
+## Source Ledger
+
+| ID | Source | URL | Retrieved |
+| --- | --- | --- | --- |
+| S1 | Vendor engineering blog (tier A) | https://… | 2026-08-24 |
 ```
+
+Original URLs, never wiki pages. Take them from the source pages the claims came from.
+Four columns in that order, because that is the row shape `verify` parses: a ledger with a
+tier column between Source and URL parses as empty, the document silently falls back to the
+spec's ledger, and every `[S#]` in it then resolves to a different source with the same
+name. Put the tier inside the Source cell. Number from S1 within the report; these IDs are
+local to it and unrelated to the spec's.
 
 ### index.md — the catalog, read first on every query
 
 **Generated, not hand-written** (day-1000 plan step 2): `uv run $G wiki-index` rebuilds
 it from every page's frontmatter and its first prose line, deterministically, at zero
-model-token cost. Run it at the end of an ingest batch, a digest, or any session that
-filed pages — never edit `index.md` by hand. `wiki-index --check` exits 1 if it has
+model-token cost. Run it at the end of an ingest batch, a signal report, or any session
+that filed pages — never edit `index.md` by hand. `wiki-index --check` exits 1 if it has
 drifted from what the pages currently say, for a lint-time staleness check.
 
 ```markdown
@@ -356,7 +480,7 @@ Every entry starts with the same prefix shape so unix tools can read it:
 ```
 
 `grep "^## \[" log.md | tail -5` gives the last five events. Operations: ingest, query,
-lint, sweep, bootstrap, lens-refresh, digest. Never edit old entries.
+lint, sweep, bootstrap, lens-refresh, signal-report. Never edit old entries.
 
 ### watchlist.md — who to follow, the page the user opens first
 
@@ -448,9 +572,11 @@ frontmatter conventions above are Dataview-ready either way.
 - **Theme momentum**: `last_activity` and `momentum` reflect the actual newest source.
 - **Gaps**: open questions in overview.md with no planned source. Propose a sweep or name
   the specific sources the user should hunt.
-- **Digest coverage**: significant ingests since the newest digest that no digest
-  surfaced. If the user is discovering buried material days later, the digest is failing
-  its job: propose a Phase 6 run and tighten what it ranks as significant.
+- **Report coverage**: significant ingests since the newest signal report that the report
+  did not surface. If the user is discovering buried material days later, the report is
+  failing its job: propose a Phase 6 run and tighten what it ranks as significant.
+- **Report freshness**: `signal-report.md` older than 14 days, or older than the newest
+  page in `signals/` (someone wrote a report and never promoted it).
 - **Question drift**: open questions untouched for 90+ days get re-ranked, a named closing
   source, or an honest close. Resolved questions must name a `resolved_by` page.
 

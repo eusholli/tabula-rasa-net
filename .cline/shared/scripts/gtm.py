@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0", "pypdf>=4.0"]
+# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0", "pypdf>=4.0", "python-dotenv>=1.0"]
 # ///
 """gtm.py — shared local I/O engine for the mkt-agents skills.
 
@@ -19,10 +19,11 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
+  site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
-  wiki-sweep   propose wiki source candidates (HN, Reddit, competitor changes)
+  wiki-sweep   propose wiki source candidates (HN, Reddit, X lists, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
-  wiki-digest  assemble the last N days of vault activity into a bounded digest bundle
+  wiki-signals assemble the last N days of chatter + vault activity into a signal bundle
   wiki-index   regenerate index.md deterministically from page frontmatter
   wiki-find    lens-ranked search across every wiki page
   spec         print exact spec sections instead of the whole file
@@ -34,12 +35,14 @@ import argparse
 import concurrent.futures
 import dataclasses
 import hashlib
+import html
 import json
 import os
 import re
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -49,11 +52,14 @@ from urllib.parse import urljoin, urlparse
 import httpx
 import trafilatura
 import yaml
+from dotenv import load_dotenv
 from selectolax.parser import HTMLParser
 
 UA = "Mozilla/5.0 (compatible; gtm-research/1.0; +https://github.com/) research-bot"
 TIMEOUT = 20.0
 MAX_WORKERS = 8
+# X list pulls look back only this far: older than three days is out of date.
+X_WINDOW_DAYS = 3
 
 # Rough token estimate. Good enough for budgeting; we are not billing on it.
 CHARS_PER_TOKEN = 4
@@ -503,6 +509,88 @@ def dedupe(xs: Iterable[str]) -> list[str]:
     return out
 
 
+# --- the blocked queue ---------------------------------------------------------
+# Every fetch this repo cannot complete gets one line in
+# research/<slug>/work/blocked.jsonl. The point is that silence was the bug:
+# a login wall, a WAF 403 and a page that simply is not there all used to
+# disappear into the same "not in the digest" hole, and the reader had no way
+# to tell a quiet market from an unreadable one. Nothing downstream branches on
+# this file. It is a note to a human, which is why every failure to write it is
+# swallowed and why an over-eager heuristic costs nothing worse than a line to
+# skim. .cline/shared/references/blocked-surfaces.md records what we do about it.
+BLOCK_STATUSES = {401, 402, 403, 407, 429}
+_LOGIN_PATH_RE = re.compile(
+    r"/(log[-_]?in|sign[-_]?in|sign[-_]?up|signup|join|checkpoint|authwall|uas/login)\b", re.I
+)
+_LOGIN_WALL_RE = re.compile(
+    r"(?i)\b(sign in|sign up|log in|join now|agree\s*&\s*join|create an account|"
+    r"continue with (google|apple|facebook)|verify you are human|enable javascript)\b"
+)
+# fetch_one runs under a thread pool, and the dedupe is a read-modify-write of
+# one file. One lock is cheaper than reasoning about interleaving, and the
+# contention is a handful of blocked URLs per run.
+_BLOCK_LOCK = threading.Lock()
+# Set once in main(), so a queue entry says which command hit the wall without
+# every caller in the file having to thread a label down to fetch_one.
+CURRENT_CMD = "?"
+
+
+def blocked_path(paths: Paths) -> Path:
+    return paths.work / "blocked.jsonl"
+
+
+def read_blocked(paths: Paths) -> list[dict]:
+    p = blocked_path(paths)
+    if not p.exists():
+        return []
+    rows = []
+    for ln in p.read_text().splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            rows.append(json.loads(ln))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def record_blocked(url: str, reason: str, paths: Paths, source: str = "") -> None:
+    """Append or bump one blocked URL. Deduped on the URL: a second run against
+    the same wall raises `count` and `last_seen` rather than growing the file."""
+    try:
+        with _BLOCK_LOCK:
+            rows = {r.get("url"): r for r in read_blocked(paths) if r.get("url")}
+            now = now_iso()
+            r = rows.get(url)
+            if r:
+                r["last_seen"] = now
+                r["count"] = int(r.get("count") or 1) + 1
+                r["reason"] = reason
+                r["source"] = source or CURRENT_CMD
+            else:
+                rows[url] = {
+                    "url": url, "host": domain_of(url), "reason": reason,
+                    "source": source or CURRENT_CMD,
+                    "first_seen": now, "last_seen": now, "count": 1,
+                }
+            p = blocked_path(paths)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("".join(json.dumps(v, ensure_ascii=False) + "\n" for v in rows.values()))
+    except (OSError, TypeError, ValueError):
+        pass  # a note to a human is never worth failing a harvest over
+
+
+def blocked_tail(paths: Paths) -> str:
+    """One line for a digest when the queue is not empty, or an empty string."""
+    rows = read_blocked(paths)
+    if not rows:
+        return ""
+    hosts = len({r.get("host") for r in rows})
+    return (f"{len(rows)} URL(s) could not be fetched ({hosts} host(s)) — "
+            "run `gtm.py blocked` to see them.")
+
+
 def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page:
     cpath = paths.pages / f"{cache_key(url)}.json"
     prev: dict | None = None
@@ -516,6 +604,8 @@ def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page
         r = client.get(url, follow_redirects=True)
         status = r.status_code
         if status >= 400:
+            if status in BLOCK_STATUSES:
+                record_blocked(url, f"http-{status}", paths)
             return Page(url=url, ok=False, status=status, error=f"HTTP {status}")
         html = r.text
     except Exception as e:  # network, TLS, DNS, redirect loops
@@ -526,7 +616,23 @@ def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page
             return p
         return Page(url=url, ok=False, error=f"{type(e).__name__}: {e}")
 
+    # follow_redirects=True means a login wall arrives as a 200 on a different
+    # path, so the status alone never sees it. Compare where we asked to go
+    # against where we landed.
+    final = str(r.url)
+    walled = final != url and bool(_LOGIN_PATH_RE.search(urlparse(final).path or ""))
+    if walled:
+        record_blocked(url, "login-redirect", paths)
+
     text = trafilatura.extract(html, include_comments=False, include_tables=True) or ""
+    # LinkedIn's other shape: HTTP 200, no redirect, and about 351 characters of
+    # sign-in boilerplate where the post should be. The only tell is that
+    # extraction produced almost nothing and what it produced reads as a wall.
+    # A heuristic, and it will occasionally catch a genuinely thin page. That
+    # costs one line in a list a person skims. Skipped when the redirect check
+    # already spoke, so one fetch never counts as two.
+    if not walled and len(text) < 400 and _LOGIN_WALL_RE.search(text):
+        record_blocked(url, "login-wall", paths)
     chash = hashlib.sha256(text.encode()).hexdigest()[:16]
     changed = not prev or prev.get("content_hash") != chash
 
@@ -1276,6 +1382,11 @@ def cmd_harvest(args, paths: Paths) -> None:
         lines.append(f"- **Cache:** grep research/.cache/pages/ — full text is on disk, not in context")
         lines.append("")
 
+    tail = blocked_tail(paths)
+    if tail:
+        lines.append(tail)
+        lines.append("")
+
     digest = "\n".join(lines)
     (paths.work / "harvest-digest.md").write_text(digest)
     (paths.work / "harvest-index.json").write_text(
@@ -1576,17 +1687,33 @@ def cmd_verify(args, paths: Paths) -> None:
         if not re.search(r"(?i)owner", body):
             warnings.append("Execution Plan names no owners")
 
-    # 4. Slop detector.
-    SLOP = [
+    # 4. Slop detector, in two tiers.
+    #
+    # SLOP_HARD fails the build. Every phrase here is marketing filler in every context a
+    # document in this repo could plausibly use it in, so a hit is a defect, not a judgement
+    # call. `.clinerules/01-project.md` has always said `verify` fails on slop vocabulary;
+    # before this it only warned, and the success banner printed "prose style clean" anyway.
+    SLOP_HARD = [
         r"(?i)\bleverage synerg", r"(?i)\bbest-in-class\b", r"(?i)\bgame[- ]chang",
         r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
         r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
+    ]
+    # SLOP_SOFT stays a warning. Each of these has a real technical sense in this domain
+    # (a feature flag unlocks, a test harness is a harness, a severity or a z-index is
+    # elevated), so promoting them would fail documents that are using the word correctly.
+    SLOP_SOFT = [
         r"(?i)\bunlock(?:s|ed|ing)?\b", r"(?i)\bharness(?:es|ed|ing)?\b",
         r"(?i)\belevat(?:e|es|ed|ing)\b",
     ]
     # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours: a check
     # that cries wolf on the Source Ledger teaches the writer to ignore it. Prose lines
     # only: no table rows, no blockquotes, no URLs, no fenced code.
+    #
+    # Two more exemptions matter now that the hard tier fails the build. A quoted span is
+    # someone else's words, and an emphasized span is nearly always the document naming a
+    # word rather than using it — a brand kit banning "game-changing" must be able to write
+    # it down. Strip the list marker FIRST: a leading "* " otherwise pairs with the
+    # emphasis markers and swallows the rest of the line.
     in_fence = False
     prose_lines: list[str] = []
     for ln in doc.splitlines():
@@ -1595,11 +1722,21 @@ def cmd_verify(args, paths: Paths) -> None:
             continue
         if in_fence or ln.lstrip().startswith(("|", ">")) or "http" in ln:
             continue
+        ln = re.sub(r"^\s*[-*+]\s+", "", ln)
+        ln = re.sub(r"\"[^\"]*\"", " ", ln)
+        ln = re.sub(r"\*[^*]+\*", " ", ln)
         prose_lines.append(ln)
     prose = "\n".join(prose_lines)
-    for pat in SLOP:
+
+    def _slop_hit(m: "re.Match[str]") -> str:
+        return f"slop phrase: …{prose[max(0, m.start() - 30):m.end() + 30]}…".replace("\n", " ")
+
+    for pat in SLOP_HARD:
         for m in re.finditer(pat, prose):
-            warnings.append(f"slop phrase: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+            problems.append(_slop_hit(m))
+    for pat in SLOP_SOFT:
+        for m in re.finditer(pat, prose):
+            warnings.append(_slop_hit(m))
 
     # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
     # deliberately conservative list: an em dash is unambiguous, and these phrases are
@@ -1733,7 +1870,13 @@ def cmd_verify(args, paths: Paths) -> None:
         for p in problems[:40]:
             print(f"    ✗ {p}")
         sys.exit(1)
-    print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
+    # Don't claim a clean bill of health over the top of warnings the writer just scrolled
+    # past: passing the gate and having nothing to fix are different results.
+    if warnings:
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present."
+              f" {len(warnings)} warning(s) above are not blocking.")
+    else:
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
 
 
 # Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS/FALLBACK_BANDS exactly, so a
@@ -1961,6 +2104,59 @@ def cmd_migrate(args, paths: Paths) -> None:
     print(f"\nwrote {paths.spec_md}")
 
 
+def cmd_blocked(args, paths: Paths) -> None:
+    """Print the URLs this repo could not fetch, grouped by host.
+
+    There is no automated drain and there should not be. The surfaces in this
+    list are the ones .cline/shared/references/blocked-surfaces.md explains we
+    stopped trying to automate: a logged-in person with a browser extension
+    reads them better than any script, at no risk to the account."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    p = blocked_path(paths)
+
+    if args.clear_host:
+        host = domain_of(f"https://{args.clear_host}") or args.clear_host.lower()
+        kept = [r for r in read_blocked(paths) if r.get("host") != host]
+        p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept))
+        print(f"cleared {host} from the blocked queue; {len(kept)} entr(ies) remain.")
+        return
+    if args.clear:
+        n = len(read_blocked(paths))
+        p.write_text("")
+        print(f"cleared {n} entr(ies) from the blocked queue.")
+        return
+
+    rows = read_blocked(paths)
+    if not rows:
+        print("Blocked queue is empty. Every fetch this repo attempted came back.")
+        return
+
+    by_host: dict[str, list[dict]] = {}
+    for r in rows:
+        by_host.setdefault(r.get("host") or "?", []).append(r)
+
+    lines = [f"# Blocked URLs — {f.company} — {today()}", ""]
+    lines.append(f"{len(rows)} URL(s) across {len(by_host)} host(s). These are notes, not")
+    lines.append("errors: nothing downstream reads this file.")
+    lines.append("")
+    for host, rs in sorted(by_host.items(), key=lambda kv: -len(kv[1])):
+        reasons = ", ".join(sorted({r.get("reason") or "?" for r in rs}))
+        lines.append(f"## {host} — {len(rs)} URL(s), {reasons}")
+        for r in sorted(rs, key=lambda r: r.get("last_seen") or ""):
+            seen = (r.get("last_seen") or "")[:10]
+            times = f", seen {r['count']}x" if int(r.get("count") or 1) > 1 else ""
+            lines.append(f"- [{r.get('reason')}, via {r.get('source')}, last {seen}{times}]")
+            lines.append(f"  {r.get('url')}")
+        lines.append("")
+    lines.append("To read these: clip the page into research/<slug>/wiki/raw/ with the Obsidian")
+    lines.append("Web Clipper, or pass the URL to `gtm.py wiki-inbox --urls <u...>` once it is")
+    lines.append("reachable. `gtm.py blocked --clear` empties the queue; `--clear-host <host>`")
+    lines.append("drops one host once you have decided it is not worth chasing.")
+    print("\n".join(lines))
+
+
 def cmd_diff(args, paths: Paths) -> None:
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
@@ -2106,7 +2302,168 @@ def wiki_dirs(paths: Paths) -> dict[str, Path]:
         "extracted": root / "work" / "extracted",
         "state": root / "work" / "wiki-state.json",
         "pending": root / "work" / "pending.json",
+        "chatter": root / "work" / "chatter",
+        "accepted": root / "work" / "wiki-accepted.json",
+        "signals": root / "signals",
     }
+
+
+def lens_status(d: dict[str, Path], spec_last_reviewed: str) -> dict:
+    """Is work/lens.json still describing the spec it was derived from?
+
+    The lens decides what every sweep ranks and what expert mode auto-files, so a
+    lens derived from a superseded spec quietly degrades everything downstream and
+    nothing else in the repo would notice. The check is mechanical (two dates), the
+    refresh is not, which is why this reports and never rewrites.
+
+    state: "missing" | "stale" | "fresh" | "undated"
+    """
+    lp = d["work"] / "lens.json"
+    out: dict = {"path": lp, "state": "missing", "generated": "", "spec_reviewed": "",
+                 "spec_last_reviewed": spec_last_reviewed or "", "terms": 0, "pinned": 0}
+    if not lp.exists():
+        return out
+    try:
+        lens = json.loads(lp.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        out["state"] = "unreadable"
+        return out
+    out["generated"] = str(lens.get("generated", "")).strip()
+    out["spec_reviewed"] = str(lens.get("spec_reviewed", "")).strip()
+    out["terms"] = len(lens.get("terms") or [])
+    pinned = lens.get("pinned") or {}
+    out["pinned"] = len(pinned.get("terms") or []) + len(pinned.get("themes") or [])
+    spec_d = parse_iso_date(spec_last_reviewed)
+    # spec_reviewed records which spec revision the lens was derived FROM; generated
+    # is when the derivation happened. Compare against whichever the lens recorded,
+    # preferring the explicit provenance field.
+    base = parse_iso_date(out["spec_reviewed"]) or parse_iso_date(out["generated"])
+    if not spec_d or not base:
+        out["state"] = "undated"
+        return out
+    out["state"] = "stale" if spec_d > base else "fresh"
+    out["behind_days"] = (spec_d - base).days if spec_d > base else 0
+    return out
+
+
+def lens_notice(st: dict) -> list[str]:
+    """One or two lines naming the problem and who fixes it. Shared so the sweep's
+    stderr notice and the signal bundle's warning cannot drift apart."""
+    if st["state"] == "stale":
+        return [
+            f"lens is STALE: derived from spec {st['spec_reviewed'] or st['generated']},"
+            f" spec last_reviewed is {st['spec_last_reviewed']}"
+            f" ({st.get('behind_days', 0)} days behind).",
+            "Ranking, sweep proposals and expert-mode auto-accept are all running on a"
+            " superseded read of the category. Refresh it in /wiki Phase 1.",
+        ]
+    if st["state"] == "missing":
+        return [
+            "no work/lens.json: the sweep is ranking on the spec's company and competitor"
+            " names alone.",
+            "Derive the lens in /wiki Phase 1 before reading anything into the ranking.",
+        ]
+    if st["state"] in ("unreadable", "undated"):
+        return [f"lens {st['state']}: cannot check it against the spec. Refresh it in /wiki Phase 1."]
+    return []
+
+
+# A lens phrase matches as a phrase, not as a bag of words: its distinctive
+# words have to appear in the order the curator wrote them, with at most two
+# other words between any adjacent pair. The gap is what lets "MCP code context
+# server" match a post saying "MCP server for code context", and the ordering is
+# what stops "AI code review" matching "CHEAT CODE: $1 Pre-Roll ... review".
+_LENS_GAP = r"\W+(?:\w+\W+){0,2}"
+
+
+class LensGate:
+    """The on-lens test for wiki-sweep: does this post talk about our market?
+
+    The gate passes when any one curated lens phrase appears in the text. Two
+    earlier versions of this test were both too loose, and the failures are
+    worth keeping because each looks reasonable until it runs:
+
+    1. OR-ing the single tokens of the spec's `category:` line. A category of
+       "living software understanding" became `\\b(living|understanding)\\b`,
+       and every post containing the word "living" read as on-lens. That sweep
+       proposed r/SASSWitches, r/royalmail and r/technopaganism.
+    2. Requiring every distinctive word of a phrase, unordered. Better, and
+       still wrong for any phrase built from ordinary words: "AI code review"
+       passed a cannabis-dispensary post that said "CHEAT CODE" and "review",
+       and "context engine" passed a thread about a Mazda CX-5 engine.
+
+    So a phrase matches as a phrase (see `_LENS_GAP`). Recall barely suffers,
+    because a post only reaches this gate by matching a lens or brand term in
+    the search that returned it.
+
+    Phrases come from `work/lens.json`'s curated `terms` plus the spec's
+    category. Themes are excluded on purpose: they are sentences describing a
+    discussion ("verification as the bottleneck: the cure is disputed"), not
+    strings a post would contain.
+    """
+
+    def __init__(self, phrases: list[tuple[str, re.Pattern]]):
+        self.phrases = phrases
+
+    def __bool__(self) -> bool:
+        return bool(self.phrases)
+
+    def __len__(self) -> int:
+        return len(self.phrases)
+
+    def labels(self) -> list[str]:
+        return [label for label, _ in self.phrases]
+
+    def matched(self, text: str) -> list[str]:
+        """Every lens phrase the text carries, for the chatter record."""
+        if not text:
+            return []
+        return sorted(label for label, pat in self.phrases if pat.search(text))
+
+    def search(self, text: str):
+        """The first phrase found, or None. Named for the regex it replaced, so
+        every `dpat and not dpat.search(txt)` call site reads the same as before."""
+        if not text:
+            return None
+        for label, pat in self.phrases:
+            if pat.search(text):
+                return label
+        return None
+
+
+def lens_gate(lens: dict, category: str) -> LensGate:
+    """Build the gate from the lens's curated terms plus the spec category.
+
+    A phrase keeps only its distinctive words, in order: parenthetical
+    disambiguators are dropped ("blast radius (software)" is written that way
+    for a human reader, not to be matched), as are GENERIC_TECH words and
+    anything under three characters.
+
+    A phrase the curator wrote as several words has to contribute at least two
+    of them. "software understanding platform" reduces to "understanding", one
+    ordinary English word standing in for a three-word term, and a gate built on
+    that is the bug this class exists to fix. A one-word lens term keeps its one
+    word: the curator meant that word. Either way a phrase left with nothing
+    distinctive is dropped whole rather than allowed to match everything.
+    """
+    seen: set[tuple[str, ...]] = set()
+    out: list[tuple[str, re.Pattern]] = []
+    for raw in [*(lens.get("terms") or []), category or ""]:
+        label = str(raw).strip()
+        if not label:
+            continue
+        bare = re.sub(r"\([^)]*\)", " ", label.lower())
+        words = [w for w in re.split(r"[^a-z0-9+]+", bare) if w]
+        toks = dedupe([t for t in words if len(t) > 2 and t not in GENERIC_TECH])
+        if not toks or (len(words) > 1 and len(toks) < 2):
+            continue
+        key = tuple(toks)
+        if key in seen:
+            continue
+        seen.add(key)
+        body = _LENS_GAP.join(re.escape(t) for t in toks)
+        out.append((label, re.compile(rf"\b{body}\b", re.I)))
+    return LensGate(out)
 
 
 def _wiki_extract(src: Path, kind: str) -> tuple[str, bool]:
@@ -2247,6 +2604,103 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             pass
 
 
+_REDDIT_RESULT_START_RE = re.compile(
+    r'<div class="\s*search-result search-result-link[^"]*"\s*data-fullname="(t3_[a-z0-9]+)">',
+)
+# Field patterns are anchored specific enough (search-title, author, the
+# search-subreddit-link, the one <div class="md"> body) that .search() on a
+# block bounded by "up to the next result" always lands on the right post:
+# every field lives near the top of its own block, well before the next
+# result's start position, even though the block itself runs on past the
+# post's own footer into whatever the page renders next (sub-result teasers,
+# ads). Precision matters more here than a tight boundary.
+_REDDIT_TITLE_RE = re.compile(r'<a href="([^"]*)" class="search-title[^"]*"[^>]*>([^<]*)<')
+_REDDIT_TIME_RE = re.compile(r'datetime="([^"]*)"')
+_REDDIT_AUTHOR_RE = re.compile(r'class="author[^"]*"[^>]*>([^<]*)<')
+_REDDIT_SUB_RE = re.compile(r'class="search-subreddit-link[^"]*"[^>]*>([^<]*)<')
+_REDDIT_BODY_RE = re.compile(r'<div class="md"><p>(.*?)</p>', re.S)
+
+
+def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
+                         dpat, seen: set[str], proposed: set[str]) -> None:
+    """Fallback transport for when Reddit OAuth creds are absent or the token
+    request fails: Reddit's edge WAF started returning 403 on
+    www.reddit.com/search.json and old.reddit.com/search.json for unauthenticated
+    requests in 2026-08 (verified: curl with this script's own UA gets 403 on
+    both JSON endpoints but 200 on old.reddit.com/search — the block targets the
+    JSON content type, not the UA or the IP). This channel reads that still-open
+    HTML page directly and regex-parses the fixed old.reddit.com markup.
+
+    Understand what this is worth. Regex-parsing HTML is brittle by nature, and
+    old.reddit.com is a deprecated surface Reddit has signalled it wants to
+    retire: a markup change or a switch-off ends this channel with no warning
+    and no error worth the name (the result count simply goes to zero). It buys
+    working coverage now, not forever. The durable fix is the free API
+    credentials in REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET.
+
+    No vote score in this view (old.reddit's logged-out search omits it); every
+    row's points default to 0 rather than inventing a number.
+
+    Paced and capped on purpose. The page has no `limit` parameter and returns
+    roughly 25 results per term where the API call asks for 10, and a sweep with
+    a couple of dozen lens terms issues that many requests back to back — enough
+    to trip the edge WAF into a 403 that outlives the run. One second between
+    terms and the same 10-per-term cap the API path uses keeps the two transports
+    comparable and the request rate defensible."""
+    per_term = 10
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for n, t in enumerate(terms):
+            if n:
+                time.sleep(1.0)
+            try:
+                r = c.get(
+                    "https://old.reddit.com/search",
+                    params={"q": t, "sort": "new", "t": "month"},
+                    follow_redirects=True,
+                )
+                if r.status_code in (403, 429):
+                    eprint(f"  reddit HTML search returned {r.status_code}; the edge is "
+                           "throttling this IP. Skipping remaining terms this run.")
+                    break
+                r.raise_for_status()
+                text = r.text
+                starts = list(_REDDIT_RESULT_START_RE.finditer(text))
+                blocks = [
+                    text[m.end():(starts[i + 1].start() if i + 1 < len(starts) else len(text))]
+                    for i, m in enumerate(starts)
+                ]
+                for block in blocks[:per_term]:
+                    title_m = _REDDIT_TITLE_RE.search(block)
+                    if not title_m:
+                        continue
+                    href, title = title_m.group(1), html.unescape(title_m.group(2)).strip()
+                    url = href if href.startswith("http") else f"https://old.reddit.com{href}"
+                    time_m = _REDDIT_TIME_RE.search(block)
+                    when = (time_m.group(1)[:10] if time_m else today())
+                    author_m = _REDDIT_AUTHOR_RE.search(block)
+                    author = html.unescape(author_m.group(1)).strip() if author_m else ""
+                    sub_m = _REDDIT_SUB_RE.search(block)
+                    sub = html.unescape(sub_m.group(1)).strip() if sub_m else "r/?"
+                    body_m = _REDDIT_BODY_RE.search(block)
+                    body = html.unescape(re.sub(r"<[^>]+>", " ", body_m.group(1))).strip() if body_m else ""
+                    txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
+                    if url in seen:
+                        continue
+                    if len(txt) < 60 or (dpat and not dpat.search(txt)):
+                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
+                        continue
+                    if url in proposed:
+                        continue
+                    proposed.add(url)
+                    cands.append({
+                        "source": f"reddit:{sub}", "term": t,
+                        "title": title or txt[:80], "url": url,
+                        "date": when, "points": 0, "excerpt": txt[:400],
+                    })
+            except Exception as e:
+                eprint(f"  reddit '{t}': {type(e).__name__}")
+
+
 def cmd_wiki_sweep(args, paths: Paths) -> None:
     """Propose candidate sources for the wiki inbox. Writes ONLY the candidates
     file; nothing enters the vault until the user approves (wiki-inbox, then the
@@ -2263,31 +2717,87 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             lens = json.loads(lens_path.read_text())
         except json.JSONDecodeError:
             lens = {}
+    # Say it before the fetching starts, not after: a stale lens means the candidates
+    # this run is about to rank are ranked against a superseded read of the category.
+    for ln in lens_notice(lens_status(d, f.last_reviewed)):
+        print(f"  ! {ln}", file=sys.stderr)
     terms = dedupe([f.company, *(f.competitors[:5]), *(lens.get("terms") or []), *(args.terms or [])])
     if f.category:
         terms.append(f.category.split("/")[0].strip())
-    dterms = domain_terms(f)
-    dpat = (
-        re.compile(r"\b(" + "|".join(re.escape(t) for t in dterms) + r")\b", re.I)
-        if dterms else None
-    )
+    # The gate is the lens's curated phrases, not the category's loose tokens: see
+    # LensGate. An empty gate means nothing distinctive survived, which is a lens
+    # problem, and it is said out loud rather than letting every post through silently.
+    dpat = lens_gate(lens, f.category)
+    if not dpat:
+        eprint("  ! no on-lens gate: neither work/lens.json's terms nor the spec category "
+               "yielded a distinctive phrase. Every post that matches a search term will "
+               "be proposed. Refresh the lens in /wiki Phase 1.")
 
     cand_path = d["work"] / "sweep-candidates.json"
+    # The seen set blocks re-proposal, so it must hold only what was ACCEPTED, never
+    # everything ever offered. Proposing and marking seen in one step burned the pool:
+    # a candidate the user passed over never came back, and a voice that posts weekly
+    # went invisible after its first appearance. Two sources, both meaning "already in
+    # the vault or on its way there": URLs wiki-inbox actually materialized, and the
+    # url: frontmatter of every existing source page.
     seen: set[str] = set()
-    if cand_path.exists():
+    if d["accepted"].exists():
         try:
-            seen = set(json.loads(cand_path.read_text()).get("seen", []))
+            seen = set(json.loads(d["accepted"].read_text()).get("accepted", []))
         except json.JSONDecodeError:
             seen = set()
-    # Never re-propose what already sits in the vault's source pages.
     sdir = d["root"] / "sources"
     if sdir.is_dir():
         for sp in sdir.glob("*.md"):
             m = re.search(r"(?m)^url:\s*(\S+)", sp.read_text(errors="replace"))
             if m:
                 seen.add(m.group(1).strip())
+    # Competitor-page changes keep their own seen_key ledger in the candidates file:
+    # they are keyed url#hash and must not re-fire until the page changes AGAIN, which
+    # is a different rule from "the user did not pick it this week".
+    if cand_path.exists():
+        try:
+            seen |= {k for k in json.loads(cand_path.read_text()).get("seen", [])
+                     if "#" in k}
+        except json.JSONDecodeError:
+            pass
+
+    # Everything already emitted THIS run, which is a different question from `seen`.
+    # A story matching five of the ~45 search terms is found five times, and the digest
+    # listed it five times: a 25-row candidate list carried nine distinct items. Only
+    # the X channel deduped, and only within itself.
+    proposed: set[str] = set()
 
     cands: list[dict] = []
+    # Everything below the proposal bar lands here instead of being dropped to a
+    # counter. One week of what 200 practitioners repeat is a better trend signal
+    # than any single long-form article, and this file never enters a model context:
+    # `wiki-signals` aggregates it on disk and prints bounded totals.
+    chatter: list[dict] = []
+
+    chattered: set[str] = set()
+
+    def keep_chatter(channel: str, text: str, url: str, when: str, points: int,
+                     author: str = "", handle: str = "", links: list[str] | None = None,
+                     reason: str = "below-bar") -> None:
+        t = (text or "").strip()
+        if not t:
+            return
+        # Same reason as `proposed`, on the other side of the bar: one post found by
+        # five search terms was five chatter rows, which inflates every volume count
+        # wiki-signals prints. Distinct-author ranking survived it; nothing else did.
+        if url:
+            if url in chattered:
+                return
+            chattered.add(url)
+        matched = dpat.matched(t) if dpat else []
+        chatter.append({
+            "channel": channel, "author": author, "handle": handle,
+            "date": when, "url": url, "text": t, "points": int(points or 0),
+            "matched_terms": matched, "has_link": bool(links),
+            "domains": sorted({domain_of(u) for u in (links or []) if u}),
+            "reason": reason,
+        })
 
     # --- Hacker News (Algolia), newest first: the "latest discussions" feed.
     with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
@@ -2303,8 +2813,15 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                     url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
                     txt = re.sub(r"<[^>]+>", " ", f"{title} {h.get('story_text') or ''}")
                     txt = re.sub(r"\s+", " ", txt).strip()
-                    if len(txt) < 40 or (dpat and not dpat.search(txt)) or url in seen:
+                    if url in seen:
                         continue
+                    if len(txt) < 40 or (dpat and not dpat.search(txt)):
+                        keep_chatter("hn", txt, url, (h.get("created_at") or "")[:10],
+                                     h.get("points") or 0, author=h.get("author") or "")
+                        continue
+                    if url in proposed:
+                        continue
+                    proposed.add(url)
                     cands.append({
                         "source": "hn", "term": t, "title": title or txt[:80], "url": url,
                         "date": (h.get("created_at") or "")[:10], "points": h.get("points") or 0,
@@ -2314,7 +2831,12 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             except Exception as e:
                 eprint(f"  hn '{t}': {type(e).__name__}")
 
-    # --- Reddit, newest first: OAuth if creds present, else public JSON.
+    # --- Reddit, newest first. Two transports, in order: the OAuth JSON API if
+    # REDDIT_CLIENT_ID/SECRET are set, otherwise the old.reddit.com HTML search
+    # page. The unauthenticated JSON endpoint is gone (403 since 2026-08), so
+    # without creds the HTML route is the only one left. If Reddit closes that
+    # route too, this channel goes dark until REDDIT_CLIENT_ID and
+    # REDDIT_CLIENT_SECRET are set; there is no third transport.
     rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
     token = None
     if rid and rsec:
@@ -2327,38 +2849,186 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             tr.raise_for_status()
             token = tr.json().get("access_token")
         except Exception as e:
-            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
-    base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
-    hdrs = {"User-Agent": UA}
+            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to the HTML page")
+    reddit_ran_json = False
     if token:
-        hdrs["Authorization"] = f"bearer {token}"
-    with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
-        for t in terms:
-            try:
-                r = c.get(
-                    f"{base}/search{'' if token else '.json'}",
-                    params={"q": t, "limit": 10, "sort": "new", "t": "month"},
-                    follow_redirects=True,
-                )
-                if r.status_code == 429:
-                    eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
-                    break
-                r.raise_for_status()
-                for ch in r.json().get("data", {}).get("children", []):
-                    dd = ch.get("data", {})
-                    title = (dd.get("title") or "").strip()
-                    txt = re.sub(r"\s+", " ", f"{title} {dd.get('selftext', '')}").strip()
-                    url = f"https://reddit.com{dd.get('permalink', '')}"
-                    if len(txt) < 60 or (dpat and not dpat.search(txt)) or url in seen:
-                        continue
-                    cands.append({
-                        "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
-                        "title": title or txt[:80], "url": url,
-                        "date": datetime.fromtimestamp(dd.get("created_utc", 0), timezone.utc).strftime("%Y-%m-%d"),
-                        "points": dd.get("score") or 0, "excerpt": txt[:400],
-                    })
-            except Exception as e:
-                eprint(f"  reddit '{t}': {type(e).__name__}")
+        hdrs = {"User-Agent": UA, "Authorization": f"bearer {token}"}
+        with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
+            for t in terms:
+                try:
+                    r = c.get(
+                        "https://oauth.reddit.com/search",
+                        params={"q": t, "limit": 10, "sort": "new", "t": "month"},
+                        follow_redirects=True,
+                    )
+                    if r.status_code == 429:
+                        eprint("  reddit rate-limited; skipping remaining terms this run")
+                        break
+                    r.raise_for_status()
+                    reddit_ran_json = True
+                    for ch in r.json().get("data", {}).get("children", []):
+                        dd = ch.get("data", {})
+                        title = (dd.get("title") or "").strip()
+                        txt = re.sub(r"\s+", " ", f"{title} {dd.get('selftext', '')}").strip()
+                        url = f"https://reddit.com{dd.get('permalink', '')}"
+                        when = datetime.fromtimestamp(
+                            dd.get("created_utc", 0), timezone.utc).strftime("%Y-%m-%d")
+                        if url in seen:
+                            continue
+                        if len(txt) < 60 or (dpat and not dpat.search(txt)):
+                            keep_chatter(f"reddit:r/{dd.get('subreddit', '?')}", txt, url, when,
+                                         dd.get("score") or 0, author=dd.get("author") or "")
+                            continue
+                        if url in proposed:
+                            continue
+                        proposed.add(url)
+                        cands.append({
+                            "source": f"reddit:r/{dd.get('subreddit', '?')}", "term": t,
+                            "title": title or txt[:80], "url": url,
+                            "date": when,
+                            "points": dd.get("score") or 0, "excerpt": txt[:400],
+                        })
+                except Exception as e:
+                    eprint(f"  reddit '{t}': {type(e).__name__}")
+    if not reddit_ran_json:
+        eprint("  reddit: no OAuth token; reading the old.reddit.com HTML search page "
+               "(brittle — set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the API)")
+        _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat,
+                             seen=seen, proposed=proposed)
+
+    # --- X lists (Developer API v2), newest first: member posts plus the
+    # external articles they link. Gated twice: either env var missing skips the
+    # channel with a one-line notice and every other channel runs unchanged.
+    tok = os.environ.get("X_API_BEARER_TOKEN")
+    list_ids = [s.strip() for s in (os.environ.get("X_LIST_IDS") or "").split(",") if s.strip()]
+    if not tok or not list_ids:
+        miss = ", ".join(n for n, v in (("X_API_BEARER_TOKEN", tok), ("X_LIST_IDS", list_ids)) if not v)
+        eprint(f"  x lists skipped: {miss} not set (see .env.example)")
+    else:
+        since = datetime.now(timezone.utc) - timedelta(days=X_WINDOW_DAYS)
+        with httpx.Client(headers={"Authorization": f"Bearer {tok}", "User-Agent": UA},
+                          timeout=TIMEOUT) as c:
+            x_posts = x_arts = x_below = 0
+            for lid in list_ids:
+                lname = ""
+                try:  # label only; the timeline call reports its own failures
+                    lr = c.get(f"https://api.x.com/2/lists/{lid}",
+                               params={"list.fields": "name"})
+                    lr.raise_for_status()
+                    lj = lr.json()
+                    lerr = (lj.get("errors") or [{}])[0]
+                    if not lj.get("data") and lerr.get("detail"):
+                        eprint(f"  x list {lid}: {lerr['detail']}")
+                    else:
+                        lname = (lj.get("data") or {}).get("name") or ""
+                except Exception:
+                    pass
+                src = f"x:{slugify(lname)[:30]}" if lname else f"x:list-{lid}"
+                try:
+                    # NOTE: the current API takes post.fields (not tweet.fields),
+                    # pagination via pagination_token, and has NO start_time —
+                    # the 3-day window is filtered client-side off created_at.
+                    params: dict[str, Any] = {
+                        "max_results": 100,
+                        "post.fields": "created_at,author_id,text,entities,public_metrics",
+                        "expansions": "author_id", "user.fields": "username,name",
+                    }
+                    users: dict[str, dict] = {}
+                    got = 0
+                    for _page in range(3):  # caps quota burn at ~300 posts/list/run
+                        r = c.get(f"https://api.x.com/2/lists/{lid}/tweets", params=params)
+                        if r.status_code == 429:
+                            eprint("  x: rate-limited; stopping the X channel early")
+                            break
+                        if r.status_code in (401, 403):
+                            eprint(f"  x list {lid}: {r.status_code} — check "
+                                   "X_API_BEARER_TOKEN and that the app tier can read lists")
+                            break
+                        r.raise_for_status()
+                        j = r.json()
+                        jerr = (j.get("errors") or [{}])[0]  # X reports some errors
+                        if not j.get("data") and jerr.get("detail"):  # inside HTTP 200
+                            eprint(f"  x list {lid}: {jerr['detail']}")
+                            break
+                        users.update(
+                            {u["id"]: u for u in (j.get("includes") or {}).get("users", [])})
+                        tweets = j.get("data") or []
+                        got += len(tweets)
+                        older = 0  # newest first: a full page past the window ends it
+                        for tw in tweets:
+                            au = users.get(tw.get("author_id"), {})
+                            handle = au.get("username", "")
+                            turl = f"https://x.com/{handle}/status/{tw.get('id')}"
+                            txt = re.sub(r"\s+", " ", tw.get("text") or "").strip()
+                            try:
+                                cat = datetime.strptime(
+                                    (tw.get("created_at") or "")[:19],
+                                    "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                            except ValueError:
+                                continue
+                            if cat < since:
+                                older += 1
+                                continue
+                            x_posts += 1
+                            dt = (tw.get("created_at") or "")[:10]
+                            m = tw.get("public_metrics") or {}
+                            pts = int(m.get("like_count") or 0) + int(m.get("retweet_count") or 0)
+                            arts = [ue.get("expanded_url") for ue in
+                                    ((tw.get("entities") or {}).get("urls") or [])
+                                    if domain_of(ue.get("expanded_url") or "")
+                                    not in {"t.co", "twitter.com", "x.com"}
+                                    and "/status/" not in (ue.get("expanded_url") or "")]
+                            who = f"{au.get('name') or ''} (@{handle})".strip("( )") or "@?"
+                            # The lens test applies to linked and text-only posts alike.
+                            # It used to gate only the text-only branch, so any post
+                            # carrying a link got proposed whatever it said, and the vault
+                            # drifted toward what the list links rather than what it argues.
+                            on_lens = not dpat or dpat.search(txt)
+                            if arts:
+                                art = next((u for u in arts
+                                            if u not in seen and u not in proposed), None)
+                                if art is None or not on_lens:
+                                    # Every link already taken, or off-lens: still evidence
+                                    # of what the list is passing around this week.
+                                    x_below += 1
+                                    keep_chatter(src, txt, turl, dt, pts, author=who,
+                                                 handle=handle, links=arts,
+                                                 reason="link-seen" if on_lens else "off-lens")
+                                    continue
+                                x_arts += 1
+                                proposed.add(art)
+                                cands.append({
+                                    "source": src, "term": "", "title": txt[:80],
+                                    "url": art, "date": dt, "points": pts,
+                                    "thread": turl, "excerpt": f"@{handle}: {txt[:300]}",
+                                })
+                            else:
+                                if len(txt) < 40 or not on_lens:
+                                    x_below += 1
+                                    keep_chatter(src, txt, turl, dt, pts, author=who,
+                                                 handle=handle)
+                                    continue
+                                if turl in seen or turl in proposed:
+                                    continue
+                                proposed.add(turl)
+                                cands.append({
+                                    "source": src, "term": "", "title": txt[:80],
+                                    "url": turl, "date": dt, "points": pts,
+                                    "excerpt": f"{who}: {txt[:400]}",
+                                })
+                        if older == len(tweets) and tweets:
+                            done = True  # whole page outside the window
+                            break
+                        nt = (j.get("meta") or {}).get("next_token")
+                        if not nt or got >= args.x_max:
+                            break
+                        params["pagination_token"] = nt
+                    if got == 0:
+                        eprint(f"  x list {lid}: no posts in the last {X_WINDOW_DAYS} days")
+                except Exception as e:
+                    eprint(f"  x '{src}': {type(e).__name__}")
+            eprint(f"--- x channel: {len(list_ids)} list(s), {x_posts} posts fetched, "
+                   f"{x_arts} article-linked, {x_below} text-only below lens threshold")
 
     # --- Competitor pages that changed since the last harvest (read-only peek at
     # the diff state; cmd_diff stays the owner of rotating harvest-index.prev.json).
@@ -2382,15 +3052,55 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             pass
 
     cands.sort(key=lambda c: (c["date"], c["points"]), reverse=True)
+    # Anything the limit cuts is not lost: it drops to chatter, where the aggregate
+    # still counts it. Only the proposal list is bounded.
+    for c in cands[args.limit:]:
+        keep_chatter(c["source"], c.get("excerpt") or c["title"], c["url"],
+                     c["date"], c["points"], reason="over-limit")
     cands = cands[: args.limit]
     d["work"].mkdir(parents=True, exist_ok=True)
-    seen |= {c.get("seen_key") or c["url"] for c in cands}
+    # Only competitor seen_keys persist here; accepted URLs live in wiki-accepted.json,
+    # written by wiki-inbox. See the seen-set note at the top of this function.
     cand_path.write_text(json.dumps(
-        {"generated": now_iso(), "candidates": cands, "seen": sorted(seen)},
+        {"generated": now_iso(), "candidates": cands,
+         "seen": sorted(k for k in seen if "#" in k)},
         indent=2, ensure_ascii=False,
     ))
 
+    chatter_written = 0
+    if chatter:
+        d["chatter"].mkdir(parents=True, exist_ok=True)
+        cf = d["chatter"] / f"{today()}.jsonl"
+        # Same-day re-runs append; the aggregator dedupes on url.
+        with cf.open("a", encoding="utf-8") as fh:
+            for rec in chatter:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        chatter_written = len(chatter)
+        eprint(f"--- chatter: {chatter_written} below-bar item(s) kept in "
+               f"{cf.relative_to(paths.root) if cf.is_relative_to(paths.root) else cf}")
+
     lines = [f"# Wiki sweep candidates — {f.company} — {today()}", ""]
+    tail = blocked_tail(paths)
+    if tail:
+        lines.append(tail)
+        lines.append("")
+    if not reddit_ran_json:
+        lines.append(
+            "Reddit rows this run came from the old.reddit.com HTML page, not the API. That "
+            "route is brittle and carries no vote scores (every Reddit row shows 0 pts). Set "
+            "REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET (free) to read the API instead."
+        )
+        lines.append("")
+    if chatter_written:
+        by_ch: dict[str, int] = {}
+        for rec in chatter:
+            by_ch[rec["channel"]] = by_ch.get(rec["channel"], 0) + 1
+        lines.append(
+            f"{chatter_written} below-bar item(s) kept as chatter "
+            + ", ".join(f"{k} {v}" for k, v in sorted(by_ch.items(), key=lambda kv: -kv[1])[:6])
+            + ". Read them only through `gtm.py wiki-signals`, never file by file."
+        )
+        lines.append("")
     if not cands:
         lines.append(
             "No new candidates: either the channels are quiet for the lens terms, or everything "
@@ -2465,6 +3175,20 @@ def cmd_wiki_inbox(args, paths: Paths) -> None:
         target.write_text(fm + note + "\n" + body, encoding="utf-8")
         written.append(str(target.relative_to(paths.root)))
 
+    # Materializing a candidate is the moment it counts as accepted, and the only
+    # thing that should stop a future sweep re-proposing it. wiki-sweep seeds its
+    # seen set from here plus existing source pages, and from nothing else.
+    accepted: set[str] = set()
+    if d["accepted"].exists():
+        try:
+            accepted = set(json.loads(d["accepted"].read_text()).get("accepted", []))
+        except json.JSONDecodeError:
+            accepted = set()
+    accepted |= {s["url"] for s in selected}
+    d["work"].mkdir(parents=True, exist_ok=True)
+    d["accepted"].write_text(json.dumps(
+        {"updated": now_iso(), "accepted": sorted(accepted)}, indent=2, ensure_ascii=False))
+
     print(f"wrote {len(written)} file(s) to raw/inbox/:")
     for w in written:
         print(f"  + {w}")
@@ -2506,16 +3230,282 @@ def _wiki_page_meta(path: Path) -> dict:
     return fm
 
 
-def cmd_wiki_digest(args, paths: Paths) -> None:
-    """Assemble the last N days of vault activity into a bounded bundle for the
-    skill's interactive digest phase (Phase 6). Deterministic: reads log.md and
-    page frontmatter only (never raw/), no API calls, no wiki-page writes."""
+# ---------------------------------------------------------------- chatter aggregation
+#
+# The wide end of the sweep funnel: hundreds of short posts per run, none of them
+# worth its own source page, all of them together worth more than any single
+# long-form article for reading which way a market is moving. Kept on disk by
+# wiki-sweep, counted here, and never read into a model context post by post.
+
+# Ordinary English that dominates any word count. The domain half (GENERIC_TECH,
+# defined above for the competitor work) is reused rather than duplicated.
+CHATTER_STOP = {
+    "able", "about", "above", "actually", "add", "added", "adding", "after", "again",
+    "against", "ago", "all", "almost", "already", "also", "although", "always", "another",
+    "answer", "any", "anyone", "anything", "are", "aren", "around", "ask", "asked",
+    "away", "back", "bad", "based", "because", "become", "been", "before", "behind",
+    "being", "believe", "below", "best", "better", "between", "big", "bit", "both",
+    "bring", "but", "buy", "call", "called", "came", "can", "cant", "case", "change",
+    "check", "come", "comes", "coming", "completely", "could", "couldn", "current",
+    "currently", "day", "days", "did", "didn", "different", "does", "doesn", "doing",
+    "don", "done", "down", "each", "early", "easier", "easy", "else", "end", "enough",
+    "entire", "especially", "even", "ever", "every", "everyone", "everything", "exactly",
+    "example", "far", "fast", "feel", "few", "find", "first", "free", "from", "full",
+    "get", "gets", "getting", "give", "given", "goes", "going", "gone", "gonna", "good",
+    "got", "great", "guess", "had", "half", "happen", "happens", "hard", "has", "have",
+    "haven", "having", "help", "her", "here", "hers", "him", "his", "how", "however",
+    "http", "https", "huge", "idea", "instead", "into", "isn", "issue", "its", "itself",
+    "just", "keep", "kind", "know", "large", "last", "later", "least", "less", "let",
+    "level", "like", "likely", "line", "little", "live", "long", "longer", "look",
+    "looking", "looks", "lot", "love", "made", "main", "make", "makes", "making",
+    "many", "may", "maybe", "mean", "means", "might", "mind", "more", "most", "move",
+    "much", "must", "name", "need", "needed", "needs", "never", "next", "nice", "not",
+    "nothing", "now", "off", "often", "old", "once", "one", "only", "open", "order",
+    "other", "our", "out", "over", "own", "part", "people", "per", "person", "place",
+    "plus", "point", "possible", "post", "pretty", "probably", "problem", "put",
+    "quite", "quot", "read", "reading", "ready", "real", "really", "reason", "release",
+    "released", "right", "run", "running", "runs", "said", "same", "saw", "say",
+    "saying", "says", "see", "seeing", "seem", "seems", "seen", "sense", "set",
+    "share", "she", "short", "should", "show", "shows", "side", "similar", "simple",
+    "simply", "since", "single", "small", "some", "someone", "something", "sometimes",
+    "soon", "sort", "start", "started", "starting", "still", "stop", "stuff", "such",
+    "super", "sure", "take", "takes", "taking", "talk", "team", "tell", "than", "thank",
+    "thanks", "that", "their", "them", "then", "there", "these", "they", "thing",
+    "things", "think", "this", "those", "though", "thought", "three", "through",
+    "time", "times", "today", "together", "told", "too", "took", "top", "totally",
+    "true", "try", "trying", "turn", "two", "under", "understand", "until", "upon",
+    "use", "used", "uses", "using", "usually", "value", "version", "very", "via",
+    "view", "want", "wanted", "was", "watch", "way", "ways", "week", "well", "went",
+    "were", "what", "when", "where", "whether", "which", "while", "who", "whole",
+    "why", "will", "with", "within", "without", "won", "wonder", "word", "words",
+    "would", "wrong", "yeah", "year", "years", "yes", "yet", "you", "your", "youre",
+    "amp", "gpt", "http", "www",
+    # generic dev-talk verbs: real words, no signal in them on their own
+    "build", "building", "builds", "built", "new", "work", "worked", "working",
+    "works", "write", "writes", "writing", "written", "ship", "shipped", "shipping",
+    "asks", "asking", "bigger", "cheaper", "faster", "harder", "herself", "himself",
+    "myself", "ourselves", "slower", "smaller", "themselves", "thinking", "yourself",
+}
+
+# Function words. A two-word phrase containing one of these is grammar, not signal:
+# without this, "and the" and "for the" top the phrase table every run.
+CHATTER_GLUE = {
+    "a", "about", "after", "all", "also", "an", "and", "any", "are", "as", "at",
+    "because", "been", "be", "before", "between", "both", "but", "by", "can",
+    "did", "do", "does", "during", "each", "either", "even", "ever", "every",
+    "for", "from", "had", "has", "have", "he", "her", "his", "how", "i", "if",
+    "in", "into", "is", "it", "its", "just", "like", "me", "more", "most", "much",
+    "my", "neither", "no", "nor", "not", "now", "of", "on", "onto", "only", "or",
+    "other", "our", "out", "over", "own", "per", "rather", "same", "she", "since",
+    "so", "some", "such", "than", "that", "the", "their", "them", "then", "there",
+    "these", "they", "this", "those", "through", "to", "too", "under", "until",
+    "up", "upon", "very", "via", "was", "we", "were", "what", "when", "where",
+    "whether", "which", "while", "who", "will", "with", "within", "without",
+    "would", "you", "your",
+}
+
+# Link shorteners and the platforms' own media hosts. They appear in almost every
+# post and carry no meaning; left in, they top the term table every time.
+CHATTER_URL_HOSTS = ("t.co", "bit.ly", "buff.ly", "lnkd.in", "pic.twitter.com",
+                     "youtu.be", "dlvr.it", "ift.tt", "trib.al", "ow.ly")
+
+
+def _chatter_words(text: str) -> list[str]:
+    """Lowercased word stream with URLs and HTML entities removed. Both matter: X
+    and HN hand us `&#x2F;` and a t.co link in most posts, and left alone those
+    outrank every real term."""
+    t = html.unescape(html.unescape(text or ""))   # twice: some feeds double-escape
+    t = re.sub(r"https?://\S+|\b(?:%s)/\S*" % "|".join(
+        re.escape(h) for h in CHATTER_URL_HOSTS), " ", t, flags=re.I)
+    words = [w.strip(".-") for w in re.split(r"[^a-z0-9+#.-]+", t.lower())]
+    return [w for w in words if w and not w.startswith("#x")]
+
+
+def _ok_gram(w: str) -> bool:
+    return (len(w) > 2 and w not in CHATTER_STOP and w not in GENERIC_TECH
+            and not w.replace(".", "").isdigit())
+
+
+def _chatter_tokens(text: str) -> list[str]:
+    """Unigrams and bigrams worth counting. Bigrams earn their keep here: "context
+    engineering" is a signal, "context" on its own is noise."""
+    words = _chatter_words(text)
+    grams = [w for w in words if _ok_gram(w)]
+    # Bigrams span the pre-stopword stream, so "code review" survives even though
+    # "review" alone would rank as noise. Neither half may be a function word, and
+    # at least one half has to be a term that would stand on its own.
+    for a, b in zip(words, words[1:]):
+        if (a == b or a in CHATTER_GLUE or b in CHATTER_GLUE
+                or len(a) < 3 or len(b) < 3
+                or a.replace(".", "").isdigit() or b.replace(".", "").isdigit()):
+            continue
+        if _ok_gram(a) or _ok_gram(b):
+            grams.append(f"{a} {b}")
+    return grams
+
+
+def load_chatter(chatter_dir: Path, start: date, end: date) -> list[dict]:
+    """Every chatter record whose post date falls in [start, end], deduped on url.
+    A post picked up by two sweeps keeps the higher engagement count."""
+    out: dict[str, dict] = {}
+    if not chatter_dir.is_dir():
+        return []
+    for f in sorted(chatter_dir.glob("*.jsonl")):
+        for ln in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                rec = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            when = _as_date(rec.get("date"))
+            if not when or not (start <= when <= end):
+                continue
+            key = rec.get("url") or f"{rec.get('channel')}:{(rec.get('text') or '')[:80]}"
+            prev = out.get(key)
+            if prev is None or (rec.get("points") or 0) > (prev.get("points") or 0):
+                out[key] = rec
+    return list(out.values())
+
+
+def aggregate_chatter(recs: list[dict], top: int = 15) -> dict:
+    """Count a pile of short posts into ranked signal.
+
+    Ranks on DISTINCT AUTHORS, not post volume: one account repeating a phrase
+    forty times is one voice, and ranking on raw frequency hands the week's
+    headline to whoever posts most. Post count and engagement ride along as
+    secondary columns. A term only one person used is dropped outright, because
+    that is a person and not a trend.
+
+    Single words and two-word phrases rank in separate tables. Phrases are
+    rarer by construction, so a shared ranking buries every one of them, and
+    "context engineering" is worth more than "context"."""
+    terms: dict[str, dict] = {}
+    voices: dict[str, dict] = {}
+    domains: dict[str, int] = {}
+    for r in recs:
+        who = (r.get("handle") or r.get("author") or "").strip() or "(anon)"
+        v = voices.setdefault(who, {"who": who, "posts": 0, "points": 0,
+                                    "channel": r.get("channel", "")})
+        v["posts"] += 1
+        v["points"] += int(r.get("points") or 0)
+        for dmn in r.get("domains") or []:
+            if dmn and dmn not in CHATTER_URL_HOSTS and not any(x in dmn for x in VENDOR_STOP):
+                domains[dmn] = domains.get(dmn, 0) + 1
+        seen_here: set[str] = set()
+        for g in _chatter_tokens(r.get("text") or ""):
+            if g in seen_here:          # one post counts once per term
+                continue
+            seen_here.add(g)
+            t = terms.setdefault(g, {"term": g, "posts": 0, "authors": set(),
+                                     "points": 0, "examples": []})
+            t["posts"] += 1
+            t["authors"].add(who)
+            t["points"] += int(r.get("points") or 0)
+            t["examples"].append(r)
+
+    all_counts = {k: len(t["authors"]) for k, t in terms.items()}
+
+    def _rank(pred) -> list[dict]:
+        out = [t for t in terms.values() if len(t["authors"]) >= 2 and pred(t["term"])]
+        out.sort(key=lambda t: (-len(t["authors"]), -t["posts"], t["term"]))
+        return out[:top]
+
+    words = _rank(lambda k: " " not in k)
+    phrases = _rank(lambda k: " " in k)
+    ranked = words + phrases
+    top_set = {t["term"] for t in ranked}
+
+    # Co-occurrence across the ranked terms only: which two ideas the same people
+    # keep putting into one post.
+    pairs: dict[tuple[str, str], int] = {}
+    for r in recs:
+        present = sorted(set(_chatter_tokens(r.get("text") or "")) & top_set)
+        for i, a in enumerate(present):
+            for b in present[i + 1:]:
+                if a in b or b in a:    # "agent" inside "agent harness" is not a pair
+                    continue
+                pairs[(a, b)] = pairs.get((a, b), 0) + 1
+
+    for t in ranked:
+        t["authors"] = sorted(t["authors"])
+        t["examples"] = sorted(t["examples"], key=lambda r: -(r.get("points") or 0))[:3]
+
+    return {
+        "n": len(recs),
+        "words": words,
+        "phrases": phrases,
+        "terms": ranked,
+        "all_counts": all_counts,
+        "voices": sorted(voices.values(), key=lambda v: (-v["posts"], -v["points"]))[:15],
+        "loudest": sorted(voices.values(), key=lambda v: (-v["points"], -v["posts"]))[:10],
+        "domains": sorted(domains.items(), key=lambda kv: (-kv[1], kv[0]))[:15],
+        "pairs": sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0]))[:12],
+        "channels": sorted({str(r.get("channel") or "?") for r in recs}),
+    }
+
+
+def chatter_movement(cur: list[dict], prev: dict, comparable: bool) -> list[dict]:
+    """Classify one of this window's term tables against the previous window of
+    the same length. This is the only honest source of a direction claim: one
+    window's counts say what got discussed, never whether it is rising.
+
+    When the prior window is too thin to compare (`comparable` False) every row
+    reads `?`. A near-empty baseline makes everything look new, which is the
+    most convincing wrong answer this whole command can produce."""
+    prior = prev.get("all_counts") or {}
+    out = []
+    for t in cur:
+        was, now = prior.get(t["term"], 0), len(t["authors"])
+        if not comparable:
+            state = "?"
+        elif was == 0:
+            state = "new"
+        elif now >= was * 2:
+            state = "rising"
+        elif now * 2 <= was:
+            state = "falling"
+        else:
+            state = "steady"
+        out.append({**t, "prior_authors": was, "state": state})
+    return out
+
+
+def chatter_gone(cur: dict, prev: dict, comparable: bool, limit: int = 8) -> list[dict]:
+    """Terms the prior window ranked and this one does not. Only meaningful when
+    the two windows are comparable in size."""
+    if not comparable:
+        return []
+    here = {t["term"] for t in cur.get("terms", [])}
+    return [{"term": g["term"], "prior_authors": len(g["authors"])}
+            for g in prev.get("terms", []) if g["term"] not in here][:limit]
+
+
+def cmd_wiki_signals(args, paths: Paths) -> None:
+    """Assemble the last N days of market signal into one bounded bundle for the
+    skill's signal-report phase: the aggregated chatter, the vault's own activity,
+    and the previous report's signal table so the delta can be computed rather
+    than recalled. Deterministic: reads log.md, page frontmatter and
+    work/chatter/*.jsonl only (never raw/), no API calls, no wiki-page writes."""
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
     paths.ensure()
     d = wiki_dirs(paths)
     if not d["root"].is_dir():
         die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+
+    if getattr(args, "promote", False):
+        # Deterministic promotion, so the skill cannot forget it: the newest dated
+        # report becomes the one at the vault root that everything else reads.
+        dated = sorted(d["signals"].glob("*.md")) if d["signals"].is_dir() else []
+        if not dated:
+            die(f"nothing to promote — no dated report in {d['signals']}")
+        newest = dated[-1]
+        target = d["root"] / "signal-report.md"
+        target.write_text(newest.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"promoted {newest.relative_to(d['root'])} -> {target.relative_to(d['root'])}")
+        return
 
     m = re.fullmatch(r"(\d+)d", str(args.since or "").strip())
     if m:
@@ -2526,6 +3516,9 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
         except ValueError:
             die(f"--since must be Nd (e.g. 7d) or an ISO date, got {args.since!r}")
     end = date.today()
+    span = max((end - start).days, 1)
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end - timedelta(days=span - 1)
 
     # ---- log.md events inside the window
     log_events: list[dict] = []
@@ -2549,7 +3542,7 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
     open_total = 0
     themes: dict[str, dict] = {}
     contradictions: list[dict] = []
-    digests_seen: list[tuple[str, str]] = []
+    reports_seen: list[tuple[str, str]] = []
 
     skip_dirs = {"raw", "work", ".obsidian"}
     for page in sorted(d["root"].rglob("*.md")):
@@ -2561,8 +3554,9 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
         c, u = _as_date(meta.get("created")), _as_date(meta.get("updated"))
         entry = {"rel": rel, "type": ptype, "title": meta["_title"],
                  "created": c, "updated": u, "meta": meta}
-        if ptype == "digest":  # a digest never digests itself
-            digests_seen.append((str(meta.get("created") or ""), rel))
+        if ptype == "signal-report":  # a report never reports on itself
+            if rel != "signal-report.md":   # the promoted copy is not a second report
+                reports_seen.append((str(meta.get("created") or ""), rel))
             continue
         if c and start <= c <= end:
             created_in.append(entry)
@@ -2602,14 +3596,141 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
         for slug in linked & set(themes):
             themes[slug]["refs"] += 1
 
+    # ---- chatter: the wide end of the funnel, counted rather than read
+    cur_chat = aggregate_chatter(load_chatter(d["chatter"], start, end))
+    prev_chat = aggregate_chatter(load_chatter(d["chatter"], prev_start, prev_end))
+    # A baseline far smaller than the current window makes every term look new.
+    # Sweeps started at different dates, so this is the common case early on.
+    comparable = prev_chat["n"] >= max(20, cur_chat["n"] // 4)
+    moved_words = chatter_movement(cur_chat["words"], prev_chat, comparable)
+    moved_phrases = chatter_movement(cur_chat["phrases"], prev_chat, comparable)
+    gone = chatter_gone(cur_chat, prev_chat, comparable)
+
     # ---- the bounded bundle: the ONLY thing that should reach a model context
     lines = [
-        f"# Wiki digest bundle — {f.company} — {start.isoformat()}..{end.isoformat()}",
+        f"# Wiki signal bundle — {f.company} — {start.isoformat()}..{end.isoformat()}",
         "",
-        "Deterministic collection from log.md + page frontmatter (never raw/).",
-        "Draft digests/<today>.md from this per wiki-schema.md's digest template (Phase 6).",
+        f"Prior window for every delta below: {prev_start.isoformat()}..{prev_end.isoformat()}.",
+        "Deterministic collection from work/chatter/*.jsonl, log.md and page",
+        "frontmatter (never raw/). Draft signals/<today>.md from this per",
+        "wiki-schema.md's signal-report template, then promote it with --promote.",
         "",
     ]
+
+    lstat = lens_status(d, f.last_reviewed)
+    lnotice = lens_notice(lstat)
+    if lnotice:
+        # Everything below was collected through the lens. If the lens is wrong, the
+        # collection is skewed and the report has to say so rather than read a trend
+        # out of it. This line belongs in the report's `## Check these`.
+        lines.append("## Interest lens")
+        lines.append("")
+        for ln in lnotice:
+            lines.append(f"**{ln}**" if ln is lnotice[0] else ln)
+        lines.append("")
+        lines.append("Carry this into the report's `## Check these` section and treat every")
+        lines.append("ranking below as provisional until the lens is refreshed.")
+        lines.append("")
+
+    lines += [
+        "# Part 1 — chatter aggregate",
+        "",
+    ]
+
+    if not cur_chat["n"]:
+        lines += [
+            f"**No chatter retained in this window** (previous window: {prev_chat['n']} posts).",
+            "Report the emptiness as a finding. Either no sweep ran, or the channels were",
+            "quiet: say which, and do not manufacture a trend from the vault side alone.",
+            "",
+        ]
+    else:
+        lines.append(f"{cur_chat['n']} posts from {len(cur_chat['channels'])} channel(s)"
+                     f" ({', '.join(cur_chat['channels'])});"
+                     f" prior window {prev_chat['n']} posts.")
+        lines.append("")
+        if not comparable:
+            lines.append("")
+            lines.append(f"**Movement is not computable this run.** The prior window holds"
+                         f" {prev_chat['n']} post(s) against this window's {cur_chat['n']},")
+            lines.append("too thin a baseline to compare, so every movement column reads `?`.")
+            lines.append("Report this window's counts as a standing picture and make no")
+            lines.append("direction claim from the chatter side.")
+        lines.append("")
+
+        def _term_table(head: str, rows: list[dict]) -> None:
+            lines.append(f"## {head} (ranked by DISTINCT AUTHORS, not post count)")
+            lines.append("")
+            if not rows:
+                lines.append("(none reached two distinct authors)")
+                lines.append("")
+                return
+            lines.append("| term | authors | prior | posts | engagement | movement |")
+            lines.append("|---|---|---|---|---|---|")
+            for t in rows:
+                lines.append(f"| {t['term']} | {len(t['authors'])} | {t['prior_authors']}"
+                             f" | {t['posts']} | {t.get('points', 0)} | {t['state']} |")
+            lines.append("")
+
+        _term_table("Top phrases", moved_phrases)
+        _term_table("Top single words", moved_words)
+
+        lines.append("A term needs two distinct authors to appear at all. Only `new` and")
+        lines.append("`rising` rows can carry a direction claim, and one window of movement")
+        lines.append("is sampling noise until a second window agrees.")
+        lines.append("")
+
+        lines.append("## Ranked last window, absent this one")
+        if gone:
+            for g in gone:
+                lines.append(f"- {g['term']} (was {g['prior_authors']} author(s))")
+        else:
+            lines.append("- none, or the two windows are not comparable")
+        lines.append("")
+
+        lines.append("## Exemplars (up to 3 per term, highest engagement first)")
+        for t in moved_phrases[:10] + moved_words[:10]:
+            if not t.get("examples"):
+                continue
+            lines.append(f"### {t['term']} ({t['state']})")
+            for r in t["examples"]:
+                who = r.get("handle") or r.get("author") or "(anon)"
+                txt = " ".join(html.unescape(r.get("text") or "").split())[:280]
+                lines.append(f"- {who} ({r.get('channel')}, {r.get('date')},"
+                             f" {r.get('points', 0)} pts): {txt}")
+                if r.get("url"):
+                    lines.append(f"  {r['url']}")
+            lines.append("")
+
+        lines.append("## Voices by volume")
+        for v in cur_chat["voices"]:
+            lines.append(f"- {v['who']} ({v['channel']}): {v['posts']} post(s),"
+                         f" {v['points']} engagement")
+        lines.append("")
+        lines.append("## Voices by engagement")
+        for v in cur_chat["loudest"]:
+            lines.append(f"- {v['who']} ({v['channel']}): {v['points']} engagement"
+                         f" across {v['posts']} post(s)")
+        lines.append("")
+
+        lines.append("## Domains linked from chatter")
+        if cur_chat["domains"]:
+            for dmn, n in cur_chat["domains"]:
+                lines.append(f"- {dmn}: {n}")
+        else:
+            lines.append("- none (or every link pointed at a platform on the vendor stoplist)")
+        lines.append("")
+
+        lines.append("## Terms that co-occur")
+        if cur_chat["pairs"]:
+            for (a, b), n in cur_chat["pairs"]:
+                lines.append(f"- {a} + {b}: {n} post(s)")
+        else:
+            lines.append("- no top term appeared alongside another in the same post")
+        lines.append("")
+
+    lines.append("# Part 2 — vault activity")
+    lines.append("")
 
     def _page_line(e: dict) -> str:
         extra = ""
@@ -2622,8 +3743,10 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
 
     if not (log_events or created_in or updated_in or contradictions
             or questions_new_open or questions_resolved):
-        lines.append("**No vault activity in this window.** Report that in one line and stop:")
-        lines.append("an empty window is a finding; a manufactured digest is worse than none.")
+        lines.append("**No vault activity in this window.** Nobody ingested a source, opened a")
+        lines.append("question or recorded a contradiction. Say so in one line. If Part 1 is")
+        lines.append("also empty, write the one-line report and stop: an empty window is a")
+        lines.append("finding, and a manufactured signal is worse than none.")
         lines.append("")
     else:
         lines.append(f"## Log events in window ({len(log_events)})")
@@ -2688,20 +3811,41 @@ def cmd_wiki_digest(args, paths: Paths) -> None:
             lines.append("- no theme page touched in this window")
         lines.append("")
 
-    lines.append("## Digest history")
-    if digests_seen:
-        newest = max(digests_seen)
-        lines.append(f"- newest digest: {newest[1]} (created {newest[0]});"
-                     f" {len(digests_seen)} total in digests/")
+    lines.append("# Part 3 — the previous report, for the delta")
+    lines.append("")
+    if reports_seen:
+        newest = max(reports_seen)
+        prior_raw = (d["root"] / newest[1]).read_text(encoding="utf-8", errors="replace")
+        lines.append(f"Newest report: {newest[1]} (created {newest[0]});"
+                     f" {len(reports_seen)} total in signals/.")
+        lines.append("")
+        lines.append("Its signal table, verbatim. Every `since_last:` value in the new report")
+        lines.append("is computed against these rows by ID, never from memory. An ID that is")
+        lines.append("here and absent from the new table is `dropped`, and the report says why.")
+        lines.append("")
+        block = ""
+        if prior_raw.startswith("---"):
+            fm_end = prior_raw.find("\n---", 3)
+            if fm_end != -1:
+                block = prior_raw[3:fm_end].strip("\n")
+        if block:
+            lines.append("```yaml")
+            lines.append(block)
+            lines.append("```")
+        else:
+            lines.append(f"- {newest[1]} carries no parseable frontmatter; its signal table")
+            lines.append("  cannot be compared mechanically. Fix that page before writing.")
     else:
-        lines.append("- no prior digest found in digests/ — this would be the first")
+        lines.append("No prior report in signals/ — this is the first, so there is no delta.")
+        lines.append("Say that plainly in `## What changed` rather than inventing a baseline.")
+    lines.append("")
 
     bundle = "\n".join(lines) + "\n"
     print(bundle, end="")
     d["work"].mkdir(parents=True, exist_ok=True)
-    (d["work"] / "digest-bundle.md").write_text(bundle, encoding="utf-8")
+    (d["work"] / "signal-bundle.md").write_text(bundle, encoding="utf-8")
     eprint(f"--- bundle to context: ~{est_tokens(bundle):,} tokens"
-           " (also written to work/digest-bundle.md)")
+           " (also written to work/signal-bundle.md)")
 
 
 def parse_frontmatter(raw: str) -> tuple[dict, str, str]:
@@ -2761,11 +3905,11 @@ def h1_title(body: str) -> str:
 
 
 WIKI_CATEGORIES = ["sources", "people", "companies", "themes", "concepts",
-                    "analyses", "questions", "digests"]
+                    "analyses", "questions", "signals"]
 WIKI_CATEGORY_HEADS = {
     "sources": "Sources", "people": "People", "companies": "Companies",
     "themes": "Themes", "concepts": "Concepts", "analyses": "Analyses",
-    "questions": "Questions", "digests": "Digests",
+    "questions": "Questions", "signals": "Signal reports",
 }
 
 
@@ -2811,9 +3955,14 @@ def render_index_line(category: str, e: dict) -> tuple[str, str]:
         else:
             line = f"- [[{slug}]]: open since {created}; {title}"
         return str(created), line
-    if category == "digests":
+    if category == "signals":
         period = fm.get("period", "")
-        return str(fm.get("created", "")), f"- [[{slug}]]: window {period}"
+        sigs = fm.get("signals") or []
+        heads = ", ".join(str(x.get("label") or x.get("id") or "?")
+                          for x in sigs[:3] if isinstance(x, dict))
+        tail = f"; {heads}" if heads else ""
+        return str(fm.get("created", "")), \
+            f"- [[{slug}]]: window {period}, {len(sigs)} signal(s){tail}"
     return "", f"- [[{slug}]]"
 
 
@@ -2919,6 +4068,641 @@ def cmd_wiki_find(args, paths: Paths) -> None:
         print(f"[{cat}] score {score}  {line}")
 
 
+# ---------------------------------------------------------------- site-audit (website <-> specs)
+#
+# The reconciliation problem website-builder has to solve: the website is the truth about what
+# exists, the two specification documents are the truth about what was intended, and the user
+# edits the website directly. Running a model over the whole tree to find out what moved is
+# exactly the kind of bulk reading this file exists to prevent.
+#
+# So the comparison is mechanical. This command extracts the facts the specs actually assert --
+# routes, design tokens, fonts, per-page section order, the strings the specs quote, and a hash
+# per file -- into research/<slug>/website/site-manifest.json, and classifies every delta since
+# the last run into four buckets:
+#
+#   material   the specs are now wrong about something structural. Argue it with the user.
+#   editorial  a spec-quoted string changed by about a typo's worth. Patch the spec verbatim.
+#   intent     a comment marker moved. Never visitor-visible, and never adopted without argument.
+#   cosmetic   everything else. The model never reads it.
+#
+# A run where the user fixed six typos and reworded a paragraph therefore costs no model reading
+# at all, which is the whole point.
+
+SA_SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".turbo", ".vercel", "coverage"}
+SA_HASH_EXT = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", ".scss",
+    ".mdoc", ".md", ".mdx", ".yaml", ".yml", ".json", ".svg",
+}
+SA_HASH_ALWAYS = {"package.json", "next.config.mjs", "next.config.ts", "next.config.js",
+                  "postcss.config.mjs", "keystatic.config.ts", "components.json", "tsconfig.json"}
+# Attribute names a site design specification quotes verbatim. Everything else in a block is
+# still captured, but these are the ones whose drift makes the spec factually wrong.
+SA_SPEC_BOUND = {
+    "title", "titleaccent", "intro", "definition", "question", "text", "heading",
+    "label", "name", "description", "ctalabel", "ctahref", "href", "note", "eyebrow",
+    "subtitle", "subhead", "kicker", "quote", "attribution",
+}
+SA_EDITORIAL_RATIO = 0.90  # difflib similarity above which a string change is a typo, not a rewrite
+
+# Intent markers. A build records what was chosen and nothing about why, except here: a mount
+# point, a TODO or a NOTE is the only channel through which code carries rationale. Tool
+# pragmas share the syntax and carry none, so they are filtered rather than reported.
+SA_INTENT_TAGS = ("TODO", "FIXME", "NOTE", "HACK", "XXX")
+SA_INTENT_NOISE = re.compile(
+    r"^(eslint|prettier|stylelint|biome|oxlint|ts-|@ts-|jsx-a11y|c8 |istanbul |"
+    r"webpackChunkName|#__PURE__|@jsxImportSource|noinspection)", re.I)
+SA_INTENT_CAP = 40  # beyond this the repo is commenting in volume; report the count, not the list
+SA_INTENT_BLOCK = re.compile(r"\{\s*/\*(.*?)\*/\s*\}", re.S)
+SA_INTENT_LINE = re.compile(
+    r"//\s*(" + "|".join(SA_INTENT_TAGS) + r")\b[:\s]*(.*)", re.I)
+
+
+def _sa_rel(site: Path, p: Path) -> str:
+    return p.relative_to(site.parent).as_posix()
+
+
+def _sa_iter_files(site: Path) -> Iterable[Path]:
+    for p in sorted(site.rglob("*")):
+        if not p.is_file():
+            continue
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        if p.name in SA_HASH_ALWAYS or p.suffix in SA_HASH_EXT:
+            yield p
+
+
+def _sa_hash(p: Path) -> str:
+    return hashlib.sha1(p.read_bytes()).hexdigest()[:12]
+
+
+def _sa_line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
+
+
+def _sa_read(p: Path) -> str:
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def _sa_css_tokens(text: str, rel: str) -> tuple[dict, dict]:
+    """Custom properties from :root and @theme blocks. Tailwind 4 keeps the design tokens in CSS,
+    so this is where the palette, the type ramp and the radius live -- there is no config file."""
+    values: dict[str, dict] = {}
+    aliases: dict[str, dict] = {}
+    for m in re.finditer(r"--([A-Za-z0-9_-]+)\s*:\s*([^;{}]+);", text):
+        name, raw = f"--{m.group(1)}", m.group(2).strip()
+        entry = {"value": raw, "file": rel, "line": _sa_line_of(text, m.start())}
+        if raw.startswith("var("):
+            aliases[name] = entry
+        else:
+            values[name] = entry
+    return values, aliases
+
+
+def _sa_fonts(site: Path) -> list[dict]:
+    fonts: list[dict] = []
+    for p in sorted(site.rglob("*.ts*")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        text = _sa_read(p)
+        if "next/font" not in text and "@font-face" not in text:
+            continue
+        rel = _sa_rel(site, p)
+        for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*[\"']next/font/(\w+)[\"']", text):
+            for fam in m.group(1).split(","):
+                fam = fam.strip().split(" as ")[0].strip()
+                if fam:
+                    fonts.append({"family": fam, "source": f"next/font/{m.group(2)}",
+                                  "file": rel, "line": _sa_line_of(text, m.start())})
+    for p in sorted(site.rglob("*.css")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        text = _sa_read(p)
+        for m in re.finditer(r"@font-face\s*\{[^}]*?font-family\s*:\s*[\"']?([^;\"']+)", text, re.S):
+            fonts.append({"family": m.group(1).strip(), "source": "@font-face",
+                          "file": _sa_rel(site, p), "line": _sa_line_of(text, m.start())})
+    seen, out = set(), []
+    for f in fonts:
+        key = (f["family"], f["source"])
+        if key not in seen:
+            seen.add(key)
+            out.append(f)
+    return out
+
+
+def _sa_attr_strings(raw: str, prefix: str, rel: str, base_line: int, block_text: str) -> list[dict]:
+    """String attributes out of a Markdoc block's attribute text. Handles key="value" and the
+    inline object arrays these blocks use for lists, keyed by index so a reordered list reads as
+    a reorder rather than as every item changing."""
+    out: list[dict] = []
+    for m in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*"((?:[^"\\]|\\.)*)"', raw):
+        key, val = m.group(1), m.group(2).replace('\\"', '"')
+        out.append({"key": f"{prefix}.{key}", "value": val, "file": rel,
+                    "line": base_line + _sa_line_of(raw, m.start()) - 1,
+                    "spec_bound": key.lower() in SA_SPEC_BOUND})
+    for am in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*\[(.*?)\]\s*(?=\n\s*[A-Za-z_]+\s*=|\n?\s*/%\})',
+                          raw, re.S):
+        list_key, body = am.group(1), am.group(2)
+        for idx, om in enumerate(re.finditer(r"\{(.*?)\}", body, re.S)):
+            for pm in re.finditer(r'([A-Za-z_][\w]*)\s*:\s*"((?:[^"\\]|\\.)*)"', om.group(1)):
+                key, val = pm.group(1), pm.group(2).replace('\\"', '"')
+                out.append({
+                    "key": f"{prefix}.{list_key}[{idx}].{key}", "value": val, "file": rel,
+                    "line": base_line + _sa_line_of(raw, am.start() + om.start()) - 1,
+                    "spec_bound": key.lower() in SA_SPEC_BOUND,
+                })
+    return out
+
+
+def _sa_parse_mdoc(text: str, rel: str) -> tuple[dict, list[dict], list[dict]]:
+    """Frontmatter, ordered block tags, and the strings inside them."""
+    fm: dict = {}
+    fm_m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    body_offset = 0
+    if fm_m:
+        try:
+            fm = yaml.safe_load(fm_m.group(1)) or {}
+        except yaml.YAMLError:
+            fm = {}
+        body_offset = fm_m.end()
+    sections: list[dict] = []
+    strings: list[dict] = []
+    counts: dict[str, int] = {}
+    body = text[body_offset:]
+
+    # Blocks and prose headings both structure a page, so they are collected in document order.
+    # A page whose narrative sits in Markdoc prose between two blocks has that prose as part of
+    # its section list; reading only the tags would report the page as half its actual length.
+    found: list[tuple[int, str, str, str]] = []  # (offset, kind, name, attrs)
+    for m in re.finditer(r"\{%\s*(/?)\s*([A-Za-z][\w]*)\b(.*?)(/?)%\}", body, re.S):
+        if m.group(1) == "/":
+            continue  # closing half of a paired tag; the opening half already counted
+        found.append((m.start(), "block", m.group(2), m.group(3)))
+    for m in re.finditer(r"^(#{2,3})\s+(.+?)\s*$", body, re.M):
+        found.append((m.start(), "prose", m.group(2).strip(), ""))
+    found.sort(key=lambda t: t[0])
+
+    for start_off, kind, name, raw in found:
+        start = body_offset + start_off
+        line = _sa_line_of(text, start)
+        label = name if kind == "block" else f"prose:{name}"
+        counts[label] = counts.get(label, 0) + 1
+        occurrence = f"{label}#{counts[label]}" if counts[label] > 1 else label
+        sections.append({"block": name, "kind": kind, "occurrence": occurrence, "line": line})
+        if kind == "block":
+            strings.extend(_sa_attr_strings(raw, occurrence, rel, line, text))
+        else:
+            strings.append({"key": f"{occurrence}.heading", "value": name, "file": rel,
+                            "line": line, "spec_bound": True})
+    for key in ("title",):
+        if isinstance(fm.get(key), str):
+            strings.append({"key": f"frontmatter.{key}", "value": fm[key], "file": rel,
+                            "line": 1, "spec_bound": True})
+    seo = fm.get("seo") if isinstance(fm.get("seo"), dict) else {}
+    for key in ("title", "description"):
+        if isinstance(seo.get(key), str):
+            strings.append({"key": f"seo.{key}", "value": seo[key], "file": rel,
+                            "line": 1, "spec_bound": True})
+    return fm, sections, strings
+
+
+def _sa_parse_jsx_page(text: str, rel: str) -> tuple[list[dict], list[dict]]:
+    """A plain scaffold has no content layer: section order is the order of the capitalised JSX
+    elements in the page, and the quoted strings are the heading and the calls to action."""
+    sections: list[dict] = []
+    strings: list[dict] = []
+    counts: dict[str, int] = {}
+    local = {m.group(1) for m in re.finditer(r"^\s*(?:export\s+)?function\s+([A-Z]\w*)", text, re.M)}
+    for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text):
+        name = m.group(1)
+        if name in local:
+            continue
+        counts[name] = counts.get(name, 0) + 1
+        occurrence = f"{name}#{counts[name]}" if counts[name] > 1 else name
+        sections.append({"block": name, "occurrence": occurrence,
+                         "line": _sa_line_of(text, m.start())})
+    for tag, key in (("h1", "h1"), ("h2", "h2")):
+        for m in re.finditer(rf"<{tag}\b[^>]*>(.*?)</{tag}>", text, re.S):
+            inner = re.sub(r"<[^>]+>", " ", m.group(1))
+            inner = re.sub(r"\{[^{}]*\}", " ", inner)
+            inner = " ".join(inner.split())
+            if inner:
+                strings.append({"key": key, "value": inner, "file": rel,
+                                "line": _sa_line_of(text, m.start()), "spec_bound": key == "h1"})
+    for m in re.finditer(r"(?:title|description)\s*:\s*[\"'](.+?)[\"']", text):
+        strings.append({"key": "metadata", "value": m.group(1), "file": rel,
+                        "line": _sa_line_of(text, m.start()), "spec_bound": True})
+    return sections, strings
+
+
+def _sa_route_for_content(slug: str) -> str:
+    return "/" if slug in ("home", "index") else f"/{slug}"
+
+
+def _sa_route_for_app(p: Path, app_root: Path) -> str | None:
+    parts = []
+    for part in p.relative_to(app_root).parent.parts:
+        if part.startswith("(") and part.endswith(")"):
+            continue
+        if part.startswith("[") or part.startswith("@"):
+            return None  # dynamic or parallel: it renders the content layer, not a fixed route
+        parts.append(part)
+    return "/" + "/".join(parts) if parts else "/"
+
+
+def _sa_settings(site: Path) -> dict:
+    """Site-wide values the specs assert: nav and footer labels, and the brand colours a content
+    layer exposes for editing. These change without any code changing, so hashes never see them."""
+    out: dict = {}
+    for cand in sorted(site.rglob("siteSettings/*.yaml")):
+        if any(part in SA_SKIP_DIRS for part in cand.relative_to(site).parts):
+            continue
+        try:
+            data = yaml.safe_load(_sa_read(cand)) or {}
+        except yaml.YAMLError:
+            continue
+        rel = _sa_rel(site, cand)
+        if isinstance(data.get("brand"), dict):
+            out["brand"] = {k: v for k, v in data["brand"].items() if isinstance(v, (str, int))}
+        header = data.get("header") if isinstance(data.get("header"), dict) else {}
+        if isinstance(header.get("nav"), list):
+            out["nav"] = [f"{i.get('label')} -> {i.get('href')}" for i in header["nav"]
+                          if isinstance(i, dict)]
+        for k in ("ctaLabel", "ctaHref"):
+            if isinstance(header.get(k), str):
+                out[f"header.{k}"] = header[k]
+        footer = data.get("footer") if isinstance(data.get("footer"), dict) else {}
+        cols = footer.get("columns") if isinstance(footer.get("columns"), list) else []
+        labels: list[str] = []
+        for col in cols:
+            if not isinstance(col, dict):
+                continue
+            for link in col.get("links") or []:
+                if isinstance(link, dict):
+                    labels.append(f"{col.get('heading')}/{link.get('label')} -> {link.get('href')}")
+        if labels:
+            out["footer"] = labels
+        out["_file"] = rel
+    return out
+
+
+def _sa_intent(site: Path) -> tuple[list[dict], int]:
+    """JSX block comments and tagged line comments, which are the only place a build carries
+    intent. A marker naming a component is a plan; a marker contradicting a specification is a
+    finding, not a fact to adopt. Returns the markers and how many were dropped by the cap."""
+    found: list[dict] = []
+    for p in _sa_iter_files(site):
+        if p.suffix not in (".tsx", ".jsx"):
+            continue
+        text, rel = _sa_read(p), _sa_rel(site, p)
+        hits: list[tuple[int, str]] = []
+        for m in SA_INTENT_BLOCK.finditer(text):
+            hits.append((_sa_line_of(text, m.start()), m.group(1)))
+        for m in SA_INTENT_LINE.finditer(text):
+            hits.append((_sa_line_of(text, m.start()), f"{m.group(1).upper()}: {m.group(2)}"))
+        for line, raw in hits:
+            body = " ".join(raw.split())
+            if not body or SA_INTENT_NOISE.match(body):
+                continue
+            found.append({"file": rel, "line": line, "text": body[:160]})
+    found.sort(key=lambda x: (x["file"], x["line"]))
+    return found[:SA_INTENT_CAP], max(0, len(found) - SA_INTENT_CAP)
+
+
+def _sa_deps(site: Path) -> dict:
+    pkg = site / "package.json"
+    if not pkg.exists():
+        return {}
+    try:
+        data = json.loads(_sa_read(pkg))
+    except json.JSONDecodeError:
+        return {}
+    deps = {}
+    for key in ("dependencies", "devDependencies"):
+        deps.update(data.get(key) or {})
+    return deps
+
+
+def _sa_build_manifest(root: Path, site: Path) -> dict:
+    warnings: list[str] = []
+    src = site / "src" if (site / "src").is_dir() else site
+
+    tokens: dict[str, dict] = {}
+    aliases: dict[str, dict] = {}
+    for css in sorted(src.rglob("*.css")):
+        if any(part in SA_SKIP_DIRS for part in css.relative_to(site).parts):
+            continue
+        if css.name.endswith(".module.css"):
+            continue
+        v, a = _sa_css_tokens(_sa_read(css), _sa_rel(site, css))
+        tokens.update(v)
+        aliases.update(a)
+    if not tokens:
+        warnings.append("no CSS custom properties found: the spec's colour section cannot be "
+                        "reconciled mechanically")
+
+    routes: list[dict] = []
+    sections: dict[str, list] = {}
+    strings: dict[str, list] = {}
+
+    content_pages = sorted((site / "content" / "pages").glob("*/index.mdoc"))
+    mode = "content" if content_pages else "jsx"
+    for page in content_pages:
+        slug = page.parent.name
+        route = _sa_route_for_content(slug)
+        rel = _sa_rel(site, page)
+        _, secs, strs = _sa_parse_mdoc(_sa_read(page), rel)
+        routes.append({"route": route, "source": rel, "kind": "content"})
+        sections[route] = secs
+        strings[route] = strs
+        if not secs:
+            warnings.append(f"{rel}: no blocks parsed; section order unknown for {route}")
+
+    app_root = next((c for c in (src / "app", site / "app") if c.is_dir()), None)
+    if app_root:
+        for page in sorted(app_root.rglob("page.tsx")) + sorted(app_root.rglob("page.jsx")):
+            if any(part in SA_SKIP_DIRS for part in page.relative_to(site).parts):
+                continue
+            route = _sa_route_for_app(page, app_root)
+            if route is None or route.startswith("/keystatic"):
+                continue
+            rel = _sa_rel(site, page)
+            if any(r["route"] == route for r in routes):
+                continue
+            routes.append({"route": route, "source": rel, "kind": "app"})
+            if mode == "jsx" or route not in sections:
+                secs, strs = _sa_parse_jsx_page(_sa_read(page), rel)
+                sections[route] = secs
+                strings[route] = strs
+    else:
+        warnings.append("no app/ directory found: routes may be incomplete")
+
+    blocks: list[dict] = []
+    for holder in ("blocks", "components"):
+        base = src / holder
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*.tsx")):
+            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+                continue
+            name = p.parent.name if p.stem in ("index", "Index") else p.stem
+            blocks.append({"name": name, "file": _sa_rel(site, p), "kind": holder})
+
+    hashes = {_sa_rel(site, p): _sa_hash(p) for p in _sa_iter_files(site)}
+    deps = _sa_deps(site)
+    intent, intent_over = _sa_intent(site)
+    if intent_over:
+        warnings.append(f"{intent_over} intent markers beyond the first {SA_INTENT_CAP} were not "
+                        "recorded: read them in the source rather than from this manifest")
+
+    return {
+        "generated": today(),
+        "site_root": site.relative_to(root).as_posix(),
+        "mode": mode,
+        "framework": {k: deps.get(k) for k in
+                      ("next", "react", "tailwindcss", "@keystatic/next", "shadcn", "motion")
+                      if deps.get(k)},
+        "routes": sorted(routes, key=lambda r: r["route"]),
+        "tokens": tokens,
+        "token_aliases": aliases,
+        "fonts": _sa_fonts(site),
+        "blocks": blocks,
+        "sections": sections,
+        "strings": strings,
+        "settings": _sa_settings(site),
+        "intent": intent,
+        "hashes": hashes,
+        "warnings": warnings,
+    }
+
+
+def _sa_norm(s: str) -> str:
+    return " ".join(s.lower().replace("’", "'").split())
+
+
+def _sa_similar(a: str, b: str) -> float:
+    import difflib
+    return difflib.SequenceMatcher(None, _sa_norm(a), _sa_norm(b)).ratio()
+
+
+def _sa_classify(prev: dict, cur: dict) -> dict:
+    material: list[str] = []
+    editorial: list[str] = []
+    intent_changes: list[str] = []
+
+    def _diff_map(name: str, pm: dict, cm: dict, fmt) -> None:
+        for k in sorted(set(cm) - set(pm)):
+            material.append(f"{name} added: {fmt(k, cm[k])}")
+        for k in sorted(set(pm) - set(cm)):
+            material.append(f"{name} removed: {fmt(k, pm[k])}")
+        for k in sorted(set(pm) & set(cm)):
+            a, b = pm[k], cm[k]
+            av = a.get("value") if isinstance(a, dict) else a
+            bv = b.get("value") if isinstance(b, dict) else b
+            if av != bv:
+                material.append(f"{name} changed: {k}  {av}  ->  {bv}")
+
+    _diff_map("token", prev.get("tokens", {}), cur.get("tokens", {}),
+              lambda k, v: f"{k} = {v.get('value')}")
+    _diff_map("token alias", prev.get("token_aliases", {}), cur.get("token_aliases", {}),
+              lambda k, v: f"{k} = {v.get('value')}")
+
+    pr = {r["route"]: r for r in prev.get("routes", [])}
+    cr = {r["route"]: r for r in cur.get("routes", [])}
+    for r in sorted(set(cr) - set(pr)):
+        material.append(f"route added: {r}  ({cr[r]['source']})")
+    for r in sorted(set(pr) - set(cr)):
+        material.append(f"route removed: {r}")
+
+    pf = {(f["family"], f["source"]) for f in prev.get("fonts", [])}
+    cf = {(f["family"], f["source"]) for f in cur.get("fonts", [])}
+    for f in sorted(cf - pf):
+        material.append(f"font added: {f[0]} ({f[1]})")
+    for f in sorted(pf - cf):
+        material.append(f"font removed: {f[0]} ({f[1]})")
+
+    pb = {b["name"] for b in prev.get("blocks", [])}
+    cb = {b["name"] for b in cur.get("blocks", [])}
+    for b in sorted(cb - pb):
+        material.append(f"component added: {b}")
+    for b in sorted(pb - cb):
+        material.append(f"component removed: {b}")
+
+    pi = {i["text"] for i in prev.get("intent", [])}
+    ci = {i["text"] for i in cur.get("intent", [])}
+    cloc = {i["text"]: f"{i['file']}:{i['line']}" for i in cur.get("intent", [])}
+    for t in sorted(ci - pi):
+        intent_changes.append(f"added   {cloc[t]}  {t}")
+    for t in sorted(pi - ci):
+        intent_changes.append(f"gone    {t}")
+
+    ps, cs = prev.get("sections", {}), cur.get("sections", {})
+    for route in sorted(set(ps) & set(cs)):
+        a = [s["occurrence"] for s in ps[route]]
+        b = [s["occurrence"] for s in cs[route]]
+        if a != b:
+            added, removed = [x for x in b if x not in a], [x for x in a if x not in b]
+            if added or removed:
+                material.append(f"section list changed on {route}: "
+                                f"+{added or 'none'} -{removed or 'none'}")
+            else:
+                material.append(f"section order changed on {route}: {a} -> {b}")
+
+    pset, cset = prev.get("settings", {}), cur.get("settings", {})
+    for key in sorted(set(pset) | set(cset)):
+        if key.startswith("_"):
+            continue
+        if pset.get(key) != cset.get(key):
+            material.append(f"site setting changed: {key}  {pset.get(key)}  ->  {cset.get(key)}")
+
+    pst, cst = prev.get("strings", {}), cur.get("strings", {})
+    for route in sorted(set(pst) | set(cst)):
+        pm = {s["key"]: s for s in pst.get(route, [])}
+        cm = {s["key"]: s for s in cst.get(route, [])}
+        for k in sorted(set(cm) - set(pm)):
+            if cm[k].get("spec_bound"):
+                material.append(f"new spec-bound string on {route}: {k} = \"{cm[k]['value']}\"")
+        for k in sorted(set(pm) - set(cm)):
+            if pm[k].get("spec_bound"):
+                material.append(f"spec-bound string gone from {route}: {k} "
+                                f"(was \"{pm[k]['value']}\")")
+        for k in sorted(set(pm) & set(cm)):
+            if pm[k]["value"] == cm[k]["value"]:
+                continue
+            entry = (f"{route} {k} ({cm[k]['file']}:{cm[k]['line']})\n"
+                     f"      was: {pm[k]['value']}\n      now: {cm[k]['value']}")
+            if not cm[k].get("spec_bound"):
+                continue
+            if _sa_similar(pm[k]["value"], cm[k]["value"]) >= SA_EDITORIAL_RATIO:
+                editorial.append(entry)
+            else:
+                material.append("copy rewritten: " + entry)
+
+    ph, ch = prev.get("hashes", {}), cur.get("hashes", {})
+    touched = sorted({f for f in set(ph) | set(ch) if ph.get(f) != ch.get(f)})
+    return {"material": material, "editorial": editorial,
+            "intent": intent_changes, "touched_files": touched}
+
+
+def _sa_print_list(title: str, items: list[str], cap: int = 40) -> None:
+    print(f"## {title} ({len(items)})\n")
+    for i in items[:cap]:
+        print(f"  - {i}")
+    if len(items) > cap:
+        print(f"  ... and {len(items) - cap} more")
+    print()
+
+
+def cmd_site_audit(args, paths: Paths) -> None:
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    site = paths.root / (args.site or "website")
+    if not site.is_dir():
+        die(f"no site at {site.relative_to(paths.root)} — nothing to audit")
+
+    out_dir = paths.out / "website"
+    manifest_path = Path(args.manifest) if args.manifest else out_dir / "site-manifest.json"
+
+    cur = _sa_build_manifest(paths.root, site)
+
+    if args.inventory or not manifest_path.exists():
+        print(f"# Site inventory — {f.company} — {cur['generated']}\n")
+        print(f"Mode: {cur['mode']}  ·  root: {cur['site_root']}")
+        if cur["framework"]:
+            print("Framework: " + ", ".join(f"{k} {v}" for k, v in cur["framework"].items()))
+        print(f"\nRoutes ({len(cur['routes'])}): "
+              + ", ".join(r["route"] for r in cur["routes"]))
+        print(f"Tokens: {len(cur['tokens'])} values, {len(cur['token_aliases'])} aliases")
+        print("Fonts: " + (", ".join(x["family"] for x in cur["fonts"]) or "none found"))
+        print(f"Components: {len(cur['blocks'])}")
+        if cur.get("intent"):
+            print(f"\nIntent markers ({len(cur['intent'])}) — what the code says about itself. "
+                  "A marker naming a component is a plan; one that contradicts a specification is "
+                  "a finding, not a fact to adopt:")
+            for i in cur["intent"]:
+                print(f"  {i['file']}:{i['line']}  {i['text']}")
+        print(f"Files hashed: {len(cur['hashes'])}")
+        for route in cur["routes"]:
+            secs = cur["sections"].get(route["route"]) or []
+            if secs:
+                print(f"\n{route['route']}: " + " -> ".join(s["occurrence"] for s in secs))
+        if cur["warnings"]:
+            print("\nWarnings:")
+            for w in cur["warnings"]:
+                print(f"  ! {w}")
+        if not manifest_path.exists():
+            print("\nNo baseline manifest yet. Run again with --write to record one; every later "
+                  "run then reports only what moved.")
+
+    if manifest_path.exists():
+        try:
+            prev = json.loads(manifest_path.read_text())
+        except json.JSONDecodeError:
+            die(f"{manifest_path} is not readable JSON; delete it and re-record a baseline")
+        delta = _sa_classify(prev, cur)
+        print(f"# Site audit — {f.company} — {cur['generated']}\n")
+        print(f"Baseline recorded {prev.get('generated', 'unknown')}. "
+              f"{len(delta['touched_files'])} file(s) changed since.\n")
+
+        if delta["material"]:
+            _sa_print_list("Material — the specifications are now wrong about these", delta["material"])
+        else:
+            print("## Material (0)\n\n  Nothing structural moved. The specifications still "
+                  "describe this site correctly.\n")
+
+        if delta["editorial"]:
+            print(f"## Editorial ({len(delta['editorial'])}) — a spec-quoted string changed by "
+                  f"about a typo's worth\n")
+            for e in delta["editorial"][:40]:
+                print(f"  - {e}")
+            if len(delta["editorial"]) > 40:
+                print(f"  ... and {len(delta['editorial']) - 40} more")
+            print("\n  Copy the new text into the specification verbatim. No debate needed.\n")
+
+        if delta["intent"]:
+            print(f"## Intent ({len(delta['intent'])}) — what the code now says about itself\n")
+            for e in delta["intent"][:40]:
+                print(f"  - {e}")
+            if len(delta["intent"]) > 40:
+                print(f"  ... and {len(delta['intent']) - 40} more")
+            print("\n  Not visitor-visible, and not a fact to adopt. A marker naming a component "
+                  "belongs\n  in site-design.md as planned-not-built. A marker that contradicts "
+                  "either specification\n  is an audit-log finding: the code records what someone "
+                  "intended at the time, the\n  specification records what was decided since.\n")
+
+        cosmetic = [t for t in delta["touched_files"]]
+        if cosmetic and not (delta["material"] or delta["editorial"] or delta["intent"]):
+            print(f"## Cosmetic ({len(cosmetic)} file(s))\n")
+            for t in cosmetic[:40]:
+                print(f"  ~ {t}")
+            if len(cosmetic) > 40:
+                print(f"  ... and {len(cosmetic) - 40} more")
+            print("\n  Nothing here reaches the specifications. Do not read these files.\n")
+        elif cosmetic:
+            print(f"## Files touched ({len(cosmetic)})\n")
+            for t in cosmetic[:40]:
+                print(f"  ~ {t}")
+            if len(cosmetic) > 40:
+                print(f"  ... and {len(cosmetic) - 40} more")
+            print()
+
+        if cur["warnings"]:
+            print("## Extraction warnings\n")
+            for w in cur["warnings"]:
+                print(f"  ! {w}")
+            print("\n  A warning means part of the site could not be read mechanically. Treat that "
+                  "area as unverified rather than unchanged.\n")
+
+        if args.check and delta["material"]:
+            die(f"{len(delta['material'])} material change(s) not yet reflected in the specifications")
+
+    if args.write:
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(cur, indent=2, sort_keys=False) + "\n")
+        print(f"Baseline written: {manifest_path.relative_to(paths.root)}")
+    elif manifest_path.exists():
+        print("Baseline unchanged. Re-run with --write once the specifications match the site.")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -2975,20 +4759,42 @@ def main() -> None:
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)
 
+    p = sub.add_parser("blocked", help="URLs no fetch could complete, grouped by host")
+    p.add_argument("--clear", action="store_true", help="empty the queue")
+    p.add_argument("--clear-host", metavar="HOST", help="drop one host from the queue")
+    p.set_defaults(fn=cmd_blocked)
+
     p = sub.add_parser("changes",
                        help="list uncommitted changes as a bounded digest (review skills)")
     p.add_argument("--path", nargs="*",
                    help="only paths under these prefixes, e.g. website, research, company_specification.md")
     p.set_defaults(fn=cmd_changes)
 
+    p = sub.add_parser("site-audit",
+                       help="reconcile website/ against the brand-kit and site-design specs")
+    p.add_argument("--site", default=None,
+                   help="site directory relative to the repo root (default: website)")
+    p.add_argument("--manifest", default=None,
+                   help="manifest path (default: research/<slug>/website/site-manifest.json)")
+    p.add_argument("--write", action="store_true",
+                   help="record the current site as the new baseline; do this only once the "
+                        "specifications match it")
+    p.add_argument("--inventory", action="store_true",
+                   help="print the full extracted inventory as well as the delta")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if any material change is unreflected in the specifications")
+    p.set_defaults(fn=cmd_site_audit)
+
     p = sub.add_parser("wiki-scan", help="hash + extract wiki raw/ into the ingest queue")
     p.add_argument("--notify", action="store_true",
                    help="macOS notification with the queue count (the 0700 launchd job)")
     p.set_defaults(fn=cmd_wiki_scan)
 
-    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, competitor changes)")
+    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, X lists, competitor changes)")
     p.add_argument("--terms", nargs="*", help="extra search terms beyond spec + lens")
     p.add_argument("--limit", type=int, default=25)
+    p.add_argument("--x-max", type=int, default=100,
+                   help="max posts pulled per X list per run (paginated, capped at ~300)")
     p.set_defaults(fn=cmd_wiki_sweep)
 
     p = sub.add_parser("wiki-inbox", help="write approved candidates/URLs into raw/inbox/")
@@ -2996,11 +4802,13 @@ def main() -> None:
     p.add_argument("--urls", nargs="*", help="explicit URLs")
     p.set_defaults(fn=cmd_wiki_inbox)
 
-    p = sub.add_parser("wiki-digest",
-                       help="assemble the last N days of vault activity into a bounded digest bundle")
+    p = sub.add_parser("wiki-signals",
+                       help="assemble the last N days of chatter + vault activity into a signal bundle")
     p.add_argument("--since", default="7d",
                    help="window: Nd (default 7d) or an ISO start date (2026-08-01)")
-    p.set_defaults(fn=cmd_wiki_digest)
+    p.add_argument("--promote", action="store_true",
+                   help="copy the newest signals/<date>.md to the vault root as signal-report.md")
+    p.set_defaults(fn=cmd_wiki_signals)
 
     p = sub.add_parser("wiki-index", help="regenerate index.md deterministically from page frontmatter")
     p.add_argument("--check", action="store_true",
@@ -3013,7 +4821,12 @@ def main() -> None:
     p.set_defaults(fn=cmd_wiki_find)
 
     args = ap.parse_args()
+    global CURRENT_CMD
+    CURRENT_CMD = args.cmd
     root = Path(args.root).resolve() if args.root else find_root()
+    # Keys live in the repo-root .env. override=False so an exported shell variable
+    # still wins: a one-off `SOME_KEY=... uv run gtm.py ...` is a deliberate override.
+    load_dotenv(root / ".env", override=False)
     paths = Paths(root)
     args.fn(args, paths)
 

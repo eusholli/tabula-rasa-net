@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_checked": "2026-07-23",
+  "last_checked": "2026-08-30",
   "dependencies": [
     {
       "name": "no-ai-slop",
@@ -33,7 +33,7 @@
     {
       "name": "react",
       "type": "npm",
-      "current": "19.2.4",
+      "current": "19.2.8",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/react/latest",
       "on_drift": "Report only; upgrade together with next/react-dom when the Next.js line calls for it."
@@ -47,11 +47,19 @@
       "on_drift": "Report only; any bump goes through a website build plus a visual check."
     },
     {
-      "name": "@vercel/speed-insights",
+      "name": "control-panel npm manifest",
+      "type": "npm-manifest",
+      "current": "next ^16.3.0, react ^19.2.4, drizzle-orm ^0.45.2, better-sqlite3 ^13.0.1, tailwindcss ^4.3.3",
+      "manifest": "control-panel/package.json",
+      "check": "Compare control-panel/package.json against website/package.json: the two Next.js apps are expected to track the same next/react/tailwind line, and a silent split is the drift worth catching. Then GET https://registry.npmjs.org/drizzle-orm/latest and .../better-sqlite3/latest for the two deps only this app has.",
+      "on_drift": "Report only. A next/react/tailwind split between the two apps is the finding: .clinerules/04-control-panel.md tells agents to read website/node_modules/next docs for both, which is wrong the moment the versions diverge. better-sqlite3 is native and rebuilds on a Node major change."
+    },
+    {
+      "name": "@vercel analytics package",
       "type": "npm",
-      "current": "see website/package.json",
+      "current": "see website/package.json: @vercel/analytics or @vercel/speed-insights, whichever the instance installed",
       "manifest": "website/package.json",
-      "check": "GET https://registry.npmjs.org/@vercel%2fspeed-insights/latest",
+      "check": "Read the package name out of website/package.json first, then GET https://registry.npmjs.org/<that name>/latest",
       "on_drift": "Report only; bump with a website build."
     },
     {
@@ -61,6 +69,13 @@
       "note": "Not yet installed (website-builder target). Start checking once it lands in website/package.json.",
       "check": "GET https://registry.npmjs.org/@keystatic%2fcore/latest",
       "on_drift": "Report only until installed."
+    },
+    {
+      "name": "python-dotenv",
+      "type": "pypi",
+      "current": ">=1.0 (PEP 723 floors in gtm.py / run_audit.py)",
+      "check": "GET https://pypi.org/pypi/python-dotenv/json and read info.version",
+      "on_drift": "Report only. uv resolves the latest compatible release per run; raise a floor only for a security fix or a breaking API change."
     },
     {
       "name": "httpx",
@@ -110,6 +125,20 @@
       "remote": "upstream",
       "check": "git fetch upstream && git log --oneline HEAD..upstream/main",
       "on_drift": "Merge per the README lifecycle (engine improvements flow template to instance)."
+    },
+    {
+      "name": "v0-method",
+      "type": "doc-page",
+      "url": "https://v0.app/docs/design-systems-2",
+      "also": [
+        "https://vercel.com/blog/how-to-prompt-v0",
+        "https://ui.shadcn.com/docs/registry/namespace",
+        "https://github.com/x1xhlol/system-prompts-and-models-of-ai-tools/blob/main/v0%20Prompts%20and%20Tools/Prompt.txt"
+      ],
+      "local_copy": ".cline/skills/website-builder/references/v0-method.md",
+      "synced_date": "2026-08-25",
+      "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against §4 and §9, how-to-prompt-v0 against §5, the shadcn registry docs against §9, the mirrored system prompt against §5 and §6. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
+      "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check §8 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
     }
   ]
 }

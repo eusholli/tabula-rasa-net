@@ -75,6 +75,15 @@
   the remote client console (see What works). Conflict-free; the `.gitignore`/`memory-bank`
   merge=ours hardening held. Verified: engine gate green, both Next.js apps build, agent policy
   tests 40/40 + typecheck, dashboard + `/chat` smoke pass. Merge not yet pushed to origin.
+- Merged `upstream/main` again on 2026-08-30 (23 commits, `55e6c65`→`cf00210`, merge `d5c3ece`):
+  the engine-wide overhaul — wiki-signals replaces wiki-digest, the X Lists sweep channel, the
+  blocked-queue, the two-tier slop gate in verify, geo-audit calibration, brand-kit v2, cmo
+  state-of-belief + Executive Summary lead, website-builder v0-method, .clinerules/01 rewrite
+  (see activeContext for the full list). Conflict-free; hardening held. Verified: engine gate
+  green, both Next.js apps build, agent 40/40 + typecheck, live dashboard/sync/Playwright smoke
+  pass. Two findings open: S17/S18 dangling citations in the untracked
+  `research/content/2026-08-17/` piece, and the new X sweep keys absent from `.env`. Merge not
+  yet pushed to origin.
 - The template's own clean clone continues at `/Users/eusholli/dev/tabula-rasa`; the ng-voice
   instance at `/Users/eusholli/dev/ng-voice`.
 

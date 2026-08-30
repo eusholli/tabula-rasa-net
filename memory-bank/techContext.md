@@ -30,6 +30,10 @@
   the repo-root `.env` at startup. Env vars (all optional, defaulted — `.env.example`):
   `AGENT_PORT`, `AGENT_ORIGIN`, `CONSOLE_MODEL`, `CONSOLE_EFFORT`, `CONSOLE_GIT_REMOTE`,
   `CONSOLE_CHAT_BRANCH`, `CONSOLE_CHAT_QUIET_SECONDS`, `MKT_AGENTS_ROOT`. `npm test` in `agent/`
+- `X_API_BEARER_TOKEN` + `X_LIST_IDS` → wiki-sweep's X Lists channel (Developer API v2, Basic tier
+  or up); either missing skips just that channel. Current contract: `post.fields`,
+  `pagination_token`, no `start_time` (3-day window filtered client-side).
+
   runs the permissions policy cases (40); `npm run collect` runs the hourly transcript
   collector. `console-mode.md` (`.cline/shared/references/`) is appended to the chat's system
   prompt.

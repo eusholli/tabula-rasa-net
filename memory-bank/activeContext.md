@@ -21,6 +21,27 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
   `~/Downloads/ng-voice`; an errant clone of it sits in `/tmp/mkt-agents-ERRANT-website-clone`.
 
 ## Recent changes
+- **Upstream merge — engine-wide overhaul (2026-08-30, `d5c3ece`):** merged `upstream/main` (23
+  commits, `55e6c65`→`cf00210`). Brought: `wiki-digest` replaced by `wiki-signals` (+ the
+  `signal-report` artifact); X Lists as a fourth `wiki-sweep` channel (needs
+  `X_API_BEARER_TOKEN` + `X_LIST_IDS`; either missing skips just that channel, contract:
+  `post.fields`, `pagination_token`, no `start_time`); a blocked-queue recording every fetch
+  that could not complete; a two-tier slop gate in `verify` that now fails the build; geo-audit
+  provider calibration against the chat UIs; a Reddit HTML-search fallback for `wiki-sweep`
+  without OAuth; brand-kit v2 (two specifications, three modes, new `contrast.py`, mechanical
+  site audit); cmo briefings opening with a state-of-belief read + Executive Summary;
+  website-builder's v0-method reference and hardened verification; `.clinerules/01` gains the
+  "website is the master" rule and blocked-queue documentation. Merged conflict-free (the
+  `.gitignore`/`memory-bank` merge=ours hardening held; upstream memory-bank notes ported by
+  hand into techContext). Verified: `validate` green, `verify --links` green (exit 0),
+  control-panel build + lint clean, agent tests 40/40 + typecheck clean, website build green,
+  live smoke — `/api/dashboard` 200 with real KPI payload, `/api/sync` 200, Playwright pass over
+  the overview (Tabula Rasa Console brand; only a dev-only favicon 404). `migrate` dry-run:
+  already current. Findings to weigh: (a) validate's repo-wide scan reports S17/S18 dangling —
+  cited only in the untracked in-flight piece `research/content/2026-08-17/not-normal-software.md`,
+  whose proof file defines them locally but the spec's Source Ledger has no such rows; resolve
+  before that piece goes through content-review. (b) `.env` lacks the new X keys (the channel
+  skips gracefully) plus the long-absent search/Reddit keys. Merge commit is local-only so far.
 
 - **Upstream merge — the client console (2026-08-18, `70722bc`):** merged `upstream/main` (3
   commits, `ffeaa2b`→`55e6c65`) bringing the template's approved client console: a standalone
@@ -271,7 +292,8 @@ an AI-native marketing operations platform ("marketing organization of one"). Th
   waiting until the anti-ICP, concessions and kill criteria stop changing every session.
 - Console first use: a colleague opens `/chat`; the transcript lands in
   `research/<slug>/strategy/interviews/console/` and the next `strategy` Phase 0 weighs it.
-- Push `main` to origin once the merge review passes (`70722bc` is local-only so far).
+- Push `main` to origin once the merge review passes (`70722bc` and `d5c3ece` are local-only so
+  far; two upstream merges not yet published).
 - Keep this memory bank current after significant work.
 
 ## Important notes

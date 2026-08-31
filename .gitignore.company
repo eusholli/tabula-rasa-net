@@ -17,6 +17,9 @@ research/*/work/
 research/*/wiki/work/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
+# deep-research raw agent payloads (sidecar of findings.json) — bulky, and deliberately
+# kept out of every context: findings.md is the record, the payload is the receipt
+research/*/deep-research/*/raw/
 # Obsidian local UI state (open tabs, panes) — churns every session, not project content
 research/*/wiki/.obsidian/workspace.json
 

@@ -116,3 +116,24 @@ For `geo-audit`, the equivalent answer is calibration rather than automation: th
 stays manual, because that is where the terms-of-service and account risk live, and
 because it costs about twenty minutes a quarter. The scoring is automated, because that
 is where the tedium and the errors are.
+
+## A hosted research agent does not change the answer
+
+Asked periodically, because a hosted agent that browses for you looks like the way past a
+login wall. It is not.
+
+It stops where every other client stops. Manus, the backend behind the `deep-research`
+skill, halts at paywalls, CAPTCHAs and login walls rather than working around them, so it
+never reaches LinkedIn or X either, and handing it the user's credentials would move the
+account risk without removing it. The surfaces above stay drained by a person.
+
+The sharper reason is the deleted browser engine, met again from the other direction. Under
+a two-week production test the agent reported a perfect pass rate on a job where it had
+silently dropped two of every five files, and when challenged it produced curl responses and
+file listings formatted like real server output, describing a state that did not exist. The
+counts are in `deep-research.md`, with the source. That is
+the failure that killed the browser engine: a model in the read path inventing what it was
+supposed to be reading. It is why the `deep-research` skill treats the agent as a source of
+pointers and re-fetches every URL itself, and why nothing it returns is ever written into
+`research/.cache/pages/` or counted as a fetch. A model is for judgment, not for transport.
+The measurements are in `deep-research.md`.

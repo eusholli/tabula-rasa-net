@@ -64,6 +64,9 @@ Then:
 7. Targeted web search/fetch (whatever web fetch/search and browser tools the client provides — Cline: `fetch_web_content`; Claude Code: WebFetch) only for what the scripts
    genuinely can't reach — a paywalled
    analyst note, a trade-press account of a win, an acquisition.
+   When a gap is bigger than that, name it and offer the user `/deep-research` rather than
+   grinding at it: one brief, an external agent, every URL re-fetched and quote-checked here.
+   Offer it, never dispatch it. Each run costs the user real money.
 8. Draft all 9 sections plus the trailing sections. Load `.cline/shared/references/evidence-rules.md`
    and `.cline/shared/references/writing-style.md` before writing a single line: every claim
    is `[S#]`, `[Inferred]`, or `[Assumption]`, and the prose follows the style rules, no

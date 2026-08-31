@@ -91,6 +91,10 @@ Grade every source per `.cline/shared/references/evidence-rules.md` — Tier D S
 marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate "recent developments" and
 are never citable.
 
+If a gap needs more digging than a few targeted fetches can do, say so and offer the user
+`/deep-research`, which sends one brief to an external research agent and re-fetches everything it
+returns. Offer it, never dispatch it: each run costs the user real money.
+
 ## Phase 4 — Analyze
 
 Cross-reference what's new or changed against:

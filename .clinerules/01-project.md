@@ -7,7 +7,7 @@ The pre-migration Claude Code state is preserved at git tag `final-claude-code`.
 
 ## What this repo is
 
-`mkt-agents` is not an application — it is a **host for thirteen skills that share one
+`mkt-agents` is not an application — it is a **host for fourteen skills that share one
 engine**, built permanently around a single focus company:
 
 - **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
@@ -147,8 +147,27 @@ engine**, built permanently around a single focus company:
   with the judgment calls it made listed in the report's `## Check these` section. It
   writes nothing outside the vault, never touches `strategy.md` or the spec, and never
   commits.
+- **`deep-research`** (`.cline/skills/deep-research/`) commissions one research brief from an
+  external deep-research agent — Manus today, key-gated on `MANUS_API_KEY` — and then verifies
+  everything it returns. The agent proposes claims, each carrying a URL and a verbatim quote;
+  `gtm.py deep-research` drops the Tier D mills before spending a fetch, fetches every remaining
+  URL through the same `fetch_one` path as `harvest`, and checks each quote against the text we
+  extracted ourselves. A finding whose page fetches and whose quote is really there is evidence,
+  and it cites the underlying publisher; everything else is a lead and may not be cited. **No
+  prose the agent writes is copied into a document, and the agent is never a Source Ledger row.**
+  Two gates sit in front of the money, because a run costs hundreds of credits and 15-90 minutes:
+  no key means the command prints the cheaper fallback and exits 0, and without `--go` it prints
+  the assembled prompt with a credit estimate and spends nothing. Nothing else in the engine
+  dispatches it — no skill calls it, and it never fires on key presence. `--expect N` catches the
+  agent's signature failure, a short return with an empty `not_found`, which otherwise reads
+  exactly like a complete answer. Output lands verify-checkable in
+  `research/<slug>/deep-research/<date>/findings.{json,md}` with the raw payload in a gitignored
+  `raw/` sidecar, and `--to-wiki` can hand corroborated findings to the wiki candidate queue,
+  where `wiki-inbox --pick` still refetches each one. The evidence behind all of this, and the
+  list of things it is deliberately not used for, is
+  `.cline/shared/references/deep-research.md`.
 
-All thirteen are **manually invoked** — there is no cron automation, because review cadence is a
+All fourteen are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
 "we debate, we update" conversation `company-spec` depends on. Two scheduled jobs exist, and
 neither is a skill run:
@@ -191,6 +210,8 @@ uv run $G blocked                             # URLs no fetch could complete, gr
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic
 uv run $G site-audit --site website --write   # record the baseline once the specs match the site
+uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
+uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
 uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
 uv run $G wiki-scan                            # wiki: hash + extract raw/ into the ingest queue
 uv run $G wiki-sweep                           # wiki: propose source candidates (manual; external traffic)
@@ -201,7 +222,7 @@ uv run $G wiki-index                           # wiki: regenerate index.md from 
 uv run $G wiki-find "verification gate"        # wiki: lens-ranked search across every page
 ```
 
-That is all eighteen subcommands. `spec` and `wiki-find` exist so a skill can pull the one section
+That is all nineteen subcommands. `spec` and `wiki-find` exist so a skill can pull the one section
 or page it needs instead of reading a whole document into context, which is invariant 1 applied to
 the repo's own files rather than to the web.
 
@@ -373,6 +394,9 @@ research/<slug>/geo-audit/calibration/<date>/   ← from `geo-audit --calibrate-
                                                   capture sheet and its scoring. Occasional,
                                                   outside the trend spine, never merged back
 research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
+research/<slug>/deep-research/<date>/findings.{json,md}  ← from `deep-research`: an external agent's
+                                                  claims, each one re-fetched and quote-checked
+                                                  by us. Manual, key-gated, never auto-dispatched
 research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
 research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated record + the
@@ -436,6 +460,16 @@ fact.
 Grade customer evidence: customer-confirmed > independent trade press > vendor first-party > a logo
 on a wall. No top-down TAM — build bottom-up with every input labelled and the arithmetic visible.
 
+**An external research agent proposes; `gtm.py` verifies.** The `deep-research` skill sends a brief
+to a hosted research agent, which returns claims each carrying a URL and a verbatim quote. The
+script then fetches every URL itself, through the same path every other command uses, and checks
+the quote against the text we extracted. Only a finding whose page fetched and whose quote matched
+can become a Source Ledger row, and that row cites the publisher, never the agent. Everything else
+is a lead rather than evidence, and no prose the agent writes is copied into a document. The reason
+is measured rather than assumed: it is accurate about the world and unreliable about its own work,
+so it is used for judgment and never for transport. The evidence is in
+`.cline/shared/references/deep-research.md`.
+
 **When a channel turns up nothing, report the emptiness as a finding.** If `voices` says the
 community signal is empty, say so, tag buyer-language claims `[Assumption]`, and route the effort to
 customer interviews. Never synthesise sentiment from adjacent noise.
@@ -497,7 +531,15 @@ Microsoft Copilot has no public API for the consumer product and is never automa
 manual check. `PLAUSIBLE_API_KEY` (optional) enables geo-audit's AI-referral pull; the Plausible
 site entry and goal must exist first.
 
-Two non-secret environment variables change behaviour and belong in the same `.env`.
+`MANUS_API_KEY` (paid) enables the `deep-research` skill and nothing else. It is the one key here
+whose presence changes no behaviour on its own: no command fires on it, no skill dispatches on it,
+and `gtm.py deep-research` still spends nothing without `--go`. A run costs hundreds of credits and
+fifteen to ninety minutes, which is why both gates exist. Missing, the command names the cheaper
+fallback and exits 0. Two commented companions travel with it: `MANUS_AGENT_PROFILE` picks the
+agent profile (`manus-1.6-max` costs four to eight times the default) and `MANUS_TIMEOUT` sets how
+long the poll waits before handing back a task id to collect later.
+
+Two more non-secret environment variables change behaviour and belong in the same `.env`.
 `GEO_AUDIT_TARGET_DOMAIN` is the domain `geo-audit` scores citations against; set it wrong and
 every run silently measures the wrong company, with no error, so it is checked before a baseline
 is trusted. `CONTROL_DB_PATH` relocates the control panel's rebuildable SQLite projection.

@@ -251,6 +251,12 @@ On request, or roughly every fifth ingest, health-check the vault per the checkl
 drift, theme momentum accuracy, and gaps worth hunting sources for. Present findings and
 fix on approval. Append one `lint` entry to `log.md`.
 
+A gap the sweep channels cannot fill, an open question in `questions/` that no source in the
+vault answers, is worth naming to the user with an offer of `/deep-research`: one brief to an
+external research agent, every URL it returns re-fetched and quote-checked, and the survivors
+handed back to this vault through the same `wiki-inbox` gate as any other candidate. Offer it,
+never dispatch it. Each run costs the user real money.
+
 ## Phase 6 — The signal report
 
 The vault's one output, and the page every other skill reads. Both modes end here.

@@ -22,7 +22,7 @@ them in for you:
 | `.clinerules/*.md` | the five rule files listed above, and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, eighteen subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, nineteen subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

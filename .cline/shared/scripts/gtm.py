@@ -20,6 +20,8 @@ greps the cache when it genuinely needs a detail.
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
   site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
+  deep-research dispatch a brief to an external research agent, then verify every URL and
+               quote it returns against our own fetch (--go required to spend)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
   wiki-sweep   propose wiki source candidates (HN, Reddit, X lists, competitor changes)
   wiki-inbox   materialize approved candidates into raw/inbox/ (never into the wiki)
@@ -38,6 +40,7 @@ import hashlib
 import html
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -4703,6 +4706,739 @@ def cmd_site_audit(args, paths: Paths) -> None:
         print("Baseline unchanged. Re-run with --write once the specifications match the site.")
 
 
+# ---------------------------------------------------------------- deep research
+
+
+# Tier D per .clinerules/01-project.md: the SEO market-research mills that
+# fabricate market sizes and "recent developments". A finding pointing at one of
+# these is dropped before it costs a fetch, because there is no version of it we
+# could ever cite. Matched on the registrable tail, so a country subdomain is
+# caught too. The list is extensible; a new mill goes here, not in a skill.
+TIER_D_DOMAINS = {
+    "wiseguyreports.com", "marketresearchfuture.com", "giiresearch.com",
+    "marketsandmarkets.com", "grandviewresearch.com", "alliedmarketresearch.com",
+    "mordorintelligence.com", "researchandmarkets.com", "verifiedmarketresearch.com",
+    "futuremarketinsights.com", "imarcgroup.com", "precedenceresearch.com",
+    "fortunebusinessinsights.com", "technavio.com", "reportlinker.com",
+    "openpr.com", "einpresswire.com",
+}
+
+MANUS_BASE = "https://api.manus.ai"
+MANUS_PROFILES = ("manus-1.6-lite", "manus-1.6", "manus-1.6-max")
+# Published guidance, not a contract: a multi-step research task runs 200-500
+# credits and a full deep-research task 900-1000+, and the max profile costs
+# 4-8x the standard one. Printed at the spend gate so the number a person
+# approves is in the same units their account is billed in.
+MANUS_CREDIT_ESTIMATE = {
+    "manus-1.6-lite": "~100-300 credits",
+    "manus-1.6": "~200-1000 credits",
+    "manus-1.6-max": "~800-8000 credits (4-8x the standard profile)",
+}
+
+
+def manus_key() -> str | None:
+    k = (os.environ.get("MANUS_API_KEY") or "").strip()
+    return k or None
+
+
+def http_retry(send, attempts: int = 4, base: float = 1.5, label: str = ""):
+    """One retry loop for the first caller in this file that needs one.
+
+    Manus caps task.create at 10 requests a minute and asks for exponential
+    backoff with jitter, and a poll that runs for an hour will meet a 502 sooner
+    or later. Retries on a transport error and on the statuses that mean "later,
+    not never"; returns the response either way once the attempts run out, so
+    the caller still reports what it saw rather than raising over a 429.
+    """
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            r = send()
+        except Exception as e:  # transport: DNS, TLS, read timeout
+            last = e
+            if i == attempts - 1:
+                raise
+        else:
+            if r.status_code not in (429, 500, 502, 503, 504) or i == attempts - 1:
+                return r
+            eprint(f"  {label or 'manus'}: HTTP {r.status_code}, retrying")
+        time.sleep(base * (2 ** i) + random.uniform(0, 0.75))
+    raise last if last else RuntimeError("retry loop fell through")
+
+
+def manus_schema() -> dict:
+    """The structured output contract.
+
+    Manus's schema support is narrower than JSON Schema: object root, every
+    object needs additionalProperties:false and a `required` naming every
+    property, nesting depth at most 5, and no pattern/format/numeric bounds.
+    Dates and URLs are therefore plain strings, described rather than validated,
+    and we check them ourselves after the fact anyway.
+    """
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["findings", "not_found", "notes"],
+        "properties": {
+            "findings": {
+                "type": "array",
+                "description": "One entry per claim you can point at a specific published page for.",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["claim", "url", "publisher", "published", "quote",
+                                 "tier", "confidence"],
+                    "properties": {
+                        "claim": {
+                            "type": "string",
+                            "description": "The finding in one sentence, stated plainly.",
+                        },
+                        "url": {
+                            "type": "string",
+                            "description": "The exact page the quote is on. Not a homepage, "
+                                           "not a search result, not a redirect shortener.",
+                        },
+                        "publisher": {
+                            "type": "string",
+                            "description": "Who published the page.",
+                        },
+                        "published": {
+                            "type": "string",
+                            "description": "Publication date as YYYY-MM-DD, or an empty "
+                                           "string if the page carries none.",
+                        },
+                        "quote": {
+                            "type": "string",
+                            "description": "A verbatim span from that page, copied character "
+                                           "for character, that states the claim. Do not "
+                                           "paraphrase, summarise, translate or tidy it. If "
+                                           "you cannot copy such a span, leave this empty "
+                                           "rather than composing one.",
+                        },
+                        "tier": {
+                            "type": "string",
+                            "enum": ["A", "B", "C", "D"],
+                            "description": "A primary or vendor, B reputable trade press, "
+                                           "C aggregator estimate, D SEO market-research mill.",
+                        },
+                        "confidence": {
+                            "type": "string",
+                            "enum": ["high", "medium", "low"],
+                        },
+                    },
+                },
+            },
+            "not_found": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Every part of the brief you could not answer, one entry each. "
+                               "Returning fewer findings than asked with this list empty is "
+                               "read as a failed run, so say what you could not find.",
+            },
+            "notes": {
+                "type": "string",
+                "description": "Anything about how the research went that the reader needs: "
+                               "which sources were unreachable, where the evidence conflicts, "
+                               "what you would check next.",
+            },
+        },
+    }
+
+
+MANUS_PREAMBLE = """\
+You are researching for an analyst who will verify every URL you return by fetching it \
+independently and checking your quote against the page's own text. A finding whose page \
+does not contain your quote is discarded and counts against the run, so accuracy beats \
+volume every time.
+
+Rules:
+- Every finding carries the exact page URL and a verbatim span copied from that page.
+- Never compose, paraphrase or tidy a quote. If you cannot copy one, omit the finding.
+- Do not cite SEO market-research mills (wiseguyreports, marketresearchfuture, \
+giiresearch, marketsandmarkets and their kind) or "Top 10 in <year>" listicles. They are \
+discarded on sight.
+- Prefer primary and vendor pages, then reputable trade press. Label aggregator estimates \
+as estimates.
+- Report what you could not find in `not_found`. An honest gap is worth more than a \
+thin finding.
+
+The brief:
+"""
+
+
+def manus_prompt(brief: str, expect: int) -> str:
+    want = (f"\n\nReturn about {expect} findings. If the evidence supports fewer, return "
+            f"fewer and say why in `not_found`." if expect else "")
+    return MANUS_PREAMBLE + brief.strip() + want
+
+
+_QNORM = str.maketrans({
+    "‘": "'", "’": "'", "‚": "'", "‛": "'",
+    "“": '"', "”": '"', "„": '"', "«": '"', "»": '"',
+    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-",
+    "―": "-", "−": "-",
+    " ": " ", " ": " ", " ": " ",
+    "​": "", "­": "",
+})
+
+
+def qnorm(s: str) -> str:
+    """Fold the differences an extractor introduces but a reader would not see:
+    smart quotes, dash flavours, non-breaking spaces, line wrapping, case."""
+    return re.sub(r"\s+", " ", (s or "").translate(_QNORM).lower()).strip()
+
+
+def quote_found(quote: str, text: str) -> bool:
+    """Does this quote actually appear in the page we fetched ourselves?
+
+    Exact after normalisation, with one deliberate allowance: a model that
+    elides the middle of a long span writes an ellipsis, so a quote carrying one
+    has to match as its parts, in order. Everything else is a mismatch, and a
+    mismatch is the whole point of this function.
+    """
+    q, t = qnorm(quote), qnorm(text)
+    if not q or not t:
+        return False
+    parts = [p.strip(" .") for p in re.split(r"\.{3,}|…", q)]
+    parts = [p for p in parts if len(p) >= 12]
+    if not parts:
+        return False
+    pos = 0
+    for p in parts:
+        i = t.find(p, pos)
+        if i < 0:
+            return False
+        pos = i + len(p)
+    return True
+
+
+def manus_dispatch(brief: str, expect: int, profile: str, key: str) -> dict:
+    body = {
+        "message": {"content": manus_prompt(brief, expect)},
+        "agent_profile": profile,
+        "title": f"deep-research {today()}",
+        "hide_in_task_list": False,
+        "structured_output_schema": manus_schema(),
+    }
+    r = http_retry(lambda: httpx.post(
+        f"{MANUS_BASE}/v2/task.create",
+        json=body,
+        headers={"x-manus-api-key": key, "Content-Type": "application/json"},
+        timeout=60.0,
+    ), label="task.create")
+    if r.status_code >= 400:
+        die(f"task.create failed: HTTP {r.status_code} {r.text[:300]}")
+    return r.json()
+
+
+def manus_detail(task_id: str, key: str) -> dict:
+    """The task record. The envelope wraps it in `task`; unwrapped here so every
+    caller reads status and credit_usage off one flat dict."""
+    r = http_retry(lambda: httpx.get(
+        f"{MANUS_BASE}/v2/task.detail",
+        params={"task_id": task_id},
+        headers={"x-manus-api-key": key},
+        timeout=30.0,
+    ), label="task.detail")
+    if r.status_code >= 400:
+        die(f"task.detail failed: HTTP {r.status_code} {r.text[:300]}")
+    j = r.json()
+    return j.get("task") if isinstance(j.get("task"), dict) else j
+
+
+def manus_messages(task_id: str, key: str) -> list[dict]:
+    """Every event on the task, oldest first. Paginated; the structured output
+    is one event among tool calls and plan updates, so we read the lot."""
+    events: list[dict] = []
+    cursor = None
+    for _ in range(20):  # 20 * 200 events is far past any real task
+        params: dict[str, Any] = {"task_id": task_id, "limit": 200, "order": "asc"}
+        if cursor:
+            params["cursor"] = cursor
+        r = http_retry(lambda: httpx.get(
+            f"{MANUS_BASE}/v2/task.listMessages",
+            params=params,
+            headers={"x-manus-api-key": key},
+            timeout=60.0,
+        ), label="task.listMessages")
+        if r.status_code >= 400:
+            die(f"task.listMessages failed: HTTP {r.status_code} {r.text[:300]}")
+        j = r.json()
+        batch = j.get("messages") or j.get("data") or j.get("items") or []
+        events.extend(batch)
+        if not batch or not j.get("has_more"):
+            break
+        # The envelope reports has_more without always naming the next cursor;
+        # the last id we saw is the cursor in that case.
+        cursor = j.get("next_cursor") or j.get("cursor") or batch[-1].get("id")
+        if not cursor:
+            break
+    return events
+
+
+def manus_structured(events: list[dict]) -> dict | None:
+    """The structured_output_result event's value, or None if the task never
+    produced one. Latest wins: a retried task emits more than one."""
+    out = None
+    for e in events:
+        if (e.get("type") or e.get("event_type")) != "structured_output_result":
+            continue
+        v = e.get("value")
+        if v is None:
+            v = (e.get("structured_output_result") or {}).get("value")
+        if v is None:
+            v = e.get("data")
+        if isinstance(v, str):
+            try:
+                v = json.loads(v)
+            except json.JSONDecodeError:
+                continue
+        if isinstance(v, dict):
+            out = v
+    return out
+
+
+def deep_dirs(paths: Paths, when: str) -> dict[str, Path]:
+    root = paths.out / "deep-research" / when
+    return {"root": root, "raw": root / "raw"}
+
+
+def find_raw_payload(paths: Paths, task_id: str) -> Path | None:
+    base = paths.out / "deep-research"
+    if not base.is_dir():
+        return None
+    hits = sorted(base.glob(f"*/raw/{task_id}.json"))
+    return hits[-1] if hits else None
+
+
+def cmd_deep_research(args, paths: Paths) -> None:
+    """Dispatch one research brief to an external deep-research agent, then
+    verify everything it returns against our own fetch.
+
+    The agent proposes; gtm.py checks. Every URL it hands back is fetched
+    through the same fetch_one path every other command uses, and the quote it
+    attached is matched against the text WE extracted. What survives is evidence
+    whose citation is the underlying source. What does not is a lead.
+
+    Two controls sit in front of the money. Without --go the command assembles
+    the brief, prints it with the profile and the credit estimate, and exits
+    having called nothing. Without MANUS_API_KEY it prints the fallback and
+    exits 0. Neither is advisory: an agent that reaches for this command by
+    itself spends nothing.
+    """
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+
+    brief = " ".join(args.brief or []).strip()
+    profile = args.profile or os.environ.get("MANUS_AGENT_PROFILE") or "manus-1.6"
+    if profile not in MANUS_PROFILES:
+        die(f"unknown profile {profile!r} — one of {', '.join(MANUS_PROFILES)}")
+    key = manus_key()
+
+    # --- collect an earlier task, or re-score one already on disk -------------
+    if args.collect:
+        task_id = args.collect
+        cached = find_raw_payload(paths, task_id)
+        if cached:
+            payload = json.loads(cached.read_text())
+            print(f"re-scoring {cached.relative_to(paths.root)} — no API call, no credits.")
+            meta = payload.get("_meta", {})
+            result = payload.get("result") or {}
+        elif not key:
+            die("no MANUS_API_KEY, and no local payload for that task id to re-score.")
+        else:
+            detail = manus_detail(task_id, key)
+            status = (detail.get("status") or detail.get("task_status") or "").lower()
+            if status == "running":
+                die(f"task {task_id} is still running. Re-run --collect when it stops.", 2)
+            events = manus_messages(task_id, key)
+            result = manus_structured(events) or {}
+            meta = {"task_id": task_id, "status": status,
+                    "task_url": detail.get("task_url", ""),
+                    "credit_usage": detail.get("credit_usage"),
+                    "agent_profile": detail.get("agent_profile", ""),
+                    "collected_at": now_iso()}
+            payload = {"_meta": meta, "result": result, "events": len(events)}
+        score_and_write(args, paths, f, result, meta, brief, elapsed=0.0, payload=payload)
+        return
+
+    # --- the key gate --------------------------------------------------------
+    if not key:
+        print("no MANUS_API_KEY found — deep research is unavailable.")
+        print("\nFALLBACK, in the order that costs least:")
+        print("  1. `gtm.py discover` + `gtm.py harvest` for anything a competitor publishes.")
+        print("  2. `gtm.py voices` for what buyers say in public.")
+        print("  3. your own web search tool for the rest, citing the pages it returns.")
+        print("\nSet MANUS_API_KEY in the repo-root .env to enable this command.")
+        return
+
+    if not brief:
+        die("nothing to research — pass the brief as the first argument, "
+            "or --collect <task_id> to re-read a finished task.")
+
+    prompt = manus_prompt(brief, args.expect)
+
+    # --- the spend gate ------------------------------------------------------
+    if not args.go:
+        print(f"# Deep research plan — {f.company} — {today()}")
+        print(f"\nprofile:  {profile}   ({MANUS_CREDIT_ESTIMATE[profile]})")
+        print(f"expect:   {args.expect or 'unspecified'} finding(s)")
+        print(f"timeout:  {args.timeout}s")
+        print(f"prompt:   {est_tokens(prompt)} est. tokens\n")
+        print("--- prompt as it would be sent " + "-" * 44)
+        print(prompt)
+        print("-" * 74)
+        print("\nNothing was sent and no credits were spent. To dispatch:")
+        print(f'  uv run .cline/shared/scripts/gtm.py deep-research "<brief>" '
+              f"--go --profile {profile}"
+              + (f" --expect {args.expect}" if args.expect else ""))
+        return
+
+    # --- dispatch and poll ---------------------------------------------------
+    t0 = time.time()
+    created = manus_dispatch(brief, args.expect, profile, key)
+    task_id = created.get("task_id") or ""
+    if not task_id:
+        die(f"task.create returned no task_id: {json.dumps(created)[:300]}")
+    task_url = created.get("task_url", "")
+    eprint(f"dispatched {task_id} ({profile}) — {task_url}")
+
+    status, detail = "running", {}
+    wait, poll_n = 10.0, 0
+    while time.time() - t0 < args.timeout:
+        time.sleep(wait)
+        poll_n += 1
+        detail = manus_detail(task_id, key)
+        status = (detail.get("status") or detail.get("task_status") or "").lower()
+        eprint(f"  [{int(time.time() - t0):>5}s] {status}")
+        if status in ("stopped", "error", "waiting"):
+            break
+        wait = min(wait * 1.35, 60.0) + random.uniform(0, 2)
+
+    elapsed = time.time() - t0
+    resume = f"  uv run .cline/shared/scripts/gtm.py deep-research --collect {task_id}"
+    if status == "waiting":
+        print(f"task {task_id} is waiting on a question from the agent. We do not answer it "
+              f"from here — read it at {task_url}, answer there, then:\n{resume}")
+        sys.exit(2)
+    if status == "error":
+        print(f"task {task_id} ended in error. See {task_url}")
+        sys.exit(2)
+    if status != "stopped":
+        print(f"timed out after {int(elapsed)}s with the task still {status or 'running'}. "
+              f"It keeps running at {task_url}. Collect it later:\n{resume}")
+        sys.exit(2)
+
+    events = manus_messages(task_id, key)
+    result = manus_structured(events) or {}
+    meta = {"task_id": task_id, "status": status, "task_url": task_url,
+            "share_url": created.get("share_url", ""),
+            "credit_usage": detail.get("credit_usage"),
+            "agent_profile": detail.get("agent_profile", profile),
+            "collected_at": now_iso()}
+    payload = {"_meta": meta, "result": result, "events": len(events)}
+    score_and_write(args, paths, f, result, meta, brief, elapsed, payload)
+
+
+def score_and_write(args, paths: Paths, f: Facts, result: dict, meta: dict,
+                    brief: str, elapsed: float, payload: dict) -> None:
+    """Tier-filter, fetch, quote-check, write, digest. Shared by a fresh run and
+    by --collect, so a re-score exercises exactly the code a dispatch does."""
+    when = today()
+    d = deep_dirs(paths, when)
+    d["raw"].mkdir(parents=True, exist_ok=True)
+    task_id = meta.get("task_id") or "unknown"
+    (d["raw"] / f"{task_id}.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False))
+
+    raw_findings = [x for x in (result.get("findings") or []) if isinstance(x, dict)]
+    not_found = [str(x) for x in (result.get("not_found") or [])]
+    notes = str(result.get("notes") or "").strip()
+
+    kept: list[dict] = []
+    rejected: list[dict] = []
+    for x in raw_findings:
+        url = str(x.get("url") or "").strip()
+        dom = domain_of(url)
+        millish = any(dom == t or dom.endswith("." + t) for t in TIER_D_DOMAINS)
+        if not url:
+            rejected.append({**x, "reason": "no URL"})
+        elif millish or str(x.get("tier") or "").upper() == "D":
+            rejected.append({**x, "reason": f"Tier D ({dom or 'self-tagged'})"})
+        else:
+            kept.append(x)
+
+    pages = fetch_many([x["url"] for x in kept], paths) if kept else []
+    by_url = {p.url: p for p in pages}
+
+    rows: list[dict] = []
+    for x in kept:
+        url = str(x["url"]).strip()
+        p = by_url.get(url)
+        quote = str(x.get("quote") or "").strip()
+        if not p or not p.ok:
+            state, why = "unreachable", (p.error if p else "not fetched")
+        elif not quote:
+            state, why = "unquoted", "the agent attached no quote"
+        elif quote_found(quote, p.text):
+            state, why = "ok", ""
+        else:
+            state, why = "unquoted", "quote absent from the text we extracted"
+        rows.append({
+            "claim": str(x.get("claim") or "").strip(),
+            "url": url,
+            "domain": domain_of(url),
+            "publisher": str(x.get("publisher") or "").strip(),
+            "published": str(x.get("published") or "").strip(),
+            "quote": quote,
+            "tier": str(x.get("tier") or "").upper(),
+            "confidence": str(x.get("confidence") or "").lower(),
+            "status": state,
+            "note": why,
+            "cache": f"research/.cache/pages/{cache_key(url)}.json" if p and p.ok else "",
+        })
+    rows.sort(key=lambda r: ({"ok": 0, "unquoted": 1, "unreachable": 2}[r["status"]],
+                             r["domain"]))
+
+    n_ok = sum(1 for r in rows if r["status"] == "ok")
+    n_unq = sum(1 for r in rows if r["status"] == "unquoted")
+    n_unr = sum(1 for r in rows if r["status"] == "unreachable")
+    expect = args.expect or 0
+    # The failure this exists for: a short return with nothing in not_found reads
+    # exactly like a complete answer, and this agent's documented habit is to
+    # under-deliver silently rather than to say it came up short.
+    short = bool(expect and len(raw_findings) < expect and not not_found)
+
+    out = {
+        "generated": now_iso(),
+        "slug": f.slug,
+        "company": f.company,
+        "brief": brief,
+        "task": meta,
+        "expected": expect or None,
+        "returned": len(raw_findings),
+        "corroborated": n_ok,
+        "unquoted": n_unq,
+        "unreachable": n_unr,
+        "silent_shortfall": short,
+        "findings": rows,
+        "rejected": rejected,
+        "not_found": not_found,
+        "agent_notes": notes,
+        "elapsed_seconds": round(elapsed, 1),
+    }
+    (d["root"] / "findings.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    (d["root"] / "findings.md").write_text(deep_findings_md(out), encoding="utf-8")
+
+    # --- the digest ----------------------------------------------------------
+    print(f"# Deep research — {f.company} — {when}")
+    print(f"\ntask {task_id}  ·  {meta.get('agent_profile') or '?'}  ·  "
+          f"{len(raw_findings)} returned"
+          + (f" of {expect} asked" if expect else ""))
+    print(f"{n_ok} corroborated · {n_unq} unquoted · {n_unr} unreachable · "
+          f"{len(rejected)} rejected before fetching")
+    if short:
+        print(f"\n  !! SHORT RETURN: {len(raw_findings)} findings against {expect} asked, "
+              "with `not_found` empty.")
+        print("     This agent under-delivers silently. Treat the run as incomplete: "
+              "re-brief the gaps")
+        print("     yourself rather than reading the shortfall as 'there was nothing there'.")
+    print()
+    for i, r in enumerate(rows, 1):
+        mark = {"ok": "+", "unquoted": "?", "unreachable": "x"}[r["status"]]
+        pub = f", {r['published']}" if r["published"] else ""
+        print(f"{mark} {i}. [{r['status']}] {r['claim'][:100]}")
+        print(f"     {r['publisher'] or r['domain']}{pub} — {r['url']}")
+        if r["note"]:
+            print(f"     {r['note']}")
+    if rejected:
+        print("\nrejected before any fetch:")
+        for x in rejected:
+            print(f"  - {x.get('reason')}: {str(x.get('claim') or x.get('url'))[:80]}")
+    if not_found:
+        print("\nthe agent reports it could not find:")
+        for s in not_found:
+            print(f"  - {s}")
+    if notes:
+        print(f"\nagent notes (its own account of the run, unverified):\n  {notes[:600]}")
+
+    print("\nonly the corroborated findings may be cited, and they cite the underlying")
+    print("source, never the research agent. The rest are leads.")
+    print(f"\nwritten: {(d['root'] / 'findings.md').relative_to(paths.root)}")
+    tail = blocked_tail(paths)
+    if tail:
+        print(tail)
+
+    if args.to_wiki:
+        deep_to_wiki(paths, f, rows, meta)
+
+    cu = meta.get("credit_usage")
+    eprint(f"--- credits: {cu if cu is not None else 'not reported'} · "
+           f"{int(elapsed)}s wall · payload kept out of context in "
+           f"{(d['raw'] / (task_id + '.json')).relative_to(paths.root)}")
+
+
+def deep_findings_md(out: dict) -> str:
+    """The tracked record. Findings live in tables and quotes in blockquotes,
+    which is also what keeps `verify`'s prose gates off material we are quoting
+    rather than writing."""
+    L = [
+        "---",
+        f"generated: {out['generated']}",
+        f"slug: {out['slug']}",
+        f"task_id: {out['task'].get('task_id', '')}",
+        f"agent_profile: {out['task'].get('agent_profile', '')}",
+        "---",
+        "",
+        f"# Deep research — {out['company']} — {out['generated'][:10]}",
+        "",
+        "An external research agent proposed these findings. Every URL below was fetched",
+        "by `gtm.py` and every quote checked against the text we extracted ourselves.",
+        "A corroborated finding may be cited, and it cites the underlying source, never",
+        "the research agent. Everything else on this page is a lead.",
+        "",
+        "## The brief",
+        "",
+    ]
+    for ln in (out["brief"] or "(none recorded)").splitlines() or ["(none recorded)"]:
+        L.append(f"> {ln}")
+    L += [
+        "",
+        "## Result",
+        "",
+        "| Measure | Value |",
+        "|---|---|",
+        f"| Returned | {out['returned']} |",
+        f"| Asked for | {out['expected'] or 'unspecified'} |",
+        f"| Corroborated | {out['corroborated']} |",
+        f"| Quote did not match | {out['unquoted']} |",
+        f"| Page unreachable | {out['unreachable']} |",
+        f"| Rejected before fetching | {len(out['rejected'])} |",
+        "",
+    ]
+    if out["silent_shortfall"]:
+        L += [
+            "**Short return.** Fewer findings came back than were asked for, and the agent",
+            "listed nothing it could not find. This agent's documented failure is to",
+            "under-deliver without saying so, so read this run as incomplete rather than as",
+            "evidence that the material does not exist.",
+            "",
+        ]
+    L += ["## Corroborated", ""]
+    ok = [r for r in out["findings"] if r["status"] == "ok"]
+    if not ok:
+        L.append("None. Nothing from this run may be cited.")
+    else:
+        L += ["| Claim | Source | Published | Tier |", "|---|---|---|---|"]
+        for r in ok:
+            L.append(f"| {md_cell(r['claim'])} | [{md_cell(r['publisher'] or r['domain'])}]"
+                     f"({r['url']}) | {r['published'] or '-'} | {r['tier'] or '-'} |")
+        L += ["", "### Verified quotes", ""]
+        for r in ok:
+            L.append(f"- {r['url']}")
+            for ln in (r["quote"] or "").splitlines():
+                L.append(f"  > {ln}")
+            L.append("")
+    leads = [r for r in out["findings"] if r["status"] != "ok"]
+    L += ["", "## Leads — not citable", ""]
+    if not leads:
+        L.append("None.")
+    else:
+        L += ["| Claim | URL | Why not |", "|---|---|---|"]
+        for r in leads:
+            L.append(f"| {md_cell(r['claim'])} | {r['url']} | {md_cell(r['note'])} |")
+    if out["rejected"]:
+        L += ["", "## Rejected before fetching", "",
+              "| Claim | Reason |", "|---|---|"]
+        for x in out["rejected"]:
+            L.append(f"| {md_cell(str(x.get('claim') or x.get('url') or ''))} "
+                     f"| {md_cell(str(x.get('reason') or ''))} |")
+    L += ["", "## Reported as not found", ""]
+    if out["not_found"]:
+        for s in out["not_found"]:
+            L.append(f"- {s}")
+    else:
+        L.append("The agent listed nothing.")
+    if out["agent_notes"]:
+        L += ["", "## The agent's own account of the run", "",
+              "Unverified, and quoted rather than adopted.", ""]
+        for ln in out["agent_notes"].splitlines():
+            L.append(f"> {ln}")
+    return "\n".join(L) + "\n"
+
+
+def md_cell(s: str) -> str:
+    return re.sub(r"\s+", " ", (s or "")).replace("|", "\\|").strip()
+
+
+def deep_to_wiki(paths: Paths, f: Facts, rows: list[dict], meta: dict) -> None:
+    """Hand corroborated findings to the wiki's existing candidate queue.
+
+    Nothing gets a privileged path in: these land beside the sweep's own
+    candidates and still reach the vault only through `wiki-inbox --pick`, which
+    refetches every URL itself. Nothing goes to chatter either — `wiki-signals`
+    ranks on distinct authors, and rows with no author would corrupt that count.
+    """
+    d = wiki_dirs(paths)
+    lens: dict = {}
+    lp = d["work"] / "lens.json"
+    if lp.exists():
+        try:
+            lens = json.loads(lp.read_text())
+        except json.JSONDecodeError:
+            lens = {}
+    dpat = lens_gate(lens, f.category)
+
+    accepted: set[str] = set()
+    if d["accepted"].exists():
+        try:
+            accepted = set(json.loads(d["accepted"].read_text()).get("accepted", []))
+        except json.JSONDecodeError:
+            accepted = set()
+
+    cand_path = d["work"] / "sweep-candidates.json"
+    existing: dict = {"generated": now_iso(), "candidates": [], "seen": []}
+    if cand_path.exists():
+        try:
+            existing = json.loads(cand_path.read_text())
+        except json.JSONDecodeError:
+            pass
+    have = {c.get("url") for c in existing.get("candidates", [])}
+
+    added, off_lens, dupes = 0, 0, 0
+    for r in rows:
+        if r["status"] != "ok":
+            continue
+        if r["url"] in have or r["url"] in accepted:
+            dupes += 1
+            continue
+        if dpat and not dpat.search(f"{r['claim']} {r['quote']}"):
+            off_lens += 1
+            continue
+        existing.setdefault("candidates", []).append({
+            "source": "manus",
+            "term": "",
+            "title": r["claim"][:120] or r["publisher"] or r["domain"],
+            "url": r["url"],
+            "date": r["published"] or today(),
+            "points": 0,
+            "thread": meta.get("task_url", ""),
+            "excerpt": r["quote"][:1200],
+        })
+        have.add(r["url"])
+        added += 1
+
+    existing["generated"] = now_iso()
+    d["work"].mkdir(parents=True, exist_ok=True)
+    cand_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False))
+    print(f"\n--to-wiki: {added} candidate(s) added to "
+          f"{cand_path.relative_to(paths.root)} "
+          f"({off_lens} below the lens, {dupes} already known).")
+    print("They enter the vault only through `gtm.py wiki-inbox --pick <n...>`, "
+          "which refetches each one.")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -4784,6 +5520,30 @@ def main() -> None:
     p.add_argument("--check", action="store_true",
                    help="exit 1 if any material change is unreflected in the specifications")
     p.set_defaults(fn=cmd_site_audit)
+
+    p = sub.add_parser("deep-research",
+                       help="dispatch a brief to an external research agent, then verify "
+                            "every URL and quote it returns against our own fetch")
+    p.add_argument("brief", nargs="*", help="what to research, in plain English")
+    p.add_argument("--go", action="store_true",
+                   help="actually dispatch. Without this the command prints the assembled "
+                        "prompt and the credit estimate and spends nothing.")
+    p.add_argument("--expect", type=int, default=0,
+                   help="how many findings the brief should produce; a short return with "
+                        "an empty not_found is reported as an incomplete run")
+    p.add_argument("--profile", default=None,
+                   help=f"agent profile: {', '.join(MANUS_PROFILES)} "
+                        "(default manus-1.6, or MANUS_AGENT_PROFILE)")
+    p.add_argument("--timeout", type=int,
+                   default=int(os.environ.get("MANUS_TIMEOUT") or 1800),
+                   help="seconds to wait before handing back the task id (default 1800)")
+    p.add_argument("--collect", metavar="TASK_ID",
+                   help="score a finished task instead of dispatching one; re-reads the "
+                        "local payload if we already have it, so a re-score costs nothing")
+    p.add_argument("--to-wiki", action="store_true",
+                   help="add corroborated findings to the wiki candidate queue "
+                        "(still gated by wiki-inbox --pick)")
+    p.set_defaults(fn=cmd_deep_research)
 
     p = sub.add_parser("wiki-scan", help="hash + extract wiki raw/ into the ingest queue")
     p.add_argument("--notify", action="store_true",

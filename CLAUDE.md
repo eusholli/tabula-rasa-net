@@ -21,7 +21,7 @@ Claude Code expands `@` imports, so loading this file loads all five:
 | `.clinerules/*.md` | the five rule files imported above, and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, eighteen subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, nineteen subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.claude/skills/` | symlinks into `.cline/skills/`, so Claude Code sees the same skill files |
 | `.agents/skills/` | the same symlinks again, for agents.md clients |

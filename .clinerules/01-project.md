@@ -10,162 +10,56 @@ The pre-migration Claude Code state is preserved at git tag `final-claude-code`.
 `mkt-agents` is not an application — it is a **host for fourteen skills that share one
 engine**, built permanently around a single focus company:
 
-- **`company-spec`** (`.cline/skills/company-spec/`) maintains `company_specification.md` — a
-  living strategic digital twin of the company, revisited and debated with the user session over
-  session (weekly early on, quarterly once the category settles), never regenerated from scratch.
-- **`strategy`** (`.cline/skills/strategy/`) turns the spec's evidence into `strategy.md` at the
-  repo root — the committed market strategy (category decision, positioning, message house, website
-  direction), built through an iterative interview that challenges the user against the spec's
-  evidence. It is the guiding document `website-builder`, `content-radar`,
-  `content-writer` and `geo-audit` execute
-  against: the spec stays the evidence twin, `strategy.md` is the decision of record.
-- **`content-radar`** (`.cline/skills/content-radar/`) reads that specification as the single
-  source of company truth and sweeps earned media, press, community discussion and competitor/own
-  activity to find content gaps and draft category-owning content.
-- **`content-writer`** (`.cline/skills/content-writer/`) writes one publication-ready content piece
-  from a topic the user chooses: it speaks from `strategy.md`'s message house, evidences every
-  claim against the spec's Source Ledger, reads in the brand voice, and lands in
-  `research/content/<date>/` verify-gated. `content-radar` answers "what should we publish"; this
-  skill answers "here is the piece".
-- **`content-review`** (`.cline/skills/content-review/`) explains the uncommitted changes to the
-  company intelligence and research content — `company_specification.md`, `strategy.md`, and
-  `research/<slug>/**` — in plain language a non-developer can understand, gets approval, and
-  commits them only on request. It groups the pending edits by area (spec, strategy,
-  research/knowledge base, content pieces), reads `gtm.py changes` as a bounded digest, flags verify
-  status and proof gaps, and runs an approve-or-change loop before offering to commit. It is the
-  pre-commit gate for the writing skills (`company-spec`, `strategy`, `content-radar`,
-  `content-writer`, `wiki`, `brand-kit`, `geo-audit`).
-- **`geo-audit`** (`.cline/skills/geo-audit/`) automates §4's manual "ten-minute monthly check":
-  it generates a matrix of buyer queries from the spec's ICP personas, funnel stages and target
-  regions, runs them directly against native web-search-enabled provider APIs (Anthropic, OpenAI,
-  Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot has no
-  public API and stays a manual check), checks whether the company's own domain gets cited, and logs
-  results to a dashboard-ready `research/<slug>/geo-audit/citation-report.json`. Each row also
-  scores brand/competitor mentions in the answer text (framing excerpts included; full payloads
-  stay in a gitignored `raw/` sidecar). Optional layers: multi-turn belief probes
-  (`belief-report.json`) that show which vendor a model routes a constrained buyer to, a key-gated
-  Plausible AI-referral pull (`ai-referral-report.json`; lower bound only, no crawler
-  visibility), and a `--summarize` trend reader. Trend claims come only from the frozen verbatim
-  query spine across runs; single-run shifts are sampling noise. An occasional **calibration**
-  mode measures how far the provider APIs sit from what a person is shown in the chat UIs:
-  `--calibrate-sheet` writes a paste-in capture sheet over the same frozen spine, a human asks
-  the four UIs by hand (that is where the terms-of-service and account risk live), and
-  `--calibrate-score <date>` scores the filled sheet against the newest API rows with the same
-  functions the sweep uses. It lands in `research/<slug>/geo-audit/calibration/<date>/`, never
-  enters the trend spine, and never writes into `citation-report.json`.
-- **`brand-kit`** (`.cline/skills/brand-kit/`) owns the two documents a website gets built from:
-  `research/<slug>/brand-kit/brand-kit.md` (positioning and messaging, voice, colour, type, visual
-  direction, component styles, logo directions) and `site-design.md` (sitemap, per-page section
-  lists, wireframes, fold discipline, exact copy, motion budget, build notes). Three modes.
-  `extract` scrapes the live site for logo, palette, typography, voice and, with `--structure`, the
-  full route and heading outline, as evidence rather than decision. `init` runs a deliberately
-  adversarial interview against `company_specification.md` and `strategy.md` and writes both
-  documents; the user has the final say and every argued decision lands in a decision log. `import`
-  does the same starting from what exists, taking either a git URL (the repo becomes `website/`,
-  behind a clean-tree hard stop and an explicit delete confirmation) or a website URL (read-only,
-  specs only). Colour work is not eyeballed: `contrast.py` computes every WCAG ratio, and the
-  interview argues from its output. `init` and `import` are long interviews that need Opus at high
-  effort, and the skill says so before starting. `brand-kit.json` survives as a projection of the
-  finished spec for machine readers.
-- **`website-builder`** (`.cline/skills/website-builder/`) builds and iterates on the company's
-  actual marketing website in `website/`: Next.js App Router, Tailwind 4 CSS-first, shadcn/ui, built
-  the way Vercel v0 builds (`references/v0-method.md` records how, with sources). On a new site it
-  follows the two specifications and refuses to build without them. On an existing site **the site
-  wins**: `gtm.py site-audit` reads the drift mechanically and sorts it into material, editorial and
-  cosmetic, so a typo fixed directly in a page costs nothing and a genuine rewrite gets argued;
-  reconciliation updates the specs to match what shipped, then a change interview drives the run and
-  approved changes are written back into the specs with a version bump. Content is git-native and
-  plain TSX by default; Keystatic is an opt-in CMS layer added once a non-developer needs to edit
-  copy. GEO/SEO ships on every page with or without a CMS, and every claim's proof points are
-  recorded in `research/<slug>/website/proof-points.md` (verify-gated, never rendered). Supersedes
-  the smaller "website updates" satellite this file once roadmapped as copy-change-proposals-only;
-  this skill builds and runs the real site instead.
-- **`website-review`** (`.cline/skills/website-review/`) explains the uncommitted changes under
-  `website/` in plain language a non-developer can understand, gets approval, and commits them only
-  on request. It groups the site's pending edits (new or changed pages, layout and styling, site
-  copy and content) into visitor-visible themes, explains what a visitor would now see and why,
-  flags anything to double-check, then runs an approve-or-change loop before offering to commit.
-  It is the sister to `website-builder`: build and iterate there, review and greenlight here.
-- **`update-check`** (`.cline/skills/update-check/`) checks every external dependency for
-  upstream drift against `.cline/shared/dependencies.json` — the vendored no-ai-slop writing
-  rules (pinned GitHub commit under `.cline/shared/vendor/`), npm packages, Python PEP 723
-  floors, the template upstream remote — and reports a digest with proposals, never
+Each skill's `SKILL.md` (`.cline/skills/<name>/SKILL.md`) is the canonical detail — phases,
+flags, gates, output shape. This list is only the map: what each skill owns and where its
+output lands.
+
+- **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
+  debated with the user session over session and never regenerated from scratch.
+- **`strategy`** turns the spec's evidence into `strategy.md` — the committed market strategy
+  (category, positioning, message house, website direction) that `website-builder`,
+  `content-radar`, `content-writer` and `geo-audit` execute against.
+- **`content-radar`** sweeps earned media, press, community and competitor activity against
+  the spec to find content gaps and draft category-owning content.
+- **`content-writer`** writes one publication-ready piece from a chosen topic, in
+  `strategy.md`'s voice and evidenced against the spec's Source Ledger, to
+  `research/content/<date>/`.
+- **`content-review`** explains uncommitted changes to the spec, strategy and research content
+  in plain language, gets approval, and commits on request — the pre-commit gate for the
+  writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
+  `brand-kit`, `geo-audit`).
+- **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
+  against provider search APIs, scores citations and brand/competitor mentions, and logs to
+  `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
+  referral pull, a trend summarizer, and a manual calibration mode.
+- **`brand-kit`** owns `research/<slug>/brand-kit/brand-kit.md` (positioning, voice, visual
+  direction) and `site-design.md` (sitemap, wireframes, exact copy) that a website gets built
+  from, via `extract` (scrape evidence), `init` (adversarial interview) and `import` (start
+  from an existing site or repo) modes.
+- **`website-builder`** builds and iterates the real marketing site in `website/` (Next.js App
+  Router, Tailwind 4, shadcn/ui). On a new site it follows the two specs; on an existing site
+  the site wins — `gtm.py site-audit` reads drift mechanically and reconciles the specs to it.
+- **`website-review`** explains uncommitted `website/` changes in plain language, gets
+  approval, and commits on request — the sister review skill to `website-builder`.
+- **`update-check`** checks every external dependency (vendored writing rules, npm packages,
+  PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.
-- **`cmo`** (`.cline/skills/cmo/`) advises the CMO on what to do next from the current status
-  across all skills: GEO metrics vs targets, spec/strategy freshness, content and brand
-  artifacts, competitor cache changes, and the committed strategy. It reads repo artifacts
-  only (never the control-panel database), mirrors the dashboard's flags from the shared
-  `research/<slug>/kpi-targets.json`, debates priorities with the user, and writes a dated,
-  verify-gated briefing to `research/<slug>/cmo/`. Each briefing opens with a state-of-belief
-  read assembled from the spec's Assumption Ledger, both decision logs and the newest research
-  verdicts: what we believe is true, what is still open grouped by what would close it, and the
-  standing concerns, which no file in the repo keeps and which this skill therefore derives every
-  run. Its sharpest check is for a ledger row that is fresh by date and wrong by evidence, where
-  newer research reached a verdict and applying it was deferred to a `company-spec` session that
-  has not run.
-- **`client-update`** (`.cline/skills/client-update/`) writes the client-facing executive summary
-  of where the engagement's assumptions stand and what changed since the last one, in Axios Smart
-  Brevity form. The spec's `## Assumption Ledger` is the spine (new, renewed, status-changed,
-  overdue per ID against the previous report's embedded snapshot table); `## Decision Log` rows
-  dated since then supply what actually got settled; visitor-visible `website/` commits and
-  `proof-points.md` supply what shipped and which claims still have no artifact behind them; and
-  `strategy.md`'s untracked `[Assumption]` lines land in a trim-before-sending appendix. Each row
-  is also checked against the wiki signal report's verdicts: a belief the market has already
-  contradicted, where applying the verdict was deferred to a `company-spec` session that has not
-  run, is reported as **contested** rather than renewed, so the stale side never goes outward to
-  the one reader who cannot check it. Writes a
-  verify-gated `research/<slug>/client-update/<date>.md` plus a paste-ready `<date>.txt` rendered
-  deterministically by `render_email.py`, so the sent copy provably matches the gated record. Takes
-  free-text instructions for a single run. It is the outward-facing sibling of `cmo`: that skill
-  decides what to do next, this one reports what we know. **Internal to the engine — never promoted
-  on a managed company's public website.**
-- **`wiki`** (`.cline/skills/wiki/`) maintains the research knowledge base: an Obsidian vault
-  at `research/<slug>/wiki/` implementing the Karpathy LLM-wiki pattern. The user curates
-  sources into `raw/` (clips, PDFs, images); the skill ingests them into interlinked source,
-  people, company, theme and concept pages — all ranked against an interest lens derived from
-  the spec, whose staleness `wiki-sweep` and `wiki-signals` both compute and print (the lens
-  decides what gets proposed, ranked and auto-filed, so a lens derived from a superseded spec
-  degrades all three silently; a `pinned` block in `lens.json` is the part no refresh may drop)
-  — and keeps `watchlist.md` (who to follow) and the theme pages (latest
-  discussions) current. `gtm.py wiki-scan`/`wiki-sweep`/`wiki-inbox` do the bulk I/O; the
-  sweep also pulls the user's curated X Lists through the X Developer API (posts from the
-  last 3 days plus the articles they link), gated on `X_API_BEARER_TOKEN`/`X_LIST_IDS`,
-  either missing meaning that channel alone is skipped with a notice. The
-  vault is lint-checked, not `verify`-gated, and gated documents cite the original sources
-  its source pages record, never the wiki page. Open questions live as first-class pages in
-  `questions/`. Everything a sweep sees but does not propose is kept as **chatter** in
-  `work/chatter/*.jsonl` rather than counted and thrown away: several hundred short posts a
-  run, which a deterministic `wiki-signals` collector aggregates (ranked on distinct
-  authors, never post volume) alongside the vault's own activity and the previous report's
-  signal table. That bundle feeds the skill's one output, the **signal report** at
-  `research/<slug>/wiki/signal-report.md`: what the market is saying, whether that is a
-  change of direction from last time, and what it implies for `strategy.md` and the spec.
-  It is the one page in the vault that is `verify`-gated, carrying its own Source Ledger so
-  a claim lifts into a gated document without being re-sourced, and it is what `cmo`,
-  `strategy` and `company-spec` read. An **expert mode** (`/wiki expert`) runs the whole
-  loop unattended in-session: sweep, mechanical auto-accept, batch ingest, lint, report,
-  with the judgment calls it made listed in the report's `## Check these` section. It
-  writes nothing outside the vault, never touches `strategy.md` or the spec, and never
-  commits.
-- **`deep-research`** (`.cline/skills/deep-research/`) commissions one research brief from an
-  external deep-research agent — Manus today, key-gated on `MANUS_API_KEY` — and then verifies
-  everything it returns. The agent proposes claims, each carrying a URL and a verbatim quote;
-  `gtm.py deep-research` drops the Tier D mills before spending a fetch, fetches every remaining
-  URL through the same `fetch_one` path as `harvest`, and checks each quote against the text we
-  extracted ourselves. A finding whose page fetches and whose quote is really there is evidence,
-  and it cites the underlying publisher; everything else is a lead and may not be cited. **No
-  prose the agent writes is copied into a document, and the agent is never a Source Ledger row.**
-  Two gates sit in front of the money, because a run costs hundreds of credits and 15-90 minutes:
-  no key means the command prints the cheaper fallback and exits 0, and without `--go` it prints
-  the assembled prompt with a credit estimate and spends nothing. Nothing else in the engine
-  dispatches it — no skill calls it, and it never fires on key presence. `--expect N` catches the
-  agent's signature failure, a short return with an empty `not_found`, which otherwise reads
-  exactly like a complete answer. Output lands verify-checkable in
-  `research/<slug>/deep-research/<date>/findings.{json,md}` with the raw payload in a gitignored
-  `raw/` sidecar, and `--to-wiki` can hand corroborated findings to the wiki candidate queue,
-  where `wiki-inbox --pick` still refetches each one. The evidence behind all of this, and the
-  list of things it is deliberately not used for, is
-  `.cline/shared/references/deep-research.md`.
+- **`cmo`** advises what to do next from GEO metrics, spec/strategy freshness, content/brand
+  artifacts and competitor changes, and writes a dated, verify-gated briefing to
+  `research/<slug>/cmo/`.
+- **`client-update`** writes the client-facing executive summary of assumption and decision
+  status, in Axios Smart Brevity form, to `research/<slug>/client-update/<date>.{md,txt}`.
+  **Internal to the engine — never promoted on a managed company's public website.**
+- **`wiki`** maintains the research knowledge base: an Obsidian vault at
+  `research/<slug>/wiki/` ingesting curated sources into interlinked pages, and producing the
+  one verify-gated output, `research/<slug>/wiki/signal-report.md` — what the market is
+  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy` and
+  `company-spec`.
+- **`deep-research`** commissions one research brief from an external agent (Manus,
+  key-gated) and verifies everything it returns — every claim's URL is fetched and its quote
+  checked before it can be cited; the agent is never a Source Ledger row. Two gates sit in
+  front of the cost (hundreds of credits, 15-90 minutes): no key means a free fallback, and no
+  `--go` means a dry-run prompt preview. See `.cline/shared/references/deep-research.md`.
 
 All fourteen are **manually invoked** — there is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run can't hold the
@@ -509,37 +403,10 @@ launchd job inherits the same keys without a secret being written into its plist
 that grows a new `os.environ` read needs no further wiring; a *new* script does, and copies
 the five-line loader rather than importing one (these are standalone PEP 723 files).
 
-All optional, all degrade gracefully (see `.env.example`). `EXA_API_KEY` / `BRAVE_API_KEY` /
-`SERPER_API_KEY` (free-tier) enable `discover`; `X_API_BEARER_TOKEN` + `X_LIST_IDS` (X Developer
-API, Basic tier or up) enable the wiki sweep's X Lists channel — either missing means that channel
-alone is skipped with a one-line notice. Hacker News never needs a key.
-
-`REDDIT_CLIENT_ID`/`_SECRET` (free) are worth setting up before the first sweep. They read as a
-rate-limit nicety, and the consequence of skipping them is larger than that. Unauthenticated,
-`voices` falls back to Reddit's public JSON endpoint and stops the whole channel on the first
-429; `wiki-sweep` falls back further, to regex-parsing the `old.reddit.com` HTML search page,
-because Reddit now 403s the logged-out JSON endpoints outright. Both fallbacks can return nothing
-for a whole run. That makes an empty Reddit result ambiguous in a way an empty HN result is not:
-it may be a real absence of buyer discussion, or it may be the fallback being blocked, and those
-two readings lead to opposite conclusions about where buyers talk. Set the credentials, or treat
-an empty Reddit sweep as unknown rather than as evidence.
-
-`geo-audit`'s four LLM-provider keys — `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` /
-`PERPLEXITY_API_KEY` — are paid, unlike the free-tier keys above, but each is independently
-optional: a missing key skips just that engine (a one-line stderr notice), never the whole audit.
-Microsoft Copilot has no public API for the consumer product and is never automated — it stays a
-manual check. `PLAUSIBLE_API_KEY` (optional) enables geo-audit's AI-referral pull; the Plausible
-site entry and goal must exist first.
-
-`MANUS_API_KEY` (paid) enables the `deep-research` skill and nothing else. It is the one key here
-whose presence changes no behaviour on its own: no command fires on it, no skill dispatches on it,
-and `gtm.py deep-research` still spends nothing without `--go`. A run costs hundreds of credits and
-fifteen to ninety minutes, which is why both gates exist. Missing, the command names the cheaper
-fallback and exits 0. Two commented companions travel with it: `MANUS_AGENT_PROFILE` picks the
-agent profile (`manus-1.6-max` costs four to eight times the default) and `MANUS_TIMEOUT` sets how
-long the poll waits before handing back a task id to collect later.
-
-Two more non-secret environment variables change behaviour and belong in the same `.env`.
-`GEO_AUDIT_TARGET_DOMAIN` is the domain `geo-audit` scores citations against; set it wrong and
-every run silently measures the wrong company, with no error, so it is checked before a baseline
-is trusted. `CONTROL_DB_PATH` relocates the control panel's rebuildable SQLite projection.
+Every key's purpose and degrade behavior is documented in `.env.example`, the source of truth
+for this — read it rather than duplicating it here. All keys are optional and all degrade
+gracefully: search-provider keys enable `discover`, Reddit credentials keep `voices` and
+`wiki-sweep` off fragile unauthenticated fallbacks, the four `geo-audit` LLM-provider keys are
+each independently optional, `MANUS_API_KEY` enables `deep-research` and changes no behaviour
+on its own, and `GEO_AUDIT_TARGET_DOMAIN`/`CONTROL_DB_PATH` are non-secret behaviour switches
+that belong in the same `.env`.

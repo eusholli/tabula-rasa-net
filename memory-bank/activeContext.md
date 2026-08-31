@@ -19,6 +19,21 @@ working tree.
 
 ## Recent changes
 
+- **Fourteenth skill, `deep-research` (2026-08-31).** Built in a company instance and ported here
+  by cherry-pick. One brief goes to an external research agent (Manus, key-gated on
+  `MANUS_API_KEY`); the agent returns claims carrying a URL and a verbatim quote, and
+  `gtm.py deep-research` then drops the Tier D mills, re-fetches every remaining URL through the
+  same `fetch_one` path `harvest` uses, and checks the quote against our own extraction. Only a
+  finding that fetched and matched can be cited, and it cites the publisher, never the agent. Two
+  gates guard the money: no key prints the cheaper fallback and exits 0, and without `--go` the
+  command prints the assembled prompt with a credit estimate and spends nothing. Nothing in the
+  engine dispatches it. The evidence for the split, including the evaluation that ranks this agent
+  first on factual accuracy and eighth of nine on report quality, and the production test where it
+  reported a clean pass over 104 of 180 files, is `.cline/shared/references/deep-research.md`. The
+  instance's own first run reproduced that failure: one finding, its URL an internal
+  `manus-webdev://` handle, its quote empty, its notes claiming sources verified, scored
+  unreachable with nothing corroborated.
+
 - **X Lists as a wiki-sweep channel (2026-08-26):** `gtm.py wiki-sweep` gained a fourth channel
   pulling the user's curated X Lists through the X Developer API v2 (app-only Bearer; public lists —
   private ones need user-context OAuth). Gated on `.env`'s `X_API_BEARER_TOKEN`/`X_LIST_IDS`, either

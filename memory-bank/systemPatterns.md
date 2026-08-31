@@ -17,6 +17,8 @@ company_specification.md  →  research/<slug>/work/ (gitignored intermediates)
                           →  research/content/<date>/ (+ latest symlink)     [content-radar, content-writer]
                           →  research/<slug>/brand-kit/brand-kit.json        [brand-kit]
                           →  research/<slug>/geo-audit/citation-report.json  [geo-audit, append-only]
+                          →  research/<slug>/deep-research/<date>/          [deep-research: findings,
+                             each one re-fetched and quote-checked; raw/ payload gitignored]
                           →  research/<slug>/wiki/                           [wiki: Obsidian vault;
                              raw/ sources + maintained pages; wiki/work/ gitignored]
                           →  website/                                        [website-builder]
@@ -33,6 +35,15 @@ exception; synthesis stays interactive (`.cline/skills/wiki/install-wiki-scan.sh
 `wiki-digest` (deterministic: log.md + page frontmatter, never raw/) feeds Phase 6, the
 interactive weekly digest filed under `digests/`; open questions are first-class `questions/`
 pages, with `overview.md` as their ranked view (the watchlist.md-vs-entity-pages pattern).
+
+**A model is for judgment, not for transport.** The rule the deleted browser engine left
+behind, and the rule `deep-research` is built on. An external research agent proposes
+claims, each with a URL and a verbatim quote; `gtm.py` fetches every URL itself through the
+same `fetch_one` path and matches the quote against the text we extracted. Only a finding
+that fetched and matched can become a Source Ledger row, and the row cites the publisher,
+never the agent. Nothing the agent returns is written into `research/.cache/pages/` or
+counted as a fetch. Manus is accurate about the world and unreliable about its own work:
+the measurements are in `.cline/shared/references/deep-research.md`.
 
 **Source Ledger coupling:** every document's `[S#]` citations resolve against a ledger —
 `company_specification.md` embeds its own; drafts fall back to it. New sources are appended to the

@@ -2,6 +2,13 @@
 
 ## What works
 
+- **`deep-research`** (2026-08-31): `gtm.py deep-research` with its skill, reference document and
+  wiki hand-off. Every branch of the corroboration gate was exercised before it landed: a matching
+  quote (including smart-quote normalisation), a real page whose quote is absent, a dead host, a
+  Tier D domain rejected before any fetch, and the short-return warning that fires when findings
+  fall short of `--expect` with an empty `not_found`. `--collect` re-scores a payload already on
+  disk, so all of that costs nothing.
+
 - All six skills (`company-spec`, `strategy`, `content-radar`, `geo-audit`, `brand-kit`,
   `website-builder`) with the shared `gtm.py` engine — migrated to `.cline/` and path references
   updated. The sixth, `strategy` (+ `.cline/shared/references/category-design.md`), was built in

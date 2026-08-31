@@ -19,6 +19,21 @@ working tree.
 
 ## Recent changes
 
+- **Prose-scoped retention budgets + strategy.md gate (2026-08-31, cherry-picked from the ezra
+  instance).** The 6,000-word spec retention budget counted the whole file with
+  `len(doc.split())`, so Source Ledger rows and Review History ate the budget and company-spec
+  sessions shaved a few words of analysis per pass. `prose_words()` now counts prose only
+  (tables, fenced code, frontmatter, URLs and evidence tags excluded; headings and list text
+  count). `strategy.md` gained its own gates: the same 6,000-word prose budget, a 24-row
+  Decision Log window (`migrate --apply` archives overflow to
+  `research/<slug>/strategy/decision-log-archive.md`, never deletes), and a warning when
+  `derived_from` predates the spec's `last_reviewed`. `validate` prints a per-section
+  prose/table breakdown; both skills' Retire steps require an explicit in-session "what leaves
+  for the wiki" decision rather than silent shaving. migrate's windowing steps now run even on
+  a policy-current spec so verify's "run migrate --apply" direction cannot no-op.
+  `MIGRATE_POLICY_VERSION` 3. Control panel: `strategy.*` metrics flow from spec-health.json,
+  and `computeKpis`/`kpiDetail` learned the `strategy.` prefix.
+
 - **Fourteenth skill, `deep-research` (2026-08-31).** Built in a company instance and ported here
   by cherry-pick. One brief goes to an external research agent (Manus, key-gated on
   `MANUS_API_KEY`); the agent returns claims carrying a URL and a verbatim quote, and

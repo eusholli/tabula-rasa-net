@@ -210,6 +210,19 @@ cadence the user commits to. Every strategic bet in the document gets a falsifie
 Bootstrap: scaffold from the template below. Revisit: precision edits confined to the sections
 actually debated. Write in the company register per `writing-style.md` rule 10 and run the
 two-pass edit audit (edit, name up to three remaining tells, revise once) before the gate.
+
+**Retire first, every session, before the gate.** `strategy.md` appends by design and nothing
+auto-removes, so without this step the decision document fills with its own archaeology.
+Closed Open Questions leave the open list; the log row that closed them already holds the
+reasoning. Superseded prose (struck claims, "corrected/amended" scaffolding narrating an old
+position, frames marked held-open that a later row resolved) folds into the deciding log row's
+Rationale or this session's interview archive, not the section body. If a prose section lands
+over budget, the trim is a decision, not a shave: name aloud what leaves for
+`research/<slug>/wiki/` or the archive, and say what left and why in the session summary.
+The Decision Log itself is never trimmed by hand. Past 24 rows `gtm.py migrate --apply`
+archives the oldest to `research/<slug>/strategy/decision-log-archive.md`, because a
+superseded row is the record of what evidence moved a decision.
+
 Then:
 
 ```bash
@@ -218,7 +231,11 @@ uv run .cline/shared/scripts/gtm.py verify --file strategy.md
 
 The gate: every statistic tagged, every `[S#]` resolving against the spec's ledger (`strategy.md`
 carries none of its own), no slop vocabulary, no style violations (em dash, gated AI-tell
-vocabulary per `writing-style.md`). `--links` is deliberately not repeated here — link
+vocabulary per `writing-style.md`). Three retention checks also fire on this file: prose over
+6,000 words (tables, URLs and citation tags excluded), a Decision Log past 24 rows, and a
+warning when `derived_from` predates the spec's `last_reviewed`, which means the evidence moved
+and new decisions should not be derived until a session reconciles. `--links` is deliberately
+not repeated here — link
 liveness is checked on the spec's own verify run, since the shared ledger lives there;
 re-checking the same URLs from every downstream document buys nothing. Fix what it reports; do
 not route around it.
@@ -279,6 +296,10 @@ last_reviewed: <date>
 
 ## 6. Decision Log & Open Questions
 ```
+
+The Decision Log keeps the newest 24 rows in the file; `gtm.py migrate --apply` archives the
+overflow to `research/<slug>/strategy/decision-log-archive.md` with a pointer row left in the
+table. Archive, never delete.
 
 ## Phase 8 — Reconcile & handoff
 

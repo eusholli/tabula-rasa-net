@@ -506,7 +506,8 @@ export function kpiDetail(key: string): KpiDetail | null {
     };
   }
 
-  if (!key.startsWith("geo.") && !key.startsWith("spec.")) return null;
+  if (!key.startsWith("geo.") && !key.startsWith("spec.") && !key.startsWith("strategy."))
+    return null;
   // Targets come from the DB (seeded from kpi-targets.json, falling back to
   // FALLBACK_TARGETS when no file exists) so this drill-down agrees with the
   // overview cards, which read the same table via getTargets(). tfile.targets

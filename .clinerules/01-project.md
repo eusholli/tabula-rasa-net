@@ -252,13 +252,27 @@ line containing a URL, a leading list marker, double-quoted spans and `*emphasiz
 stripped before matching, because quoting or naming a banned phrase is not using it: a brand kit
 has to be able to write down the words it bans.
 
-Four further gates fire **only against `company_specification.md` itself**, the living document
-they exist to protect (a one-off draft under `research/content/` has no Review History and no
-budget to enforce): the spec is over its 6,000-word retention budget; `last_reviewed` is more than
-120 days old; a live assumption has gone more than 180 days without renewal; or a still-cited
-source was retrieved more than 365 days ago. All four are downgraded from failures to warnings
-while a `retention_grace_until` date in the frontmatter is in the future, which is what
-`gtm.py migrate` sets so a pre-day-1000 spec can be brought up to the conventions in stages
+Further retention gates fire **only against the two living documents a session debates with the
+user**, `company_specification.md` and `strategy.md` (a one-off draft under `research/content/`
+has no Review History and no budget to enforce). Against the spec: the document is over its
+6,000-word **prose** budget; `last_reviewed` is more than 120 days old; a live assumption has
+gone more than 180 days without renewal; or a still-cited source was retrieved more than 365
+days ago. Against `strategy.md`: the same 6,000-word prose budget, a Decision Log past 24 rows
+(`gtm.py migrate --apply` archives the overflow to
+`research/<slug>/strategy/decision-log-archive.md`; archive, never delete, because a superseded
+row is the record of what evidence moved a decision), and a warning when its `derived_from`
+predates the spec's `last_reviewed`.
+
+The word budget counts **prose only** (`prose_words` in `gtm.py`): tables, fenced code,
+frontmatter, URLs and `[S#]`/`[A#]`/`[Inferred]`/`[Assumption]` tags are excluded. The budget
+exists to keep the *argument* a size a human can debate in one sitting, and a growing ledger or
+log must never force an analysis cut, so structure is bounded by row windows and staleness
+instead (Review History windows at 12 rows). `gtm.py validate` prints the per-section
+prose/table breakdown so an over-budget session trims with the map in hand, and an over-budget
+prose section is resolved by an explicit in-session decision about what leaves for the wiki or
+the archive, never by silent shaving. All retention hits are downgraded from failures to
+warnings while a `retention_grace_until` date in the frontmatter is in the future, which is what
+`gtm.py migrate` sets so a pre-day-1000 document can be brought up to the conventions in stages
 rather than in one blocking session.
 
 ## The data flow, and the coupling that will bite you

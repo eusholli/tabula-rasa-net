@@ -112,8 +112,12 @@ Then:
    it (bump `Renewed` to today, still holds), retire it (`Status: retired`/`invalidated`, no longer
    relevant or now settled by real evidence), or replace it with a sourced `[S#]` claim now that
    evidence exists. For a Source Ledger row `verify` flags as stale-and-cited, re-fetch and confirm
-   it still holds, or soften the citing claim. If the spec is over its word budget, trim: promote
-   encyclopedic detail into `research/<slug>/wiki/`, fold duplicate sections, or archive superseded
+   it still holds, or soften the citing claim. If the spec is over its prose budget, the trim is a
+   decision, not a shave: name aloud which content leaves for `research/<slug>/wiki/` or the
+   archive, state what left and why in the session summary, and only then edit. `uv run $G
+   validate` prints the per-section prose/table breakdown so the decision is sighted rather than
+   blind. Tables, URLs and citation tags never count against the budget, so a growing Source
+   Ledger is not a reason to cut analysis. Fold duplicate sections, or archive superseded
    Review History rows rather than leaving everything to accumulate forever. This step is what keeps
    the retention gate from becoming an ambush — do it as routine housekeeping, every revisit.
    When an `## Open Questions` entry gets answered this session, move it to `## Decision Log`
@@ -153,7 +157,8 @@ a future session long after this one ends.
 
 **Retention gate (day-1000 plan step 6, spec-only).** `verify` also fails when the spec itself has
 gone stale: `last_reviewed` older than 120 days, a cited Source Ledger row older than 365 days, an
-`## Assumption Ledger` row not renewed in 180 days, or the document over its ~6000-word budget. This
+`## Assumption Ledger` row not renewed in 180 days, or the document over its ~6000-word prose
+budget (tables, URLs and citation tags excluded). This
 is designed to fail sessions that would otherwise pass silently — that's the point, not a bug. Run
 the Retire step above before `verify` so these are resolved as routine housekeeping, not a surprise
 at the gate.

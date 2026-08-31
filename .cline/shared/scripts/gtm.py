@@ -976,19 +976,34 @@ def parse_iso_date(s: str) -> "date | None":
 
 STALE_LEDGER_DAYS = 365  # a cited row retrieved longer ago than this warns in the health report
 STALE_ASSUMPTION_DAYS = 180  # an assumption not renewed in this long is due for a revisit
-SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this, `verify` fails the living spec --
-                          # a size a human can no longer debate with the user in one sitting.
-                          # Trim into research/<slug>/wiki/ or the archive, don't just grow.
+SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this many PROSE words (tables, fenced
+                          # code, URLs and [S#]/[A#]/[Inferred]/[Assumption] tags excluded --
+                          # see prose_words), `verify` fails the living spec: a size of
+                          # argument a human can no longer debate with the user in one
+                          # sitting. Ledgers and logs are managed by row windows and
+                          # staleness instead, so harvesting a new source never forces an
+                          # analysis cut. Trim prose into research/<slug>/wiki/ or the
+                          # archive, don't just grow.
+STRATEGY_WORD_BUDGET = 6000  # the same prose measure applied to strategy.md, the decision
+                             # document the execution skills read. Its Decision Log table is
+                             # excluded from the count and bounded by the row window below.
+STRATEGY_DECISION_LOG_WINDOW = 24  # past this many rows, `verify` fails strategy.md and
+                                   # `migrate --apply` archives the oldest to
+                                   # research/<slug>/strategy/decision-log-archive.md --
+                                   # archive, never delete: a superseded row (17a reversing
+                                   # 17) is the record of what evidence moved a decision.
 LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cadence
                                   # company-spec's own SKILL.md describes (weekly early on,
                                   # quarterly once the category settles)
 REVIEW_HISTORY_WINDOW = 12  # day-1000 plan step 7: past this many rows, Review History
                               # should be windowed with older rows archived -- flagged in
                               # the health report, actually moved by `gtm.py migrate` (step 10)
-MIGRATE_POLICY_VERSION = 2  # bumped whenever `gtm.py migrate` gains a new mechanical step;
+MIGRATE_POLICY_VERSION = 3  # bumped whenever `gtm.py migrate` gains a new mechanical step;
                               # frontmatter `policy_version` stores what a spec has already had
                               # applied, so a second `migrate --apply` on an already-current spec
                               # is a no-op -- the idempotency the plan calls for.
+                              # v3: strategy.md Decision Log windowing to
+                              # research/<slug>/strategy/decision-log-archive.md.
 RETENTION_GRACE_DAYS = 30  # `migrate` grants this many days of warning-only retention checks
                              # to a spec that would otherwise fail `verify` the moment the
                              # day-1000 gates land on an existing, unreviewed company clone --
@@ -1037,6 +1052,45 @@ def count_table_rows(text: str) -> int:
     return n
 
 
+def prose_word_text(doc: str) -> str:
+    """Reduce a markdown document to the text the retention budget counts: prose only.
+
+    The budget exists to keep the *argument* a size a human can debate with the
+    user in one sitting. Frontmatter, fenced code, tables, URLs and evidence
+    tags are structure or citation machinery, not argument -- none of them count,
+    so a growing Source Ledger never forces an analysis cut. Headings and list
+    text DO count: they are prose the session debates."""
+    doc = re.sub(r"^---\n.*?\n---\n?", "", doc, count=1, flags=re.S)
+    doc = re.sub(r"```.*?```", "", doc, flags=re.S)
+    kept = [ln for ln in doc.splitlines() if not ln.strip().startswith("|")]
+    text = "\n".join(kept)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = re.sub(r"\[(?:S\d+|A\d+|Inferred|Assumption)\]", " ", text)
+    return text
+
+
+def prose_words(doc: str) -> int:
+    return len(prose_word_text(doc).split())
+
+
+def section_word_breakdown(doc: str) -> list[tuple[str, int, int]]:
+    """Per level-2 section: (heading, prose words, table words). The sighted-trim
+    map: an over-budget session reads this instead of shaving blind. Preamble
+    before the first '##' is reported as '(preamble)'."""
+    body = re.sub(r"^---\n.*?\n---\n?", "", doc, count=1, flags=re.S)
+    if body.lstrip("\n").startswith("## "):
+        pre, rest = "", body.lstrip("\n")
+    else:
+        pre, _, rest = body.partition("\n## ")
+    out: list[tuple[str, int, int]] = []
+    if pre.strip():
+        out.append(("(preamble)", prose_words(pre), 0))
+    for head, text in split_sections(("## " + rest) if rest else ""):
+        table = sum(len(ln.split()) for ln in text.splitlines() if ln.strip().startswith("|"))
+        out.append((head, prose_words(head + "\n" + text), table))
+    return out
+
+
 def cmd_validate(args, paths: Paths) -> None:
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
@@ -1082,7 +1136,8 @@ def cmd_validate(args, paths: Paths) -> None:
     # An agent asked "has this document bloated?" will say no. These numbers end
     # the argument the same way the harvest digest ended "is this fact real?".
     sections = split_sections(f.body)
-    total_words = len(f.body.split())
+    total_words = prose_words(f.body)
+    breakdown = section_word_breakdown(f.body)
 
     cited_map = repo_wide_citations(paths.root)
     ledger_ids = {s["id"] for s in f.sources}
@@ -1121,9 +1176,10 @@ def cmd_validate(args, paths: Paths) -> None:
             review_rows = count_table_rows(text)
 
     print("\n--- health report ---")
-    print(f"spec word count:     {total_words}")
-    for head, text in sections:
-        print(f"  {head}: {len(text.split())} words")
+    print(f"spec prose words:    {total_words} (budget {SPEC_WORD_BUDGET}; tables, URLs and"
+          f" citation tags excluded)")
+    for head, prose, table in breakdown:
+        print(f"  {head}: {prose} prose + {table} table")
     print(f"ledger rows:         {len(f.sources)}")
     print(f"cited repo-wide:     {len(cited_ids)} distinct [S#] ids across "
           f"{len(set(p for ps in cited_map.values() for p in ps))} files")
@@ -1159,6 +1215,30 @@ def cmd_validate(args, paths: Paths) -> None:
             decision_rows = count_table_rows(text)
     print(f"Decision Log rows:   {decision_rows}")
 
+    # strategy.md gets the same daylight: it is the decision document every
+    # execution skill reads, and before this it had no gate at all. Reported
+    # here (and exported to spec-health.json for the control panel) so an
+    # over-budget strategy session opens with the numbers already in hand.
+    strategy_info = None
+    strategy_md = paths.root / "strategy.md"
+    if strategy_md.exists():
+        sdoc = strategy_md.read_text(encoding="utf-8")
+        s_prose = prose_words(sdoc)
+        s_log_rows = 0
+        for head, text in split_sections(strip_frontmatter(sdoc)):
+            if "decision log" in head.lower():
+                _, _, s_rows = parse_table(text)
+                s_log_rows = len(s_rows)
+                break
+        print(f"strategy prose:      {s_prose} (budget {STRATEGY_WORD_BUDGET})")
+        print(f"strategy log rows:   {s_log_rows} (window {STRATEGY_DECISION_LOG_WINDOW})")
+        strategy_info = {
+            "prose_word_count": s_prose,
+            "word_budget": STRATEGY_WORD_BUDGET,
+            "decision_log_rows": s_log_rows,
+            "decision_log_window": STRATEGY_DECISION_LOG_WINDOW,
+        }
+
     last_reviewed_date = parse_iso_date(f.last_reviewed)
     last_reviewed_days = (today_d - last_reviewed_date).days if last_reviewed_date else None
     if last_reviewed_days is not None:
@@ -1173,8 +1253,12 @@ def cmd_validate(args, paths: Paths) -> None:
     # hand-authored artifact, refreshed by re-running `validate`.
     health = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "word_count": total_words,
+        "word_count": total_words,  # prose measure: tables, URLs and citation tags excluded
         "word_budget": SPEC_WORD_BUDGET,
+        "table_words": sum(t for _, _, t in breakdown),
+        "section_breakdown": [
+            {"section": h, "prose": p, "table": t} for h, p, t in breakdown
+        ],
         "ledger_rows": len(f.sources),
         "cited_repo_wide": len(cited_ids),
         "orphan_source_rows": len(orphans),
@@ -1190,6 +1274,7 @@ def cmd_validate(args, paths: Paths) -> None:
         "decision_log_rows": decision_rows,
         "last_reviewed_days": last_reviewed_days,
         "last_reviewed_budget_days": LAST_REVIEWED_STALE_DAYS,
+        "strategy": strategy_info,
     }
     (paths.work / "spec-health.json").write_text(json.dumps(health, indent=2, default=str))
     print(f"\nhealth -> {paths.work / 'spec-health.json'}")
@@ -1786,10 +1871,22 @@ def cmd_verify(args, paths: Paths) -> None:
     if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
         problems.append("Risks/Unknowns section is empty — the most-skipped and most-valuable section")
 
-    # 6. Retention-policy gate (day-1000 plan step 6). Only meaningful for the living
-    #    spec itself -- a one-off draft under research/content/ has no Review History,
-    #    no word budget and no Assumption Ledger of its own to enforce.
+    # 6. Retention-policy gate (day-1000 plan step 6). Fires on the two living
+    #    documents a session debates with the user: the spec (word budget,
+    #    last_reviewed, assumption and source staleness) and strategy.md (word
+    #    budget, Decision Log window, derived_from staleness as a warning).
+    #    A one-off draft under research/content/ has no Review History, no word
+    #    budget and no Assumption Ledger of its own to enforce.
+    #    The word budget counts PROSE only (prose_words): tables, fenced code,
+    #    URLs and citation tags are structure, and their growth must never force
+    #    an analysis cut -- ledgers are bounded by row windows and staleness.
+    role = None
     if target.resolve() == paths.spec_md.resolve():
+        role = "spec"
+    elif target.resolve() == (paths.root / "strategy.md").resolve():
+        role = "strategy"
+
+    if role:
         fm_match = re.match(r"^---\n(.*?)\n---", doc, re.S)
         fm = (yaml.safe_load(fm_match.group(1)) or {}) if fm_match else {}
         today_d = date.today()
@@ -1803,11 +1900,14 @@ def cmd_verify(args, paths: Paths) -> None:
             else:
                 problems.append(msg)
 
-        total_words = len(doc.split())
-        if total_words > SPEC_WORD_BUDGET:
+    if role == "spec":
+        prose_total = prose_words(doc)
+        if prose_total > SPEC_WORD_BUDGET:
             retention_hit(
-                f"spec is {total_words} words, over the {SPEC_WORD_BUDGET}-word retention "
-                f"budget -- trim stale content into research/<slug>/wiki/ or the archive"
+                f"spec is {prose_total} prose words, over the {SPEC_WORD_BUDGET}-word "
+                f"retention budget (tables, URLs and citation tags excluded) -- decide "
+                f"aloud what leaves for research/<slug>/wiki/ or the archive; "
+                f"`gtm.py validate` prints the per-section breakdown"
             )
 
         last_reviewed = parse_iso_date(str(fm.get("last_reviewed", "")))
@@ -1847,6 +1947,38 @@ def cmd_verify(args, paths: Paths) -> None:
                     f"source [{s['id']}] retrieved {days} days ago (budget "
                     f"{STALE_LEDGER_DAYS}) and still cited -- re-verify it still holds"
                 )
+
+    if role == "strategy":
+        prose_total = prose_words(doc)
+        if prose_total > STRATEGY_WORD_BUDGET:
+            retention_hit(
+                f"strategy.md is {prose_total} prose words, over the "
+                f"{STRATEGY_WORD_BUDGET}-word retention budget (tables, URLs and citation "
+                f"tags excluded) -- the strategy skill's Retire step decides aloud what "
+                f"leaves for the wiki or the archive; do not shave silently"
+            )
+        for head, text in split_sections(strip_frontmatter(doc)):
+            if "decision log" in head.lower():
+                _, _, log_rows = parse_table(text)
+                if len(log_rows) > STRATEGY_DECISION_LOG_WINDOW:
+                    retention_hit(
+                        f"strategy.md Decision Log has {len(log_rows)} rows, over the "
+                        f"{STRATEGY_DECISION_LOG_WINDOW}-row window -- `gtm.py migrate "
+                        f"--apply` archives the oldest to research/<slug>/strategy/"
+                        f"decision-log-archive.md (archive, never delete)"
+                    )
+                break
+        # A warning, not a failure: staleness is a strategy-session decision, but it
+        # must never be invisible. This is the check that would have flagged a
+        # strategy derived from a spec thesis the spec no longer holds.
+        spec_reviewed = parse_iso_date(f.last_reviewed or "")
+        derived_from = parse_iso_date(str(fm.get("derived_from", "")))
+        if spec_reviewed and derived_from and spec_reviewed > derived_from:
+            warnings.append(
+                f"strategy.md derived_from is {derived_from.isoformat()} but the spec's "
+                f"last_reviewed is {spec_reviewed.isoformat()} -- the evidence moved; "
+                f"reconcile in a strategy session before deriving new decisions"
+            )
 
     # 7. Link liveness (opt-in; it's a network call per source).
     if args.links:
@@ -1894,10 +2026,12 @@ DEFAULT_KPI_TARGETS: dict = {
         {"key": "geo.citation_rate.google", "label": "Citation rate: Gemini", "target": 0.5, "direction": "gte"},
         {"key": "geo.citation_rate.perplexity", "label": "Citation rate: Perplexity", "target": 0.5, "direction": "gte"},
         {"key": "geo.brand_mention_rate.overall", "label": "Brand mention rate", "target": 0.5, "direction": "gte"},
-        {"key": "spec.word_count", "label": "Spec word count", "target": SPEC_WORD_BUDGET, "direction": "lte"},
+        {"key": "spec.word_count", "label": "Spec prose word count", "target": SPEC_WORD_BUDGET, "direction": "lte"},
         {"key": "spec.dangling_citations", "label": "Spec dangling citations", "target": 0, "direction": "lte"},
         {"key": "spec.stale_ledger_rows", "label": "Spec stale cited sources", "target": 0, "direction": "lte"},
         {"key": "spec.assumptions_due_renewal", "label": "Assumptions due renewal", "target": 0, "direction": "lte"},
+        {"key": "strategy.word_count", "label": "Strategy prose word count", "target": STRATEGY_WORD_BUDGET, "direction": "lte"},
+        {"key": "strategy.decision_log_rows", "label": "Strategy Decision Log rows", "target": STRATEGY_DECISION_LOG_WINDOW, "direction": "lte"},
         {
             "key": "spec.review_history_rows",
             "label": "Review History rows",
@@ -1957,9 +2091,10 @@ def cmd_migrate(args, paths: Paths) -> None:
     print(f"gtm.py migrate: {mode}")
     print(f"policy_version: {current_version} -> {MIGRATE_POLICY_VERSION}")
 
-    if current_version >= MIGRATE_POLICY_VERSION:
-        print("already current. Nothing to do.")
-        return
+    # Windowing (steps 1 and 1b) is recurring housekeeping, not a one-time
+    # migration: it runs even on a policy-current spec, because `verify` directs
+    # an over-window log here and that must not no-op on the version guard.
+    already_current = current_version >= MIGRATE_POLICY_VERSION
 
     actions: list[str] = []
     new_body = body
@@ -1991,6 +2126,58 @@ def cmd_migrate(args, paths: Paths) -> None:
             new_table = "\n".join([header, sep, *kept, pointer])
             new_body = new_body.replace(old_table, new_table, 1)
         break
+
+    # 1b. Archive strategy.md Decision Log rows beyond the window (same policy as
+    #     Review History above: archive, never delete; a superseded row is the
+    #     record of what evidence moved a decision). Window overflow is
+    #     bookkeeping, so migrate may do it mechanically; RETIRING a row's
+    #     content stays a strategy-session decision.
+    strategy_md = paths.root / "strategy.md"
+    if strategy_md.exists():
+        sdoc = strategy_md.read_text(encoding="utf-8")
+        for head, text in split_sections(strip_frontmatter(sdoc)):
+            if "decision log" not in head.lower():
+                continue
+            header, sep, rows = parse_table(text)
+            if len(rows) <= STRATEGY_DECISION_LOG_WINDOW or not header:
+                break
+            archived = rows[: len(rows) - STRATEGY_DECISION_LOG_WINDOW]
+            kept = rows[len(rows) - STRATEGY_DECISION_LOG_WINDOW :]
+            archive_path = paths.out / "strategy" / "decision-log-archive.md"
+            actions.append(
+                f"archive {len(archived)} strategy.md Decision Log row(s) -> "
+                f"{archive_path.relative_to(paths.root)} (keep newest "
+                f"{STRATEGY_DECISION_LOG_WINDOW})"
+            )
+            if not dry:
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with archive_path.open("a", encoding="utf-8") as fh:
+                    fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
+                old_table = "\n".join([header, sep, *rows])
+                pointer = (
+                    f"| -- | migrate | {today()} | archived {len(archived)} older row(s) "
+                    f"-> {archive_path.relative_to(paths.root)} | |"
+                )
+                new_table = "\n".join([header, sep, *kept, pointer])
+                strategy_md.write_text(sdoc.replace(old_table, new_table, 1), encoding="utf-8")
+            break
+
+    if already_current:
+        # Only windowing could have produced actions above; the one-time steps
+        # (2-5) are all applied on a policy-current spec.
+        if not actions:
+            print("already current. Nothing to do.")
+            return
+        print(f"\n{len(actions)} action(s):")
+        for a in actions:
+            print(f"  - {a}")
+        if dry:
+            print("\ndry-run: no files written. Re-run with --apply to write these changes.")
+            return
+        if new_body != body:
+            paths.spec_md.write_text(f"---\n{yaml.safe_dump(new_fm, sort_keys=False, allow_unicode=True).rstrip()}\n---\n{new_body}", encoding="utf-8")
+            print(f"\nwrote {paths.spec_md}")
+        return
 
     # 2. Scaffold a missing kpi-targets.json (day-1000 plan step 8's control-panel
     #    consumer reads this; the fallback in seed.ts only covers a bootable-empty
@@ -2064,7 +2251,7 @@ def cmd_migrate(args, paths: Paths) -> None:
     #    actually trip one of verify's retention checks -- an already-compliant spec
     #    gets no grace field, since it doesn't need one.
     today_d = date.today()
-    total_words = len(doc.split())
+    total_words = prose_words(doc)
     would_fail = total_words > SPEC_WORD_BUDGET
     last_reviewed = parse_iso_date(str(fm.get("last_reviewed", "")))
     if last_reviewed and (today_d - last_reviewed).days > LAST_REVIEWED_STALE_DAYS:

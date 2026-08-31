@@ -131,7 +131,7 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
 // research/<slug>/work/spec-health.json every run. Same file-signature gate and
 // same "latest per key" time-series pattern as the geo-audit importer above.
 interface SpecHealthJson {
-  word_count: number;
+  word_count: number; // prose measure: tables, URLs and citation tags excluded
   word_budget: number;
   dangling_source_citations: number;
   dangling_assumption_citations: number;
@@ -141,6 +141,12 @@ interface SpecHealthJson {
   review_history_window: number;
   last_reviewed_days: number | null;
   last_reviewed_budget_days: number;
+  strategy?: {
+    prose_word_count: number;
+    word_budget: number;
+    decision_log_rows: number;
+    decision_log_window: number;
+  } | null;
 }
 
 function alreadyImportedSpecHealth(sig: { mtimeMs: number; size: number }): boolean {
@@ -172,6 +178,10 @@ export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean 
   put("spec.assumptions_due_renewal", h.assumptions_due_renewal, "count");
   put("spec.review_history_rows", h.review_history_rows, "count");
   if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
+  if (h.strategy) {
+    put("strategy.word_count", h.strategy.prose_word_count, "words");
+    put("strategy.decision_log_rows", h.strategy.decision_log_rows, "count");
+  }
 
   return { keys, skipped: false };
 }

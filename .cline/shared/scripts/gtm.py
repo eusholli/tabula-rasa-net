@@ -1017,6 +1017,34 @@ def section_body_lines(sections: list[tuple[str, str]], name_fragment: str) -> l
     return []
 
 
+def is_table_sep(s: str) -> bool:
+    """True only for a full markdown separator line (every cell dashes and colons).
+
+    Matching on the first cell alone is not enough: an archival pointer row whose
+    first cell is `--` looks like a separator from the left, which once made
+    parse_table hand back the pointer as the separator, silently no-op the table
+    rewrite, and duplicate the archive on every re-run.
+    """
+    return bool(re.fullmatch(r"\|(?:\s*:?-+:?\s*\|)+", s.strip()))
+
+
+def is_migrate_pointer_row(s: str) -> bool:
+    """True for the bookkeeping row migrate leaves behind after archiving.
+
+    It records where the older rows went. It is not a decision or a review, so it
+    never consumes a slot in a retention window.
+    """
+    t = s.strip()
+    return "| migrate |" in t and "older row(s) ->" in t
+
+
+def data_rows(rows: list[str]) -> list[str]:
+    """The rows that count against a retention window: everything parse_table
+    found except migrate's own bookkeeping pointer, which records where the
+    archived rows went and must not push a real row out of the window."""
+    return [r for r in rows if not is_migrate_pointer_row(r)]
+
+
 def parse_table(text: str) -> tuple[str, str, list[str]]:
     """Split a section's body into (header line, separator line, data rows),
     skipping any non-table lines. Mirrors count_table_rows's row-detection so the
@@ -1028,7 +1056,7 @@ def parse_table(text: str) -> tuple[str, str, list[str]]:
         s = ln.strip()
         if not s.startswith("|"):
             continue
-        if re.match(r"^\|[\s:-]+\|", s):
+        if is_table_sep(s):
             sep = ln
             continue
         if not header:
@@ -1044,9 +1072,11 @@ def count_table_rows(text: str) -> int:
         s = ln.strip()
         if not s.startswith("|"):
             continue
-        if re.match(r"^\|[\s:-]+\|", s):  # separator row
+        if is_table_sep(s):  # separator row
             continue
         if s.lower().startswith("| date") or s.lower().startswith("| id"):  # header row
+            continue
+        if is_migrate_pointer_row(s):  # bookkeeping, not a windowed row
             continue
         n += 1
     return n
@@ -1228,7 +1258,7 @@ def cmd_validate(args, paths: Paths) -> None:
         for head, text in split_sections(strip_frontmatter(sdoc)):
             if "decision log" in head.lower():
                 _, _, s_rows = parse_table(text)
-                s_log_rows = len(s_rows)
+                s_log_rows = len(data_rows(s_rows))
                 break
         print(f"strategy prose:      {s_prose} (budget {STRATEGY_WORD_BUDGET})")
         print(f"strategy log rows:   {s_log_rows} (window {STRATEGY_DECISION_LOG_WINDOW})")
@@ -1960,6 +1990,7 @@ def cmd_verify(args, paths: Paths) -> None:
         for head, text in split_sections(strip_frontmatter(doc)):
             if "decision log" in head.lower():
                 _, _, log_rows = parse_table(text)
+                log_rows = data_rows(log_rows)
                 if len(log_rows) > STRATEGY_DECISION_LOG_WINDOW:
                     retention_hit(
                         f"strategy.md Decision Log has {len(log_rows)} rows, over the "
@@ -2105,26 +2136,34 @@ def cmd_migrate(args, paths: Paths) -> None:
         if "review history" not in head.lower():
             continue
         header, sep, rows = parse_table(text)
-        if len(rows) <= REVIEW_HISTORY_WINDOW or not header:
+        data = data_rows(rows)
+        if len(data) <= REVIEW_HISTORY_WINDOW or not header:
             break
-        archived = rows[: len(rows) - REVIEW_HISTORY_WINDOW]
-        kept = rows[len(rows) - REVIEW_HISTORY_WINDOW :]
+        old_table = "\n".join([header, sep, *rows])
+        if old_table not in new_body:
+            actions.append(
+                "SKIPPED Review History archival: the table is not one contiguous block, "
+                "so it cannot be rewritten safely. Remove any blank or non-table line "
+                "inside it and re-run."
+            )
+            break
+        archived = data[: len(data) - REVIEW_HISTORY_WINDOW]
+        kept = data[len(data) - REVIEW_HISTORY_WINDOW :]
         archive_path = paths.out / "spec-history-archive.md"
         actions.append(
             f"archive {len(archived)} Review History row(s) -> "
             f"{archive_path.relative_to(paths.root)} (keep newest {REVIEW_HISTORY_WINDOW})"
         )
         if not dry:
-            archive_path.parent.mkdir(parents=True, exist_ok=True)
-            with archive_path.open("a", encoding="utf-8") as fh:
-                fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
-            old_table = "\n".join([header, sep, *rows])
             pointer = (
                 f"| {today()} | migrate | Review History | archived {len(archived)} older "
                 f"row(s) -> {archive_path.relative_to(paths.root)} |"
             )
             new_table = "\n".join([header, sep, *kept, pointer])
             new_body = new_body.replace(old_table, new_table, 1)
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            with archive_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
         break
 
     # 1b. Archive strategy.md Decision Log rows beyond the window (same policy as
@@ -2139,10 +2178,19 @@ def cmd_migrate(args, paths: Paths) -> None:
             if "decision log" not in head.lower():
                 continue
             header, sep, rows = parse_table(text)
-            if len(rows) <= STRATEGY_DECISION_LOG_WINDOW or not header:
+            data = data_rows(rows)
+            if len(data) <= STRATEGY_DECISION_LOG_WINDOW or not header:
                 break
-            archived = rows[: len(rows) - STRATEGY_DECISION_LOG_WINDOW]
-            kept = rows[len(rows) - STRATEGY_DECISION_LOG_WINDOW :]
+            old_table = "\n".join([header, sep, *rows])
+            if old_table not in sdoc:
+                actions.append(
+                    "SKIPPED strategy.md Decision Log archival: the table is not one "
+                    "contiguous block, so it cannot be rewritten safely. Remove any blank "
+                    "or non-table line inside it and re-run."
+                )
+                break
+            archived = data[: len(data) - STRATEGY_DECISION_LOG_WINDOW]
+            kept = data[len(data) - STRATEGY_DECISION_LOG_WINDOW :]
             archive_path = paths.out / "strategy" / "decision-log-archive.md"
             actions.append(
                 f"archive {len(archived)} strategy.md Decision Log row(s) -> "
@@ -2150,16 +2198,15 @@ def cmd_migrate(args, paths: Paths) -> None:
                 f"{STRATEGY_DECISION_LOG_WINDOW})"
             )
             if not dry:
-                archive_path.parent.mkdir(parents=True, exist_ok=True)
-                with archive_path.open("a", encoding="utf-8") as fh:
-                    fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
-                old_table = "\n".join([header, sep, *rows])
                 pointer = (
                     f"| -- | migrate | {today()} | archived {len(archived)} older row(s) "
                     f"-> {archive_path.relative_to(paths.root)} | |"
                 )
                 new_table = "\n".join([header, sep, *kept, pointer])
                 strategy_md.write_text(sdoc.replace(old_table, new_table, 1), encoding="utf-8")
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with archive_path.open("a", encoding="utf-8") as fh:
+                    fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
             break
 
     if already_current:

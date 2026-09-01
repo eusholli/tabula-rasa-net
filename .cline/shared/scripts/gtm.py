@@ -77,7 +77,11 @@ def now_iso() -> str:
 
 
 def today() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Local, not UTC: this stamps calendar days a human recognizes (archive
+    # headings, dated output dirs, retrieved: dates), and it must agree with the
+    # date.today() comparisons in verify, migrate and wiki-signals. now_iso()
+    # above stays UTC because it stamps an instant, not a day.
+    return date.today().isoformat()
 
 
 def eprint(*a: Any) -> None:

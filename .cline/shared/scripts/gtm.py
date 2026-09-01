@@ -2454,22 +2454,29 @@ def cmd_diff(args, paths: Paths) -> None:
     prev_path.write_text(idx.read_text())
 
 
-def _git(root: Path, *args: str) -> list[str]:
+def _git_raw(root: Path, *args: str) -> str:
     """Run git in the repo root; die if this is not a git working tree."""
     try:
-        out = subprocess.run(
+        return subprocess.run(
             ["git", "-C", str(root), *args],
             capture_output=True, text=True, check=True,
         ).stdout
     except subprocess.CalledProcessError:
         die("this command needs a git working tree; run it from an instance clone")
-    return out.splitlines()
+
+
+def _git(root: Path, *args: str) -> list[str]:
+    return _git_raw(root, *args).splitlines()
 
 
 def cmd_changes(args, paths: Paths) -> None:
     """List uncommitted changes as a bounded digest for the review skills."""
-    status = _git(paths.root, "status", "--porcelain", "--untracked-files=all")
-    if not status:
+    # -z throughout: git C-quotes any path holding a space in its default porcelain
+    # output ("research/ezra/wiki/raw/Some Source.md"), and a quoted path matches no
+    # --path prefix, so those files fell out of the digest without a word. NUL-delimited
+    # output is never quoted.
+    status = _git_raw(paths.root, "status", "--porcelain", "-z", "--untracked-files=all")
+    if not status.strip("\0"):
         print("Working tree is clean — nothing uncommitted to review.")
         return
 
@@ -2480,16 +2487,36 @@ def cmd_changes(args, paths: Paths) -> None:
             return True
         return any(path == w or path.startswith(w + "/") for w in wanted)
 
-    rows = [(s[:2].strip(), s[3:].strip()) for s in status if _in_scope(s[3:].strip())]
+    fields = status.split("\0")
+    rows: list[tuple[str, str]] = []
+    i = 0
+    while i < len(fields):
+        entry, i = fields[i], i + 1
+        if not entry:
+            continue
+        code, path = entry[:2].strip(), entry[3:]
+        if code[:1] in ("R", "C"):
+            i += 1  # a rename or copy carries its origin path in the next field
+        if _in_scope(path):
+            rows.append((code, path))
     if not rows:
         print("No uncommitted changes in scope.")
         return
 
     numstat: dict[str, tuple[int, int]] = {}
-    for line in _git(paths.root, "diff", "--numstat"):
-        parts = line.split("\t")
-        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-            numstat[parts[2]] = (int(parts[0]), int(parts[1]))
+    fields = _git_raw(paths.root, "diff", "--numstat", "-z").split("\0")
+    i = 0
+    while i < len(fields):
+        rec, i = fields[i], i + 1
+        parts = rec.split("\t")
+        if len(parts) != 3 or not (parts[0].isdigit() and parts[1].isdigit()):
+            continue
+        path = parts[2]
+        if not path:  # a rename holds its two paths in the following fields
+            path = fields[i + 1] if i + 1 < len(fields) else ""
+            i += 2
+        if path:
+            numstat[path] = (int(parts[0]), int(parts[1]))
 
     def _lines(p: str) -> int:
         fp = paths.root / p

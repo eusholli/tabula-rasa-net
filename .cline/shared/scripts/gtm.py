@@ -2454,15 +2454,20 @@ def cmd_diff(args, paths: Paths) -> None:
     prev_path.write_text(idx.read_text())
 
 
-def _git_raw(root: Path, *args: str) -> str:
-    """Run git in the repo root; die if this is not a git working tree."""
-    try:
-        return subprocess.run(
-            ["git", "-C", str(root), *args],
-            capture_output=True, text=True, check=True,
-        ).stdout
-    except subprocess.CalledProcessError:
+def _git_raw(root: Path, *args: str, allow_fail: bool = False) -> str:
+    """Run git in the repo root; die if this is not a git working tree.
+
+    allow_fail is for the probes whose failure is an answer rather than an error —
+    `rev-parse --verify HEAD` in a repo with no commits — and returns "" instead.
+    """
+    proc = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True,
+    )
+    if proc.returncode:
+        if allow_fail:
+            return ""
         die("this command needs a git working tree; run it from an instance clone")
+    return proc.stdout
 
 
 def _git(root: Path, *args: str) -> list[str]:
@@ -2503,8 +2508,18 @@ def cmd_changes(args, paths: Paths) -> None:
         print("No uncommitted changes in scope.")
         return
 
+    # Diff against HEAD, not against the index. `git status` reports a file whose edit
+    # is already staged, but a bare `git diff` compares the working tree to the INDEX,
+    # so it says nothing about that file and the digest printed it as (+0/-0) — the
+    # counts silently vanished exactly when a session had staged its work before asking
+    # for the review. Against HEAD the staged and unstaged parts are counted together.
+    # A repo with no commits has no HEAD to name, so diff against the empty tree there.
+    EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+    head = _git_raw(paths.root, "rev-parse", "--verify", "--quiet", "HEAD", allow_fail=True)
+    base = "HEAD" if head.strip() else EMPTY_TREE
+
     numstat: dict[str, tuple[int, int]] = {}
-    fields = _git_raw(paths.root, "diff", "--numstat", "-z").split("\0")
+    fields = _git_raw(paths.root, "diff", "--numstat", "-z", base).split("\0")
     i = 0
     while i < len(fields):
         rec, i = fields[i], i + 1

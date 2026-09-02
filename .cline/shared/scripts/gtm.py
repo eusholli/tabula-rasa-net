@@ -391,6 +391,37 @@ def extract_ledger(body: str) -> list[dict]:
     return out
 
 
+def extract_references(body: str) -> list[dict]:
+    """Parse a published document's `## References` table into [{id,title,url,retrieved}].
+
+    The external counterpart to extract_ledger. A document we hand to a buyer has to
+    cite references that resolve inside the document itself: `[7]` pointing at a row
+    naming the publisher, the title and the URL. `[S26]`, keyed to a ledger that lives
+    in this repo, resolves to nothing for every reader outside it, which is how an
+    internal working note goes out the door wearing a whitepaper's title. Same row
+    shape and the same autolink tolerance as the ledger, integer ids instead of
+    S-prefixed ones.
+    """
+    out: list[dict] = []
+    section = re.search(r"^## References\s*$(.*?)(?=^## |\Z)", body, re.M | re.S)
+    if not section:
+        return out
+    for m in re.finditer(
+        r"^\|\s*(\d+)\s*\|([^|]*)\|\s*<?(https?://[^\s|>]+?)>?\s*\|([^|]*)\|",
+        section.group(1),
+        re.M,
+    ):
+        out.append(
+            {
+                "id": m.group(1),
+                "title": m.group(2).strip(),
+                "url": m.group(3).strip(),
+                "retrieved": m.group(4).strip(),
+            }
+        )
+    return out
+
+
 def extract_assumption_ledger(body: str) -> list[dict]:
     """Parse the Assumption Ledger markdown table into [{id,assumption,validation,
     logged,renewed,status}]. Same autolink tolerance is unnecessary here (no URL
@@ -1766,6 +1797,21 @@ def cmd_verify(args, paths: Paths) -> None:
         die(f"{target} not found")
 
     doc = target.read_text()
+
+    # A document declaring `audience: external` is one we hand to a buyer, so it is
+    # gated on a reader's terms rather than ours: numbered references resolving inside
+    # the document, and no internal evidence tags anywhere a reader can see. Everything
+    # from the not-for-external appendix down is internal again and keeps the [S#] form.
+    doc_fm_match = re.match(r"^---\n(.*?)\n---", doc, re.S)
+    doc_fm = (yaml.safe_load(doc_fm_match.group(1)) or {}) if doc_fm_match else {}
+    external = str(doc_fm.get("audience", "")).strip().lower() == "external"
+    references = extract_references(doc) if external else []
+    published_body = doc
+    if external:
+        cut = re.search(r"^##\s+.*not for external.*$", doc, re.M | re.I)
+        if cut:
+            published_body = doc[: cut.start()]
+
     ledger_ids = {s["id"] for s in extract_ledger(doc)} or {s["id"] for s in f.sources}
     assumption_ledger_ids = (
         {a["id"] for a in extract_assumption_ledger(doc)} or {a["id"] for a in f.assumptions}
@@ -1785,11 +1831,70 @@ def cmd_verify(args, paths: Paths) -> None:
     for d in sorted(dangling_a):
         problems.append(f"citation [{d}] does not resolve to any Assumption Ledger entry")
 
+    # 1b. An external document resolves its own citations. Two failures, and the second
+    #     is the one that actually goes wrong: a numbered reference pointing at no row,
+    #     and an internal tag left in the published body where a buyer reads it.
+    ref_ids = {r["id"] for r in references}
+    if external:
+        cited_refs = set(re.findall(r"\[(\d+)\]", doc))
+        if not ref_ids:
+            problems.append(
+                "audience: external but there is no `## References` table — an external "
+                "document's citations have to resolve inside the document"
+            )
+        for d in sorted(cited_refs - ref_ids, key=int):
+            problems.append(f"reference [{d}] does not resolve to any References row")
+        for o in sorted(ref_ids - cited_refs, key=int):
+            warnings.append(f"reference [{o}] is listed but never cited")
+
+        leaked = sorted(set(re.findall(r"\[(S\d+|A\d+|Inferred|Assumption)\]", published_body)))
+        if leaked:
+            problems.append(
+                "internal evidence tags in the published body: "
+                + ", ".join(f"[{t}]" for t in leaked[:8])
+                + " — an external document cites numbered references; [S#], [Inferred] "
+                  "and [Assumption] belong in the not-for-external appendix"
+            )
+
+    # 1c. A document with numbered sections has to still have all of them. Cutting a
+    #     section is the normal, healthy edit, and it is also the one edit that silently
+    #     breaks a document from the inside: the heading sequence gains a hole, and every
+    #     "Section 9" elsewhere in the document now points at nothing. Neither failure is
+    #     visible to any other check here, because every individual line stays well formed.
+    #     Applies to any document with numbered headings rather than only to external ones,
+    #     since the spec and strategy.md are numbered the same way and cut sections too.
+    #     Cross-document references in this repo are written §N and are deliberately not
+    #     matched; only the self-referential English form "section N" is.
+    heads = [int(m.group(1)) for m in re.finditer(r"^#{2,3}\s+(\d+)\.\s", doc, re.M)]
+    if len(heads) >= 2:
+        have = set(heads)
+        gaps = [n for n in range(min(heads), max(heads) + 1) if n not in have]
+        if gaps:
+            problems.append(
+                "numbered sections skip "
+                + ", ".join(str(g) for g in gaps)
+                + f" (headings run {min(heads)} to {max(heads)}) — renumber the sections "
+                  "after the cut and re-resolve every cross-reference to them"
+            )
+        dangling_secs: dict[str, list[int]] = {}
+        for m in re.finditer(
+            r"\bsections?\s+((?:\d+)(?:\s*(?:,|and|to|through|&)\s*\d+)*)", doc, re.I
+        ):
+            for num in re.findall(r"\d+", m.group(1)):
+                if int(num) not in have:
+                    dangling_secs.setdefault(num, []).append(doc[: m.start()].count("\n") + 1)
+        for num, lines in sorted(dangling_secs.items(), key=lambda kv: int(kv[0])):
+            problems.append(
+                f"reference to section {num}, which this document has no heading for, on "
+                + ("line " if len(lines) == 1 else "lines ")
+                + ", ".join(str(n) for n in lines)
+            )
+
     # 2. Factual-looking claims need a tag. A number in a sentence with no
     #    [S#]/[A#]/[Inferred]/[Assumption] nearby is exactly how slop gets in.
     for sec in re.split(r"\n---\n", doc):
         head = (re.search(r"^## (.+)$", sec, re.M) or [None, "?"])[1]
-        if head in ("Contents", "Source Ledger", "Assumption Ledger", "?"):
+        if head in ("Contents", "Source Ledger", "Assumption Ledger", "References", "?"):
             continue
         for ln in sec.splitlines():
             s = ln.strip()
@@ -1797,6 +1902,8 @@ def cmd_verify(args, paths: Paths) -> None:
                 continue
             has_stat = re.search(r"\b\d+(\.\d+)?\s?(%|x\b|million|billion|k\b|M\b|B\b)", s)
             tagged = re.search(r"\[S\d+\]|\[A\d+\]|\[Inferred\]|\[Assumption\]", s)
+            if external and not tagged:
+                tagged = re.search(r"\[\d+\]", s)  # numbered reference, checked above
             if has_stat and not tagged:
                 problems.append(f'untagged statistic in "{head}": {s[:90]}…')
 
@@ -2017,7 +2124,7 @@ def cmd_verify(args, paths: Paths) -> None:
 
     # 7. Link liveness (opt-in; it's a network call per source).
     if args.links:
-        urls = [s["url"] for s in extract_ledger(doc)]
+        urls = [s["url"] for s in extract_ledger(doc)] + [r["url"] for r in references]
         with httpx.Client(headers={"User-Agent": UA}, timeout=15.0, follow_redirects=True) as c:
             for u in urls:
                 try:
@@ -2031,6 +2138,8 @@ def cmd_verify(args, paths: Paths) -> None:
 
     print(f"verify: {target}")
     print(f"  citations used: {len(cited)}   ledger entries: {len(ledger_ids)}")
+    if external:
+        print(f"  audience: external   references listed: {len(ref_ids)}")
     if warnings:
         print(f"\n  {len(warnings)} warning(s):")
         for w in warnings[:20]:

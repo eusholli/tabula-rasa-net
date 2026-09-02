@@ -228,6 +228,13 @@ rigour; a failing check does. It fails the build on:
   the line
 - a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
   to no Assumption Ledger row
+- a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
+  heading the document does not have. Fires only on a document with numbered `##` headings, which
+  is the spec, `strategy.md` and most external pieces. Cutting a section is the healthiest edit
+  there is and the one that breaks a document from the inside: the sequence gains a hole and every
+  cross-reference to the cut section points at nothing, while every individual line stays well
+  formed, so nothing else here can see it. Cross-document references are written `§N` and are
+  deliberately not matched, so citing the spec's §4 from `strategy.md` stays legal
 - an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
   such heading, so this can't fire against it — it still applies to anything that does have one)
 - a Risks section left at its `_(not generated)_` scaffold placeholder. Note the narrow shape: the
@@ -246,6 +253,26 @@ rigour; a failing check does. It fails the build on:
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
   network is not the document's fault
+
+A document that declares `audience: external` in its frontmatter is one we hand to a buyer, and
+`verify` holds it to a reader's terms instead of ours. The reader cannot see the spec's Source
+Ledger, so `[S26]` resolves to nothing for them. Such a document carries its own `## References`
+table with integer ids, and three checks change:
+
+- a **dangling numbered reference** — `[7]` resolving to no References row — fails exactly as a
+  dangling `[S#]` does, and a reference listed but never cited warns
+- an **internal evidence tag in the published body** fails: `[S#]`, `[A#]`, `[Inferred]` or
+  `[Assumption]` appearing anywhere above the `## Appendix …: not for external distribution`
+  heading. Below that heading the internal form is correct and resolves against the spec's ledger
+  as usual, because the appendix is our record rather than the reader's
+- a **numbered reference satisfies the untagged-statistic rule**, so a statistic still needs a
+  citation on its own physical line and only the form changes. `--links` covers the reference
+  URLs as well as the ledger's
+
+Nothing above changes for a document with no `audience` key, which is every document in the repo
+except a `content-writer` piece written for publication. The gate exists because the prose rule it
+replaced was unenforced: `content-writer` v1.0 shipped a whitepaper carrying internal tags and our
+own proof gaps in the body, and no check could see it.
 
 Both slop tiers and the style gate read **prose only**. Table rows, blockquotes, fenced code, any
 line containing a URL, a leading list marker, double-quoted spans and `*emphasized*` spans are all

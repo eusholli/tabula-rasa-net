@@ -71,6 +71,22 @@ model ran the interview, so a later reader knows how hard the arguments were pus
 - Where `brand-kit.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
   corrected. Never the reverse.
 
+**3a. Load the design references, for `init` and `import`.** Two files, both in
+`.cline/shared/references/`, both read before the interview starts rather than looked up during it:
+
+- **`design-craft.md`** is the judgment layer: how to frame a reader's job, choose a composition,
+  map geometry before reaching for components, own gaps, and hold evidence to a standard. Its §8 is
+  the twenty-five named reflexes that become this company's default deny-list, so §5.3 of the site
+  design spec collects only the delta.
+- **`design-system.md`** is the token contract and the primitive vocabulary. It fixes the semantic
+  token names every company shares, and this interview's job is to decide what they point at here.
+  Phase D writes the type half, Phase K writes the rest.
+
+Precedence is unchanged and worth stating out loud, because it is the one thing an interview gets
+backwards: this company's decisions win on every **value**, and `design-craft.md` is a floor on
+craft that no brief waives. A brand that wants ugly can have ugly. A brand does not get to want an
+uncaptioned table.
+
 **4. Resolve the target URL** (`extract`, and `import <website-url>`):
 
 1. A URL or domain in the user's request wins.
@@ -174,9 +190,17 @@ why. A decision log where every recommendation was accepted means the interview 
 saying so at the end is part of the job.
 
 **After:** the closing sequence in the guide. Write both documents in full, delete every remaining
-`<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, generate
-`brand-kit.json` from the finished specifications, and show the user the decision log and the
-open-decisions list before anything else.
+`<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, **check the
+token contract is complete**, generate `brand-kit.json` from the finished specifications, and show
+the user the decision log and the open-decisions list before anything else.
+
+The contract check is the interview's second closing gate and sits beside the contrast run. Every
+required row of `brand-kit.md` §6.10 and `site-design.md` §7 carries a value, every advised row is
+filled or declined in writing, and §4.2 carries all eight type roles. This is where the interview's
+decisions become something the build can read: a blank row here is a decision `website-builder`
+will otherwise take by hand, per file, differently each time, which is the failure the contract
+exists to close. `design-check` fails the build on an undefined contract token, so a hole found
+here costs a question and a hole found later costs a rebuild.
 
 **Re-running `init` against existing specifications is a revisit, not a rebuild.** Read what is
 there, argue the sections that have gone stale or that new evidence contradicts, and bump the

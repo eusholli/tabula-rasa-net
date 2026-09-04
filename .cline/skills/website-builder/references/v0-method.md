@@ -115,53 +115,25 @@ an unspecified surface gets invented rather than left out.
 
 ## 6. Design floors
 
-Quoted from the mirrored system prompt `[C]`, condensed. These hold unless the brief overrules a
-specific line, and §8 lists the ones the brief routinely does overrule.
+Moved. The craft floors live in `.cline/shared/references/design-craft.md`, one home shared by
+`brand-kit` and `website-builder`, and its §8 carries the named reflex list this section used to
+hold in prose. The token contract and the primitive vocabulary are in
+`.cline/shared/references/design-system.md`. Load both; §1's precedence is unchanged, except that
+`design-craft.md` is now what layer 2 means.
 
-**Colour**
+Four rules stay here, because they are v0-specific rather than craft, and `design-check` enforces
+each one:
 
-- "ALWAYS use exactly 3-5 colors total": one primary brand colour, two or three neutrals, one or two
-  accents. Never exceed five without explicit permission.
-- "NEVER use purple or violet prominently, unless explicitly asked for." The generic AI palette is
-  purple-to-blue gradient mesh, and using it concedes the category.
-- Override a background colour and you must override its text colour in the same edit.
-- "Avoid gradients entirely unless explicitly asked for. Use solid colors." If one is unavoidable:
-  analogous hues only, two or three stops, never opposing temperatures, never on a primary element.
+- **Semantic tokens only.** `bg-surface-canvas`, `text-ink-body` and their siblings, never
+  `text-white`, `bg-black`, `bg-slate-50`, and never a raw hex in component code. The background
+  token goes on `<html>` in the root layout, not on a wrapper div.
+- **The scale, not arbitrary values.** `p-4` and `py-6`, never `p-[16px]`. A value the scale has no
+  name for is a specification decision, not a bracket.
+- **`gap-*` owns spacing between siblings.** Never mix margin or padding with gap on the same
+  element, and never use the `space-*` utilities.
+- **Families through `font-sans` / `font-serif` / `font-mono`**, never a raw family name in a class.
 
-**Typography**
-
-- Two font families maximum, one for headings and one for body. Multiple weights of one family are
-  free; a third family is not.
-- Body line-height between 1.4 and 1.6.
-- No decorative faces for body text, and nothing below 14px.
-
-**Layout and Tailwind**
-
-- Mobile-first, then enhance upward.
-- Flexbox first, CSS Grid only for genuine two-dimensional layouts, floats and absolute positioning
-  only when there is no alternative.
-- Use the Tailwind spacing scale, not arbitrary values: `p-4` and `py-6`, never `p-[16px]`.
-- Space with `gap-*`. Never mix margin or padding with gap on the same element, and never use the
-  `space-*` utilities.
-- Wrap headlines and other important copy in `text-balance` or `text-pretty`.
-- Apply fonts through `font-sans` / `font-serif` / `font-mono`, never a raw family name in a class.
-
-**Tokens**
-
-- Define every colour as a semantic token in `globals.css` and use `bg-background`,
-  `text-foreground` and their siblings. "DO NOT use direct colors like text-white, bg-white,
-  bg-black" anywhere in component code.
-- Put the background token on the `<html>` element in the root layout, not on a wrapper div.
-- Adding new tokens is allowed and expected when the brief calls for them.
-
-**Visual elements and icons**
-
-- Never generate "abstract shapes like gradient circles, blurry squares, or decorative blobs as
-  filler".
-- Never hand-roll SVG for complex illustration or for maps; use a real library for cartographic data.
-- Never use emoji as icons. Use the project's icon set at 16, 20 or 24px.
-
-**The closing rule**, quoted because the balance is the whole point: "Ship something interesting
+And the closing rule, quoted because the balance is the whole point: "Ship something interesting
 rather than boring, but never ugly."
 
 ## 7. Code conventions

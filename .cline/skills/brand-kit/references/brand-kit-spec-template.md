@@ -203,8 +203,22 @@ decision.>
 
 ## 4.2 Scale
 
-| Step | Size / line height | Weight | Tracking | Used for |
-|---|---|---|---|---|
+Eight roles, and the build uses no size outside them. The token column is the contract name from
+`.cline/shared/references/design-system.md` §1.8; it is the same in every company and the values
+beside it are not. A ninth row is a decision, not a convenience: record it in §8.
+
+| Role | Token | Size / line height | Weight | Tracking | Used for |
+|---|---|---|---|---|---|
+| Display | `--text-display` | | | | The page's one H1 |
+| Title | `--text-title` | | | | Section openers |
+| Heading | `--text-heading` | | | | Card titles, subsections |
+| Lede | `--text-lede` | | | | The sentence under a display or title |
+| Body | `--text-body` | | | | Default prose |
+| Caption | `--text-caption` | | | | Footnotes, metadata, source lines, table captions |
+| Eyebrow | `--text-eyebrow` | | | | Section labels and kickers |
+| Metric | `--text-metric` | | | | Displayed numbers |
+
+<Mobile overrides, if the scale changes. Body never scales down.>
 
 ## 4.3 Rules
 
@@ -281,11 +295,48 @@ Everything else uses the standard motion in `site-design.md`.
 
 ## 6.4 Tables and data
 
+<!-- Where the brand is most itself, and the first place a data-serious company is judged. The
+     craft rules are design-craft.md 6.1 and are not repeated here; what this section decides is
+     this company's values for them. -->
+
+| Decision | Value |
+|---|---|
+| Row height, and the padding that produces it | |
+| Header treatment: size, weight, case, rule beneath | |
+| Row separation: hairline, zebra, or space alone | |
+| Numeric cells: face, alignment, tabular figures | |
+| Row-label column: face, weight, minimum width | |
+| Caption: position, size, colour | |
+| Full-width or inset, and against which container | |
+| Radius: usually flush, because a table is not a card | |
+
+**Every table is a semantic `<table>` with a `<caption>`**, built through the `EvidenceTable`
+primitive, so a numeric column's header can never disagree with its own cells. Where this company
+has a house exception (a comparison matrix, a pricing grid), state it here with its own values.
+
+
 ## 6.5 Status chips
 
 ## 6.6 Code and identifiers
 
 ## 6.7 Charts and telemetry
+
+<!-- Craft rules: design-craft.md 6.2. This section decides the values and the palette order. -->
+
+| Decision | Value |
+|---|---|
+| Series colours, in the order a chart uses them (`--color-data-1` …) | |
+| Which surface each series colour is legible on | |
+| Grid lines: present, colour, or absent | |
+| Axis type: face, size, colour | |
+| Direct labels or a legend, and where | |
+| Bar thickness and the gap between bars | |
+| Caption: required, and what it must state | |
+
+**Length encodings start at zero, and every peer bar shares one documented scale.** A chart that
+cannot state what it does not establish does not ship; the caption carries that sentence. Where a
+number is a single conclusion rather than a comparison, it is prose or a `Stat`, not a chart.
+
 
 ## 6.8 Section rhythm
 
@@ -295,6 +346,58 @@ Everything else uses the standard motion in `site-design.md`.
 
 <The row directly beneath the hero. What goes in it, and the rule that it carries only claims that
 are true and cleared.>
+
+## 6.10 Token contract
+
+<!-- The build-facing output of this whole document, and the last subsection written, because every
+     value it aliases is decided above. Contract names are fixed across every company; the right
+     column is this company's own vocabulary. website-builder transcribes this table into
+     app/globals.css without interpretation. The full contract, with what each name means and its
+     contrast floors, is .cline/shared/references/design-system.md 1. -->
+
+Keep this company's own colour names. The contract is an alias layer over them, not a replacement.
+
+| Contract token | This company's value |
+|---|---|
+| `--color-surface-canvas` | |
+| `--color-surface-raised` | |
+| `--color-surface-sunken` | |
+| `--color-surface-contrast` | |
+| `--color-ink-primary` | |
+| `--color-ink-body` | |
+| `--color-ink-muted` | |
+| `--color-ink-on-contrast` | |
+| `--color-ink-on-contrast-muted` | |
+| `--color-border-subtle` | |
+| `--color-border-strong` | |
+| `--color-border-on-contrast` | |
+| `--color-border-focus` | |
+| `--color-action-primary` | |
+| `--color-action-primary-hover` | |
+| `--color-action-primary-ink` | |
+| `--container-page` | |
+| `--container-reading` | |
+| `--container-narrow` | |
+| `--spacing-within` | |
+| `--spacing-between` | |
+| `--spacing-turn` | |
+| `--spacing-gutter` | |
+| `--spacing-section-compact` | |
+| `--spacing-section-standard` | |
+| `--spacing-section-hero` | |
+| `--radius-panel` | |
+| `--radius-control` | |
+| `--radius-chip` | |
+
+The type roles are already a contract in §4.2 and are not repeated here.
+
+**Advised, and each one either filled or explicitly declined:** `--color-surface-contrast-raised`,
+`--color-action-secondary-ink`, `--color-action-on-contrast`, `--color-data-1` and siblings,
+`--color-status-ok` / `-warn` / `-risk`, `--spacing-chapter`, `--radius-flush`, `--shadow-panel`.
+"This brand has no shadows" is a decision worth writing down; a blank row is not.
+
+`uv run .cline/shared/scripts/gtm.py design-check --site website` fails on any contract token that
+reaches the build undefined, so a hole here is found before a page is built rather than during it.
 
 ---
 

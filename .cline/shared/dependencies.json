@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "last_checked": "2026-08-30",
+  "last_checked": "2026-09-04",
   "dependencies": [
     {
       "name": "no-ai-slop",
       "type": "github-files",
       "repo": "petergyang/no-ai-slop",
       "branch": "main",
-      "pinned_sha": "61c21c351da4dcb40946a11fead978f2078a2c65",
-      "pinned_date": "2026-07-22",
+      "pinned_sha": "000650b156983f5159695b441477f4e63b25dc85",
+      "pinned_date": "2026-09-02",
       "vendored_to": ".cline/shared/vendor/no-ai-slop/",
       "check": "GET https://api.github.com/repos/petergyang/no-ai-slop/commits?per_page=1 and compare [0].sha against pinned_sha",
       "on_drift": "Re-vendor SKILL.md/eval.md/LICENSE at the new SHA, refresh writing-style.md rule 9 and the gtm.py STYLE gate against the new upstream text, re-run verify on every gated doc, bump pinned_sha here and in PIN.json. One atomic commit."
@@ -143,14 +143,16 @@
     {
       "name": "manus-api",
       "type": "doc-page",
-      "url": "https://manus.im/help/api/introduction",
+      "url": "https://open.manus.ai/docs/v2/introduction.md",
       "also": [
-        "https://manus.im/help/api/create-task",
-        "https://manus.im/help/api/get-task-detail",
-        "https://manus.im/help/api/list-task-messages"
+        "https://open.manus.ai/docs/v2/task.create.md",
+        "https://open.manus.ai/docs/v2/task.detail.md",
+        "https://open.manus.ai/docs/v2/task.listMessages.md",
+        "https://open.manus.ai/docs/v2/rate-limits.md",
+        "https://open.manus.ai/docs/v2/structured-output.md"
       ],
       "local_copy": ".cline/shared/references/deep-research.md (\"Wiring notes\"), implemented in .cline/shared/scripts/gtm.py (manus_dispatch / manus_detail / manus_messages / manus_schema)",
-      "synced_date": "2026-08-31",
+      "synced_date": "2026-09-04",
       "check": "Fetch each url and compare against the Wiring notes: base https://api.manus.ai, header x-manus-api-key, the three v2 endpoints, the rate limits (task.create 10/min, task.detail 100/min), the agent_profile names, the four statuses (running/stopped/waiting/error), the structured_output_schema constraints, and the response envelopes (task.detail nests under `task`; listMessages returns {messages, has_more} and takes order=asc). The envelope shapes were measured against the live API, not read from the docs, so a doc change there is a signal to re-measure.",
       "on_drift": "Report only, never auto-adopt. A changed envelope or endpoint breaks the deep-research subcommand silently rather than loudly, so a drift report is checked against one --collect run on a cached payload, which costs nothing. Update the Wiring notes and gtm.py together, then bump synced_date."
     }

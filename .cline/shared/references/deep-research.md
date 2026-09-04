@@ -140,6 +140,15 @@ produces the thing we already declined.
   `GET /v2/task.listMessages`. Header `x-manus-api-key`. `task.detail` nests the record
   under `task`; `listMessages` returns `{messages, has_more}` with each event keyed by its
   own `type`, and takes `order=asc`. Statuses: `running`, `stopped`, `waiting`, `error`.
+  The reference docs moved hosts in 2026-09: what was `manus.im/help/api/*` now 404s and
+  lives at `open.manus.ai/docs/v2/*` (the endpoints used here: `task.create.md`,
+  `task.detail.md`, `task.listMessages.md`, `rate-limits.md`, `structured-output.md`).
+- **Agent profiles now have stable names.** `task.create` prefers `standard`, `lite` and
+  `max`; the legacy `manus-1.6*` forms still work and the version segment is ignored, so
+  `MANUS_AGENT_PROFILE` needs no migration. Note the floor: free personal accounts are
+  downgraded to `lite` whatever is requested. New on the API since wiring: OAuth2 bearer
+  auth alongside the key, webhooks as an alternative to polling, and a ~5,000-token cap on
+  message text.
   A 429 is retried with exponential backoff plus jitter by `http_retry`, the first such
   helper in `gtm.py` and the only caller that needed one.
 - **Structured output.** `structured_output_schema` is narrower than JSON Schema: object

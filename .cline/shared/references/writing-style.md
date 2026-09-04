@@ -88,6 +88,16 @@ there; the `update-check` skill watches upstream for drift). Where it overlaps r
 and 8, the stricter reading wins: our em-dash ban stays absolute, and the upstream
 allowance of one or two em dashes in longer drafts does not apply here.
 
+Two editing principles frame every cut below:
+
+- **The portability test.** If a sentence could move unchanged to another person,
+  company, country, or product, it is probably filler. Cut it or replace it with a
+  fact, example, mechanism, consequence, or judgment specific to this subject.
+- **Show, don't tell the reader what to think.** Facts, actions, examples and
+  consequences carry the emphasis. Commentary that labels a point important,
+  surprising, subtle, or obvious instead of demonstrating why gets cut; if the
+  surrounding prose already shows the point, trust the reader and delete the label.
+
 ### Words to cut (extending rule 8)
 
 Banned outright: foster, facilitate, streamline, meticulous(ly), intricate, paramount,
@@ -120,6 +130,11 @@ Often-empty phrases: "it's worth noting", "at the end of the day", "when it come
 - **Importance puffery.** "Marks a pivotal moment," "plays a vital role," "stands as a
   testament." The sentence-scale form counts too: "And that matters." "Which is exactly
   the point." State the fact and let the reader judge whether it matters.
+- **Interpretive metadiscourse.** Lines that step outside the subject to tell the
+  reader what to notice or how much weight to give it: "That last part matters more
+  than it sounds," "The key point is," "As you can see," "This distinction matters,"
+  a redundant "In other words." If the point is clear, delete the aside; otherwise
+  replace it with support or facts already in the content.
 - **Weasel attribution.** "Experts agree," "studies show," "widely regarded as." Name
   the source or cut the claim. Unsourced, it also violates `evidence-rules.md`.
 - **Fake-strong verbs.** "Serves as a centralized hub for X." Prefer "is" and "has",

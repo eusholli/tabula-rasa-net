@@ -121,12 +121,15 @@ Feeds brand kit §4.
    identifiers. **The challenge:** if the user wants three, which one carries no weight the other
    two could carry?
 2. Name what was ruled out and why. A type section without a rejected option was not a decision.
-3. The scale: every step with size, line height, weight, letter spacing and where it is used. Body
-   line height between 1.4 and 1.6. State the base size and the ratio, not just the list. **On an
-   import** the extracted sizes are observations, not a scale: count the distinct values, and more
-   than eight means the build fragmented a ramp or never had one. Reconstruct a base and a ratio,
-   map every observed value onto the nearest step, and name the values that get dropped. Ratifying
-   the observed list is not a decision.
+3. The scale, authored against the eight roles in `design-system.md` §1.8 rather than as a free
+   list: display, title, heading, lede, body, caption, eyebrow, metric. Each gets size, line
+   height, weight, letter spacing and where it is used, and each carries its contract token name,
+   because a scale written as prose is a scale somebody has to transcribe by hand later and does
+   not. Body line height between 1.4 and 1.6. State the base size and the ratio. A ninth role is a
+   decision, logged in §8, not a convenience. **On an import** the extracted sizes are
+   observations, not a scale: count the distinct values, and more than eight means the build
+   fragmented a ramp or never had one. Map every observed value onto one of the eight roles and
+   name the values that get dropped. Ratifying the observed list is not a decision.
 4. Rules: minimum sizes, what is never set in the display face, measure limits.
 5. Implementation: `next/font` or self-hosted `@font-face`, and the CSS variables the site design
    spec will reference. Licensing is checked here, not at build time. **The challenge:** who
@@ -159,6 +162,30 @@ credibility band. Each gets exact values: fill, text, border, height, radius, an
 dark variants where a dark surface exists. This is the section the build reads most often, so
 vagueness here costs the most later.
 
+## Phase F2. Evidence primitives
+
+Feeds brand kit §6.4 and §6.7, and it is a separate phase because these two get skipped. They are
+the headings a brand kit most often leaves bare, and they are where a company selling on evidence
+is judged first.
+
+1. **Does this company's site carry tables, charts or displayed statistics?** Almost always yes,
+   and a company that says no is usually saying its evidence has nowhere to live. Ask what the
+   buyer needs to compare, and whether the comparison is a lookup, a magnitude or one conclusion.
+   A lookup is a table, a magnitude is a chart, one conclusion is a sentence.
+2. **Tables, §6.4.** Fill every row of the decision table: row height, header treatment, row
+   separation, numeric face and alignment, the row-label column, the caption, and whether a table
+   runs full width or inset. **The challenge:** show the user a comparison their buyer actually
+   makes and ask which column decides it, because the column that decides goes first and the rest
+   get reordered before anything gets shrunk.
+3. **Charts, §6.7.** The series colours in the order a chart uses them, which surface each is
+   legible on, grid lines, axis type, direct labels or a legend, bar thickness. **The hard rule:**
+   length encodings start at zero and peers share one documented scale. Ask what a chart on this
+   site would be required to say it does *not* establish, because that sentence is the caption and
+   a company that cannot write it does not have a chart, it has a decoration.
+4. **Displayed statistics.** Every number carries its unit, period, population and comparison
+   basis. Ask for one real example and check it against §2.5's proof table: a round number with no
+   artifact behind it is the stat band this document bans, wearing a different label.
+
 ## Phase G. Logo
 
 Feeds brand kit §7. Four to six directions described in words: wordmark, symbol plus wordmark,
@@ -179,7 +206,16 @@ Feeds site design §1 and the per-page sections.
 
 ## Phase I. Wireframes
 
-Feeds the per-page wireframe blocks. Text wireframes, drawn as boxes, with the surface, the padding
+**First, the composition, per page, before a box is drawn.** Feeds site design §2.0.
+`design-craft.md` §1 and §3 have the method; in the room it is four questions and one rejection:
+who opens this page, in what moment, to decide what; the strongest answer we can support; the
+evidence that earns it; the caveat that changes it. Then name the layout this page category
+suggests by default, and reject it unless the material earns it. **The challenge:** describe two
+compositions that differ in topology, density and where the evidence sits, never in palette, and
+say which one the reader's job selects. A page whose opening is a masthead followed by setup has
+not answered the first question, whatever it looks like.
+
+Then the wireframes. Text wireframes, drawn as boxes, with the surface, the padding
 and the column span noted on each. The fold matters: state what a laptop viewport shows before any
 scroll, and where the first product artifact lands in pixels. A hero that pushes the product below
 the fold is a real defect and is easy to catch here and expensive to catch later.
@@ -190,14 +226,35 @@ Feeds site design's motion and banned-components sections.
 
 1. Map each of the budgeted animations to its section, with the reason it belongs there.
 2. Standard motion everywhere else: durations, easing, and the reduced-motion behaviour.
-3. The banned list. Explicit, and drawn from the generic default named in the rules above.
+3. The banned list, which starts from `design-craft.md` §8's twenty-five named reflexes rather
+   than from a blank page. That list already applies; what this phase collects is the delta.
+   **Additions:** a reflex this company refuses that the shared list does not name, usually one a
+   competitor's site is built from. **Waivers:** a shared ban this company overrides, with the
+   reason the material earns it. A waiver with no reason is a preference and does not survive the
+   next review.
 
-## Phase K. Design system notes
+## Phase K. Design system notes and the token contract
 
-Feeds site design's design-system section: radius scale, elevation values, button specs, card
-treatment, colour deployment counts, text tokens, spacing scale, dark and light behaviour. Close it
-with "the rules that get broken first", which are the ones that creep back in through component
-library defaults rather than through anyone deciding to add them.
+Feeds site design §7 and brand kit §6.10, and **its output is a contract, not prose.** Every value
+this phase collects gets a token name from `design-system.md` §1 written beside it: radius scale,
+elevation, container widths, page gutter, the four spacing bands, section rhythm. The colour half
+of the same map is brand kit §6.10, filled here because it is the last thing decided and every
+value it aliases is already settled above.
+
+Contract names are identical in every company; the values are not. That is what lets one primitive
+library serve every site, and it is the whole reason for the naming discipline.
+
+1. Walk site design §7 row by row and fill both columns. A row with a value and no token is a value
+   somebody re-derives by hand in every file that needs it.
+2. Walk brand kit §6.10 the same way. Keep the company's own colour names: the contract is an alias
+   layer over them, never a replacement.
+3. Every advised token is either filled or explicitly declined. "This brand has no shadows" is a
+   decision worth writing down; a blank row is not.
+4. Close with "the rules that get broken first", which are the ones that creep back in through
+   component-library defaults rather than through anyone deciding to add them.
+
+`uv run .cline/shared/scripts/gtm.py design-check --site website` fails on a contract token that
+reaches the build undefined, so a hole here surfaces before a page is built rather than during it.
 
 ## Phase L. Checklist and open decisions
 
@@ -216,6 +273,10 @@ the cost of each option, never a silently invented answer.
    by hand: the control panel reads it, and a hand-edited copy drifts from the document it claims
    to summarise.
 4. Run `contrast.py --palette palette.json --strict` one final time and paste the output into §3.
+   Then check the token contract is complete: every required row of brand kit §6.10 and site design
+   §7 has a value, every advised row is filled or declined in writing, and §4.2 carries all eight
+   type roles. An incomplete contract is an unfinished interview, not a build problem to discover
+   later.
 5. Fill `brand-kit.md` §9 from `extraction.md` and `live-site-manifest.json` if either exists.
    The appendix is provenance: it separates what was observed on a real site from what was decided
    in this room, and six months from now that distinction is the first thing a reader wants.

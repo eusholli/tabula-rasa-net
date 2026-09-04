@@ -33,6 +33,14 @@ user when it disagrees, rather than quietly substituting its own judgment. How v
 this repo overrides it, is in [references/v0-method.md](references/v0-method.md); read it before the
 scaffold path.
 
+**Two shared references decide how a page is designed, and both are loaded on every run that builds
+or restructures a page.** `.cline/shared/references/design-craft.md` is the judgment layer: framing
+a reader's job, choosing a composition, geometry before components, gap ownership, evidence
+discipline, and the named reflexes to reject. `.cline/shared/references/design-system.md` is the
+vocabulary: the token contract every company shares and the primitive API this site composes from.
+The specifications decide the values; these two decide the craft floor and the names, and neither is
+waived by a brief.
+
 **Precedence, when sources disagree:**
 
 1. **The live site wins over the specifications** on an iterate run. Someone edited a real page for
@@ -78,10 +86,15 @@ prose: Orwell base rules, no em-dash splices, no AI-tell vocabulary, written in 
 voice (`strategy.md` §3 decides what we say, brand-kit `voice.descriptors` decides how it
 sounds). Load the reference before drafting any copy in Phase 6.
 
-**No `gtm.py` involvement in the site itself** — this is TypeScript/Next.js application
-territory, not Python harvest/verify territory. The one `gtm.py` touchpoint is the proof
-ledger, gated with `verify --file` (Phase 6). Rendered site content is still not mechanically
-gated — see Phase 6 and Open risk #4 in [references/risks.md](references/risks.md).
+**Two `gtm.py` gates run against the site, and nothing else does.** `site-audit` reads what moved
+and reconciles the specifications to it; `design-check` reads whether the build stayed inside the
+vocabulary the specifications decided. Both are static analysis over the source, both exit non-zero,
+and neither is routed around. Everything else here is TypeScript/Next.js application territory, not
+Python harvest/verify territory. The remaining `gtm.py` touchpoint is the proof
+ledger, gated with `verify --file` (Phase 6). Rendered **copy** is still not mechanically gated:
+`design-check` reads the build's vocabulary, not its prose, so the style greps in
+`references/verification.md` items 9 to 11 remain hand-run. See Phase 6 and Open risk #4 in
+[references/risks.md](references/risks.md).
 
 **Keystatic is an opt-in layer, and it is a smaller, newer project than most of what this repo
 otherwise touches.** Everything about it in this document applies only once the user has asked for a
@@ -259,9 +272,30 @@ Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page �
 which supersedes when present) and any `citation_success:false` geo-audit misses into a concrete
 list of pages/`AnswerSnippetBlock`s to create.
 
+**Then the framing pass, per page, before the plan is presented.** Read
+`.cline/shared/references/design-craft.md` §1 to §3 first. For every page this run builds or
+restructures, four questions and one rejection:
+
+1. Who opens this page, in what moment, to decide what. Sourced from `company_specification.md` §3
+   and `strategy.md` §4, so it costs the user nothing to answer.
+2. The strongest answer this company can support, in one sentence.
+3. The evidence that earns it. The artifact, not the adjective.
+4. The caveat that changes it: who should conclude something else, and why.
+
+Then name the composition this page category suggests by default, and reject it unless the material
+earns it. Compare two hypotheses that differ in topology, density and where the evidence sits, never
+in palette, and say which one the reader's job selects. The first viewport is the argument, not a
+masthead followed by setup.
+
+**Where `site-design.md` §2.0 already carries this, read it rather than redoing it**, and bring any
+page whose framing is blank to the user as a gap in the specification. Where a page has no §2.0 yet,
+write the answers into `site-design.md` as part of this phase, because the next run should not have
+to re-derive them and a framing that lives only in a plan is a framing that gets lost.
+
 **Present this plan to the user before writing any content.** This is the one place in this skill
 closest to `company-spec`'s "never silently regenerate" doctrine — it decides what the site publicly
-says about the company.
+says about the company. Present the composition alongside the route list: a section list is an
+answer, and the user cannot check an answer without the question.
 
 Suggested default IA — adjust to what the spec can actually honestly support, never force a page the
 evidence doesn't back:
@@ -313,6 +347,38 @@ hand-edited files untouched. Match the site's existing stack rather than upgradi
 is on Tailwind 3 with a config file, keep working in that shape and raise the upgrade as a material
 item for the user to decide.
 
+### The token bridge and the primitives — two hard steps, both gates
+
+These run before any page is built, on the scaffold path and on the first iterate run that adopts
+them. Neither is a suggestion, and `design-check` fails the build on either one being skipped.
+
+**1. Write the token contract into `globals.css`.** Transcribe `brand-kit.md` §6.10 and
+`site-design.md` §7 without interpretation. The colour aliases go in `@theme inline` (the same
+pattern the file already uses for shadcn); the containers, spacing, type roles, radius and shadows
+go in `@theme`. The contract, with what each name means and its contrast floors, is
+`.cline/shared/references/design-system.md` §1, and §2.1 is a worked example in real CSS.
+
+Keep the company's own vocabulary underneath. The contract is an alias layer over the brand's colour
+names, never a replacement for them, so `--color-ink-body: var(--color-body)` is right and renaming
+`--color-body` is wrong.
+
+A contract row the specifications left blank is a specification gap, not a value to invent here.
+Take it back to `brand-kit` rather than deciding it in a build session: a token decided in a build
+session is a decision with no record of why.
+
+**2. Install the primitives.** Copy `.cline/skills/website-builder/primitives/*.tsx` into
+`website/components/primitives/`. They are template-owned: on a later run they are re-copied from
+the template, so a hand-edit made here is a hand-edit that gets overwritten. See
+`.cline/skills/website-builder/primitives/README.md`.
+
+They read contract tokens and nothing else, which is what lets one library serve every company. If a
+primitive looks wrong on this site, the fix is a token value, not a primitive edit. If the site
+genuinely needs a component the library has no name for, that is a specification decision that goes
+through `brand-kit`, exactly as a ninth type role would.
+
+Verify both with `uv run .cline/shared/scripts/gtm.py design-check --site website` before building a
+page. Running it after a page is built means finding the same defect in every file that shipped.
+
 Apply brand tokens with an **explicit human-confirmation checkpoint** before writing `logo.primary`
 or the top-ranked font family into source — `brand-kit.json` itself documents false-positive risk on
 both (a customer-logo-wall scrape can rank above the real logo; the top font is often a generic
@@ -320,57 +386,54 @@ platform default, not a real brand typeface).
 
 ### Visual composition — defect detection, not taste
 
-Premium, modern, scannable output is a requirement, and its absence is a detectable defect — not a
-matter of preference. Apply these on every page you build or touch:
+Premium, modern, scannable output is a requirement, and its absence is a detectable defect, not a
+matter of preference.
+
+**The craft is `.cline/shared/references/design-craft.md`.** Read it, do not re-derive it here. It
+carries the reader's-job framing (§1), the two reading speeds (§2), composition selection (§3),
+geometry before components (§4), gap ownership and rhythm (§5), table, chart and statistic
+discipline (§6), restraint (§7), the twenty-five named reflexes to reject (§8), and the squint and
+text-mask tests (§9). Its §8 is the list this section used to hold in prose.
+
+**The vocabulary is `.cline/shared/references/design-system.md`,** installed by Phase 4 and read by
+every page you build. Three consequences for a build session, and they are the whole reason the
+vocabulary exists:
+
+- **`Section` owns vertical rhythm and surface. `Container` owns width and gutter. `Stack` and
+  `Grid` own the gap.** No page component sets its own section padding, container width or sibling
+  spacing, and no page reaches for a `space-*` utility. A container literal repeated across files is
+  a missing primitive, and `design-check` reports it as one.
+- **`Type` binds to the eight named roles.** `text-[56px]` is not a smaller version of a decision;
+  it is the absence of one.
+- **Evidence goes through `EvidenceTable`, `Stat`, `BarComparison` and `Figure`.** A hand-rolled
+  table whose numeric header disagrees with its own cells is the single most common evidence defect,
+  and the primitive's data-driven column API makes it unrepresentable rather than merely discouraged.
+
+What is genuinely site-specific, and stays here:
 
 - **No wall-of-cards monotony.** More than two consecutive sections built from the *same* flat card
   pattern (same fill, same padding, a heading over a dense paragraph) is a defect. Vary the rhythm:
-  alternate card grids, full-bleed dark panels, stat strips and split layouts so the page has visual
-  cadence.
+  alternate card grids, contrast panels, stat strips and split layouts so the page has cadence.
 - **Synthesize prose into scannable components.** Dense paragraphs become bento grids, icon-led
-  feature cards, stat nuggets or concise answer nuggets — never delete a core value proposition,
+  feature cards, stat nuggets or concise answer nuggets. Never delete a core value proposition;
   reformat it into a punchier component.
 - **Progressive disclosure for depth.** Secondary detail (long FAQs, objection answers, deep specs)
   goes into an accordion (`<details>`/`<summary>`, crawlable with no client JS) so the primary page
   stays scannable while the depth stays reachable and indexable.
-- **Iconography over ornament.** Use the installed icon set (e.g. `react-icons`) for feature
-  markers and bullets — never stock-photo filler or meaningless decoration.
-- **Whitespace and hierarchy — concrete tokens, not vibes.** Define, in `globals.css`'s `@theme
-  inline` block (or `tailwind.config.ts` on pre-v4 Tailwind — check which config style the project
-  actually uses before assuming), three token families: (a) a container/gutter pair — one canonical
-  max-width, a narrower variant for text-heavy blocks (CTA/testimonial/FAQ/tech-spec), and a mobile
-  horizontal gutter (24px is a reasonable default); (b) a 3-tier vertical section-rhythm scale
-  (compact/standard/hero, e.g. 48px/80px/96px) applied consistently across every block component,
-  never chosen ad hoc per block; (c) a named type scale (display/h1-h4/body-lg/body/small/micro)
-  with paired line-heights — Tailwind v4 auto-generates a `text-{name}` utility from each
-  `--text-<name>` theme key, paired with `--text-<name>--line-height`. Build a shared
-  `Container`/`Section` component pair (`src/components/Container.tsx`, `Section.tsx`, each with a
-  typed `size`/`spacing` enum) instead of letting every block hand-roll its own
-  `px-N`/`max-w-Ng`/`py-N` — free-text class strings drift silently (e.g. three different
-  unexplained container widths creeping into a 10-block file with no principled reason for any of
-  them), while a typed enum can't.
+- **Iconography over ornament.** Use the installed icon set for feature markers and bullets, never
+  stock-photo filler or meaningless decoration.
+- **The renderer-output bug, which shipped once and cost a design-pass detour.** A page's custom
+  component blocks and its raw document-renderer output (plain markdown headings, paragraphs and
+  lists authored directly in content, rendered as siblings alongside the blocks) are not the same
+  kind of thing. Blocks self-pad; raw markdown output does not. If spacing is assigned per element
+  type as content grows, it is only a matter of time before one element type ships unpadded and runs
+  edge-to-edge on narrow viewports while its siblings look fine. `Prose` exists for exactly this: it
+  applies spacing through **one selector covering every sibling element type the renderer can emit**
+  and caps the measure at `--container-reading`. Wrap renderer output in it. Keep per-element-type
+  rules for font styling only, separate from the shared spacing rule.
 
-  A regression to design against specifically: a page's custom component blocks and its raw
-  document-renderer output (plain markdown headings/paragraphs/lists authored directly in content,
-  rendered as siblings alongside the blocks) are not the same kind of thing. Blocks self-pad; raw
-  markdown output typically does not, unless you apply padding explicitly at the wrapper level. If
-  padding is instead assigned per element type as content grows (this heading gets padding, that
-  paragraph doesn't), it is only a matter of time before one element type ships unpadded and runs
-  edge-to-edge on narrow viewports while its siblings look fine — this exact bug shipped once and
-  cost a design-pass detour to fix. **Apply padding via one selector covering every sibling element
-  type the document renderer can emit** (headings h1-h6, `p`, `ul`, `ol`, `blockquote`, `table`),
-  never as a per-element-type opt-in list that grows one broken element at a time. Keep
-  per-element-type rules for font-styling only (size/weight/color/margin), separate from the shared
-  padding rule.
-
-  **Reading measure.** Cap prose paragraph/list/blockquote width at `65ch` (Tailwind's built-in
-  `max-w-prose` value) independent of the section's outer container width — a wide container sized
-  for a hero or a heading does not mean body copy should stretch to that same width. Line length
-  past ~75 characters measurably hurts reading speed; a 1152px container with no separate prose cap
-  can put a paragraph at 120+ characters per line.
-
-  If a screenshot of the page reads as a uniform grey document, or any text touches the viewport
-  edge at any width, it fails this bar.
+If a screenshot of the page reads as a uniform grey document, or any text touches the viewport edge
+at any width, it fails this bar.
 
 ### Accent color — scarcity and roles
 
@@ -590,6 +653,22 @@ or a dead process.
 **The loop ends only when the user says they're done.** Keep proposing/making changes and checking
 back for direction until then.
 
+**Compose from the primitives, always.** Every page in this loop is built out of `Section`,
+`Container`, `Stack`, `Grid`, `Type`, `Prose`, `EvidenceTable`, `Stat`, `BarComparison`, `Figure`
+and `Chip`, plus this site's own domain components built on top of them. Reaching past the
+vocabulary is how the last site ended up with one container string repeated twenty times and a
+hundred arbitrary type values, each one a decision the specification had already taken.
+
+Three rules, and `design-check` enforces all three:
+
+- **A primitive that does not exist is a specification decision**, not a local invention. Take it to
+  `brand-kit`, the way a ninth type role goes there. A component invented in a build session is a
+  decision with no record of why, and the next run cannot tell it from a mistake.
+- **A primitive that looks wrong on this site is a token value**, not a primitive edit. The
+  primitives are template-owned and get re-copied; a hand-edit here is a hand-edit that disappears.
+- **Run `design-check` before Phase 8, not after.** A vocabulary defect found after ten pages ship
+  is the same defect ten times.
+
 ### The change interview
 
 Once Phase 2.5 has left the specifications and the site agreeing, ask what should change. Not "any
@@ -751,8 +830,16 @@ The full pre-Phase-8 checklist lives in [references/verification.md](references/
 environment and build, dev-server smoke test, GEO schema-by-page-type assertions, responsive and
 heading-semantics checks, visual audit on layout-touching runs, Keystatic live edit, iterate-path
 re-run, the proof-ledger gate, leak greps (proof apparatus, internal framing, style), and the
-metadata/analytics spot-check, the `site-audit --check` clean-diff item, and the design floors from
-the two specifications. Run every item; any failure is baseline debt, fixed before Phase 8.
+metadata/analytics spot-check. Run every item; any failure is baseline debt, fixed before Phase 8.
+
+Two of those items are gates rather than checks, and neither is routed around. **Item 12**,
+`site-audit --check`, holds the specifications to what shipped. **Item 13**, `uv run
+.cline/shared/scripts/gtm.py design-check --site website`, holds the build to the vocabulary the
+specifications decided: the contract complete and resolving, no framework default ramp, no arbitrary
+value where a token exists, no repeated container literal, no uncaptioned table, one `<h1>` a page.
+It reads this company's own `globals.css`, so every failure is the site disagreeing with a decision
+this company already took. **Item 14** is what no check can see: the contrast pairings the palette
+states, the hue and family counts, and the squint and text-mask tests from `design-craft.md` §9.
 
 ## Reporting back
 

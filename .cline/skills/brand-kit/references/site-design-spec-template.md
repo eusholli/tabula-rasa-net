@@ -74,7 +74,26 @@ Name them. A blog nobody will write is worse than no blog.>
 
 # 2. Home (`/`)
 
+## 2.0 Reader's job and composition
+
+<!-- Written before the section list, because the section list is an answer and this is the
+     question. design-craft.md 1 and 3 have the method; four lines are enough. -->
+
+**Who opens this, in what moment, to decide what:** <one sentence, from the spec's §3 and
+`strategy.md` §4.>
+**The strongest answer we can support:** <one sentence.>
+**The evidence that earns it:** <the artifact, not the adjective.>
+**The caveat that changes it:** <who should conclude something else, and why.>
+
+**Composition chosen:** <the topology, in a phrase: claim-led, comparison-led, evidence-led,
+tool-led.>
+**Obvious composition rejected:** <the layout this page category suggests by default, and the
+reason the material does not earn it.>
+
 ## 2.1 Section list
+
+<!-- Section count is a decision, not an accumulation. A section that survives is one the reader's
+     job needs; one that is here because pages usually have it comes out. -->
 
 | # | Section | Purpose | Above fold? | Animated? |
 |---|---|---|---|---|
@@ -126,8 +145,9 @@ back, or a change to argue. Write them as they will ship, not as a description o
 
 # 3. <Page> (`<next route>`)
 
-<!-- Repeat §2's shape for every P0 and P1 page: section list, wireframe, fold discipline, copy,
-     proof. P2 and P3 pages can carry a section list alone until they are promoted. -->
+<!-- Repeat §2's shape for every P0 and P1 page: reader's job and composition, section list,
+     wireframe, fold discipline, copy, proof. P2 and P3 pages can carry a reader's job and a
+     section list alone until they are promoted. -->
 
 ---
 
@@ -144,6 +164,13 @@ back, or a change to argue. Write them as they will ship, not as a description o
 the audience this site is for, and every animated component is a maintenance cost and a
 performance cost.
 
+A component is animated when it moves, which is wider than carrying a motion class. A React site
+moves three ways and all three belong in the table: a motion utility, a frame loop
+(`requestAnimationFrame`), and a state change that a timer or a CSS transition renders.
+`gtm.py design-check` reads this table and warns about any file it finds moving that no row names,
+so a row left out becomes a warning rather than a silence. Name the file by its repository path,
+because that is what the check matches on.
+
 | Component | Where | Effect | Why it belongs there |
 |---|---|---|---|
 
@@ -159,12 +186,20 @@ the still state is, because the still state is what a screenshot shows.>
 
 ## 5.3 Banned
 
-<!-- Name the defaults being refused, specifically, so the builder has something to check against.
-     The list v0 will reach for unprompted: purple-to-blue gradient hero, glassmorphic cards,
-     floating blobs, emoji as icons, three-column feature grid of icon-title-sentence, a stat band
-     of round numbers nobody sourced. -->
+**The default deny-list is `.cline/shared/references/design-craft.md` §8**, twenty-five named
+reflexes across palette, layout, type, evidence and ornament. It applies to this site without being
+copied here, so this section is not the place to retype it.
 
-- <banned thing> — <what to do instead>
+What goes here is the delta, and only the delta:
+
+- **Additions.** A reflex this company refuses that the shared list does not name, usually one a
+  competitor's site is built from.
+- **Waivers.** A shared ban this company overrides, with the reason, because the material earns it.
+  A waiver with no reason is a preference, and it does not survive the next review.
+
+| Banned or waived | Which | What to do instead, or why it is earned |
+|---|---|---|
+| <thing> | addition / waiver | <one line> |
 
 ## 5.4 Planned, not built
 
@@ -204,15 +239,36 @@ live instead, because that work still has to happen>.
 
 # 7. Design system notes
 
-| Setting | Value |
-|---|---|
-| Corner radius | <scale> |
-| Spacing scale | Tailwind default, <exceptions> |
-| Container width | <px> |
-| Section padding | <desktop / mobile> |
-| Breakpoints | <list> |
-| Colour mode | <dark-first / light-first / both> |
-| Icons | <library, and the stroke width> |
+<!-- Every row that has a token name carries it, because a value with no name gets re-derived by
+     hand in each file that needs it. That is the failure this column exists to close. The full
+     contract is .cline/shared/references/design-system.md 1; brand-kit.md 6.10 holds the colour
+     half of the same map. -->
+
+| Setting | Token | Value |
+|---|---|---|
+| Content width | `--container-page` | |
+| Reading measure | `--container-reading` | |
+| Focused column | `--container-narrow` | |
+| Page gutter | `--spacing-gutter` | |
+| Section padding, dense | `--spacing-section-compact` | |
+| Section padding, default | `--spacing-section-standard` | |
+| Section padding, opening | `--spacing-section-hero` | |
+| Gap inside one thought | `--spacing-within` | |
+| Gap between peers | `--spacing-between` | |
+| Gap at a section turn | `--spacing-turn` | |
+| Radius: cards and panels | `--radius-panel` | |
+| Radius: buttons and inputs | `--radius-control` | |
+| Radius: chips and inline code | `--radius-chip` | |
+| Radius: tables and full-bleed | `--radius-flush` | |
+| Elevation: panel | `--shadow-panel` | |
+| Elevation: hero | `--shadow-hero` | |
+| Breakpoints | — | <list> |
+| Colour mode | — | <dark-first / light-first / both> |
+| Icons | — | <library, and the stroke width> |
+
+Section padding is usually one `clamp()` covering desktop and mobile, which removes a breakpoint
+from the build. Never stack one section's bottom padding against the next section's top: `Section`
+owns the gap, and it owns it on one side.
 
 ## 7.1 The rules that get broken first
 
@@ -236,6 +292,9 @@ live instead, because that work still has to happen>.
 - [ ] Per-page metadata, sitemap, structured data
 - [ ] `npm run build` and `npm run lint` clean
 - [ ] `gtm.py site-audit --check` clean against this document
+- [ ] `gtm.py design-check` exits 0: every token in the contract resolves, and the
+      build reaches past the vocabulary nowhere
+- [ ] Squint test and text-mask test, `design-craft.md` §9
 
 ---
 

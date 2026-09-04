@@ -36,6 +36,16 @@ sentence on the site is already in front of a buyer and already in a model's ind
 is argued against the evidence and logged. Approved site changes then route through
 `website-review` before they are committed.
 
+**The primitives are the site's vocabulary, and a new one is a specification decision.**
+`website/components/primitives/` is copied from `.cline/skills/website-builder/primitives/` and
+bound to this company's token contract. It is template-owned: a later run re-copies it, so a
+hand-edit made in place disappears. A primitive that looks wrong here is a token value, changed in
+`globals.css`. A component the library has no name for goes through `brand-kit` and lands in the
+specifications, exactly as a ninth type role would, because a component invented in a build session
+is a decision with no record of why. `gtm.py design-check --site website` is the gate, and rule 2
+above applies to its output like any other site change: a defect it reports is described and
+approved before it is fixed, item by item.
+
 A consequence worth stating, because it is where this rule actually bites: copy written *for* the
 site — page metadata, `llms.txt`, structured data, alt text — is drawn from the shipped pages and
 the brand kit, not from `strategy.md`. If those two sources disagree, rule 1 decides, and rule 3

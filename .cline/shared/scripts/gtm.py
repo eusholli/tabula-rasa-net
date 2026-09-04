@@ -20,6 +20,7 @@ greps the cache when it genuinely needs a detail.
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
   site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
+  design-check enforce the token contract and the primitive vocabulary in website/; exits 1
   deep-research dispatch a brief to an external research agent, then verify every URL and
                quote it returns against our own fetch (--go required to spend)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
@@ -5095,6 +5096,547 @@ def cmd_site_audit(args, paths: Paths) -> None:
         print("Baseline unchanged. Re-run with --write once the specifications match the site.")
 
 
+# ---------------------------------------------------------------- design-check (bounded vocabulary)
+# site-audit asks whether the site still matches its specifications. This asks a different
+# question: whether the site was built from the vocabulary the specifications define, or from
+# values re-derived per file. Both read the same tree with the same helpers.
+#
+# Every rule here traces to a line already written in .cline/shared/references/design-system.md
+# or design-craft.md. Nothing new is decided at check time -- a check only makes an existing rule
+# enforceable, which is the whole reason it exists.
+
+DC_REQUIRED_TOKENS = [
+    "--color-surface-canvas", "--color-surface-raised", "--color-surface-sunken",
+    "--color-surface-contrast",
+    "--color-ink-primary", "--color-ink-body", "--color-ink-muted",
+    "--color-ink-on-contrast", "--color-ink-on-contrast-muted",
+    "--color-border-subtle", "--color-border-strong", "--color-border-on-contrast",
+    "--color-border-focus",
+    "--color-action-primary", "--color-action-primary-hover", "--color-action-primary-ink",
+    "--container-page", "--container-reading", "--container-narrow",
+    "--spacing-within", "--spacing-between", "--spacing-turn", "--spacing-gutter",
+    "--spacing-section-compact", "--spacing-section-standard", "--spacing-section-hero",
+    "--text-display", "--text-title", "--text-heading", "--text-lede", "--text-body",
+    "--text-caption", "--text-eyebrow", "--text-metric",
+    "--radius-panel", "--radius-control", "--radius-chip",
+]
+# The nine type roles, by bare name. A --color-* token sharing one of these names wins the
+# text-<name> utility and silently strips the role's font size and leading.
+DC_TYPE_ROLES = ("display", "title", "heading", "lede", "body", "caption", "eyebrow", "metric",
+                 "micro")
+
+DC_ADVISED_TOKENS = [
+    "--color-surface-contrast-raised", "--color-action-secondary-ink",
+    "--color-action-on-contrast", "--color-data-1",
+    "--color-status-ok", "--color-status-warn", "--color-status-risk",
+    "--spacing-chapter", "--radius-flush", "--shadow-panel",
+    "--color-surface-accent", "--color-action-primary-tint",
+    "--text-micro", "--text-metric-compact", "--tracking-eyebrow", "--tracking-label",
+]
+
+# Tailwind's own default colour ramps. Every one of them is a framework default standing in for a
+# brand decision, which is exactly what the token contract exists to prevent.
+DC_DEFAULT_RAMPS = ("slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber",
+                    "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
+                    "indigo", "violet", "purple", "fuchsia", "pink", "rose")
+DC_RAMP_RE = re.compile(
+    r"\b(?:text|bg|border|ring|fill|stroke|from|to|via|divide|outline|shadow|accent|caret|decoration)-"
+    r"(?:" + "|".join(DC_DEFAULT_RAMPS) + r")-\d{2,3}\b")
+DC_BARE_RE = re.compile(
+    r"\b(?:text|bg|border|fill|stroke|ring|divide)-(?:white|black)\b")
+
+# Utilities where a contract token exists, so an arbitrary value is a decision taken twice.
+DC_ARBITRARY_RE = re.compile(
+    r"\b((?:text|tracking|leading|max-w|min-w|rounded|gap|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr)"
+    r"-\[[^\]]+\])")
+DC_SPACE_RE = re.compile(r"\bspace-[xy]-(?!reverse)\S+")
+DC_GAP_RE = re.compile(r"\bgap(?:-[xy])?-\S+")
+DC_MARGIN_RE = re.compile(r"(?<![-\w:])m[trblxy]?-(?!auto\b)\S+")
+DC_CONTAINER_RE = re.compile(r"mx-auto[^\"'`]*?max-w-\[[^\]]+\][^\"'`]*?px-[\w.\[\]]+")
+DC_HEX_RE = re.compile(r"(?<![&\w])#[0-9a-fA-F]{6}\b|(?<![&\w])#[0-9a-fA-F]{3}\b")
+# Browser-chrome metadata is not a design token: themeColor names a colour to the OS, which
+# reads the value and never the stylesheet.
+DC_CHROME_META_RE = re.compile(r"\b(?:themeColor|msapplication|theme-color)\b")
+DC_TABLE_RE = re.compile(r"<table\b")
+DC_CAPTION_RE = re.compile(r"<caption\b")
+DC_H1_RE = re.compile(r"<h1[\s>]")
+DC_ANIM_RE = re.compile(r"\banimate-(?!none\b)[\w-]+")
+# Motion a class list cannot see. A budget that reads only animate-* misses the two ways a React
+# site actually animates -- a frame loop, and a state change a transition renders -- and a check
+# that reports a clean site is worse than no check. Each pattern is paired with what makes it
+# motion rather than a coincidence, because a setTimeout alone can be a debounce and a
+# transition-colors alone is a hover state, and neither is a budget decision.
+DC_MOTION_RE = re.compile(r"\brequestAnimationFrame\b")
+DC_MOTION_LIB_RE = re.compile(r"""from\s+["'](?:framer-motion|motion(?:/[\w-]+)?)["']""")
+DC_TIMER_RE = re.compile(r"\b(?:setTimeout|setInterval)\s*\(")
+# transition-colors is excluded on purpose: a colour change on hover is the commonest
+# transition on any site and is a state, not a motion decision. Everything else a
+# transition can move -- opacity, shadow, transform, size -- stays in.
+DC_TRANSITION_RE = re.compile(r"\btransition(?:-(?!none\b|colors\b)[\w-]+)?\b")
+DC_STATE_RE = re.compile(r"\buseState\s*[(<]")
+DC_MUTED_PROSE_RE = re.compile(r"<p\b[^>]*\btext-ink-muted\b")
+
+# A scale step, with or without a leading direction the regex above backtracked past
+# (border-b-0 offers "b-0" once "b-" fails to be followed by a name).
+DC_NUMERIC_RE = re.compile(
+    r"(?:(?:[trblxyse]|top|bottom|left|right|start|end)-)?\d+(?:\.\d+)?|[xytrbl]")
+
+DC_TEXT_KEYWORDS = {
+    # Tailwind text-* utilities that are not colours, so an unknown name after text- is a token.
+    "xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl", "8xl", "9xl",
+    "left", "center", "right", "justify", "start", "end", "wrap", "nowrap", "balance", "pretty",
+    "ellipsis", "clip", "current", "inherit", "transparent",
+}
+# A utility whose value is neither a Tailwind default nor a defined token resolves to nothing and
+# renders silently. Directional suffixes (border-l-2, rounded-t-none) sit between the utility and
+# its value, so they are consumed here rather than read as the value.
+# Tailwind's own keyword values for the utilities above. A keyword is not a token lookup, so it
+# never resolves against the theme and never belongs in this rule's output.
+DC_UTILITY_KEYWORDS = {
+    "none", "auto", "solid", "dashed", "dotted", "double", "hidden", "inherit", "current",
+    "transparent", "underline", "border", "0", "white", "black",
+    "collapse", "separate", "fixed", "clip", "visible", "scroll", "wavy", "groove", "ridge",
+    "inset", "initial", "unset", "revert",
+}
+# Every Tailwind 4 theme namespace a utility in DC_TOKEN_USE_RE can resolve a name against. The
+# lookup is deliberately coarse: a name defined in any namespace is a name that renders, and the
+# rule exists to catch a name defined in none of them.
+DC_NAMESPACES = ("color", "shadow", "text", "spacing", "radius", "container", "font",
+                 "tracking", "leading", "inset-shadow", "drop-shadow", "blur", "perspective")
+
+DC_TOKEN_USE_RE = re.compile(
+    r"(?<![-\w])(?:text|bg|border|fill|stroke|ring|from|to|via|decoration|outline|shadow|accent)-"
+    r"(?:(?:[trblxyse]|top|bottom|left|right|start|end)-)?"
+    r"([a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
+
+
+@dataclasses.dataclass
+class DCFinding:
+    level: str          # FAIL | WARN
+    rule: str
+    file: str
+    line: int
+    message: str
+
+
+def _dc_class_attrs(text: str) -> list[tuple[int, str]]:
+    """Every className/class attribute value, with its line. Scanning attributes rather than the
+    whole file keeps a banned string inside a comment or a documentation block from reading as a
+    violation -- naming a pattern is not using it, the same carve-out `verify` makes for prose."""
+    out: list[tuple[int, str]] = []
+    for m in re.finditer(r"\bclass(?:Name)?\s*=\s*", text):
+        i = m.end()
+        if i >= len(text):
+            continue
+        line = _sa_line_of(text, m.start())
+        ch = text[i]
+        if ch in "\"'`":
+            end = text.find(ch, i + 1)
+            if end != -1:
+                out.append((line, text[i + 1:end]))
+        elif ch == "{":
+            depth, j = 0, i
+            while j < len(text):
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            out.append((line, text[i + 1:j]))
+    return out
+
+
+DC_JSX_NAME_RE = re.compile(r"[A-Za-z][\w.]*")
+DC_JSX_CLASS_RE = re.compile(
+    r"class(?:Name)?\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})", re.S)
+
+
+def _dc_jsx_tags(text: str):
+    """Every JSX tag in source order, as (kind, offset, class_string).
+
+    kind is 'open', 'close' or 'self'. Quoted spans and braced expressions are skipped while the
+    scanner walks a tag's attributes, so a '>' inside either does not end the tag early.
+    """
+    i, n = 0, len(text)
+    while True:
+        i = text.find("<", i)
+        if i < 0:
+            return
+        j = i + 1
+        closing = text[j:j + 1] == "/"
+        if closing:
+            j += 1
+        m = DC_JSX_NAME_RE.match(text, j)
+        if not m:
+            i += 1
+            continue
+        k = m.end()
+        start_attrs, depth = k, 0
+        while k < n:
+            c = text[k]
+            if c in "\"'`":
+                q, k = c, k + 1
+                while k < n and text[k] != q:
+                    k += 2 if text[k] == "\\" else 1
+                k += 1
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+            elif c == ">" and depth == 0:
+                break
+            k += 1
+        if k >= n:
+            return
+        attrs = text[start_attrs:k]
+        cm = DC_JSX_CLASS_RE.search(attrs)
+        cls = next((g for g in cm.groups() if g is not None), "") if cm else ""
+        yield ("close" if closing else "self" if attrs.rstrip().endswith("/") else "open"), i, cls
+        i = k + 1
+
+
+def _dc_parent_child(text: str):
+    """(parent_offset, parent_class, child_offset, child_class) for every direct child."""
+    stack: list[tuple[int, str]] = []
+    for kind, off, cls in _dc_jsx_tags(text):
+        if kind in ("open", "self") and stack:
+            yield stack[-1][0], stack[-1][1], off, cls
+        if kind == "open":
+            stack.append((off, cls))
+        elif kind == "close" and stack:
+            stack.pop()
+
+
+def _dc_srgb(c: float) -> float:
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _dc_contrast(a: str, b: str) -> float | None:
+    def lum(h: str) -> float | None:
+        h = h.strip().lstrip("#")
+        if len(h) == 3:
+            h = "".join(ch * 2 for ch in h)
+        if len(h) != 6:
+            return None
+        try:
+            r, g, bl = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        except ValueError:
+            return None
+        return 0.2126 * _dc_srgb(r) + 0.7152 * _dc_srgb(g) + 0.0722 * _dc_srgb(bl)
+    la, lb = lum(a), lum(b)
+    if la is None or lb is None:
+        return None
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _dc_resolve(name: str, values: dict, aliases: dict, depth: int = 0) -> str | None:
+    """Follow a var() alias chain to a literal. The contract is an alias layer by design, so a
+    colour check that stops at the first var() sees nothing."""
+    if depth > 8:
+        return None
+    if name in values:
+        return values[name]["value"]
+    entry = aliases.get(name)
+    if not entry:
+        return None
+    m = re.search(r"var\(\s*(--[A-Za-z0-9_-]+)", entry["value"])
+    return _dc_resolve(m.group(1), values, aliases, depth + 1) if m else None
+
+
+def _dc_collect_tokens(site: Path) -> tuple[dict, dict, set[str]]:
+    values: dict = {}
+    aliases: dict = {}
+    classes: set[str] = set()
+    for p in _sa_iter_files(site):
+        if p.suffix not in (".css", ".scss"):
+            continue
+        text = _sa_read(p)
+        v, a = _sa_css_tokens(text, _sa_rel(site, p))
+        values.update(v)
+        aliases.update(a)
+        # A hand-written class (.shadow-hero, .hero-wash) is applied by name exactly as a
+        # generated utility is, so it is part of the defined vocabulary.
+        classes.update(m.group(1) for m in re.finditer(r"\.([a-z][\w-]*)\s*[,{]", text))
+    return values, aliases, classes
+
+
+def _dc_run(site: Path, arbitrary_budget: int,
+            design_doc: str = "") -> tuple[list[DCFinding], dict]:
+    out: list[DCFinding] = []
+    stats: dict = {}
+    values, aliases, css_classes = _dc_collect_tokens(site)
+    defined = set(values) | set(aliases)
+    stats["tokens_defined"] = len(defined)
+
+    # -- the contract itself -------------------------------------------------
+    missing = [t for t in DC_REQUIRED_TOKENS if t not in defined]
+    for t in missing:
+        out.append(DCFinding("FAIL", "contract-missing", "app/globals.css", 0,
+                             f"{t} is not defined. The primitives read it; nothing resolves it."))
+    for t in DC_ADVISED_TOKENS:
+        if t not in defined:
+            out.append(DCFinding("WARN", "contract-incomplete", "app/globals.css", 0,
+                                 f"{t} is not defined. Define it, or record that this brand has "
+                                 f"no such value."))
+    stats["contract_missing"] = len(missing)
+    stats["contract_present"] = len(DC_REQUIRED_TOKENS) - len(missing)
+
+    # Namespace collisions, design-system.md 2.2. Tailwind resolves one utility name against
+    # several namespaces and picks a winner without saying so, which is why these two cost a
+    # migration each before they became checks.
+    for role in DC_TYPE_ROLES:
+        if f"--color-{role}" in defined:
+            out.append(DCFinding("FAIL", "role-shadowed", "app/globals.css", 0,
+                                 f"--color-{role} shadows --text-{role}: Tailwind resolves "
+                                 f"text-{role} to the colour, so every element on the {role} "
+                                 f"role silently loses its size. Rename the colour token."))
+    # A brand ramp named for the framework, design-system.md 2.2. The third namespace collision,
+    # and the quietest: the token wins the utility, so the site renders correctly and nothing --
+    # not a reader, not default-ramp -- can tell the brand's blue from Tailwind's.
+    for name in sorted(defined):
+        if name.startswith("--color-"):
+            ramp, _, step = name[len("--color-"):].rpartition("-")
+            if ramp in DC_DEFAULT_RAMPS and step.isdigit():
+                out.append(DCFinding("FAIL", "ramp-shadowed", "app/globals.css", 0,
+                                     f"{name} shadows Tailwind's own {ramp}-{step}: no reader of "
+                                     f"the source can tell a brand decision from a framework "
+                                     f"default, and default-ramp cannot either. Name the ramp "
+                                     f"for the brand."))
+    if "--container-prose" in defined:
+        out.append(DCFinding("FAIL", "reserved-name", "app/globals.css", 0,
+                             "--container-prose is ignored: max-w-prose is a static Tailwind "
+                             "utility fixed at 65ch. The reading measure is --container-reading."))
+
+    # Ink floors, from design-system.md 1.2. Cheap, deterministic, and it catches the one defect
+    # that survives every design review because it looks fine on a good monitor.
+    canvas = _dc_resolve("--color-surface-canvas", values, aliases)
+    # Muted is a label colour by intent, and the muted-as-body rule below exists because a label
+    # colour set on prose usually fails AA. A brand that darkened muted until it passes has
+    # answered the objection, so the rule reads the value rather than assuming it.
+    muted_fails_aa = False
+    muted = _dc_resolve("--color-ink-muted", values, aliases)
+    for surface in ("--color-surface-canvas", "--color-surface-sunken", "--color-surface-accent"):
+        bg = _dc_resolve(surface, values, aliases)
+        if muted and bg:
+            r = _dc_contrast(muted, bg)
+            if r is not None and r < 4.5:
+                muted_fails_aa = True
+    for token, floor, what in (("--color-ink-body", 4.5, "body copy"),
+                               ("--color-ink-primary", 4.5, "headings")):
+        ink = _dc_resolve(token, values, aliases)
+        if canvas and ink:
+            ratio = _dc_contrast(ink, canvas)
+            if ratio is not None and ratio < floor:
+                out.append(DCFinding("FAIL", "contrast-floor", "app/globals.css", 0,
+                                     f"{token} on --color-surface-canvas is {ratio:.2f}:1, "
+                                     f"below {floor}:1 for {what}."))
+
+    # -- the source tree -----------------------------------------------------
+    containers: dict[str, list[str]] = {}
+    arbitrary: dict[str, int] = {}
+    unknown_tokens: dict[str, tuple[str, int]] = {}
+    animated: dict[str, str] = {}
+    files = 0
+
+    for p in _sa_iter_files(site):
+        if p.suffix not in (".tsx", ".jsx", ".ts", ".js"):
+            continue
+        rel = _sa_rel(site, p)
+        if "/primitives/" in "/" + rel:
+            continue  # template-owned and re-copied, never hand-edited; checked at source
+        text = _sa_read(p)
+        files += 1
+
+        for line, raw in _dc_class_attrs(text):
+            for m in DC_RAMP_RE.finditer(raw):
+                out.append(DCFinding("FAIL", "default-ramp", rel, line,
+                                     f"{m.group(0)}: a framework default ramp where the brand has "
+                                     f"its own token."))
+            for m in DC_BARE_RE.finditer(raw):
+                out.append(DCFinding("FAIL", "default-ramp", rel, line,
+                                     f"{m.group(0)}: use a surface or ink token."))
+            for m in DC_ARBITRARY_RE.finditer(raw):
+                arbitrary[m.group(1)] = arbitrary.get(m.group(1), 0) + 1
+            for m in DC_SPACE_RE.finditer(raw):
+                out.append(DCFinding("FAIL", "space-utility", rel, line,
+                                     f"{m.group(0)}: gaps belong to the container. Use Stack."))
+            for m in DC_CONTAINER_RE.finditer(raw):
+                containers.setdefault(" ".join(m.group(0).split()), []).append(f"{rel}:{line}")
+            for m in DC_ANIM_RE.finditer(raw):
+                animated.setdefault(rel, m.group(0))
+            for m in DC_TOKEN_USE_RE.finditer(raw):
+                name = m.group(1)
+                if name in DC_TEXT_KEYWORDS or name.split("-")[0] in DC_DEFAULT_RAMPS:
+                    continue
+                if name in DC_UTILITY_KEYWORDS:
+                    continue  # white and black are reported by default-ramp, not twice
+                if any(f"--{ns}-{name}" in defined for ns in DC_NAMESPACES):
+                    continue
+                if name in css_classes or f"shadow-{name}" in css_classes:
+                    continue
+                if DC_NUMERIC_RE.fullmatch(name):
+                    continue
+                unknown_tokens.setdefault(name, (rel, line))
+
+        # Gap ownership, design-craft.md 5. The defect is a margin on a direct child of a
+        # gap-owning parent, where two rules set one space. A gap and a margin on the *same*
+        # element are two different spaces with one owner each, which is why this walks the tree
+        # rather than matching one className.
+        for poff, pcls, coff, ccls in _dc_parent_child(text):
+            gm = DC_GAP_RE.search(pcls)
+            if not gm:
+                continue
+            axis = gm.group(0).split("-")[1] if gm.group(0)[:5] in ("gap-x", "gap-y") else ""
+            for mm in DC_MARGIN_RE.finditer(ccls):
+                side = mm.group(0)[1:2]
+                if side == "-":
+                    side = ""
+                if axis == "x" and side in ("t", "b", "y"):
+                    continue
+                if axis == "y" and side in ("l", "r", "x"):
+                    continue
+                out.append(DCFinding("WARN", "gap-owner", rel, _sa_line_of(text, coff),
+                                     f"{mm.group(0)} on a direct child of {gm.group(0)}: the gap "
+                                     f"between these children has two owners. Move the space onto "
+                                     f"the parent's gap."))
+
+        # Motion the class list cannot name. A frame loop is motion on its own; a timer or a
+        # transition is motion only when a state change drives it, which is what separates a
+        # staged reveal from a debounce or a hover.
+        has_state = bool(DC_STATE_RE.search(text))
+        if DC_MOTION_RE.search(text):
+            animated.setdefault(rel, "requestAnimationFrame")
+        elif DC_MOTION_LIB_RE.search(text):
+            animated.setdefault(rel, "a motion library")
+        elif has_state and DC_TIMER_RE.search(text):
+            animated.setdefault(rel, "a timer driving state")
+        elif has_state and DC_TRANSITION_RE.search(text):
+            animated.setdefault(rel, "a transition driven by state")
+
+        if len(DC_H1_RE.findall(text)) > 1:
+            out.append(DCFinding("FAIL", "multiple-h1", rel, _sa_line_of(text, DC_H1_RE.search(text).start()),
+                                 "more than one <h1>. The page has one claim; give it one "
+                                 "display heading."))
+        if muted_fails_aa:
+            for m in DC_MUTED_PROSE_RE.finditer(text):
+                out.append(DCFinding("WARN", "muted-as-body", rel, _sa_line_of(text, m.start()),
+                                     "text-ink-muted on a paragraph, and --color-ink-muted is "
+                                     "below 4.5:1 on one of this brand's light surfaces. Either "
+                                     "darken the token or set this paragraph on ink-body."))
+        for m in DC_TABLE_RE.finditer(text):
+            if not DC_CAPTION_RE.search(text):
+                out.append(DCFinding("FAIL", "table-caption", rel, _sa_line_of(text, m.start()),
+                                     "a table with no caption. Use EvidenceTable."))
+                break
+        body = re.sub(r"//.*|/\*.*?\*/", "", text, flags=re.S)
+        for m in DC_HEX_RE.finditer(body):
+            hex_line = _sa_line_of(text, m.start())
+            if DC_CHROME_META_RE.search(text.splitlines()[hex_line - 1]):
+                continue
+            out.append(DCFinding("FAIL", "raw-hex", rel, hex_line,
+                                 f"{m.group(0)} written into source. Colour is a token, "
+                                 f"including in SVG fill and stroke."))
+
+    for name, (rel, line) in sorted(unknown_tokens.items()):
+        out.append(DCFinding("FAIL", "token-undefined", rel, line,
+                             f"references '{name}', which is neither a Tailwind default nor a "
+                             f"defined token. It renders as nothing."))
+
+    for literal, sites in sorted(containers.items()):
+        if len(sites) > 1:
+            out.append(DCFinding("FAIL", "container-literal", sites[0].split(":")[0],
+                                 int(sites[0].split(":")[1]),
+                                 f"'{literal}' written out {len(sites)} times across "
+                                 f"{len({s.split(':')[0] for s in sites})} files. This is Container."))
+
+    total_arbitrary = sum(arbitrary.values())
+    stats["arbitrary_total"] = total_arbitrary
+    stats["arbitrary_distinct"] = len(arbitrary)
+    stats["files_scanned"] = files
+    stats["animated_files"] = len(animated)
+    if total_arbitrary > arbitrary_budget:
+        out.append(DCFinding("FAIL", "arbitrary-value", "", 0,
+                             f"{total_arbitrary} arbitrary values across {len(arbitrary)} distinct "
+                             f"forms, budget {arbitrary_budget}. Every one is a decision the "
+                             f"specification already took."))
+
+    # The budget is the specification's, so the check reads it rather than guessing. A component
+    # named anywhere in site-design.md is a motion decision on the record; one that is not is a
+    # component that started animating without anybody deciding it should. The reason travels with
+    # the finding, because the author writing the row has to say what the motion is.
+    unbudgeted = sorted(f for f in animated if not design_doc or f not in design_doc)
+    if unbudgeted:
+        named = ", ".join(f"{f} ({animated[f]})" for f in unbudgeted[:6])
+        out.append(DCFinding("WARN", "motion-budget", "", 0,
+                             f"{len(unbudgeted)} files animate and are named nowhere in "
+                             f"site-design.md: {named}"
+                             f"{' …' if len(unbudgeted) > 6 else ''}. A component that animates "
+                             f"without being named there is over budget."))
+
+    prim = site / "components" / "primitives"
+    if not prim.is_dir():
+        prim = site / "src" / "components" / "primitives"
+    if not prim.is_dir():
+        out.append(DCFinding("WARN", "primitives-absent", "components/primitives", 0,
+                             "the primitive vocabulary is not installed. See "
+                             ".cline/skills/website-builder/primitives/README.md."))
+    stats["arbitrary_top"] = sorted(arbitrary.items(), key=lambda kv: -kv[1])[:12]
+    return out, stats
+
+
+def cmd_design_check(args, paths: Paths) -> None:
+    site = paths.root / (args.site or "website")
+    if not site.is_dir():
+        die(f"no site at {site.relative_to(paths.root)} — nothing to check")
+
+    # The site specification carries the motion budget. Found by glob rather than through the
+    # spec's slug, so design-check keeps working on a clone whose company_specification.md is
+    # missing or half-filled -- a design check is exactly what such a clone needs most.
+    design_doc = ""
+    for doc in sorted(paths.research.glob("*/brand-kit/site-design.md")):
+        design_doc += doc.read_text(encoding="utf-8", errors="replace")
+
+    findings, stats = _dc_run(site, args.max_arbitrary, design_doc)
+    fails = [f for f in findings if f.level == "FAIL"]
+    warns = [f for f in findings if f.level == "WARN"]
+
+    if args.json:
+        print(json.dumps({"stats": stats,
+                          "findings": [dataclasses.asdict(f) for f in findings]}, indent=2))
+        sys.exit(1 if fails else 0)
+
+    print(f"# Design check — {site.name}\n")
+    print(f"Files scanned: {stats['files_scanned']}  ·  tokens defined: {stats['tokens_defined']}  "
+          f"·  contract: {stats['contract_present']}/{len(DC_REQUIRED_TOKENS)} required present")
+
+    by_rule: dict[str, list[DCFinding]] = {}
+    for f in findings:
+        by_rule.setdefault(f.rule, []).append(f)
+    for rule in sorted(by_rule, key=lambda r: (by_rule[r][0].level != "FAIL", r)):
+        items = by_rule[rule]
+        print(f"\n{items[0].level}  {rule}  ({len(items)})")
+        for f in items[:12]:
+            where = f"{f.file}:{f.line}" if f.file and f.line else (f.file or "-")
+            print(f"  {where}  {f.message}")
+        if len(items) > 12:
+            print(f"  ... and {len(items) - 12} more")
+
+    if stats["arbitrary_top"]:
+        print("\nArbitrary values, most repeated first — each row is a token that should exist:")
+        for value, n in stats["arbitrary_top"]:
+            print(f"  {n:>4}x  {value}")
+
+    print(f"\n{len(fails)} failures, {len(warns)} warnings.")
+    if not fails:
+        print("The site is built from its own vocabulary. Judgment is still a review question: "
+              "design-craft.md 9 has the squint test, which no check replaces.")
+    sys.exit(1 if fails else 0)
+
+
 # ---------------------------------------------------------------- deep research
 
 
@@ -5909,6 +6451,16 @@ def main() -> None:
     p.add_argument("--check", action="store_true",
                    help="exit 1 if any material change is unreflected in the specifications")
     p.set_defaults(fn=cmd_site_audit)
+
+    p = sub.add_parser("design-check",
+                       help="enforce the token contract and the primitive vocabulary; exits 1")
+    p.add_argument("--site", default=None,
+                   help="site directory relative to the repo root (default: website)")
+    p.add_argument("--max-arbitrary", type=int, default=0,
+                   help="arbitrary-value budget before the check fails (default: 0). Raise it "
+                        "only to stage a migration, never to settle an argument")
+    p.add_argument("--json", action="store_true", help="machine-readable findings")
+    p.set_defaults(fn=cmd_design_check)
 
     p = sub.add_parser("deep-research",
                        help="dispatch a brief to an external research agent, then verify "

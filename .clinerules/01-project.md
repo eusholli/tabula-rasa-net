@@ -104,6 +104,7 @@ uv run $G blocked                             # URLs no fetch could complete, gr
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic
 uv run $G site-audit --site website --write   # record the baseline once the specs match the site
+uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
 uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
 uv run $G init                                 # scaffold company_specification.md (company-spec bootstrap only)
@@ -116,9 +117,19 @@ uv run $G wiki-index                           # wiki: regenerate index.md from 
 uv run $G wiki-find "verification gate"        # wiki: lens-ranked search across every page
 ```
 
-That is all nineteen subcommands. `spec` and `wiki-find` exist so a skill can pull the one section
+That is all twenty subcommands. `spec` and `wiki-find` exist so a skill can pull the one section
 or page it needs instead of reading a whole document into context, which is invariant 1 applied to
 the repo's own files rather than to the web.
+
+`design-check` is the second gate and stands to design where `verify` stands to prose. It reads a
+site's own `globals.css` for the token contract `brand-kit.md` §6.10 and `site-design.md` §7
+decided, then fails the build where the source reached past that vocabulary: a framework default
+ramp standing in for a brand token, an arbitrary value where a token exists, a container literal
+repeated where a primitive belongs, a utility naming a token that resolves to nothing, an
+uncaptioned table, more than one `<h1>`. Every failure is this company disagreeing with a decision
+this company already took, which is why the check is per-company rather than universal. The rules
+and the primitive vocabulary are `.cline/shared/references/design-system.md`; the judgment no check
+can reach is `.cline/shared/references/design-craft.md`.
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
 document instead — e.g. a `content-radar` draft or `content-writer` piece under
@@ -324,6 +335,10 @@ research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand 
 research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
 research/<slug>/brand-kit/brand-kit.json        ← projection of brand-kit.md for machine readers
 research/<slug>/website/site-manifest.json      ← `gtm.py site-audit` baseline: "the specs describe this site"
+.cline/skills/website-builder/primitives/       ← the primitive vocabulary, template-owned. Copied
+                                                  into website/components/primitives/ and bound to
+                                                  the company's tokens; re-copied on later runs, so
+                                                  never hand-edited in place
 research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
 research/<slug>/geo-audit/calibration/<date>/   ← from `geo-audit --calibrate-*`: the manual
                                                   capture sheet and its scoring. Occasional,

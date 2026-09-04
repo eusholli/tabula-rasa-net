@@ -2,6 +2,10 @@
 
 Run every item before Phase 8 (review). Any failure is baseline debt: fix before presenting.
 
+Two items are gates rather than checks. Item 12 (`site-audit --check`) holds the specifications
+to what shipped; item 13 (`design-check`) holds the build to the vocabulary the specifications
+decided. Both exit non-zero and neither is routed around.
+
 0. **Browser preflight.** Before anything else, confirm the client's browser lane works:
    navigate to `https://example.com`, confirm the "Example Domain" heading is present, take a
    screenshot. On failure, under Claude Code: run `claude mcp list` and check for a `playwright`
@@ -39,9 +43,10 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
 5. **(browser required)** Resize the browser (or DevTools responsive mode) across
    mobile/tablet/desktop breakpoints on the
    homepage and one content-heavy page (`/compare`) to confirm responsiveness.
-5a. **Heading-semantics check.** View-source each touched page: exactly one `<h1>`, no skipped
-   heading levels, and every heading reads as a parseable topic or buyer question (no vague
-   fragments like "The service outline").
+5a. **Heading semantics.** Item 13's `multiple-h1` rule covers the one-`<h1>` half mechanically.
+   What stays here is the half no check can read: view-source each touched page and confirm no
+   skipped heading levels, and that every heading reads as a parseable topic or buyer question
+   rather than a vague fragment like "The service outline".
 5b. **(browser required) Visual audit on layout-touching runs.** When a run builds or restructures a page's layout,
    capture full-page screenshots (Playwright) before and after at desktop and mobile, and run the
    "most text-dense sections" pass: identify the densest walls of copy and confirm they were
@@ -71,10 +76,12 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
 9. Confirm no proof apparatus or internal framing renders: `curl` (or view-source) the built
    pages and grep for ledger-only markers — "Proof level", `evidenceTier`, evidence-tier
    labels — plus the JSON-LD blocks and `/llms.txt`/`/llms-full.txt`. Also grep the rendered
-   HTML for internal-framing vocabulary from strategy.md/the spec — page codenames
+   HTML for internal-framing vocabulary from strategy.md/the spec: page codenames
    ("definitional", "POV page"), framing devices ("Door 1", "Door 2"), working-list language
-   ("fix-first", "priority page") — and for eyebrow/kicker class patterns such as
-   `uppercase tracking-widest` above headings. Any hit is a leak; fix it before Phase 8.
+   ("fix-first", "priority page"). Any hit is a leak; fix it before Phase 8. The hand-rolled
+   eyebrow pattern this item used to grep for (`uppercase tracking-widest` above a heading) is
+   now item 13's job: an eyebrow is the `--text-eyebrow` role on `Type`, and a hand-built one
+   fails `arbitrary-value`.
 9a. **Plain-English proof-gap admissions are leaks too, not just structured markers.** Grep
    rendered pages for gap-admission phrasing: "we have no", "we do not yet have", "not yet",
    "still being set", "still validating", "we are validating", "will not publish until",
@@ -107,11 +114,36 @@ Run every item before Phase 8 (review). Any failure is baseline debt: fix before
     the site wins), write the specifications back, then re-record the baseline with `--write` and
     re-run this item. Skip only when the instance has no specifications at all, and say so in the
     review. Editorial patches and cosmetic file churn never fail this item, by design.
-13. **Design floors.** Against `references/v0-method.md` §6 and the two specifications: hue count
-    within `brand-kit.md` §3's stated palette, font families within `brand-kit.md` §4's list,
-    animated components within `site-design.md`'s motion budget and all of them named in its motion
-    table, no gradient/blob/emoji-icon default that the specifications did not ask for, and every
-    contrast pairing at or above the level `brand-kit.md` §3 states (re-run
-    `uv run .cline/skills/brand-kit/contrast.py --palette <palette.json> --strict` rather than
-    eyeballing it). A floor broken on the user's explicit instruction is fine and belongs in the
-    decision log; one broken silently is a defect.
+13. **`design-check` exits 0.** `uv run .cline/shared/scripts/gtm.py design-check --site website`.
+    This is the second gate, and it stands to design where `verify` stands to prose: it is not a
+    lint and is not routed around. It reads the company's own `globals.css` rather than a universal
+    rule set, so every failure is the site disagreeing with a decision this company already took.
+
+    What it settles, so no item above has to grep for it: the token contract is complete and every
+    contract token resolves; ink clears its contrast floor on canvas; no framework default ramp
+    (`slate-`, `gray-`, `text-white`) stands in for a brand token; no arbitrary value where a token
+    exists; no `space-*` utility and no element that owns its gap twice; no container literal
+    repeated where a primitive belongs; no utility naming a token that resolves to nothing; no raw
+    hex outside the token layer; every `<table>` captioned; `--color-ink-muted` off body copy; one
+    `<h1>` per page; and every file that moves named in the motion table, where moving covers a
+    motion utility, a frame loop, and a state change a timer or a transition renders.
+
+    Read `--json` output when you want the arbitrary-value histogram rather than the count. A
+    failure is fixed at its source: a missing token goes into `globals.css`, a repeated literal
+    becomes a primitive, a reach past the vocabulary becomes a specification decision. A floor
+    broken on the user's explicit instruction is fine and belongs in the decision log; one broken
+    silently is a defect.
+
+14. **What the check cannot see.** `design-check` reads vocabulary, never judgment. Three floors
+    stay human, and a run that skips them has verified nothing about how the page reads:
+
+    - **The contrast pairings the palette states.** Re-run `uv run
+      .cline/skills/brand-kit/contrast.py --palette <palette.json> --strict` rather than eyeballing
+      it. The checker tests the three contract ink tokens against canvas; the palette has more
+      pairings than that.
+    - **Hue and family counts.** Against `brand-kit.md` §3's palette and §4's family list, plus no
+      gradient, blob or emoji-icon default the specifications did not ask for.
+    - **The squint test and the text-mask test**, `.cline/shared/references/design-craft.md` §9.
+      Squint until type is illegible and confirm the hierarchy still reads; mask the copy and
+      confirm the geometry still says what the page is about. A page can pass every mechanical
+      rule in this file and still open on a masthead instead of an argument.

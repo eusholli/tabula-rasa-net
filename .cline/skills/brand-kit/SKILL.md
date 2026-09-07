@@ -1,6 +1,6 @@
 ---
 name: brand-kit
-description: "Own the company's brand and site-design specifications. Three modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes the two specifications a website is built from: brand-kit.md (positioning, voice, colour, type, visual direction, components) and site-design.md (sitemap, section lists, wireframes, copy, motion budget). `import` does the same starting from an existing site, given either a git URL (the repo becomes website/) or a website URL (read-only). Use when the user asks for a brand kit, style guide, design system, colour or contrast work, site structure, or a specification for website-builder to build from."
+description: "Own the company's brand and site-design specifications. Four modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes the two specifications a website is built from: brand-kit.md (positioning, voice, colour, type, visual direction, components) and site-design.md (sitemap, section lists, wireframes, copy, motion budget). `import` does the same starting from an existing site, given either a git URL (the repo becomes website/) or a website URL (read-only). `reference` reads a site the user admires but does not own, and writes what to carry across and what to change, without touching website/. Use when the user asks for a brand kit, style guide, design system, colour or contrast work, site structure, a design they like copied or drawn on, or a specification for website-builder to build from."
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
@@ -42,10 +42,13 @@ Supporting artifacts in the same directory:
 | "brand kit", "extract our colours", "what fonts does the site use", "refresh the snapshot" | `extract` |
 | "design a brand", "we need a site spec", "start from scratch", "interview me" | `init` |
 | "import `<git url>`", "use this repo as our site", "base it on `<website url>`", "we have a site already" | `import` |
+| "I like how this site looks", "copy this design", "make ours feel like `<url>`", "here is a repo whose site I want to borrow from" | `reference` |
 
-If the request is ambiguous, ask which of the three, and say in one line what each does. Do not
+If the request is ambiguous, ask which of the four, and say in one line what each does. Do not
 guess: `init` on a company that already has a site wastes an hour, and `extract` on a company
-expecting a specification delivers a colour list.
+expecting a specification delivers a colour list. The `import`/`reference` line is the one that
+costs most to get wrong, and it is one question: does this site *become* ours, or does it *inform*
+ours? `import` replaces our site with it. `reference` never touches `website/` at all.
 
 **2. For `init` and `import`, state the model requirement before starting.** Say this to the user
 verbatim, once:
@@ -59,7 +62,7 @@ model ran the interview, so a later reader knows how hard the arguments were pus
 
 **3. Read the evidence.**
 
-- `company_specification.md` is **required** for `init` and `import`. Without it there is no ICP,
+- `company_specification.md` is **required** for `init`, `import` and `reference`. Without it there is no ICP,
   no differentiation and no proof, and the interview has nothing to argue from. Hard-fail with:
   *"No `company_specification.md`. Run `company-spec` first: the brand argues from the company's
   evidence, and there is none here yet."* `extract` still runs without it, under a slug derived
@@ -71,7 +74,7 @@ model ran the interview, so a later reader knows how hard the arguments were pus
 - Where `brand-kit.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
   corrected. Never the reverse.
 
-**3a. Load the design references, for `init` and `import`.** Two files, both in
+**3a. Load the design references, for `init`, `import` and `reference`.** Two files, both in
 `.cline/shared/references/`, both read before the interview starts rather than looked up during it:
 
 - **`design-craft.md`** is the judgment layer: how to frame a reader's job, choose a composition,
@@ -87,7 +90,8 @@ backwards: this company's decisions win on every **value**, and `design-craft.md
 craft that no brief waives. A brand that wants ugly can have ugly. A brand does not get to want an
 uncaptioned table.
 
-**4. Resolve the target URL** (`extract`, and `import <website-url>`):
+**4. Resolve the target URL** (`extract`, and `import <website-url>`). `reference` is excluded:
+its target is always the URL the user named, never the `website:` field, which is our own site.
 
 1. A URL or domain in the user's request wins.
 2. Otherwise `company_specification.md`'s `website:` frontmatter field.
@@ -191,8 +195,9 @@ saying so at the end is part of the job.
 
 **After:** the closing sequence in the guide. Write both documents in full, delete every remaining
 `<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, **check the
-token contract is complete**, generate `brand-kit.json` from the finished specifications, and show
-the user the decision log and the open-decisions list before anything else.
+token contract is complete**, **check the lexicon is complete**, generate `brand-kit.json` from the
+finished specifications, and show the user the decision log and the open-decisions list before
+anything else.
 
 The contract check is the interview's second closing gate and sits beside the contrast run. Every
 required row of `brand-kit.md` §6.10 and `site-design.md` §7 carries a value, every advised row is
@@ -201,6 +206,14 @@ decisions become something the build can read: a blank row here is a decision `w
 will otherwise take by hand, per file, differently each time, which is the failure the contract
 exists to close. `design-check` fails the build on an undefined contract token, so a hole found
 here costs a question and a hole found later costs a rebuild.
+
+The lexicon check is the same gate applied to language. §2.3 carries every term `strategy.md` §3
+"Terms we own" decided, with its variants column filled, and every retired row that is a term
+rather than a claim; §2.4 carries the reader's nouns or says in writing that there are none. Both
+tables project into `brand-kit.json` `voice.lexicon`, which is what `gtm.py verify` reads: a term
+missing here is a term nothing can enforce, and the failure that follows is not a build error but
+four paraphrases of the same idea shipping across four pieces over six months. Colour and type have
+had a contract for a while. This is language's.
 
 **Re-running `init` against existing specifications is a revisit, not a rebuild.** Read what is
 there, argue the sections that have gone stale or that new evidence contradicts, and bump the
@@ -296,6 +309,97 @@ as part of the import.
 
 ---
 
+## Mode `reference` — a site we admire and do not own
+
+`import` means "this becomes my site." `reference` means "this informs my site." The two are one
+question apart and the cost of confusing them is the whole site, so the mode says the difference
+out loud before it does anything: a reference is read, argued with, and left where it is.
+
+Use it when the user points at a design they like. The output is a document that goes into the
+interview, not a palette that goes into the CSS.
+
+**Three constraints, and none of them has an override:**
+
+1. **Never touches `website/`.** No clone is moved into place, at any point, for any reason. If a
+   user wants the reference site to become theirs, that is `import` and it has its own confirmation.
+2. **Never passes `--write` to `site-audit`.** That flag writes
+   `research/<slug>/website/site-manifest.json`, which is the baseline recording that our
+   specifications describe *our* site. A reference written there tells the next audit that another
+   company's site is ours.
+3. **Never becomes a Source Ledger row.** A reference is taste, not market evidence. Nothing
+   observed here is cited as `[S#]` anywhere, in this document or any other.
+
+### R1 — capture
+
+**A website URL.** The same script `extract` runs, capped lower: we want the vocabulary, not the
+sitemap. **`--out` must point inside `references/`.** The script always writes a file called
+`brand-kit.json`, so an `--out` of `research/<slug>/brand-kit` would overwrite our own projection
+with another company's palette, and the control panel reads that exact path.
+
+```bash
+uv run .cline/skills/brand-kit/extract_brand.py \
+  --url "<reference url>" --slug "<slug>" --out "research/<slug>/brand-kit/references/<name>" \
+  --structure --max-pages 6
+```
+
+**A git URL.** Shallow-clone to a temporary directory, read **only the website directory**, and
+delete the clone:
+
+```bash
+git clone --depth 1 "<https url>" <tmpdir>
+uv run .cline/shared/scripts/gtm.py site-audit --site <tmpdir>/website --inventory
+rm -rf <tmpdir>
+```
+
+The rest of the repository is never read. A repo can hold anything, and none of it says what the
+buttons look like. `site-audit` accepts a path outside the repo, which is what makes the temporary
+directory usable and keeps the clone out of the working tree. Default to `website/`; if there is no such directory, ask which one holds the web
+app rather than guessing or widening the read. Public HTTPS only, as in `import`.
+
+Both paths keep bulk I/O in the scripts, per the project's first invariant. The digest enters
+context; the bytes do not.
+
+### R2 — the analysis
+
+Write `research/<slug>/brand-kit/references/<name>.md`. Three lists, all three mandatory:
+
+| List | Every row states |
+|---|---|
+| Carry across | the idea, what in the capture evidences it, **the contract token or type role it lands on**, and why it suits our reader |
+| Change | what the reference does, what we do instead, and the `strategy.md` or spec line that decides it |
+| Cannot extract | the spacing ramp, the type scale, motion, and whatever the fetch missed |
+
+**An empty Change list means the analysis failed, and it is rejected and rerun.** This is the
+too-soft-interview rule in another costume: a reference we agree with on every axis was not read,
+it was admired. The reference sells a different product to a different reader, and the places that
+matters are the finding.
+
+**The contract-token column is what stops this becoming a rename.** Every real site uses its own
+variable names, never ours. A row that says "carry `--brand-navy`" carries a foreign name into our
+CSS and produces exactly the `ramp-shadowed` and `contract-missing` defects `design-check` exists
+to catch. A row that says "the reference leads with a near-black surface behind the claim; that
+lands on `--color-surface-contrast`" carries a decision about role, which is the only thing that
+survives the move.
+
+**Cannot extract is not an apology.** Under "Known gaps" below, this skill already refuses to
+extract type and spacing scales, because real-site CSS is too fragmented across component scopes,
+breakpoints and minified bundles for a regex to recover a ramp. That refusal is what structurally
+keeps a reference from turning into a clone: the scale is always decided in the interview. Say so
+in the document. A reference supplies a vocabulary; it does not supply a copy of somebody's
+distinctive product, and the parts of it that are distinctive are theirs.
+
+### R3 — into the interview
+
+Reference documents are pre-filled input to `interview-guide.md` Phase A5, which already handles
+competing references and already requires that when two pull in opposite directions, one is named
+as losing. No new phase, and no separate approval step: the carry rows are argued in A5 like every
+other proposal, and the ones that lose are logged as decisions.
+
+Run this mode on the same model `init` and `import` want. The carry/change split is an argument,
+and a cheap model agrees.
+
+---
+
 ## Known gaps (read before running against an unfamiliar site)
 
 - **Scraper-blocking sites.** Some hosts return 403 or redirect-loop `httpx`. Expect zero extraction
@@ -324,6 +428,10 @@ as part of the import.
 For `extract`: logo pick and alternate count, palette size and how many independent sources
 corroborate the top entries, fonts or "none found", pages analysed and quote count for voice, route
 count for structure. Name every degraded capability. State that the snapshot refreshes in place.
+
+For `reference`: the three list lengths, then the carry rows that have no contract token to land
+on, because those are the ones that will get renamed into the CSS if nobody catches them. Say
+plainly that `website/` was not touched and no source ledger row was added.
 
 For `init` and `import`: the decision log first, with the count of decisions where the
 recommendation lost, then the open decisions and which of them block a build, then the proof gaps

@@ -121,8 +121,14 @@ Useful axes to differ on:
 - **Density.** Everything on one page at speed, or spread across generous vertical rhythm.
 - **What the first viewport contains.** A claim, a comparison, an artifact, or a tool.
 
-Pick one, and record in `site-design.md` which one was rejected and why. The record matters more
-than it looks: it is what stops the next session quietly rebuilding the rejected version.
+**Render both, and let the user pick.** Two arrangements described in prose read as two reasonable
+paragraphs; a user who cannot picture either agrees with both, and an agreed-with pair was never a
+comparison. `.cline/skills/website-builder/references/composition-wireframe.html` is the skeleton:
+greyscale, so it renders before any token contract exists and so the choice is about shape rather
+than finish. Fill it into `research/<slug>/brand-kit/compositions/<page>-<date>.html` and open it.
+
+Then record in `site-design.md` which one was rejected and why. The record matters more than it
+looks: it is what stops the next session quietly rebuilding the rejected version.
 
 ## 3.3 Match the opening to the job
 
@@ -412,3 +418,19 @@ statistic. What it does not have yet is a rendering target: those pieces are Mar
 contract and the primitive API have nothing to bind to. Extending this file to them means deciding
 that rendering question first. Do not wire it up before the website loop has been run enough times
 to know which rules earn their place.
+
+**Partly taken, 2026-09-07, and the split is the point.** The rendering question is still open, so
+the token contract and the primitive API stay on the website, where a Tailwind theme and a React
+component exist to bind them to. What did carry across is the slice that needs no renderer: the
+evidence-presentation rules. A document declaring `audience: external` is now checked by
+`gtm.py verify` for an uncaptioned table, an image with empty alt text, and more than one top-level
+heading, which are `design-check`'s `table-caption`, its `Figure` caption requirement and its
+`multiple-h1` rule stated in Markdown's terms. The first two warn rather than fail, because no
+external piece exists yet to calibrate against and a check that cries wolf is a check writers learn
+to skip; promote them once the first `content-writer` piece has run through.
+
+The line between the two halves is worth holding. §6's rules about how evidence is presented are
+claims about a reader, and a reader is the same person whichever file format reaches them. §1's
+token contract and the primitive vocabulary are claims about a rendering system. Carrying the first
+across costs nothing and closes a real gap. Carrying the second across before a renderer exists
+would mean inventing one, which is a decision this file has no standing to take on its own.

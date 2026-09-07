@@ -35,8 +35,10 @@ The names live in Tailwind 4's own namespaces, which is deliberate: a contract t
 real utility class, so the primitives write `bg-surface-canvas` and `max-w-page` rather than
 arbitrary values, and there is no parallel vocabulary to keep in step.
 
-All of it goes in `app/globals.css` inside `@theme`, with `@theme inline` used where a token
-aliases another custom property. Tailwind 4 is CSS-first: there is no config file.
+All of it goes in `app/globals.css` inside plain `@theme`, including the aliases. Tailwind 4 is
+CSS-first: there is no config file. **Not `@theme inline`**, which inlines the alias target into
+the utility and never emits the contract name, leaving `Section tone="contrast"` with nothing to
+re-point. §2.1 has the measurement.
 
 ## 1.1 Surfaces (`--color-surface-*`)
 
@@ -182,7 +184,9 @@ in the same file.
 
 ## 2.1 Worked example
 
-Ezra's brand kit decides in its own words, `brand-kit.md` §4.2 and §6.8 and `site-design.md` §10:
+A brand kit decides these in its own words, in `brand-kit.md` §4.2 and §6.8 and
+`site-design.md` §7. One company's values, carried through end to end so the mechanics are
+visible rather than described:
 Deep `#0A1833` for the console surface, Mist `#F2F6FC` for tinted bands, an eight-level type scale
 topped by H1 at 60/1.03/600/−0.03em, a spacing scale of 4·8·12·16·24·32·48·64·96·120·160, section
 padding of 120px desktop and 72px mobile, content width 1200 with prose capped at 680, and radii of
@@ -203,8 +207,13 @@ The alias map, and then the contract layer it produces:
   /* ... */
 }
 
-/* The contract, aliased on top. This is the layer the primitives read. */
-@theme inline {
+/* The contract, aliased on top. This is the layer the primitives read.
+   Plain @theme, not @theme inline: the primitives re-point these names at
+   runtime, and `inline` would compile the alias target into every utility and
+   emit no contract property to re-point. Measured on Tailwind 4.3.3 --
+   plain @theme gives `.text-ink-primary{color:var(--color-ink-primary)}`,
+   `inline` gives `.text-ink-primary{color:var(--color-ink)}`. */
+@theme {
   --color-surface-canvas: var(--color-canvas);
   --color-surface-raised: var(--color-canvas);
   --color-surface-sunken: var(--color-tint);
@@ -312,6 +321,11 @@ gives the correct alternative a name.
    namespace collisions; §2.2 has the mechanism.
 7. **No repeated layout literal.** The same container or section-padding string appearing in more
    than one file means the primitive was bypassed.
+8. **No `outline-none` without a visible replacement** (warns rather than fails). The focus
+   indicator `brand-kit.md` §6.3 specified is the replacement; a `focus-visible:` ring, outline,
+   border or surface change anywhere in the same file satisfies it. This one warns because only a
+   person can see whether the ring that remains reads against the surface behind it, which is why
+   `verification.md` walks the page by keyboard as well.
 
 ---
 

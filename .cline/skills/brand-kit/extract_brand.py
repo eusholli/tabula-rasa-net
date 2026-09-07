@@ -822,6 +822,21 @@ def main() -> int:
             "pages_analyzed": [],
             "descriptors": {},
             "verbatim_samples": [],
+            # The lexicon is `gtm.py verify`'s per-company vocabulary hook, filled from
+            # brand-kit.md 2.3/2.4 in the model phase. Emitted here as an empty, correctly
+            # shaped stub rather than omitted, so a consumer can tell "no lexicon decided
+            # yet" from "this projection predates the field" -- the second is a silently
+            # disabled gate. `own` rows warn when a variant stands in for the term; `refuse`
+            # rows fail. scope is "all" or "external".
+            "lexicon": {
+                "status": "pending-model-phase",
+                # own:    {term, means, decided_in, variants[]}
+                # refuse: {term, why, instead, scope: all|external, exempt[]}
+                # readers_nouns: {theirs, ours, heard, public}
+                "own": [],
+                "refuse": [],
+                "readers_nouns": [],
+            },
             "warnings": [],
         },
         "verbal_identity": {

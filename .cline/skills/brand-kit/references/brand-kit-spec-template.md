@@ -116,6 +116,57 @@ optional. This section adds what is specific to this company.
 
 - <banned move> — <a real example of someone doing it>
 
+## 2.3 Lexicon
+
+<!-- 2.1 and 2.2 decide how this company sounds. This decides which words it uses, and it is the
+     one part of the voice section a script can check. Colour has a token contract and type has
+     eight named roles; before this table, language was the only axis with nothing behind the
+     prose. -->
+
+**The owned terms are carried down from `strategy.md` §3 "Terms we own", never invented here.** A
+term is a positioning decision, argued against evidence in a `strategy` session and logged there.
+If a term seems to be missing, the fix is a strategy session, not a row added here. Copy the term,
+the meaning and the variants verbatim; this section adds only the last column, which is about copy
+rather than position.
+
+| Term | What it means | Never say instead | Where it does the most work |
+|---|---|---|---|
+| <the canonical string, exactly as it should appear> | <one sentence> | <the near-synonyms that must not stand in for it> | <the page, the section, the first-viewport claim> |
+
+**Refused terms**, likewise carried down from `strategy.md` §3 "What we stopped saying", filtered to
+the rows that are terms rather than claims:
+
+| Refused | Why | Say instead | Scope | Exempt |
+|---|---|---|---|---|
+| <the string> | <a competitor holds it / it is unproven / it argues for them> | <what replaces it, or "nothing, cut the sentence"> | <`all`, or `external` where the term is legitimate internally> | <a competitor's product name that contains the string, matched case-sensitively; usually empty> |
+
+<!-- Scope `external` exists for material that is honest in a battlecard or an investor
+     conversation and wrong on a public page. Marking such a row `all` bans it from the documents
+     that are supposed to hold it, and the register stops being trusted.
+
+     Exempt exists for one recurring case: a frame we refuse is often also somebody's registered
+     product name, and naming a competitor's product is not adopting their frame. The list is
+     matched case-sensitively, which is what separates the two uses. Keep it to proper nouns.
+     Anything else belongs in a quote, and quoted spans are already exempt everywhere. -->
+
+## 2.4 The reader's nouns
+
+<!-- 2.3 is our vocabulary. This is theirs, and it is the half that gets skipped, because it is the
+     half that costs the company something: it means writing the buyer's word for a thing rather
+     than the word invented in the positioning session. -->
+
+The words the buyer already uses for the problem, taken from real evidence rather than from what we
+imagine they say: `gtm.py voices` output, the harvest cache, sales calls, support threads, the
+research wiki. Each row states where it was heard, because a noun nobody has been recorded saying
+is a guess and belongs in the interview instead.
+
+| Their noun | Our equivalent | Heard where | Which one goes in public copy |
+|---|---|---|---|
+| <the buyer's word> | <the internal word, if there is one> | <the source> | <usually theirs; name the exception and why> |
+
+An empty table here means the company is writing to itself. That is worth saying out loud in the
+closing report rather than leaving as a blank.
+
 ---
 
 # 3. Colour system
@@ -291,7 +342,31 @@ Everything else uses the standard motion in `site-design.md`.
 
 ## 6.2 Cards and panels
 
+<!-- Include the empty case. A panel that only has a full state gets one invented at build time,
+     and an invented empty state is where filler copy enters a site that bans it. -->
+
+| State | What it shows |
+|---|---|
+| Populated | <fill, border, radius, padding, shadow> |
+| Empty | <what stands in for content, and the one sentence it says. Not "No data yet."> |
+
 ## 6.3 Inputs
+
+<!-- Every state, or the build picks. Focus is the one that gets dropped, and dropping it is an
+     accessibility failure rather than a visual one: a keyboard user has no other way to know
+     where they are. --color-border-focus is a required contract token. -->
+
+| State | Border | Fill | Text | Notes |
+|---|---|---|---|---|
+| Default | | | | |
+| Hover | | | | |
+| Focus | `--color-border-focus` | | | ring width, offset, and whether it replaces or joins the border |
+| Disabled | | | | never the only cue; pair with the cursor and the label |
+| Error | | | | never hue alone, per 3.6 |
+
+**Focus ring.** <Width, offset, colour token, and the shape it follows. It applies to every
+interactive element, not only inputs: links, buttons, cards that are links, and anything with a
+tabindex. Never removed without a replacement that is at least as visible.>
 
 ## 6.4 Tables and data
 

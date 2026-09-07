@@ -1789,6 +1789,89 @@ def cmd_voices(args, paths: Paths) -> None:
         eprint("--- tip: REDDIT_CLIENT_ID/SECRET (free script app) lifts the Reddit rate limit")
 
 
+# --- The per-company lexicon -------------------------------------------------
+#
+# SLOP_HARD, SLOP_SOFT and STYLE below are universal: the same lists for every
+# company, which is why they stay short and conservative. The lexicon is the
+# opposite kind of list. It is this company's own decision about its own words,
+# taken in a `strategy` session against real competitor copy, and a hit is the
+# company disagreeing with itself rather than a matter of taste. That is the
+# same footing `design-check` stands on, and it is what earns a hard failure
+# from a list this script did not write.
+#
+# Deliberately NOT built on LensGate. That gate answers "is this post about our
+# market", so it drops GENERIC_TECH words and tolerates two intervening words to
+# buy recall. Both are wrong here: a ban on "engineering intelligence platform"
+# must not fire on a sentence that happens to string those words across a clause,
+# and must not survive having "platform" dropped as generic. A lexicon term is a
+# literal string a curator wrote down, so it matches as one.
+_LEX_JOIN = r"[\s\-\u2011]+"
+
+
+def _lex_pattern(term: str) -> "re.Pattern | None":
+    """A term matches as a phrase, tolerating only whitespace and hyphen variation.
+
+    "engineering intelligence platform" matches "Engineering Intelligence
+    Platform" and "engineering-intelligence platform", and nothing looser.
+    """
+    toks = [w for w in re.split(r"[^A-Za-z0-9+]+", str(term or "")) if w]
+    if not toks:
+        return None
+    return re.compile(rf"\b{_LEX_JOIN.join(re.escape(w) for w in toks)}\b", re.I)
+
+
+def _looks_like_caption(line: str) -> bool:
+    """A prose line next to a table, rather than another piece of structure.
+
+    A heading introduces a section, not a table, and a list item or a second
+    table is more structure. Anything else that is real text counts: captions
+    are written as often as "**Table 2 — ...**" as they are as a plain sentence,
+    and this check is about whether the reader was told, not about house format.
+    """
+    s = line.strip()
+    if not s or s.startswith(("|", "#", "```", ">")):
+        return False
+    return not re.match(r"^[-*+]\s", s)
+
+
+def load_lexicon(paths: Paths) -> dict:
+    """Read voice.lexicon out of this company's brand-kit.json, or return empty.
+
+    Globbed rather than resolved through the slug, exactly as `design-check`
+    reads site-design.md: a clone whose company_specification.md is half-filled
+    still gets the check. Absent file, absent key, unparseable JSON or a status
+    that is not "specified" all mean no lexicon rules run at all -- a template
+    clone with no brand kit sees no behaviour change.
+    """
+    own: list[dict] = []
+    refuse: list[dict] = []
+    for f in sorted(paths.research.glob("*/brand-kit/brand-kit.json")):
+        try:
+            lex = (json.loads(f.read_text(encoding="utf-8")).get("voice") or {}).get("lexicon") or {}
+        except (json.JSONDecodeError, OSError):
+            continue
+        if str(lex.get("status", "")).strip().lower() != "specified":
+            continue
+        for row in lex.get("own") or []:
+            pat = _lex_pattern(row.get("term"))
+            variants = [(v, _lex_pattern(v)) for v in (row.get("variants") or [])]
+            variants = [(v, vp) for v, vp in variants if vp is not None]
+            if pat is not None and variants:
+                own.append({"term": row.get("term"), "pattern": pat,
+                            "decided_in": row.get("decided_in") or "strategy.md 3",
+                            "variants": variants})
+        for row in lex.get("refuse") or []:
+            pat = _lex_pattern(row.get("term"))
+            if pat is None:
+                continue
+            scope = str(row.get("scope", "all")).strip().lower()
+            refuse.append({"term": row.get("term"), "pattern": pat,
+                           "instead": row.get("instead") or "",
+                           "exempt": [re.compile(re.escape(str(s))) for s in (row.get("exempt") or [])],
+                           "scope": scope if scope in ("all", "external") else "all"})
+    return {"own": own, "refuse": refuse}
+
+
 def cmd_verify(args, paths: Paths) -> None:
     """The quality gate. Exits non-zero so it can't be politely ignored."""
     f = parse_spec_md(paths.spec_md)
@@ -1819,6 +1902,7 @@ def cmd_verify(args, paths: Paths) -> None:
     )
     problems: list[str] = []
     warnings: list[str] = []
+    lexicon = load_lexicon(paths)
 
     # 1. Every [S#] cited must exist in the ledger; every [A#] cited must exist in
     #    the Assumption Ledger (day-1000 plan step 5).
@@ -1855,6 +1939,71 @@ def cmd_verify(args, paths: Paths) -> None:
                 + ", ".join(f"[{t}]" for t in leaked[:8])
                 + " — an external document cites numbered references; [S#], [Inferred] "
                   "and [Assumption] belong in the not-for-external appendix"
+            )
+
+    # 1b-ii. Evidence presentation, for external documents only.
+    #
+    # `design-check` already fails the site on an uncaptioned table and on more
+    # than one <h1>, because a reader cannot judge a number whose scope nobody
+    # stated. A whitepaper handed to the same buyer is the same obligation in a
+    # different medium, and `design-craft.md` 6 is written to generalise. What
+    # does not travel is everything below it: the token contract is bound to
+    # Tailwind's namespaces and the primitives are React components, so neither
+    # has anything to bind to in Markdown. These three rules are the part that
+    # does.
+    #
+    # Two of the three warn rather than fail. No external piece has been written
+    # yet, so there is nothing to calibrate the caption convention against, and
+    # `writing-style.md` is explicit that a gate which cries wolf is a gate
+    # writers learn to skip. Promote them once content-writer has run.
+    if external:
+        h1s = re.findall(r"^#\s+\S.*$", published_body, re.M)
+        if len(h1s) > 1:
+            problems.append(
+                f"{len(h1s)} top-level headings in the published body — an external piece "
+                "makes one claim and carries one title; the rest are `##`"
+            )
+        # A caption is the line immediately before or after the table block that
+        # is neither blank nor part of the table. Bold or italic lead-ins ("Table
+        # 2 — ...") are the usual shape and both read as prose here.
+        body_lines = published_body.splitlines()
+        in_table = False
+        uncaptioned = 0
+        # The reference apparatus is not an evidence table. A References or ledger
+        # table is read as a lookup, its columns are named by the section it sits
+        # under, and captioning it would be noise. Same set the untagged-statistic
+        # check already skips, for the same reason.
+        apparatus = ("references", "source ledger", "assumption ledger", "contents")
+        section = ""
+        for i, ln in enumerate(body_lines):
+            if ln.startswith("## "):
+                section = ln[3:].strip().lower()
+            if section.startswith(apparatus):
+                in_table = ln.lstrip().startswith("|")
+                continue
+            row = ln.lstrip().startswith("|")
+            if row and not in_table:
+                in_table = True
+                before = next((body_lines[j].strip() for j in range(i - 1, -1, -1)
+                               if body_lines[j].strip()), "")
+                end = next((j for j in range(i, len(body_lines))
+                            if not body_lines[j].lstrip().startswith("|")), len(body_lines))
+                after = next((body_lines[j].strip() for j in range(end, len(body_lines))
+                              if body_lines[j].strip()), "")
+                if not (_looks_like_caption(before) or _looks_like_caption(after)):
+                    uncaptioned += 1
+            elif not row:
+                in_table = False
+        if uncaptioned:
+            warnings.append(
+                f"{uncaptioned} table(s) with no caption line — a reader outside this company "
+                "cannot tell what a column counts, over what period, across what population"
+            )
+        no_alt = [m.group(0) for m in re.finditer(r"!\[\s*\]\([^)]*\)", published_body)]
+        if no_alt:
+            warnings.append(
+                f"{len(no_alt)} image(s) with empty alt text — the caption is the evidence, "
+                "and a reader on a screen reader gets nothing without it"
             )
 
     # 1c. A document with numbered sections has to still have all of them. Cutting a
@@ -1953,10 +2102,22 @@ def cmd_verify(args, paths: Paths) -> None:
         if in_fence or ln.lstrip().startswith(("|", ">")) or "http" in ln:
             continue
         ln = re.sub(r"^\s*[-*+]\s+", "", ln)
+        # Inline code is the strongest naming signal a Markdown document has. A rule
+        # file quoting a frontmatter value, or a brand kit writing down the key it
+        # bans, is describing a string rather than using it. Stripped before the
+        # quote and emphasis passes because a code span can contain either.
+        ln = re.sub(r"`[^`]*`", " ", ln)
         ln = re.sub(r"\"[^\"]*\"", " ", ln)
         ln = re.sub(r"\*[^*]+\*", " ", ln)
         prose_lines.append(ln)
     prose = "\n".join(prose_lines)
+    # A quotation that wraps across a line break defeats the per-line pairing above: the
+    # opening quote is on one line and the closing quote on the next, so neither line
+    # contains a pair and both survive. Prose wraps at 95 characters in this repo, so a
+    # quoted competitor phrase lands astride a break often. Pair once more across the
+    # joined text, bounded to a single newline, so one stray unbalanced quote can never
+    # swallow a region of the document.
+    prose = re.sub(r'"[^"\n]*\n[^"\n]*"', "\n", prose)
 
     def _slop_hit(m: "re.Match[str]") -> str:
         return f"slop phrase: …{prose[max(0, m.start() - 30):m.end() + 30]}…".replace("\n", " ")
@@ -2013,6 +2174,49 @@ def cmd_verify(args, paths: Paths) -> None:
     for pat in STYLE:
         for m in re.finditer(pat, prose):
             problems.append(f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+
+    # 4c. The company's own lexicon (brand-kit.md 2.3, via brand-kit.json
+    # voice.lexicon). Scans the same `prose` string as 4 and 4b, which is the
+    # whole reason this can be a hard gate: the stripping above already exempts
+    # fenced code, table rows, blockquotes, URL-bearing lines, quoted spans and
+    # emphasised spans. So the spec quoting four competitors who say "software
+    # factory" passes, the Source Ledger row citing an article with the phrase in
+    # its title passes, and brand-kit.md 2.3 writing its own bans down passes,
+    # while the positioning statement using the retired term fails. Naming a term
+    # is not using it -- the same carve-out the slop tiers already make.
+    def _lex_hit(kind: str, m: "re.Match[str]", tail: str) -> str:
+        return (f"{kind}: …{prose[max(0, m.start() - 30):m.end() + 30]}… — {tail}"
+                .replace("\n", " "))
+
+    for row in lexicon["refuse"]:
+        # scope "external" is for language that is honest in a battlecard or an
+        # investor conversation and wrong in front of a buyer. Banning it
+        # everywhere would fail the internal documents meant to hold it.
+        if row["scope"] == "external" and not external:
+            continue
+        fix = f'say "{row["instead"]}" instead' if row["instead"] else "cut the sentence"
+        # A refused frame is sometimes also somebody's registered product name, and
+        # naming a competitor's product is not adopting their frame. The exempt list
+        # is matched case-sensitively on purpose, which is what separates a rival's
+        # capitalised product name from the lowercase category language we refuse.
+        skip = [s for pat in row["exempt"] for s in (m.span() for m in pat.finditer(prose))]
+        for m in row["pattern"].finditer(prose):
+            if any(a <= m.start() and m.end() <= b for a, b in skip):
+                continue
+            problems.append(_lex_hit(f'refused term "{row["term"]}"', m, fix))
+
+    for row in lexicon["own"]:
+        # A variant inside an occurrence of the canonical term is not drift: with
+        # "software ownership" owned and "ownership" listed as a variant, every
+        # correct use would otherwise report itself.
+        canonical = [m.span() for m in row["pattern"].finditer(prose)]
+        for label, vpat in row["variants"]:
+            for m in vpat.finditer(prose):
+                if any(a <= m.start() and m.end() <= b for a, b in canonical):
+                    continue
+                warnings.append(_lex_hit(
+                    f'"{label}" stands in for "{row["term"]}"', m,
+                    f"decided in {row['decided_in']}"))
 
     # 5. Proof gaps and unknowns must actually be populated.
     if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
@@ -2157,11 +2361,17 @@ def cmd_verify(args, paths: Paths) -> None:
         sys.exit(1)
     # Don't claim a clean bill of health over the top of warnings the writer just scrolled
     # past: passing the gate and having nothing to fix are different results.
+    # Only claim the lexicon when one actually ran. A company with no brand kit
+    # gets the banner it has always had, rather than credit for a check that
+    # never happened.
+    lex_n = len(lexicon["refuse"]) + len(lexicon["own"])
+    lex_note = f", {lex_n} lexicon term(s) clear" if lex_n else ""
     if warnings:
         print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present."
               f" {len(warnings)} warning(s) above are not blocking.")
     else:
-        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, prose style clean.")
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, "
+              f"prose style clean{lex_note}.")
 
 
 # Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS/FALLBACK_BANDS exactly, so a
@@ -4780,6 +4990,19 @@ def _sa_deps(site: Path) -> dict:
     return deps
 
 
+def _sa_site_label(root: Path, site: Path) -> str:
+    """The site directory as a reader would name it.
+
+    Usually a path inside the repo. Not always: `brand-kit reference` audits a shallow clone in a
+    temporary directory, deliberately outside the working tree, so relative_to is unavailable and
+    the absolute path is the honest answer rather than an error.
+    """
+    try:
+        return site.relative_to(root).as_posix()
+    except ValueError:
+        return site.as_posix()
+
+
 def _sa_build_manifest(root: Path, site: Path) -> dict:
     warnings: list[str] = []
     src = site / "src" if (site / "src").is_dir() else site
@@ -4854,7 +5077,7 @@ def _sa_build_manifest(root: Path, site: Path) -> dict:
 
     return {
         "generated": today(),
-        "site_root": site.relative_to(root).as_posix(),
+        "site_root": _sa_site_label(root, site),
         "mode": mode,
         "framework": {k: deps.get(k) for k in
                       ("next", "react", "tailwindcss", "@keystatic/next", "shadcn", "motion")
@@ -4995,7 +5218,7 @@ def cmd_site_audit(args, paths: Paths) -> None:
     paths.slug = f.slug
     site = paths.root / (args.site or "website")
     if not site.is_dir():
-        die(f"no site at {site.relative_to(paths.root)} — nothing to audit")
+        die(f"no site at {_sa_site_label(paths.root, site)} — nothing to audit")
 
     out_dir = paths.out / "website"
     manifest_path = Path(args.manifest) if args.manifest else out_dir / "site-manifest.json"
@@ -5125,10 +5348,11 @@ DC_REQUIRED_TOKENS = [
     "--text-caption", "--text-eyebrow", "--text-metric",
     "--radius-panel", "--radius-control", "--radius-chip",
 ]
-# The nine type roles, by bare name. A --color-* token sharing one of these names wins the
-# text-<name> utility and silently strips the role's font size and leading.
+# Every type role, by bare name: the eight in the contract plus the two advised extensions.
+# A --color-* token sharing one of these names wins the text-<name> utility and silently
+# strips the role's font size and leading.
 DC_TYPE_ROLES = ("display", "title", "heading", "lede", "body", "caption", "eyebrow", "metric",
-                 "micro")
+                 "micro", "metric-compact")
 
 DC_ADVISED_TOKENS = [
     "--color-surface-contrast-raised", "--color-action-secondary-ink",
@@ -5165,6 +5389,14 @@ DC_CHROME_META_RE = re.compile(r"\b(?:themeColor|msapplication|theme-color)\b")
 DC_TABLE_RE = re.compile(r"<table\b")
 DC_CAPTION_RE = re.compile(r"<caption\b")
 DC_H1_RE = re.compile(r"<h1[\s>]")
+# Focus, brand-kit.md 6.3. outline-none is legitimate when something visible replaces the
+# outline, and a defect when nothing does -- a keyboard user then has no way to know where they
+# are. The check is per file rather than per class list because the replacement is often written
+# on a sibling line or a variant map, and reads focus-visible: alongside the older focus: forms
+# because a site that predates the variant is not thereby broken.
+DC_OUTLINE_NONE_RE = re.compile(r"\boutline-none\b")
+DC_FOCUS_RING_RE = re.compile(
+    r"\bfocus(?:-visible)?:(?:ring|outline|border|shadow|bg|text)-(?!none\b)[\w.\[\]/-]+")
 DC_ANIM_RE = re.compile(r"\banimate-(?!none\b)[\w-]+")
 # Motion a class list cannot see. A budget that reads only animate-* misses the two ways a React
 # site actually animates -- a frame loop, and a state change a transition renders -- and a check
@@ -5455,6 +5687,7 @@ def _dc_run(site: Path, arbitrary_budget: int,
             continue  # template-owned and re-copied, never hand-edited; checked at source
         text = _sa_read(p)
         files += 1
+        outline_none = None
 
         for line, raw in _dc_class_attrs(text):
             for m in DC_RAMP_RE.finditer(raw):
@@ -5469,6 +5702,8 @@ def _dc_run(site: Path, arbitrary_budget: int,
             for m in DC_SPACE_RE.finditer(raw):
                 out.append(DCFinding("FAIL", "space-utility", rel, line,
                                      f"{m.group(0)}: gaps belong to the container. Use Stack."))
+            if outline_none is None and DC_OUTLINE_NONE_RE.search(raw):
+                outline_none = line
             for m in DC_CONTAINER_RE.finditer(raw):
                 containers.setdefault(" ".join(m.group(0).split()), []).append(f"{rel}:{line}")
             for m in DC_ANIM_RE.finditer(raw):
@@ -5486,6 +5721,12 @@ def _dc_run(site: Path, arbitrary_budget: int,
                 if DC_NUMERIC_RE.fullmatch(name):
                     continue
                 unknown_tokens.setdefault(name, (rel, line))
+
+        if outline_none is not None and not DC_FOCUS_RING_RE.search(text):
+            out.append(DCFinding("WARN", "focus-ring", rel, outline_none,
+                                 "outline-none with nothing visible replacing it in this file. "
+                                 "Give it the focus ring brand-kit.md 6.3 specified, or keep the "
+                                 "outline."))
 
         # Gap ownership, design-craft.md 5. The defect is a margin on a direct child of a
         # gap-owning parent, where two rules set one space. A gap and a margin on the *same*
@@ -5596,7 +5837,7 @@ def _dc_run(site: Path, arbitrary_budget: int,
 def cmd_design_check(args, paths: Paths) -> None:
     site = paths.root / (args.site or "website")
     if not site.is_dir():
-        die(f"no site at {site.relative_to(paths.root)} — nothing to check")
+        die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
 
     # The site specification carries the motion budget. Found by glob rather than through the
     # spec's slug, so design-check keeps working on a clone whose company_specification.md is

@@ -35,8 +35,10 @@ The names live in Tailwind 4's own namespaces, which is deliberate: a contract t
 real utility class, so the primitives write `bg-surface-canvas` and `max-w-page` rather than
 arbitrary values, and there is no parallel vocabulary to keep in step.
 
-All of it goes in `app/globals.css` inside `@theme`, with `@theme inline` used where a token
-aliases another custom property. Tailwind 4 is CSS-first: there is no config file.
+All of it goes in `app/globals.css` inside plain `@theme`, including the aliases. Tailwind 4 is
+CSS-first: there is no config file. **Not `@theme inline`**, which inlines the alias target into
+the utility and never emits the contract name, leaving `Section tone="contrast"` with nothing to
+re-point. §2.1 has the measurement.
 
 ## 1.1 Surfaces (`--color-surface-*`)
 
@@ -182,7 +184,9 @@ in the same file.
 
 ## 2.1 Worked example
 
-Ezra's brand kit decides in its own words, `brand-kit.md` §4.2 and §6.8 and `site-design.md` §10:
+A brand kit decides these in its own words, in `brand-kit.md` §4.2 and §6.8 and
+`site-design.md` §7. One company's values, carried through end to end so the mechanics are
+visible rather than described:
 Deep `#0A1833` for the console surface, Mist `#F2F6FC` for tinted bands, an eight-level type scale
 topped by H1 at 60/1.03/600/−0.03em, a spacing scale of 4·8·12·16·24·32·48·64·96·120·160, section
 padding of 120px desktop and 72px mobile, content width 1200 with prose capped at 680, and radii of
@@ -203,8 +207,13 @@ The alias map, and then the contract layer it produces:
   /* ... */
 }
 
-/* The contract, aliased on top. This is the layer the primitives read. */
-@theme inline {
+/* The contract, aliased on top. This is the layer the primitives read.
+   Plain @theme, not @theme inline: the primitives re-point these names at
+   runtime, and `inline` would compile the alias target into every utility and
+   emit no contract property to re-point. Measured on Tailwind 4.3.3 --
+   plain @theme gives `.text-ink-primary{color:var(--color-ink-primary)}`,
+   `inline` gives `.text-ink-primary{color:var(--color-ink)}`. */
+@theme {
   --color-surface-canvas: var(--color-canvas);
   --color-surface-raised: var(--color-canvas);
   --color-surface-sunken: var(--color-tint);
@@ -261,8 +270,8 @@ property. Three cases have already cost a migration:
 `text-body` colour utility, and that utility beats the `text-body` font-size the contract defines.
 Every element the build moved onto the body role silently lost its size and its leading. The same
 trap is set by any brand token named `display`, `title`, `heading`, `lede`, `caption`, `eyebrow` or
-`metric`. So: **no `--color-*` token may share a name with one of the eight type roles.** Ezra's
-is `--color-body-text`, and `--color-ink-body` aliases it.
+`metric`. So: **no `--color-*` token may share a name with one of the eight type roles.** One
+kit's is `--color-body-text`, with `--color-ink-body` aliasing it.
 
 **`prose` is Tailwind's, not ours.** `max-w-prose` is a static utility fixed at `65ch`; it is not
 generated from `--container-*` and a `--container-prose` definition is ignored. The reading measure
@@ -273,8 +282,8 @@ is therefore `--container-reading`, which is why §1.6 names it that.
 the brand value and the page is correct. What is lost is the ability to tell the two apart. A reader
 of `bg-blue-500` cannot say whether that is a brand decision or a framework default left in, and
 `design-check`'s `default-ramp` rule cannot either, because the class name it reads is the one it
-exists to ban. So a brand ramp takes the brand's own name for the hue: Ezra's is `--color-signal-*`,
-after the Signal Blue its brand kit already named. The banned names are Tailwind's twenty-two:
+exists to ban. So a brand ramp takes the brand's own name for the hue: a kit that already named a
+Signal Blue gets `--color-signal-*`. The banned names are Tailwind's twenty-two:
 slate, gray, zinc, neutral, stone, red, orange, amber, yellow, lime, green, emerald, teal, cyan,
 sky, blue, indigo, violet, purple, fuchsia, pink, rose.
 
@@ -287,9 +296,9 @@ right; `.text-body{color:…}` is the collision, and the source looks correct ei
 ## 2.3 Mobile type
 
 Where a brand kit states a separate mobile scale, write the contract token as a `clamp()` between
-the two stated values rather than defining a parallel set of mobile tokens. Ezra's H1 goes 38 to
-60, so `--text-display: clamp(2.375rem, 5vw, 3.75rem)`. Body never scales down, so it is a single
-value.
+the two stated values rather than defining a parallel set of mobile tokens. An H1 stated as 38
+mobile and 60 desktop becomes `--text-display: clamp(2.375rem, 5vw, 3.75rem)`. Body never scales
+down, so it is a single value.
 
 ---
 
@@ -312,6 +321,11 @@ gives the correct alternative a name.
    namespace collisions; §2.2 has the mechanism.
 7. **No repeated layout literal.** The same container or section-padding string appearing in more
    than one file means the primitive was bypassed.
+8. **No `outline-none` without a visible replacement** (warns rather than fails). The focus
+   indicator `brand-kit.md` §6.3 specified is the replacement; a `focus-visible:` ring, outline,
+   border or surface change anywhere in the same file satisfies it. This one warns because only a
+   person can see whether the ring that remains reads against the surface behind it, which is why
+   `verification.md` walks the page by keyboard as well.
 
 ---
 

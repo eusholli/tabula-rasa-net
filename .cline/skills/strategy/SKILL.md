@@ -171,8 +171,30 @@ through the contradiction check against the spec before they're written down.
 Per `category-design.md`: the roof (one umbrella claim), exactly three pillars, and per pillar the
 proof artifact *and the stated proof gap*. Then render per persona — economic buyer, technical
 buyer, and the justifying champion alone in the room (`buyer-questions.md`) — and write the
-**"what we stopped saying"** list, cross-checked against the spec's §6 stop-saying entries and
+**"what we stopped saying"** list, cross-checked against the spec's `## Quarantine` register and
 anything still live on the site.
+
+Then write **"terms we own"**, which is the same discipline pointed the other way. The stop-saying
+list names what we retired; this names what we intend to be repeated in rooms we are not in, and
+gives each term a definition so two writers cannot mean different things by it.
+
+| Term | What it means | Decided in | Never say instead |
+|---|---|---|---|
+
+A term earns a row only if it is doing positioning work: the category label, the roof's distinctive
+noun, a pillar name, a qualifier the position depends on. Ordinary product nouns do not belong here
+and a register padded with them stops being read.
+
+**The last column is the one that matters and the one that gets skipped.** A term does not usually
+die by being contradicted; it dies by being paraphrased, a little differently in each piece, until
+no reader and no model can tell the four phrasings were meant to be one thing. Naming the
+near-synonyms is what makes the decision checkable rather than aspirational: `gtm.py verify` reads
+this register through `brand-kit.json` and warns when a variant stands in for the canonical term.
+Fill the column from real drift — what the deck says, what the site says, what the last content
+piece said — rather than from imagination.
+
+Both tables are decisions, so both are argued here and logged in Section 6 like any other. `brand-kit`
+distils them for copy; it never adds a term of its own.
 
 ## Phase 5 — Website direction
 
@@ -281,6 +303,7 @@ last_reviewed: <date>
 ### Roof
 ### Pillars — proof artifact + proof gap each
 ### Per-persona renders
+### Terms we own
 ### What we stopped saying
 
 ## 4. Website Direction

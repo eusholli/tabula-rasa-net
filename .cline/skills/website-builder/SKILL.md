@@ -84,7 +84,7 @@ text, never in a small uppercase annotation strip.
 **All rendered copy follows `.cline/shared/references/writing-style.md`.** Site copy is public
 prose: Orwell base rules, no em-dash splices, no AI-tell vocabulary, written in the company
 voice (`strategy.md` §3 decides what we say, brand-kit `voice.descriptors` decides how it
-sounds). Load the reference before drafting any copy in Phase 6.
+sounds, its `voice.lexicon` decides which words). Load the reference before drafting any copy in Phase 6.
 
 **Two `gtm.py` gates run against the site, and nothing else does.** `site-audit` reads what moved
 and reconciles the specifications to it; `design-check` reads whether the build stayed inside the
@@ -266,8 +266,8 @@ overridden entirely.
 
 Without `site-design.md`, build a concrete page/block plan from the mapping table in
 "Spec/brand-kit → website mapping" below,
-plus brand-kit's voice descriptors (the company voice layer, required for drafting per
-`writing-style.md`; never a stored field).
+plus brand-kit's voice descriptors and `voice.lexicon` (the company voice layer, required for
+drafting per `writing-style.md`; never stored fields).
 Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page ↔ query-map list,
 which supersedes when present) and any `citation_success:false` geo-audit misses into a concrete
 list of pages/`AnswerSnippetBlock`s to create.
@@ -284,8 +284,18 @@ restructures, four questions and one rejection:
 
 Then name the composition this page category suggests by default, and reject it unless the material
 earns it. Compare two hypotheses that differ in topology, density and where the evidence sits, never
-in palette, and say which one the reader's job selects. The first viewport is the argument, not a
-masthead followed by setup.
+in palette. The first viewport is the argument, not a masthead followed by setup.
+
+**Render the pair and let the user choose.** Two arrangements described in prose read as two
+reasonable paragraphs, and a user who cannot picture either one agrees with both, which is the same
+failure as an interview where every recommendation was accepted. Copy
+`.cline/skills/website-builder/references/composition-wireframe.html` to
+`research/<slug>/brand-kit/compositions/<page>-<date>.html`, fill the two frames, open it, and ask
+which one the reader's job selects. **The user picks.** Two hypotheses, not three: a third is
+usually the first two averaged, and a choice between three is a choice nobody makes. The skeleton
+is greyscale on purpose, so this renders on a from-scratch run where `website/` and the token
+contract do not exist yet, and so the user is judging the shape of the argument rather than its
+finish.
 
 **Where `site-design.md` §2.0 already carries this, read it rather than redoing it**, and bring any
 page whose framing is blank to the user as a gap in the specification. Where a page has no §2.0 yet,
@@ -294,8 +304,8 @@ to re-derive them and a framing that lives only in a plan is a framing that gets
 
 **Present this plan to the user before writing any content.** This is the one place in this skill
 closest to `company-spec`'s "never silently regenerate" doctrine — it decides what the site publicly
-says about the company. Present the composition alongside the route list: a section list is an
-answer, and the user cannot check an answer without the question.
+says about the company. Present the chosen composition alongside the route list: a section list
+is an answer, and the user cannot check an answer without the question.
 
 Suggested default IA — adjust to what the spec can actually honestly support, never force a page the
 evidence doesn't back:
@@ -353,10 +363,16 @@ These run before any page is built, on the scaffold path and on the first iterat
 them. Neither is a suggestion, and `design-check` fails the build on either one being skipped.
 
 **1. Write the token contract into `globals.css`.** Transcribe `brand-kit.md` §6.10 and
-`site-design.md` §7 without interpretation. The colour aliases go in `@theme inline` (the same
-pattern the file already uses for shadcn); the containers, spacing, type roles, radius and shadows
-go in `@theme`. The contract, with what each name means and its contrast floors, is
-`.cline/shared/references/design-system.md` §1, and §2.1 is a worked example in real CSS.
+`site-design.md` §7 without interpretation. The whole contract goes in plain `@theme`, colour
+aliases included, and **not** in `@theme inline`. With `inline` Tailwind writes the alias target
+into each utility and never emits the contract custom property, so `.text-ink-primary` compiles to
+`color: var(--color-heading-ink)` and `Section tone="contrast"` has nothing to re-point: the six
+properties it sets for its subtree resolve against names no utility reads. Plain `@theme` compiles
+to `color: var(--color-ink-primary)`, which is what makes the contrast surface work with no prop
+and no context. Keep `@theme inline` for shadcn's own `--background`/`--foreground` layer, where
+that is exactly the behaviour wanted. The contract, with what each name means and its contrast
+floors, is `.cline/shared/references/design-system.md` §1, and §2.1 is a worked example in real
+CSS.
 
 Keep the company's own vocabulary underneath. The contract is an alias layer over the brand's colour
 names, never a replacement for them, so `--color-ink-body: var(--color-body)` is right and renaming
@@ -403,8 +419,9 @@ vocabulary exists:
   `Grid` own the gap.** No page component sets its own section padding, container width or sibling
   spacing, and no page reaches for a `space-*` utility. A container literal repeated across files is
   a missing primitive, and `design-check` reports it as one.
-- **`Type` binds to the eight named roles.** `text-[56px]` is not a smaller version of a decision;
-  it is the absence of one.
+- **`Heading` and `Text` bind to the eight contract roles.** `text-[56px]` is not a smaller
+  version of a decision; it is the absence of one. `--text-micro` and `--text-metric-compact`
+  are advised extensions, defined when the brand needs them and named in the contract when it does.
 - **Evidence goes through `EvidenceTable`, `Stat`, `BarComparison` and `Figure`.** A hand-rolled
   table whose numeric header disagrees with its own cells is the single most common evidence defect,
   and the primitive's data-driven column API makes it unrepresentable rather than merely discouraged.
@@ -579,10 +596,11 @@ enumerated file-by-file here.
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
 | §1/§5 overview, partners | `About`/`Partners` | Never publish a "dead"/resolved-as-non-competitor partner as a live logo |
 | brand-kit `colors.palette` | `tailwind.config.ts` + `siteSettings.brand` | Filter `confidence:"confirmed"` first, fall back down the tier list |
-| brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` (v3) or `@theme inline --font-*` (v4) | Human-confirm — often a generic platform default, not a real brand face |
-| brand-kit `typography.type_scale` / `layout` (optional; see brand-kit `SKILL.md`) | `globals.css` `@theme inline` `--text-*`/`--spacing-*`/`--container-*` tokens | Human-confirm — brand-kit only ever proposes a scale for `source_mode: designed-from-scratch` runs (no live site to extract cadence from); for a scraped brand this key is typically absent, and this skill's own whitespace/type-scale guidance above is the fallback, not a value to copy verbatim from a live site's computed styles |
+| brand-kit `typography.font_families` | `tailwind.config.ts fontFamily` (v3) or `@theme --font-*` (v4) | Human-confirm — often a generic platform default, not a real brand face |
+| brand-kit `typography.type_scale` / `layout` (optional; see brand-kit `SKILL.md`) | `globals.css` `@theme` `--text-*`/`--spacing-*`/`--container-*` tokens | Human-confirm — brand-kit only ever proposes a scale for `source_mode: designed-from-scratch` runs (no live site to extract cadence from); for a scraped brand this key is typically absent, and this skill's own whitespace/type-scale guidance above is the fallback, not a value to copy verbatim from a live site's computed styles |
 | brand-kit `logo.primary` | `fields.image()` on `siteSettings.brand.logo*`, copied into `public/brand/` | Human-confirm — documented false-positive-candidate risk |
 | brand-kit `voice.descriptors` | Company voice layer for all copy drafting (per `writing-style.md`) | Never a stored field |
+| brand-kit `voice.lexicon` | Which words that copy uses: owned terms verbatim, refused terms never, the reader's noun in body copy. Also governs page metadata, `llms.txt` and structured data, which is where a model reads the category from | Never a stored field |
 
 Two-tier brand config is deliberate, don't collapse it later: Tailwind config (build-time) seeds
 sensible defaults; `siteSettings.brand` (runtime, via CSS custom properties) is what a content editor
@@ -614,7 +632,7 @@ Claude Code, Cursor and other MCP clients use Microsoft's `@playwright/mcp` serv
 ## Phase 6 — Author and seed content
 
 Draft real copy directly: headlines, pillar copy, FAQ answers, 40–60-word
-`AnswerSnippetBlock` answers, using Phase 3's plan and brand-kit voice descriptors, and
+`AnswerSnippetBlock` answers, using Phase 3's plan, brand-kit voice descriptors and the lexicon, and
 following `.cline/shared/references/writing-style.md` in full (no em-dash splices, no AI-tell
 vocabulary, no unnamed actors, company voice precedence). Run the two-pass edit audit on every
 copy block: edit, name up to three remaining tells, revise once. This is a judgment call, not a mechanical transform, so
@@ -654,7 +672,8 @@ or a dead process.
 back for direction until then.
 
 **Compose from the primitives, always.** Every page in this loop is built out of `Section`,
-`Container`, `Stack`, `Grid`, `Type`, `Prose`, `EvidenceTable`, `Stat`, `BarComparison`, `Figure`
+`Container`, `Stack`, `Grid`, `Heading`, `Text`, `Prose`, `EvidenceTable`, `Stat`, `BarComparison`,
+`Figure`
 and `Chip`, plus this site's own domain components built on top of them. Reaching past the
 vocabulary is how the last site ended up with one container string repeated twenty times and a
 hundred arbitrary type values, each one a decision the specification had already taken.

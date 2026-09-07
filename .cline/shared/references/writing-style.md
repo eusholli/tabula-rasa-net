@@ -245,7 +245,13 @@ voice before drafting, in this order:
 2. `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors`: how it sounds. Each
    descriptor is backed by a verbatim quote from the live site. Match the register; do not
    copy the quotes.
-3. These craft rules: how clean the prose is.
+3. The same file's `voice.lexicon`: which words. `own` carries the terms this company is
+   trying to make its own, with the near-synonyms that must not stand in for them; `refuse`
+   carries the terms it has retired, each with what to say instead; `readers_nouns` carries
+   the buyer's own word for a thing, which wins over ours in body copy and headings. Write an
+   owned term as written, character for character, every time. The variant that reads better
+   in one sentence is how a category stops being one.
+4. These craft rules: how clean the prose is.
 
 Where they conflict, technical vocabulary stays (rule 5's own carve-out), and a documented
 voice trait wins on register: if the brand voice is flat guarantees, write "will", not
@@ -254,8 +260,10 @@ voice trait wins on register: if the brand voice is flat guarantees, write "will
 ## Mechanical enforcement
 
 `gtm.py verify` fails on an em dash or a conservative subset of rule-8 and rule-9
-material in prose lines. Table rows, blockquotes, URLs and fenced code are exempt,
-same as the slop check. The gated list: delve, tapestry, ever-evolving, "it's
+material in prose lines. Table rows, blockquotes, URLs, fenced code and inline
+code spans are exempt, as are double-quoted spans (including a quotation that wraps
+across one line break) and emphasised spans, same as the slop check. Single quotes are
+not exempt: the apostrophe is the same character, so pairing would swallow text. The gated list: delve, tapestry, ever-evolving, "it's
 important to note", "look no further", "in conclusion", "not just … but",
 supercharge, unleash, "in a world where", "let's dive in", "the reality is"; and from
 rule 9: "it's worth noting", "at the end of the day",
@@ -265,3 +273,14 @@ vital role", "stands as a testament", meticulous(ly), intricate, paramount,
 multifaceted, embark. Everything else in rules 8, 9, 10 and 11 stays prompt-level on
 purpose: a gate that cries wolf gets ignored. Review every prose output against all
 eleven rules before delivering.
+
+The voice layer's third item is gated too, and it is the one place where a vocabulary
+list earns a hard failure rather than a prompt. The lists above are universal and
+inherited, so a false positive is always possible and the tier is set accordingly. A
+lexicon is the opposite: this company wrote it, against this category's real competitor
+copy, and logged the argument in `strategy.md`. So a refused term fails the document and
+names its replacement, while a variant of an owned term warns and names the canonical
+form. Both read the same prose-only surface as the slop check, which is what lets a brand
+kit write down the words it bans. Absence is never checked: no warning is ever raised
+because a document did not use a term. A company with no `voice.lexicon` marked
+`specified` sees none of this.

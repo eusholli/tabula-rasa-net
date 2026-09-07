@@ -72,7 +72,11 @@ Pre-filled from the spec and strategy. Confirm or overturn, do not re-derive.
    emotion.
 5. Five to eight reference sites, competitors and aspirational. For each: what specifically is
    worth taking, and what must not be taken. **The challenge:** if two references pull in opposite
-   directions, name which one loses.
+   directions, name which one loses. Read anything already in
+   `research/<slug>/brand-kit/references/` before asking: `brand-kit reference` writes that
+   analysis, its carry rows already name the contract token each idea lands on, and asking a user
+   to re-describe a site the skill has read is how an interview loses its first half hour. Those
+   rows arrive as proposals and get argued here like every other one.
 
 ## Phase B. Positioning, messaging and voice
 
@@ -91,6 +95,18 @@ brand kit gets corrected, not the other way round.
 5. Voice: five things this company does say, five it does not. Pull the "does not" list from real
    competitor copy in the harvest cache, so the bans are concrete rather than abstract. The prose
    rules in `.clinerules/03-writing.md` apply on top and are not up for discussion.
+6. Lexicon, feeding brand kit §2.3. Item 5 captures *moves*; this captures *strings*, and the two
+   are not the same thing. Pre-fill both tables from `strategy.md` §3 "Terms we own" and "What we
+   stopped saying" before asking anything: those are decided, and re-litigating them here is how a
+   company ends up with two positions. What the interview adds is the copy column — where each term
+   does the most work — and the confirmation that the variants column names the paraphrases this
+   company actually produces. If `strategy.md` has no such tables, that is a strategy session, not
+   a question for this one: say so and leave §2.3 marked open.
+7. The reader's nouns, feeding brand kit §2.4. Ask for the words a buyer used in a real call, and
+   push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the
+   harvest cache and the research wiki are the evidence; a noun with no source is a guess. **This
+   is the question the founder most often answers with marketing language**, so ask it as "what did
+   the last customer call it", never as "what do buyers call it".
 
 ## Phase C. Colour
 

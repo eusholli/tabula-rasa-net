@@ -68,8 +68,10 @@ value for a draft regardless of topic: §1/§2 (company overview and purpose, al
 claims to cite). If a topic genuinely needs company-overview facts, pull them explicitly:
 `gtm.py spec --sections 1 2`. This is the evidence base and the citation target either way — the
 change is in how it reaches context, not what it contains. If a brand-kit exists at
-`research/<slug>/brand-kit/brand-kit.json`, load `voice.descriptors`; that decides how the piece
-sounds (the company voice layer in `writing-style.md`). Load the shared references
+`research/<slug>/brand-kit/brand-kit.json`, load `voice.descriptors` and `voice.lexicon`; the
+first decides how the piece sounds, the second decides which words it uses (the company voice
+layer in `writing-style.md`). The lexicon is gated: a refused term fails `verify`, so a draft
+that reaches for one is caught at the gate rather than in review. Load the shared references
 `.cline/shared/references/writing-style.md` and `.cline/shared/references/evidence-rules.md`.
 
 If a research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into the
@@ -130,8 +132,9 @@ a piece that wins on every axis gets laughed out of the room.
 ## Phase 4 — Draft
 
 Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
-`brand-kit.json`'s voice descriptors decide how it sounds, the ten craft rules decide how clean the
-prose is.
+`brand-kit.json`'s voice descriptors decide how it sounds, its `voice.lexicon` decides which words,
+the craft rules decide how clean the prose is. Write an owned term as written, character for
+character, and prefer the reader's noun from `readers_nouns` in body copy and headings.
 
 Apply the cut rules first, then protect the signs of human writing: odd specific detail, mixed
 feelings, sentence-length variety, genuine asides. Run the two-pass edit audit before the gate:

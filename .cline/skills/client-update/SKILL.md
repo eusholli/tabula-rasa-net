@@ -178,6 +178,13 @@ appears in the `git diff` for the window.
 
 Load `references/smart-brevity.md` and draft to it. Present the draft **in chat**, not to a file.
 
+Also load `research/<slug>/brand-kit/brand-kit.json` `voice.lexicon` if it exists, and write to it.
+This is the most client-facing prose the engine produces, and it is the one place where a term the
+company retired months ago survives, because a status report is written fast and read by the person
+whose opinion of the category the company is trying to change. `voice.descriptors` do not apply here
+(Smart Brevity is the register, by the carve-out in `.clinerules/03-writing.md`), but the lexicon
+does: the words are the same words whatever the format, and `verify` gates them in Phase 4.
+
 Debate it with the user: what to cut, what to lead on, what is too blunt or not blunt enough. If
 Phase 0.5 carried run instructions, state in one line how each was honoured, so an instruction that
 got quietly dropped is visible before anything is written.

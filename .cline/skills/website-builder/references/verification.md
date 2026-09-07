@@ -64,6 +64,14 @@ decided. Both exit non-zero and neither is routed around.
    breakpoint's minimum viewport, and raise the breakpoint to `lg` (1024px) whenever that sum
    doesn't comfortably fit at the lower one. A visual check confirming no wrap/overflow between
    768px and 1024px is required whenever the nav item count changes.
+5d. **(browser required) Keyboard and focus.** Tab through each touched page from the top and
+   confirm three things: every interactive element the mouse can reach is reachable by keyboard,
+   each one shows a visible focus indicator when it has focus, and the tab order follows the
+   reading order. The focus ring is whatever `brand-kit.md` 6.3 specified; a control that removes
+   the outline without a replacement at least as visible is a defect, not a style choice. This is
+   the one accessibility floor with no mechanical backstop: `design-check` can flag an
+   `outline-none` with no `focus-visible:` sibling, but it cannot see whether the ring that
+   remains is actually visible against the surface behind it.
 6. **(browser required)** Make one live content edit through the local `/keystatic` admin UI
    while the dev server is
    running, confirm it appears without a restart, and confirm `git status` shows the corresponding

@@ -34,8 +34,9 @@ output lands.
   referral pull, a trend summarizer, and a manual calibration mode.
 - **`brand-kit`** owns `research/<slug>/brand-kit/brand-kit.md` (positioning, voice, visual
   direction) and `site-design.md` (sitemap, wireframes, exact copy) that a website gets built
-  from, via `extract` (scrape evidence), `init` (adversarial interview) and `import` (start
-  from an existing site or repo) modes.
+  from, via `extract` (scrape evidence), `init` (adversarial interview), `import` (start
+  from an existing site or repo) and `reference` (read a site we admire and do not own, and
+  write what to carry across and what to change) modes.
 - **`website-builder`** builds and iterates the real marketing site in `website/` (Next.js App
   Router, Tailwind 4, shadcn/ui). On a new site it follows the two specs; on an existing site
   the site wins — `gtm.py site-audit` reads drift mechanically and reconciles the specs to it.
@@ -261,6 +262,17 @@ rigour; a failing check does. It fails the build on:
   system is `.cline/shared/references/writing-style.md`; its rule 9 is vendored from
   petergyang/no-ai-slop under `.cline/shared/vendor/no-ai-slop/` (pinned; `update-check`
   watches for upstream drift)
+- a **refused term** from this company's lexicon, and a **warning** on a near-synonym standing in
+  for a term it owns. The register lives in `research/<slug>/brand-kit/brand-kit.json` under
+  `voice.lexicon`, decided in `strategy.md` §3 "Terms we own" and "What we stopped saying" and
+  distilled in `brand-kit.md` §2.3. It is per-company and opt-in by file existence, exactly like
+  `design-check`'s reads: no brand kit, or a `status` that is not `specified`, means none of it
+  runs. A row may carry `scope: external`, which fires only against a document declaring
+  `audience: external`, and an `exempt` list of case-sensitive proper nouns, which exists because
+  a frame we refuse is often also a competitor's product name. Absence is never checked: no
+  warning is ever raised because a document failed to use a term. This is the only vocabulary list
+  here that fails on a hard tier without being universal, and the reason is that the company wrote
+  it against its own category's real copy rather than inheriting it
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
   network is not the document's fault
@@ -279,16 +291,24 @@ table with integer ids, and three checks change:
 - a **numbered reference satisfies the untagged-statistic rule**, so a statistic still needs a
   citation on its own physical line and only the form changes. `--links` covers the reference
   URLs as well as the ledger's
+- three **evidence-presentation rules** cross from `design-check`, which enforces them inside
+  `website/`, stated in Markdown's terms: more than one top-level `#` heading fails; an
+  uncaptioned table and an image with empty alt text warn. They warn rather than fail because no
+  external piece exists yet to calibrate against. The reasoning, and the line between what crosses
+  the medium boundary and what does not, is `.cline/shared/references/design-craft.md` §10
 
 Nothing above changes for a document with no `audience` key, which is every document in the repo
 except a `content-writer` piece written for publication. The gate exists because the prose rule it
 replaced was unenforced: `content-writer` v1.0 shipped a whitepaper carrying internal tags and our
 own proof gaps in the body, and no check could see it.
 
-Both slop tiers and the style gate read **prose only**. Table rows, blockquotes, fenced code, any
-line containing a URL, a leading list marker, double-quoted spans and `*emphasized*` spans are all
-stripped before matching, because quoting or naming a banned phrase is not using it: a brand kit
-has to be able to write down the words it bans.
+Both slop tiers, the style gate and the lexicon read **prose only**. Table rows, blockquotes,
+fenced code, any line containing a URL, a leading list marker, `` `inline code` `` spans,
+double-quoted spans (including a quotation that wraps across one line break) and `*emphasized*`
+spans are all stripped before matching, because quoting or naming a banned phrase is not using it:
+a brand kit has to be able to write down the words it bans. Single-quoted spans are deliberately
+not stripped, because an apostrophe is the same character and pairing across "don't" and "isn't"
+would swallow the text between them.
 
 Further retention gates fire **only against the two living documents a session debates with the
 user**, `company_specification.md` and `strategy.md` (a one-off draft under `research/content/`
@@ -334,6 +354,11 @@ research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
 research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
 research/<slug>/brand-kit/brand-kit.json        ← projection of brand-kit.md for machine readers
+research/<slug>/brand-kit/references/<name>.md   ← from `brand-kit reference`: a site we admire and
+                                                  do not own, split into carry across / change /
+                                                  cannot extract. Never a Source Ledger row
+research/<slug>/brand-kit/compositions/<page>-<date>.html  ← from `website-builder` Phase 3: the two
+                                                  greyscale compositions the user chose between
 research/<slug>/website/site-manifest.json      ← `gtm.py site-audit` baseline: "the specs describe this site"
 .cline/skills/website-builder/primitives/       ← the primitive vocabulary, template-owned. Copied
                                                   into website/components/primitives/ and bound to

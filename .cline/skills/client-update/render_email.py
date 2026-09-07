@@ -37,7 +37,7 @@ INTERNAL_SENTINEL = "<!-- internal -->"
 APPENDIX_DIVIDER = "--- Optional. Trim before sending. ---"
 
 # Matches the bare forms ([S1], [A3], [Inferred]) and the qualified ones the evidence
-# rules encourage ([Inferred: research/ezra/work/spec-health.json], [S1, S4]). Anchored on
+# rules encourage ([Inferred: research/<slug>/work/spec-health.json], [S1, S4]). Anchored on
 # the tag keyword so it never eats the appendix's [new] marker.
 EVIDENCE_TAG = re.compile(r"\s*\[(?:S\d+|A\d+|Inferred|Assumption)[^\]]*\]")
 MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")

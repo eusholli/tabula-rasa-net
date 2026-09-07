@@ -270,8 +270,8 @@ property. Three cases have already cost a migration:
 `text-body` colour utility, and that utility beats the `text-body` font-size the contract defines.
 Every element the build moved onto the body role silently lost its size and its leading. The same
 trap is set by any brand token named `display`, `title`, `heading`, `lede`, `caption`, `eyebrow` or
-`metric`. So: **no `--color-*` token may share a name with one of the eight type roles.** Ezra's
-is `--color-body-text`, and `--color-ink-body` aliases it.
+`metric`. So: **no `--color-*` token may share a name with one of the eight type roles.** One
+kit's is `--color-body-text`, with `--color-ink-body` aliasing it.
 
 **`prose` is Tailwind's, not ours.** `max-w-prose` is a static utility fixed at `65ch`; it is not
 generated from `--container-*` and a `--container-prose` definition is ignored. The reading measure
@@ -282,8 +282,8 @@ is therefore `--container-reading`, which is why §1.6 names it that.
 the brand value and the page is correct. What is lost is the ability to tell the two apart. A reader
 of `bg-blue-500` cannot say whether that is a brand decision or a framework default left in, and
 `design-check`'s `default-ramp` rule cannot either, because the class name it reads is the one it
-exists to ban. So a brand ramp takes the brand's own name for the hue: Ezra's is `--color-signal-*`,
-after the Signal Blue its brand kit already named. The banned names are Tailwind's twenty-two:
+exists to ban. So a brand ramp takes the brand's own name for the hue: a kit that already named a
+Signal Blue gets `--color-signal-*`. The banned names are Tailwind's twenty-two:
 slate, gray, zinc, neutral, stone, red, orange, amber, yellow, lime, green, emerald, teal, cyan,
 sky, blue, indigo, violet, purple, fuchsia, pink, rose.
 
@@ -296,9 +296,9 @@ right; `.text-body{color:…}` is the collision, and the source looks correct ei
 ## 2.3 Mobile type
 
 Where a brand kit states a separate mobile scale, write the contract token as a `clamp()` between
-the two stated values rather than defining a parallel set of mobile tokens. Ezra's H1 goes 38 to
-60, so `--text-display: clamp(2.375rem, 5vw, 3.75rem)`. Body never scales down, so it is a single
-value.
+the two stated values rather than defining a parallel set of mobile tokens. An H1 stated as 38
+mobile and 60 desktop becomes `--text-display: clamp(2.375rem, 5vw, 3.75rem)`. Body never scales
+down, so it is a single value.
 
 ---
 

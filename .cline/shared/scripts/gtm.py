@@ -2802,7 +2802,7 @@ def _git(root: Path, *args: str) -> list[str]:
 def cmd_changes(args, paths: Paths) -> None:
     """List uncommitted changes as a bounded digest for the review skills."""
     # -z throughout: git C-quotes any path holding a space in its default porcelain
-    # output ("research/ezra/wiki/raw/Some Source.md"), and a quoted path matches no
+    # output ("research/<slug>/wiki/raw/Some Source.md"), and a quoted path matches no
     # --path prefix, so those files fell out of the digest without a word. NUL-delimited
     # output is never quoted.
     status = _git_raw(paths.root, "status", "--porcelain", "-z", "--untracked-files=all")

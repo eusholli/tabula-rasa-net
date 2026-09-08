@@ -94,15 +94,48 @@ REMEMBER: After every memory reset, I begin completely fresh. The Memory Bank is
 
 ## Local additions (not upstream; re-apply after every sync)
 
-These two disciplines came from an older upstream version and match how this repo works.
-They are excluded from the update-check diff and must survive every upstream sync.
+These disciplines are ours. They are excluded from the update-check diff and must survive
+every upstream sync. The two oldest came from an older upstream version and match how this
+repo works; the loading-scope and budget rules below amend the upstream "read ALL memory
+bank files at the start of EVERY task" line, which is unconditional there and conditional
+here by design.
 
-Plan mode: read every memory-bank file first. Files incomplete: create a plan and document
-it in chat. Files complete: verify context, develop strategy, present the approach.
+### When the memory bank is read
 
-Act mode: check the memory bank, update documentation, execute the task, document the
-changes.
+**Engine scope — read every memory-bank file first.** A session that changes or diagnoses
+the engine itself: `.clinerules/`, `.cline/` (skills, shared references, scripts, vendor),
+the entry points (`AGENTS.md`, `CLAUDE.md`), `README.md`, `model-selection.md`,
+`.env.example`, `.gitignore*`, `control-panel/`, and `memory-bank/` itself.
 
-On **update memory bank**: review every file, even ones that need no change. activeContext.md
-and progress.md track current state and change most often.
+**Company scope — never read the memory bank.** A session that runs the skills against this
+company: `company_specification.md`, `strategy.md`, `research/`, `website/`. Company
+continuity lives in the artifacts — the spec's Review History, strategy.md's Decision Log,
+the dated research outputs and the wiki — so a company session loses nothing by skipping
+the bank, and the bank stays engine memory. Corollary: company sessions do not log to the
+bank; their state is their artifacts.
+
+**Mixed session.** The bank is read when the first engine file is touched, not at session
+start. A company session that turns into an engine fix reads it then.
+
+### Budgets and the prune discipline
+
+The bank is read whole in every engine session, so it is size-budgeted like the spec:
+
+- `activeContext.md` is a **snapshot**, rewritten on each update: current focus, active
+  decisions, next steps. It is never appended to. Entries that close move to `progress.md`.
+- `progress.md` is the rolling log of completed work. When it overflows, the oldest
+  entries roll to `memory-bank/archive/<date>.md` — archive, never delete, the same
+  doctrine as strategy.md's Decision Log.
+- Budgets: any core file ≤ 8,000 bytes; the six core files total ≤ 30,000 bytes;
+  `archive/` is exempt. Check with `wc -c memory-bank/*.md` at the end of every update.
+- An engine session that opens an over-budget file trims it as part of that session's
+  update. The weekly `update-check` run enforces the same budgets as its final step and
+  reports what rolled to archive.
+
+Plan mode: engine scope reads the bank per the rule above, then verifies context and
+presents the approach. Act mode: execute the task, then update the bank (engine work) or
+leave it alone (company work), ending any bank update with the budget check.
+
+On **update memory bank**: review every core file, even ones that need no change, then
+enforce the budgets. activeContext.md and progress.md change most often.
 

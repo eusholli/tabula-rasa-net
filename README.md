@@ -61,7 +61,8 @@ clones are managed, including how engine improvements flow in both directions.
 
 | Path | Template mode (this repo) | Instance mode (company clone) |
 |---|---|---|
-| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `memory-bank/`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
+| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
+| `memory-bank/` | ignored | **tracked** — project memory, per-company state. New clones bootstrap an empty bank; existing clones keep theirs (tracked beats the template ignore) |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
 | `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
@@ -295,8 +296,12 @@ exceptions:
   ```
   Template changes to *instance-mode* ignore rules arrive via `.gitignore.company` instead, which
   merges cleanly — apply them with `cp .gitignore.company .gitignore` and commit.
-- **`memory-bank/`** — both sides update it. Keep the instance version (it describes this
-  company), and skim the template's side for anything worth porting by hand:
+- **`memory-bank/`** — per-company state, ignored by the template's `.gitignore`. Existing
+  clones keep their tracked bank (a tracked file beats the ignore rule), so an upstream merge
+  never touches it. New clones start with no bank and bootstrap one per
+  `.clinerules/05-custom-instructions.md`. If a pre-2026-09-08 clone (whose bank is still
+  tracked and shared with the template) conflicts, keep the instance version and skim the
+  template's side for anything worth porting by hand:
   ```bash
   git checkout --ours memory-bank && git add memory-bank && git merge --continue
   ```

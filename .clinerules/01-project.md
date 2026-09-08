@@ -139,8 +139,8 @@ document instead — e.g. a `content-radar` draft or `content-writer` piece unde
 ## Setting up a new company clone
 
 This repo is the generic template — cloned once per managed company. Its own `.gitignore` keeps
-`company_specification.{md,pdf}` and `research/` out of *this* repo's history entirely, so the
-template stays clean and generic forever.
+`company_specification.{md,pdf}`, `research/`, `website/` and `memory-bank/` out of *this* repo's
+history entirely, so the template stays clean and generic forever.
 
 1. `git clone <this-repo-url> <company-slug> && cd <company-slug>`
 2. `git remote rename origin upstream` — this repo is now the upstream source of engine
@@ -182,15 +182,15 @@ same commit:
 
 | When you | Update in both entry points |
 |---|---|
-| add, remove or rename a file in `.clinerules/` | the imported/listed five, in both files |
+| add, remove or rename a file in `.clinerules/` | the rule set in both files — which files are always-on versus scoped (currently 02 and 04) is stated there |
 | add or remove a skill | nothing, if `.cline/skills/<name>/` and both symlinks follow the existing pattern; the map points at the directory, not at each skill |
 | move or rename anything the map names | the affected row |
 | add a top-level directory or document an agent needs | a new row |
 
 Two standing checks on that map: every path it names must exist, and the two files must stay
 identical apart from their loading paragraph (Claude Code expands `@` imports; the agents.md
-convention does not, so `AGENTS.md` tells the reader to open all five itself) and the order of the
-two registry rows. Both are one command each:
+convention does not, so `AGENTS.md` names the three always-on rule files for the reader to
+open itself) and the order of the two registry rows. Both are one command each:
 
 ```bash
 # every path the map names resolves

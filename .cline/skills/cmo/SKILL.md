@@ -70,7 +70,11 @@ Then read, in this order (all cheap):
    and the verdict section of the newest dated research under `research/<slug>/` that grades
    those registers (a `strategy` synthesis, a `wiki` page in `questions/` marked answered). Read
    the verdict section only, never the whole report.
-4. `memory-bank/progress.md` and `memory-bank/activeContext.md` — what is in flight right now.
+4. What is in flight right now: `uv run .cline/shared/scripts/gtm.py changes` (the bounded
+   digest of uncommitted work — started-but-uncommitted effort) and a recent `git log
+   --oneline` for what landed lately. Do not read `memory-bank/` here: it is engine memory
+   under the loading-scope rule in `.clinerules/05-custom-instructions.md`, not company
+   state, and this skill reads company state only.
 5. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`,
    `research/<slug>/website/proof-points.md`, dated content pieces (`research/content/<date>/`

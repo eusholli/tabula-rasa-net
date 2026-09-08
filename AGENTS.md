@@ -6,20 +6,23 @@ sends Claude Code. All three read the identical files.
 
 ## Rules
 
-**Read all five before working.** This convention does not expand imports, so nothing below pulls
+**Read three before working.** This convention does not expand imports, so nothing below pulls
 them in for you:
 
 - `.clinerules/01-project.md`
-- `.clinerules/02-website.md`
 - `.clinerules/03-writing.md`
-- `.clinerules/04-control-panel.md`
 - `.clinerules/05-custom-instructions.md`
+
+The two remaining rule files are scoped. Read `.clinerules/02-website.md` before touching
+`website/`, and `.clinerules/04-control-panel.md` before touching `control-panel/`. They are
+not listed above on purpose: the website rules bind only site work, the control-panel rules
+only that app, and paying their context cost in every session buys nothing.
 
 ## Where everything lives
 
 | Path | What is there |
 |---|---|
-| `.clinerules/*.md` | the five rule files listed above, and the source of truth for all of them |
+| `.clinerules/*.md` | the five rule files — three listed above, two scoped to their directories — and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including the two design references (`design-craft.md`, `design-system.md`) both website skills read |
 | `.cline/shared/scripts/gtm.py` | the shared CLI, twenty subcommands, invoked with `uv run`; four skills also ship a script of their own |

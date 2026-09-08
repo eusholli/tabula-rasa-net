@@ -87,3 +87,10 @@ own unit of work:
 
 Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date and note
 the run (and its outcome) in `memory-bank/activeContext.md`.
+
+That note is a memory-bank write, so this skill owns the budget check the writing rules in
+`.clinerules/05-custom-instructions.md` require at the end of every bank update: run
+`wc -c memory-bank/*.md`, enforce the per-file and total budgets by rolling closed entries
+from `activeContext.md` into `progress.md` and progress.md's overflow into
+`memory-bank/archive/<date>.md`, and report what rolled in the digest. Report-only posture
+applies here too — rolling entries to the archive moves text, it deletes nothing.

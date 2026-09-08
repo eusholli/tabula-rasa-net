@@ -6,19 +6,22 @@ needs lives under `.clinerules/` and `.cline/`, which is where Cline reads it na
 
 ## Rules
 
-Claude Code expands `@` imports, so loading this file loads all five:
+Claude Code expands `@` imports, so loading this file loads the three always-on rule files:
 
 @.clinerules/01-project.md
-@.clinerules/02-website.md
 @.clinerules/03-writing.md
-@.clinerules/04-control-panel.md
 @.clinerules/05-custom-instructions.md
+
+The two remaining rule files are scoped. Read `.clinerules/02-website.md` before touching
+`website/`, and `.clinerules/04-control-panel.md` before touching `control-panel/`. Neither
+is imported here on purpose: the website rules bind only site work, the control-panel rules
+only that app, and paying their context cost in every session buys nothing.
 
 ## Where everything lives
 
 | Path | What is there |
 |---|---|
-| `.clinerules/*.md` | the five rule files imported above, and the source of truth for all of them |
+| `.clinerules/*.md` | the five rule files — three imported above, two scoped to their directories — and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including the two design references (`design-craft.md`, `design-system.md`) both website skills read |
 | `.cline/shared/scripts/gtm.py` | the shared CLI, twenty subcommands, invoked with `uv run`; four skills also ship a script of their own |

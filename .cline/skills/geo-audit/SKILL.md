@@ -1,6 +1,6 @@
 ---
 name: geo-audit
-description: Audit whether the company gets cited and how it gets described in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across buyer personas, funnel stages and target regions, logging to a dashboard-ready citation-report.json with brand/competitor mention scoring, optional multi-turn belief probes, an optional Plausible AI-referral pull, and a trend reader. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for "the ten-minute monthly check" from company_specification.md §4.
+description: "Audit whether the company gets cited and how it gets described in AI-search/answer-engine responses (ChatGPT, Gemini, Perplexity-class models) across buyer personas, funnel stages and target regions, logging to a dashboard-ready citation-report.json with brand/competitor mention scoring, optional multi-turn belief probes, an optional Plausible AI-referral pull, and a trend reader. Use when the user asks to check AI-search visibility, run a GEO/AI-citation audit, see if the company shows up in ChatGPT/Perplexity answers, or asks for \"the ten-minute monthly check\" from company_specification.md §4. DO NOT USE FOR: what-to-do-next briefings built from these metrics (cmo), tracking what the market is discussing (wiki)."
 compatibility: "Requires uv (Python 3.11+), outbound network access, and at least one of ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, PERPLEXITY_API_KEY; PLAUSIBLE_API_KEY optional."
 metadata:
   author: eusholli
@@ -27,11 +27,11 @@ third, occasional mode calibrates the instrument: `--calibrate-sheet` and `--cal
 compare the provider APIs against what a person is actually shown in the chat UIs, captured by
 hand and scored by machine, outside the trend spine.
 **Every invocation is a fresh sweep, manually
-triggered** — no cron, no bootstrap/revisit branching. This document defines outcomes, not an
-implementation — no programming language is prescribed; pick whatever's available in the working
-environment (Python + `httpx`/`requests` is a safe default given this repo already uses `uv run`
-elsewhere) and reuse a working implementation across runs rather than rewriting it from scratch each
-time.
+triggered** — no cron, no bootstrap/revisit branching. The implementation ships with this skill:
+`.cline/skills/geo-audit/run_audit.py`, run with `uv run`, and every phase below invokes it by
+flag. Never re-implement it. A fresh implementation loses the `--max-calls` cost guard, the
+per-engine key gating that lets a keyless provider be skipped instead of failing the run, and the
+report shape the control panel reads.
 
 ## Phase 1 — Ingest context
 

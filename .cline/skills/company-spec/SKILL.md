@@ -53,17 +53,20 @@ Then:
    empty ledger means every claim starts as an assumption.
 4. `uv run $G discover --limit 20` — ranks competitor domains. Flag anything **NEW** vs. the seed
    list explicitly; finding a competitor the user didn't name is one of the most valuable things
-   this tool does. No search key? The command prints the query pack — run it via whatever web search/fetch tool the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch), then
-   hand-write `work/discover.json` (`harvest --urls` lumps everything under one `(explicit)` entity
-   and loses the per-competitor digest — don't use it here).
+   this tool does. No search key? The command prints the query pack — run it via whatever web
+   search/fetch tool the client provides (Cline: `fetch_web_content`; Claude Code: `WebFetch`;
+   other clients: their equivalent, whatever it is named), then hand-write
+   `work/discover.json` (`harvest --urls` lumps everything under one `(explicit)` entity and
+   loses the per-competitor digest — don't use it here).
 5. `uv run $G harvest --pages 10 --competitors 8` — read the digest; it's the only thing that
    should enter your context. Don't re-fetch what's already cached in `research/.cache/pages/`.
 6. `uv run $G voices` — mines HN (no key needed) and Reddit. If it comes back empty, that's a
    finding, not a failure — say so in §5, and mark every buyer-language claim `[Assumption]` until
    customer interviews validate it.
-7. Targeted web search/fetch (whatever web fetch/search and browser tools the client provides — Cline: `fetch_web_content`; Claude Code: WebFetch) only for what the scripts
-   genuinely can't reach — a paywalled
-   analyst note, a trade-press account of a win, an acquisition.
+7. Targeted web search/fetch (whatever web fetch/search and browser tools the client provides —
+   Cline: `fetch_web_content`; Claude Code: `WebFetch`; other clients: their equivalent, whatever
+   it is named) only for what the scripts genuinely can't reach — a paywalled analyst note, a
+   trade-press account of a win, an acquisition.
    When a gap is bigger than that, name it and offer the user `/deep-research` rather than
    grinding at it: one brief, an external agent, every URL re-fetched and quote-checked here.
    Offer it, never dispatch it. Each run costs the user real money.

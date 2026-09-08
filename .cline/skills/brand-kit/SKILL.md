@@ -1,6 +1,6 @@
 ---
 name: brand-kit
-description: "Own the company's brand and site-design specifications. Four modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes the two specifications a website is built from: brand-kit.md (positioning, voice, colour, type, visual direction, components) and site-design.md (sitemap, section lists, wireframes, copy, motion budget). `import` does the same starting from an existing site, given either a git URL (the repo becomes website/) or a website URL (read-only). `reference` reads a site the user admires but does not own, and writes what to carry across and what to change, without touching website/. Use when the user asks for a brand kit, style guide, design system, colour or contrast work, site structure, a design they like copied or drawn on, or a specification for website-builder to build from."
+description: "Own the company's brand and site-design specifications. Use when the user asks for a brand kit, style guide, design system, colour or contrast work, site structure, a design they like copied or drawn on, or a specification for website-builder to build from. Four modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes the two specifications a website is built from: brand-kit.md (positioning, voice, colour, type, visual direction, components) and site-design.md (sitemap, section lists, wireframes, copy, motion budget). `import` does the same from an existing site, given a git URL (the repo becomes website/) or a website URL (read-only). `reference` reads a site the user admires but does not own. DO NOT USE FOR: building or changing the site itself (website-builder), or positioning and messaging decisions (strategy)."
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
@@ -53,9 +53,11 @@ ours? `import` replaces our site with it. `reference` never touches `website/` a
 **2. For `init` and `import`, state the model requirement before starting.** Say this to the user
 verbatim, once:
 
-> This is a long adversarial interview and it needs the strongest model. Run `/model opus` and
-> `/effort high` before we start. On a smaller model I will agree with you too easily, and an
-> interview I agree with produces a brand indistinguishable from every other AI-designed site.
+> This is a long adversarial interview and it needs the strongest model available, at the highest
+> reasoning effort — Opus 5 at high effort is the target, and `model-selection.md` records why.
+> Switch to it before we start; the command differs by client (Claude Code: `/model opus` then
+> `/effort high`). On a smaller model I will agree with you too easily, and an interview I agree
+> with produces a brand indistinguishable from every other AI-designed site.
 
 Then wait for their go-ahead. If they decline, proceed anyway and record in the decision log which
 model ran the interview, so a later reader knows how hard the arguments were pushed.

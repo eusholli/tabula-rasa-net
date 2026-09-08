@@ -155,6 +155,15 @@
       "synced_date": "2026-09-04",
       "check": "Fetch each url and compare against the Wiring notes: base https://api.manus.ai, header x-manus-api-key, the three v2 endpoints, the rate limits (task.create 10/min, task.detail 100/min), the agent_profile names, the four statuses (running/stopped/waiting/error), the structured_output_schema constraints, and the response envelopes (task.detail nests under `task`; listMessages returns {messages, has_more} and takes order=asc). The envelope shapes were measured against the live API, not read from the docs, so a doc change there is a signal to re-measure.",
       "on_drift": "Report only, never auto-adopt. A changed envelope or endpoint breaks the deep-research subcommand silently rather than loudly, so a drift report is checked against one --collect run on a cached payload, which costs nothing. Update the Wiring notes and gtm.py together, then bump synced_date."
+    },
+    {
+      "name": "geo-audit provider models",
+      "type": "provider-models",
+      "current": "anthropic=claude-haiku-4-5-20251001, openai=gpt-4.1, google=gemini-3.5-flash, perplexity=sonar-pro",
+      "manifest": ".cline/skills/geo-audit/run_audit.py (ENGINES table)",
+      "pinned_date": "2026-07",
+      "check": "For each provider whose key is set in .env, list the models the API offers and confirm the pinned id still resolves: Anthropic GET https://api.anthropic.com/v1/models, OpenAI GET https://api.openai.com/v1/models, Google GET https://generativelanguage.googleapis.com/v1beta/models. Perplexity publishes no list endpoint - check its model-cards doc page. A provider with no key in .env is 'not installed', not drift.",
+      "on_drift": "Report only. A retired or superseded model id makes that engine fail at run time while the others still answer, so the run looks partial rather than broken. On approval, bump the id in run_audit.py's ENGINES table and its dated comment, then re-run geo-audit --plan-only to confirm every keyed engine still resolves. Never change a model id mid-trend without noting it in the citation report, since a model change breaks trend comparability."
     }
   ]
 }

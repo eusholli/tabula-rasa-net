@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: Commission one research brief from an external deep-research agent (Manus today), then verify everything it returns by fetching each URL through gtm.py and checking each quote against the text we extracted ourselves. Corroborated findings can become Source Ledger rows; everything else is a lead. Use when the user asks for deep research on a market, a competitor, a buyer, an acquisition or a claim we cannot source from the page cache, harvest or a plain web search — and never on your own initiative, because every run costs the user real money.
+description: "Commission one research brief from an external deep-research agent (Manus today), then verify everything it returns by fetching each URL through gtm.py and checking each quote against the text we extracted ourselves. Corroborated findings can become Source Ledger rows; everything else is a lead. Use when the user asks for deep research on a market, a competitor, a buyer, an acquisition or a claim we cannot source from the page cache, harvest or a plain web search — and never on your own initiative, because every run costs the user real money. DO NOT USE FOR: sweeps the local scripts already do (content-radar), ingesting sources into the research vault (wiki)."
 compatibility: "Requires uv (Python 3.11+), outbound network access, and MANUS_API_KEY."
 metadata:
   author: eusholli

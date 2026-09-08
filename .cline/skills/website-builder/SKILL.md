@@ -1,6 +1,6 @@
 ---
 name: website-builder
-description: "Build and iterate on the company's marketing website in website/ (Next.js App Router, Tailwind 4, shadcn/ui, built the way v0 builds). On a new site it follows brand-kit's two specifications, research/<slug>/brand-kit/brand-kit.md and site-design.md, and refuses to build without them. On an existing site the site wins: gtm.py site-audit reconciles the specifications to what was actually shipped, then a change interview drives the work, and approved changes are written back into the specifications. strategy.md is the decision of record for positioning and messaging, company_specification.md the evidence base, and every claim's proof lands in research/<slug>/website/proof-points.md (verify-gated, never rendered). Keystatic is an opt-in CMS layer, not the default. Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site."
+description: "Build and iterate on the company's marketing website in website/ (Next.js App Router, Tailwind 4, shadcn/ui, built the way v0 builds). Use when the user asks to build the website, update the site, generate site copy, launch a dev preview, or work on the company's marketing site. On a new site it follows brand-kit's two specifications, brand-kit.md and site-design.md, and refuses to build without them. On an existing site the site wins: gtm.py site-audit reconciles the specifications to what shipped, a change interview drives the work, and approved changes are written back. strategy.md is the decision of record for positioning, company_specification.md the evidence base, and every claim's proof lands in research/<slug>/website/proof-points.md. Keystatic is an opt-in CMS layer, not the default. DO NOT USE FOR: the brand or site-design specifications themselves (brand-kit), or reviewing and committing pending site changes (website-review)."
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
@@ -100,9 +100,10 @@ ledger, gated with `verify --file` (Phase 6). Rendered **copy** is still not mec
 otherwise touches.** Everything about it in this document applies only once the user has asked for a
 CMS (Phase 4). Before writing `keystatic.config.ts`, confirm the current official Next.js App Router quickstart
 (install command, exact `storage.kind`/`componentBlocks`/reader API shapes, Admin UI mount routes)
-via whatever web fetch/search and browser tools the client provides (Cline: `fetch_web_content`; Claude Code: WebFetch) rather than trusting this document's API
-sketches from memory — they are
-structural guidance, not a pinned API contract. Note any drift in Reporting back. Version floor
+via whatever web fetch/search and browser tools the client provides (Cline:
+`fetch_web_content`; Claude Code: `WebFetch`; other clients: their equivalent, whatever it is
+named) rather than trusting this document's API sketches from memory — they are structural
+guidance, not a pinned API contract. Note any drift in Reporting back. Version floor
 verified 2026-08-13: `@keystatic/next@5.0.4` declares peer `next >=14` with React `^18.2 || ^19`,
 so the Next.js 16.3 line scaffolds inside its supported range — re-check the peer range whenever
 either side ships a new major.
@@ -177,9 +178,9 @@ Check for `website/` at repo root.
 
 ### GEO/SEO baseline audit (iterate path)
 
-A site that predates this skill — or one assembled before the GEO/SEO implementation section was
-followed — can be missing the baseline entirely, and every iterate run then builds pages on an
-unchecked foundation. On **every iterate run**, audit the baseline before any content work. Missing
+A site that predates this skill — or one assembled before
+[references/geo-seo-and-analytics.md](references/geo-seo-and-analytics.md) was followed — can be
+missing the baseline entirely, and every iterate run then builds pages on an unchecked foundation. On **every iterate run**, audit the baseline before any content work. Missing
 items are **baseline debt**: fix them first, ahead of new pages, and list them in Reporting back.
 
 Checklist:
@@ -189,18 +190,20 @@ Checklist:
       `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`.
 - [ ] `llms.txt` (table-of-contents) and `llms-full.txt` (concatenated) served and reachable.
 - [ ] `Organization` JSON-LD in the root layout (from `siteSettings`).
-- [ ] Per-page `WebPage` JSON-LD, and the page-type schema table (below) applied.
+- [ ] Per-page `WebPage` JSON-LD, and the page-type schema table applied (the table is in
+      [references/geo-seo-and-analytics.md](references/geo-seo-and-analytics.md); load it to run
+      this checklist).
 - [ ] `FAQPage` JSON-LD wherever visible FAQ content exists.
 - [ ] Per-page metadata beyond a bare title: a real `description`, `alternates.canonical`,
       and OpenGraph/Twitter card fields on every public route, plus an OG image (file
       convention or generated).
 - [ ] Every `<img>`/`Image` carries a meaningful `alt` (purely decorative images use an
       empty alt).
-- [ ] Analytics mounted in the root layout per the Analytics & measurement section below,
+- [ ] Analytics mounted in the root layout per the analytics section of that same reference,
       and the privacy page accurately describes what runs (no stale "no trackers" claims).
 
-**Decouple the baseline from the CMS.** The llms.txt generator and sitemap/robots below read the
-Keystatic `pages` collection — but the baseline must never wait for Keystatic to exist. If the site
+**Decouple the baseline from the CMS.** The llms.txt generator and sitemap/robots in that
+reference read the Keystatic `pages` collection — but the baseline must never wait for Keystatic to exist. If the site
 has no CMS (or a hand-rolled one), provide a **no-CMS fallback**: a static route manifest for
 `sitemap.ts`/`robots.ts` and static `public/llms.txt`/`llms-full.txt` files, kept in sync by hand
 until Keystatic lands. Never leave the GEO baseline absent because the CMS isn't installed yet —
@@ -465,56 +468,12 @@ hue — e.g. a warm orange against a blue primary — gives the strongest eye-pu
 deliberately *adopt* a new accent as a brand decision; record that decision and apply it as a single
 design token (e.g. `--color-accent`) so it stays disciplined.
 
-Configure `keystatic.config.ts` so **neither local dev nor a production build ever depends on the
-GitHub App existing**. Switch `storage.kind` on whether the three GitHub App secrets are actually
-present in the environment, never on `NODE_ENV`:
-
-```ts
-const hasKeystaticGithubCreds =
-  !!process.env.KEYSTATIC_GITHUB_CLIENT_ID &&
-  !!process.env.KEYSTATIC_GITHUB_CLIENT_SECRET &&
-  !!process.env.KEYSTATIC_SECRET;
-
-storage: hasKeystaticGithubCreds
-  ? { kind: 'github', repo: { owner: '<owner>', name: '<repo>' } }
-  : { kind: 'local' },
-```
-
-(Verify this shape against current Keystatic docs — see header note.) An `NODE_ENV === 'production'
-? 'github' : 'local'` conditional is a defect, not a stricter default: it makes a production build
-hard-fail with `Missing required config in Keystatic API setup when using the 'github' storage
-mode` on every deploy made before the GitHub App exists, including the first one. The GitHub App
-is genuinely optional — it only backs the deployed `/keystatic` admin UI's *write* path (Phase 9);
-public pages read `website/content/**` straight off the filesystem at build/request time
-regardless of storage kind, so the site builds and serves correctly with zero Keystatic env vars
-set. Document this in `DEPLOYMENT.md`'s "Required environment variables" section explicitly: which
-vars, that all three are needed together for `github` mode, and that their absence degrades only
-the admin UI's persistence, never the live site.
-
-**Output File Tracing must be told about `content/` explicitly, or production reads it can still
-break even with `storage.kind` fixed.** Keystatic's reader (`createReader(process.cwd(),
-keystaticConfig)`) builds its file paths from the config object at runtime rather than through a
-statically analyzable `import`/`require`/literal-path `fs` call, which is exactly the case Next's
-own Output File Tracing docs (`@vercel/nft`, used to decide which files ship inside each route's
-deployed serverless function) flag as one tracing "might fail to include." Any route that is not
-fully static — the `/keystatic` admin routes always are dynamic, and so is any `[[...slug]]` request
-outside `generateStaticParams`'s known set, via Next's default on-demand fallback — can then throw
-a "singleton is missing" / entry-not-found error in production even though the build itself
-succeeded and the content file is committed. Preempt it in `next.config.ts`:
-
-```ts
-const nextConfig: NextConfig = {
-  outputFileTracingIncludes: {
-    '/*': ['content/**/*'],
-  },
-};
-```
-
-`content/**/*` resolves from the Next.js project root (`website/`), so this one entry covers the
-`siteSettings` singleton, every `pages` entry, and anything else Keystatic manages, without
-enumerating files. Verify it worked by grepping the build output's trace files for a known content
-path, e.g. `find .next -iname '*.nft.json' | xargs grep -l siteSettings` should list every route
-including `/keystatic/[[...params]]` and the slug catch-all.
+**Keystatic chosen?** Load [references/keystatic.md](references/keystatic.md) before scaffolding
+it, and follow it exactly. It holds the `storage.kind` conditional (switch on whether the three
+GitHub App secrets are present, never on `NODE_ENV` — that conditional hard-fails every deploy
+made before the App exists), the `outputFileTracingIncludes` entry without which production reads
+of `content/` break even on a successful build, and the concrete field list for every collection,
+the singleton and all ten component blocks. Skip the file on a no-CMS site.
 
 ### Directory layout
 
@@ -549,40 +508,14 @@ website/
 ```
 
 Each `blocks/<Name>/Component.tsx` renders one Keystatic `componentBlock`; its schema lives in
-`keystatic.config.ts` (or a colocated `schema.ts`), per the field table below rather than
-enumerated file-by-file here.
+`keystatic.config.ts` (or a colocated `schema.ts`), per the field table in
+[references/keystatic.md](references/keystatic.md) rather than enumerated file-by-file here.
 
 ### Keystatic schema (concrete fields)
 
-- **`pages` collection** — `title` (text), `slug` (from entry path), `seo` (object: `title`,
-  `description`, `canonicalURL`, `ogImage` → `fields.image()`), `content` (`fields.document()` with
-  all ten block schemas below registered as `componentBlocks` — Keystatic's equivalent of Payload's
-  blocks-array field, the closest match available).
-- **`siteSettings` singleton** — `organization` (object → schema.org Organization: `legalName`,
-  `url`, `logo` → `fields.image()`, `sameAs` array, `foundingDate`, `address`), `brand` (object:
-  `primaryColor`/`secondaryColor`/`accentColor` text, `fontHeading`/`fontBody` text,
-  `logoLight`/`logoDark` → `fields.image()` — seeded from `brand-kit.json`, editable afterward via
-  `/keystatic`), `header` (nav array, CTA), `footer` (columns, legal/social links).
-- **No `Media`/`Users` collections.** Images are inline `fields.image()` values stored as files
-  under a configured directory (e.g. `public/brand/`, referenced by relative path). Auth is
-  GitHub-account-based via the GitHub App in production, filesystem-only (no auth) in local dev — no
-  separate auth schema needed.
-- **GEO component blocks** (verbatim from the original technical brief):
-  - `TechSpecBlock` — `functionName`, `protocolStandard`, `displayAs: definitionList|table`,
-    `specs[]`. Renders `<dl>/<dt>/<dd>` or a table.
-  - `StatHighlightBlock` — `primaryMetric`, `descriptor`, `context`, `sourceLabel`. Renders
-    `<figure><data>…</data><figcaption>…</figcaption></figure>`.
-  - `AnswerSnippetBlock` — `userQuery`, `directAnswer`. **Validate 40–60 words in the block's
-    `schema` validation function** and self-count before writing rather than relying on the editor
-    to catch it. Feeds `SchemaInjector`'s FAQPage JSON-LD.
-- **Baseline marketing blocks** (needed beyond the 3 GEO blocks for a real site): `Hero`,
-  `FeatureGrid`, `Pillars`, `ComparisonTable` (losing-axis-first row order, with visible copy
-  framing the concession), `CTA`, `Testimonial`, `FAQ`. **No proof-apparatus fields** — no
-  proof-gap `note` fields, no `evidenceTier`: proof points, evidence tiers and gaps live in the
-  proof ledger (Phase 6), never in rendered content. **No label fields either** — no
-  `eyebrow`/`kicker`/`overline` text fields on any block schema: annotation labels restating
-  internal framing are never rendered (doctrine above), and the schema is where that is
-  enforced structurally.
+In [references/keystatic.md](references/keystatic.md), alongside the storage configuration. Read
+it before writing `keystatic.config.ts`: the block schemas there are what each
+`blocks/<Name>/Component.tsx` renders against.
 
 ### Strategy/spec/brand-kit → website mapping
 
@@ -754,87 +687,15 @@ Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting:
 
 **Never run `vercel deploy`, `vercel --prod`, or any deploy command.**
 
-## GEO/SEO implementation
+## GEO/SEO implementation and analytics
 
-- `SchemaInjector` (RSC) — `Organization` JSON-LD once in root `layout.tsx` from `siteSettings`;
-  per-page `WebPage` JSON-LD from `pages.<slug>.seo`; `FAQPage` JSON-LD auto-built by walking a
-  page's `content` document for every `AnswerSnippetBlock`/`FAQ` item.
-- **Schema by page type.** Every page ships at least one entity-level JSON-LD beyond a bare
-  `WebPage`, chosen by what the page is:
-
-  | Page type | JSON-LD |
-  |---|---|
-  | Homepage | `Organization` + `WebSite` |
-  | Definitional / POV page ("What is X?") | `FAQPage` + `BreadcrumbList` |
-  | Service page (a thing the company runs/sells) | `Service` (+ `BusinessAudience`) + `FAQPage` + `BreadcrumbList` |
-  | Segment / solution page | `FAQPage` + `BreadcrumbList` |
-  | Comparison page | `WebPage` (+ `ItemList` where it honestly fits) |
-  | Every indexable page | `BreadcrumbList` |
-
-- **Answer-nugget rule.** Every page's H1 is immediately followed by a self-contained, quotable
-  definition of ~40–60 words (the unit AI answer engines lift). Write every heading as a direct
-  topic or a buyer's question — never a vague fragment ("The service outline", "Overview") — and
-  prefer geo-audit's engine-tested `query_text` phrasing for FAQ questions where it exists.
-- `website/scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
-  equivalent — verify exact API at implementation time) directly against the filesystem, wired as
-  `"prebuild"` in `package.json`; reads all `pages` entries, writes `public/llms.txt` (ToC) +
-  `public/llms-full.txt` (concatenated). No database means no "unreachable at build time" failure
-  mode to guard against — a plain, reliable filesystem read. If Keystatic is not installed, ship
-  static `public/llms.txt`/`llms-full.txt` by hand instead (see the baseline audit's no-CMS
-  fallback) — never omit them.
-- `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
-  explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
-  both read the same Keystatic reader, or the static route manifest on a no-CMS site.
-- `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
-  auto-derived description if SEO fields are empty.
-- **Full social/canonical metadata on every page.** Beyond title/description:
-  `alternates.canonical` (absolute, from the same site-origin constant the sitemap uses),
-  `openGraph` (title, description, url, siteName, type) and `twitter` (card type), plus one
-  OG image via the `opengraph-image` file convention (a static asset or an
-  `ImageResponse`-generated one; the root-level file covers every page that does not
-  override it). Build this through one shared helper so no route ships a bare title.
-- **Keep llms.txt aligned.** Any run that adds or removes a route updates
-  `llms.txt`/`llms-full.txt` in the same diff.
-
-### Analytics & measurement
-
-Ship measurement with the site, never as an afterthought, and keep it compatible with the
-company's privacy posture:
-
-- **Default stack: cookieless and GDPR-clean.** For an EU company, prefer an EU-hosted,
-  cookieless analytics tool (e.g. Plausible) plus the deployment platform's real-user
-  performance monitoring (on Vercel: `@vercel/speed-insights`, Core Web Vitals from real
-  visits). Neither sets cookies or tracks individuals, so neither forces a consent
-  banner. GA4 is a valid choice only behind a consent-management platform; do not wire it
-  in without one, and expect ad-blocker attrition either way.
-- **Mount in the root layout, production-only** (`NODE_ENV === 'production'`), so local
-  dev does not pollute stats. Keep the analytics script configurable via env
-  (`NEXT_PUBLIC_*`), documented in `website/.env.example` and `DEPLOYMENT.md`.
-- **Plausible: ship the site-specific snippet, never the legacy one.** The current
-  snippet (dashboard: site settings, "Review Installation") has two parts: an inline
-  `window.plausible` init stub and a `pa-<hash>.js` script whose URL hash identifies
-  the site; there is no `data-domain` attribute anymore. New site entries fail
-  Plausible's installation check with the legacy `script.js` + `data-domain` format.
-  Port both parts as `next/script` tags with `strategy="beforeInteractive"`, the
-  inline stub first and carrying an `id`: it is the only strategy with documented
-  execution order, and it puts both parts in the initial HTML, which the installation
-  check scans for (`afterInteractive` injects client-side after hydration, invisible
-  to the scan). Back the script URL with a `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_URL` env
-  var, not a domain var. Off the registered domain the script still loads but logs
-  "Ignoring Event: localhost" and sends nothing: expected, not a bug. DEPLOYMENT.md
-  records the dashboard steps (create the site entry, re-run the installation check
-  after deploy).
-- **Measure the one conversion that matters.** Fire a custom event on the primary CTA
-  (the demo-booking form submit) and register it as a goal in the analytics dashboard
-  (manual step, documented in DEPLOYMENT.md). Call `window.plausible(...)` through a
-  tiny helper that no-ops when the function is absent; the init stub queues calls
-  made before the external script loads, so early events are not lost.
-- **The privacy page must tell the truth.** Whatever runs must be described there
-  accurately: which tool, where it is hosted, that it sets no cookies and collects no
-  personal data (when that is the case). A stale "no analytics" claim on a site that runs
-  analytics is a defect on par with a broken page.
-- **Search Console is not analytics.** Verify the property and submit the sitemap
-  (manual, documented in DEPLOYMENT.md) regardless of which analytics stack ships.
+In [references/geo-seo-and-analytics.md](references/geo-seo-and-analytics.md). Load it before the
+GEO/SEO or analytics items in Phase 9 and before the matching items in the verification
+checklist. It holds the `SchemaInjector` and per-page-type JSON-LD rules, `llms.txt` /
+`llms-full.txt` generation, sitemap and metadata requirements, the answer-snippet and heading
+semantics the answer engines read, and the analytics stack including the privacy-claim honesty
+rule (a stale "no analytics" claim on a site that runs analytics is a defect on par with a broken
+page).
 
 ## Open risks / tradeoffs
 

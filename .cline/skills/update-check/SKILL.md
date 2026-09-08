@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet mirrored in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic once installed), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass.
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -36,6 +36,11 @@ web fetch tool) and record only name, current, latest, drift yes/no.
 - **pypi:** `curl -s https://pypi.org/pypi/<package>/json`, read `info.version`.
 - **git remote:** `git fetch upstream && git log --oneline HEAD..upstream/main`
   (read-only; never merge here).
+- **provider-models:** for each provider whose key is set in `.env`, list what the API
+  offers and confirm the id `run_audit.py`'s `ENGINES` table pins still resolves. A
+  provider with no key is "not installed", not drift. This one is easy to skip and
+  expensive to skip: a retired id makes that engine fail at run time while the others
+  still answer, so a `geo-audit` run looks partial rather than broken.
 - **doc-page:** fetch the recorded `url` with a web fetch tool, extract the block named in
   the entry's `check` field, and diff it against the upstream section of `local_copy`.
   Anything under a "Local additions" heading in the local copy is ours and excluded from
@@ -69,6 +74,10 @@ own unit of work:
   website-builder run, never a drive-by in this skill.
 - **Python floors:** report only unless a security fix or breaking API change forces a
   floor bump in the script's PEP 723 header.
+- **provider models:** report only. On approval, bump the id in `run_audit.py`'s
+  `ENGINES` table and its dated comment, then `geo-audit --plan-only` to confirm every
+  keyed engine resolves. Note the change in the citation report: a model swap breaks
+  trend comparability, and a trend line nobody flagged is worse than a gap.
 - **template-upstream:** merge per the README lifecycle, outside this skill unless the
   user asks.
 - **doc-page (cline-memory-bank-snippet):** adopt the upstream text into

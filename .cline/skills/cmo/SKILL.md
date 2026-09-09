@@ -193,6 +193,15 @@ Report a disagreement between `strategy.md` and `company_specification.md` the s
 strategy is the decision of record and the spec is the evidence twin; a contradiction between them
 tells you which session needs to run and is not something to settle here.
 
+Two places record such a disagreement rather than leaving it to be rediscovered, and both are
+cheap to read. `research/<slug>/reconcile.md` holds the cross-document edits earlier sessions
+deferred: every `open` row is a document owing an edit and names the session that clears it, so
+a queue of five or six rows is itself the finding that a `company-spec` or `strategy` session is
+overdue. And `gtm.py verify` warns when a document's `derived_from`, `spec_ref`, `strategy_ref`
+or `brand_kit_ref` no longer matches what those files say, which catches the disagreement nobody
+wrote a row for. Run it across the four documents that carry pins and report what it says: an
+unqueued stale pin is worse than a queued one, because nobody has decided anything about it yet.
+
 Present all three reads in chat before moving on, and let the user challenge them.
 
 ## Phase 4 — The briefing

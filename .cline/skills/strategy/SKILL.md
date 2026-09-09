@@ -85,6 +85,13 @@ line of `strategy.md` exists because you and the user debated it *this session*.
    of the evidence/decision split). Then set each file's frontmatter to `status: ingested` with the
    date, and carry the list into Phase 8's handoff. If a point is worth re-litigating, it becomes
    part of the session's scope in step 3 above.
+6. **Read the reconcile queue.** `research/<slug>/reconcile.md`, if it exists, holds the
+   cross-document edits earlier sessions deferred to this one: a row naming `strategy.md` in
+   its "owing" column is an edit this document owes because the spec or a brand document
+   moved. Read the open rows before the interview starts, carry the ones this session's scope
+   covers into that scope, and mark each one `cleared <date>` or `declined <date>` in Phase 8.
+   A row outside this session's scope stays open rather than being quietly dropped. Doctrine
+   and the table shape: `.cline/shared/references/reconcile-queue.md`.
 
 ## Interview archive — the session record
 
@@ -255,8 +262,11 @@ The gate: every statistic tagged, every `[S#]` resolving against the spec's ledg
 carries none of its own), no slop vocabulary, no style violations (em dash, gated AI-tell
 vocabulary per `writing-style.md`). Three retention checks also fire on this file: prose over
 6,000 words (tables, URLs and citation tags excluded), a Decision Log past 24 rows, and a
-warning when `derived_from` predates the spec's `last_reviewed`, which means the evidence moved
-and new decisions should not be derived until a session reconciles. `--links` is deliberately
+warning when `derived_from` disagrees with the spec's `last_reviewed`, which means the evidence
+moved and new decisions should not be derived until a session reconciles. That last one is the
+general cross-document freshness check, which reads `derived_from`, `spec_ref`, `strategy_ref`
+and `brand_kit_ref` on any document carrying them, so a stale pin surfaces wherever it sits
+rather than only here. `--links` is deliberately
 not repeated here — link
 liveness is checked on the spec's own verify run, since the shared ledger lives there;
 re-checking the same URLs from every downstream document buys nothing. Fix what it reports; do
@@ -326,11 +336,21 @@ table. Archive, never delete.
 
 ## Phase 8 — Reconcile & handoff
 
-1. **Divergence check.** Diff the committed decisions against the spec's §6/§8. Where they moved,
-   propose the spec edits to the user — the spec stays the evidence of record and its analysis
-   should not contradict the committed decision, but edits to it happen with the user's explicit
-   assent (company-spec's rule), typically in the next `company-spec` session or immediately if
-   the user asks.
+1. **Divergence check, and the row it writes.** Diff the committed decisions against the spec's
+   §6/§8. Where they moved, propose the spec edits to the user — the spec stays the evidence of
+   record and its analysis should not contradict the committed decision, but edits to it happen
+   with the user's explicit assent (company-spec's rule), typically in the next `company-spec`
+   session or immediately if the user asks.
+
+   **A divergence the user does not settle here becomes a row in
+   `research/<slug>/reconcile.md`**, written now rather than left in this session's summary.
+   Logged date, what changed and where, the document owing the edit, what the edit is, status
+   `open`. Deferring the edit is correct; deferring it into a chat log that ends with the session
+   is what left the spec carrying a retired category label for three days with every gate green.
+   Close out the queue rows Phase 0 step 6 opened at the same time, marking each `cleared <date>`
+   or `declined <date>` with the reason. Also bump this document's `derived_from` if the spec
+   moved during the session: `gtm.py verify` compares it against the spec's `last_reviewed` and
+   warns when the two disagree.
 2. **Console report.** For every transcript ingested at Phase 0 step 5, say what happened to it:
    which points were adopted into a decision, which were deferred and what evidence would settle
    them, which were declined and why, and which URLs went to the wiki or the spec's ledger. Name
@@ -354,7 +374,8 @@ table. Archive, never delete.
 
 Tell the user concretely: which framework stage was worked, which decisions were committed vs.
 left open (with their falsifiers), which contradictions with the spec surfaced and how they were
-resolved, which console transcripts were ingested and what became of each, whether `verify`
+resolved (naming the reconcile-queue rows opened, cleared and declined), which console
+transcripts were ingested and what became of each, whether `verify`
 passed, which review gate runs next (`content-review` before
 committing the strategy and research output, `website-review` once `website-builder` has changed
 the site), and what the next session should re-litigate. Never report a

@@ -1872,6 +1872,56 @@ def load_lexicon(paths: Paths) -> dict:
     return {"own": own, "refuse": refuse}
 
 
+# The frontmatter fields a document uses to pin the document it was derived from:
+# strategy.md pins the spec with `derived_from`, brand-kit.md pins both strategy and
+# the spec, site-design.md pins brand-kit. Mapped below to the skill that owns each
+# referenced document, because the useful half of a staleness warning is which session
+# has to run to clear it.
+REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
+
+DOC_OWNERS = {
+    "company_specification.md": "company-spec",
+    "strategy.md": "strategy",
+    "brand-kit.md": "brand-kit",
+    "site-design.md": "brand-kit",
+}
+
+
+def parse_ref_field(value) -> "tuple[str, date | None, str | None]":
+    """Split a ref field into (filename, pinned date, pinned version).
+
+    Handles every shape the templates write: `company_specification.md @ 2026-09-08`,
+    `strategy.md 2026-09-09 (v4)`, `brand-kit.md v0.3`. Either half may be absent, and
+    a ref pinning only a version is checked only on version.
+    """
+    text = str(value or "").strip()
+    name = re.match(r"([A-Za-z0-9._/-]+\.md)", text)
+    ver = re.search(r"\bv(\d+(?:\.\d+)*)\b", text)
+    return (name.group(1) if name else "", parse_iso_date(text), ver.group(1) if ver else None)
+
+
+def resolve_ref_target(name: str, target: Path, paths: Paths) -> "Path | None":
+    """Find the file a ref field names: beside the referring document first, then the
+    repo root, then this company's brand-kit directory. Three places, because that is
+    where the four referenced documents actually live."""
+    for cand in (target.parent / name, paths.root / name, paths.out / "brand-kit" / name):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def read_doc_frontmatter(p: Path) -> dict:
+    """Frontmatter of an arbitrary document, or {} -- a malformed header on a file we
+    only reference is not this document's failure to report."""
+    m = re.match(r"^---\n(.*?)\n---", p.read_text(), re.S)
+    if not m:
+        return {}
+    try:
+        return yaml.safe_load(m.group(1)) or {}
+    except Exception:
+        return {}
+
+
 def cmd_verify(args, paths: Paths) -> None:
     """The quality gate. Exits non-zero so it can't be politely ignored."""
     f = parse_spec_md(paths.spec_md)
@@ -2320,16 +2370,47 @@ def cmd_verify(args, paths: Paths) -> None:
                         f"decision-log-archive.md (archive, never delete)"
                     )
                 break
-        # A warning, not a failure: staleness is a strategy-session decision, but it
-        # must never be invisible. This is the check that would have flagged a
-        # strategy derived from a spec thesis the spec no longer holds.
-        spec_reviewed = parse_iso_date(f.last_reviewed or "")
-        derived_from = parse_iso_date(str(fm.get("derived_from", "")))
-        if spec_reviewed and derived_from and spec_reviewed > derived_from:
+    # 6b. Cross-document freshness (generalises the strategy-only derived_from check
+    #     this replaced). Four frontmatter fields pin a document to the one it was
+    #     derived from, and until now nothing opened them: in the instance this check
+    #     was written for, both brand specifications sat pinned to a strategy two
+    #     versions ahead of them, for two days, with every gate green. Warning tier on
+    #     purpose. A document deliberately left
+    #     pinned to an older decision is a session's judgment call, but it must never
+    #     be invisible; failing here would force every strategy session to touch four
+    #     documents, which is the coupling the document split exists to prevent.
+    for field in REF_FIELDS:
+        raw = doc_fm.get(field)
+        if not raw:
+            continue
+        name, pinned_date, pinned_ver = parse_ref_field(raw)
+        if not name:
+            warnings.append(f"frontmatter {field} names no .md file: {raw!r}")
+            continue
+        ref_path = resolve_ref_target(name, target, paths)
+        if ref_path is None:
+            warnings.append(f"frontmatter {field} points at {name}, which does not exist")
+            continue
+        ref_fm = read_doc_frontmatter(ref_path)
+        # The stale document is the one doing the pinning, so the session that has to
+        # run is the one owning `target`, not the one owning what it points at.
+        owner = DOC_OWNERS.get(target.name)
+        where = (f"{target.name} in a {owner} session" if owner
+                 else f"{target.name} in the session that owns it")
+        queue = f"research/{paths.slug}/reconcile.md"
+        cur_date = parse_iso_date(str(ref_fm.get("last_reviewed", "")))
+        cur_ver = str(ref_fm.get("version", "")).strip()
+        if pinned_date and cur_date and pinned_date != cur_date:
+            moved = "the decision moved" if cur_date > pinned_date else "the pin is ahead of the file"
             warnings.append(
-                f"strategy.md derived_from is {derived_from.isoformat()} but the spec's "
-                f"last_reviewed is {spec_reviewed.isoformat()} -- the evidence moved; "
-                f"reconcile in a strategy session before deriving new decisions"
+                f"{field} pins {name} at {pinned_date.isoformat()} but {name} was last "
+                f"reviewed {cur_date.isoformat()} -- {moved}; reconcile {where} "
+                f"and log the row in {queue}"
+            )
+        if pinned_ver and cur_ver and pinned_ver.lstrip("v") != cur_ver.lstrip("v"):
+            warnings.append(
+                f"{field} pins {name} at v{pinned_ver} but {name} is v{cur_ver} -- "
+                f"reconcile {where} and log the row in {queue}"
             )
 
     # 7. Link liveness (opt-in; it's a network call per source).

@@ -74,7 +74,24 @@ model ran the interview, so a later reader knows how hard the arguments were pus
   stop and run `strategy` first. If the user chooses to continue, every messaging decision carries
   `[Assumption]` and lands in the open-decisions table.
 - Where `brand-kit.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
-  corrected. Never the reverse.
+  corrected. Never the reverse, with one bounded exception, because rendering a decision is the
+  first thing that can show the decision was wrong: a committed strategy decision may be
+  **reopened** from this room when its own falsifier has fired, or when the render exposes a
+  defect the strategy session could not have seen. Reopened, not overruled. Four conditions, all
+  of them:
+  1. Say it out loud before the user chooses, naming which committed decision is in play and
+     what fired. Not after they have picked.
+  2. The user decides. This skill argues; it does not carry the decision on its own.
+  3. If the decision changes, write the correction into `strategy.md` and its Decision Log **in
+     the same session**, with the falsifier for the replacement. A brand kit that quietly holds
+     a position `strategy.md` still contradicts is the exact drift the precedence rule exists to
+     prevent, and writing only the brand documents produces it.
+  4. Anything not corrected in-session becomes a row in `research/<slug>/reconcile.md`
+     (`.cline/shared/references/reconcile-queue.md`).
+- **Read the reconcile queue** before the interview starts, if `research/<slug>/reconcile.md`
+  exists. A row naming `brand-kit.md` or `site-design.md` in its "owing" column is an edit these
+  documents owe because the strategy or the spec moved. Clear or decline each one with its date
+  during the closing sequence.
 
 **3a. Load the design references, for `init`, `import` and `reference`.** Two files, both in
 `.cline/shared/references/`, both read before the interview starts rather than looked up during it:
@@ -197,9 +214,18 @@ saying so at the end is part of the job.
 
 **After:** the closing sequence in the guide. Write both documents in full, delete every remaining
 `<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, **check the
-token contract is complete**, **check the lexicon is complete**, generate `brand-kit.json` from the
-finished specifications, and show the user the decision log and the open-decisions list before
-anything else.
+token contract is complete**, **check the lexicon is complete**, **run the divergence check**,
+generate `brand-kit.json` from the finished specifications, and show the user the decision log and
+the open-decisions list before anything else.
+
+The divergence check is the interview's third closing gate, beside the contrast run and the two
+contract checks, and it is the one this skill went longest without. Both specifications pin the
+documents they were derived from in their frontmatter (`strategy_ref`, `spec_ref`,
+`brand_kit_ref`), and `gtm.py verify` warns when a pin no longer matches. So: re-pin every ref
+this session moved past, name every committed `strategy.md` decision this session reopened and
+confirm the correction landed there too, and open a `research/<slug>/reconcile.md` row for every
+edit left owing. A brand kit that is internally perfect and two versions behind the strategy is
+the failure mode, and until this gate existed nothing could see it.
 
 The contract check is the interview's second closing gate and sits beside the contrast run. Every
 required row of `brand-kit.md` §6.10 and `site-design.md` §7 carries a value, every advised row is

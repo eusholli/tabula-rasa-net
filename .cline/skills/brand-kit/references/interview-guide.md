@@ -86,6 +86,15 @@ Feeds brand kit §1 and §2.
 site and never invents a second position. Where the two disagree, `strategy.md` wins and the
 brand kit gets corrected, not the other way round.
 
+One thing does travel back up, and this phase is where it surfaces: writing a headline is the
+first time a committed position gets rendered at the size a stranger reads it, and that is the
+first moment the position can be shown to fail. A committed `strategy.md` line whose own
+falsifier has fired can be **reopened** here, under the four conditions in `SKILL.md` Phase 0
+step 3. Say it before the user chooses, let the user decide, write the correction into
+`strategy.md` in this session, and queue what is left. Reopening is not overruling, and a brand
+kit holding a position the strategy still contradicts is the drift the precedence rule exists to
+stop.
+
 1. Positioning statement, in the classic form: for [buyer], where [situation], [company] is the
    [category] that [does what]. Unlike [alternative], [company] [difference].
 2. Homepage headline, three candidates. **The challenge:** could a competitor put their logo on
@@ -296,6 +305,22 @@ the cost of each option, never a silently invented answer.
 5. Fill `brand-kit.md` §9 from `extraction.md` and `live-site-manifest.json` if either exists.
    The appendix is provenance: it separates what was observed on a real site from what was decided
    in this room, and six months from now that distinction is the first thing a reader wants.
-6. Show the user the decision log and the open-decisions list first, before the full documents.
+6. **Run the divergence check.** Three questions, in order.
+
+   *Did anything upstream move under us?* Re-pin `brand-kit.md`'s `strategy_ref` and `spec_ref`
+   and `site-design.md`'s `brand_kit_ref` to what those documents now say. `gtm.py verify` warns
+   on a stale pin, so leaving one is a warning somebody else has to chase.
+
+   *Did this room change something `strategy.md` had committed?* Name each one. The correction
+   belongs in `strategy.md` and its Decision Log, with a falsifier, written this session and not
+   left for a later one. Precedence has not moved: this skill reopened a decision the user then
+   took, and both documents have to say the same thing when the room empties.
+
+   *What is still owing?* Every edit another document needs and did not get becomes a row in
+   `research/<slug>/reconcile.md`: logged date, what changed and where, the document owing the
+   edit, what the edit is, status `open`. Clear or decline the rows Phase 0 read in, with dates.
+
+7. Show the user the decision log and the open-decisions list first, before the full documents.
    Those two lists are where the disagreements live, and they are what the user actually needs to
-   check.
+   check. Report the divergence check with them: which committed decisions were reopened, what
+   changed in `strategy.md` as a result, and which reconcile rows are open.

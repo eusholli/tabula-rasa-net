@@ -273,6 +273,16 @@ rigour; a failing check does. It fails the build on:
   warning is ever raised because a document failed to use a term. This is the only vocabulary list
   here that fails on a hard tier without being universal, and the reason is that the company wrote
   it against its own category's real copy rather than inheriting it
+- a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
+  it was derived from: `derived_from` on `strategy.md` and on a published `content-writer` piece,
+  `spec_ref` and `strategy_ref` on `brand-kit.md`, `brand_kit_ref` on `site-design.md`. `verify`
+  resolves each one and compares the pinned date and version against what that file now says. A
+  warning rather than a failure, deliberately: a document left pinned to an older decision is a
+  session's judgment call, and failing here would force every strategy session to touch four
+  documents, which is the coupling the document split exists to prevent. It must simply never be
+  invisible, and for a long time it was: in the instance that found this, both brand
+  specifications sat pinned to a strategy two versions ahead of them, for two days, with every
+  gate green
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
   network is not the document's fault
@@ -318,8 +328,10 @@ gone more than 180 days without renewal; or a still-cited source was retrieved m
 days ago. Against `strategy.md`: the same 6,000-word prose budget, a Decision Log past 24 rows
 (`gtm.py migrate --apply` archives the overflow to
 `research/<slug>/strategy/decision-log-archive.md`; archive, never delete, because a superseded
-row is the record of what evidence moved a decision), and a warning when its `derived_from`
-predates the spec's `last_reviewed`.
+row is the record of what evidence moved a decision). The `derived_from` staleness warning that
+used to live here is gone, replaced by the cross-document pin check above, which reads the same
+field on every document that carries one instead of only on `strategy.md` and only in one
+direction.
 
 The word budget counts **prose only** (`prose_words` in `gtm.py`): tables, fenced code,
 frontmatter, URLs and `[S#]`/`[A#]`/`[Inferred]`/`[Assumption]` tags are excluded. The budget
@@ -383,6 +395,12 @@ research/<slug>/wiki/                           ← from `wiki`: Obsidian resear
                                                   sources + maintained pages; wiki/work/ ignored)
 research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
                                                   conversation; read by `strategy` Phase 0
+research/<slug>/reconcile.md                    ← cross-document edit debt: one row per edit a
+                                                  document owes because a neighbouring document
+                                                  changed. Opened by the session that deferred it,
+                                                  cleared by the session that owns the document.
+                                                  Never gated by `verify`; doctrine in
+                                                  `.cline/shared/references/reconcile-queue.md`
         │
         ▼
 website/                     ← website-builder: Next.js App Router + Tailwind 4 + shadcn/ui,
@@ -407,6 +425,29 @@ embedded ledger of its own, so its citations fall back to resolving against
 way: **when you discover a new source mid-session, append it to the relevant Source Ledger before
 citing it anywhere else** — an `[S#]` with no ledger row is a dangling citation and `verify` fails
 the whole document.
+
+**The second coupling, and the queue that carries it:** the four documents above sit in a
+precedence order. `company_specification.md` holds the evidence, `strategy.md` decides from it,
+`brand-kit.md` decides how that sounds and looks, `site-design.md` decides where it lands on a
+page. Each one wins over the next, and each skill writes only the document it owns. That split is
+deliberate: it is what stops a brand session from quietly rewriting a strategic position, and it is
+why a session that finds a problem in a neighbouring document defers the edit rather than making
+it.
+
+The deferral needs somewhere to go. `research/<slug>/reconcile.md` is a table, one row per edit a
+document owes because a neighbouring document changed: what changed and where, which document owes
+the edit, what the edit is, and whether it is open, cleared or declined. The session that defers
+writes the row. The session that owns the document reads the queue at the start of its run, makes
+the edit or declines it in writing, and closes the row. Clearing a row is never automatic assent:
+"we looked and we disagree" is a legitimate close, and `declined` records it.
+
+The queue is a human process with an artifact, exactly like `rot-canary.md`. `gtm.py` has no
+subcommand for it and `verify` does not gate it. Reading a ten-row table costs nothing worth
+automating, and a gate here would turn every deferred sentence into a blocked commit, which is how
+a queue becomes a thing people route around. What `verify` does contribute is the warning tier
+above: a stale pin tells you a reconcile is owed even when nobody remembered to write the row.
+The doctrine, including the four shapes a row usually takes, is
+`.cline/shared/references/reconcile-queue.md`.
 
 ## Writing sections — the four things that get skipped
 

@@ -24,6 +24,10 @@ not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 and does, derived from this evidence. Keep §6's analysis honest and current, but positioning and
 messaging *decisions* are committed there, not here — when a strategy session contradicts §6/§8,
 note the divergence and let the strategy skill's reconcile step propose the edit with the user.
+That deferral has a destination: `research/<slug>/reconcile.md`, the cross-document edit queue
+(`.cline/shared/references/reconcile-queue.md`). Rows naming this document are cleared here, in
+Revisit step 2a, and rows this session opens against `strategy.md` or a brand document are
+written here before the session summary.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -91,6 +95,16 @@ Then:
 2. **Ask the user what's being investigated this session** — a new competitor, a positioning
    debate, a quarterly refresh, a single customer win, a new objection sales is hearing. Never
    silently pick a scope.
+2a. **Read the reconcile queue.** `research/<slug>/reconcile.md`, if it exists, holds the edits
+   earlier sessions deferred to this one. A row naming `company_specification.md` in its "owing"
+   column is an edit this document owes because `strategy.md` or a brand document moved, and it
+   is usually a small factual correction rather than a debate: a retired label still stated in
+   the present tense, an ICP floor the strategy revised, a claim the message house dropped. Put
+   the open rows in front of the user with this session's scope, act on the ones the scope
+   covers, and mark each `cleared <date>` or `declined <date>` at step 8. A row the scope does
+   not cover stays open. Clearing is not automatic assent: a row proposes an edit and this
+   session decides, per the one rule above. If a row's edit is what the user actually wants to
+   spend the session on, that is a legitimate answer to step 2.
 3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
    changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
 4. Depending on the topic, optionally re-`discover` or re-`voices`. If the session touches §7,
@@ -108,7 +122,11 @@ Then:
     writing: edit, name up to three remaining tells, revise once (rule 10 and the
     Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
-   (`Date | Investigated | Sections Touched | Notes`).
+   (`Date | Investigated | Sections Touched | Notes`). Then settle the reconcile queue: mark the
+   rows step 2a acted on `cleared <date>` or `declined <date>` with the reason, and open a row
+   for anything this session changed that `strategy.md` or a brand document repeats. Moving
+   `last_reviewed` is itself a trigger, because `gtm.py verify` warns on every document whose
+   `derived_from` or `spec_ref` still pins the old date.
 9. **Retire** (day-1000 retention policy, step 6): before running `verify`, resolve anything the
    retention gate would fail on rather than letting it surprise you at the gate. For each
    `## Assumption Ledger` row touched this session — or overdue regardless of topic — either renew
@@ -183,5 +201,6 @@ better- or worse-evidenced, any new open questions. Then end every session, verb
 ## Reporting back
 
 Tell the user, concretely: what changed and why, any new `[Assumption]`s that need validating and
-how cheaply, whether `verify` passed, and the measured token saving from the harvest stderr if a
-harvest ran — not an estimate.
+how cheaply, which reconcile-queue rows were cleared, declined or opened, whether `verify` passed
+(naming any cross-document freshness warning it raised and which document owes the edit), and the
+measured token saving from the harvest stderr if a harvest ran — not an estimate.

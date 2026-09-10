@@ -94,6 +94,9 @@ citation form and the file's whole shape:
 - Which pillar does the piece serve, and which persona hears it?
 - Which buyer query does it answer (spec §4, or `strategy.md` §4 GEO/SEO targets)?
 - What is the one claim or decision the piece moves the reader toward?
+- Five-sentence scaffold (`desire-mechanism.md`) before the outline is approved: painful reality,
+  desired future, cost of staying, mechanism, proof. The cost-of-staying sentence carries its
+  tag and falsifier now, not at draft time.
 - What does the reader do differently after reading it, without buying anything from us? An
   external piece that gives the reader nothing they can run themselves is an advertisement.
 - Can the evidence honestly support the piece at all? Never force a piece the evidence cannot back;
@@ -133,7 +136,9 @@ a piece that wins on every axis gets laughed out of the room.
 
 Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
 `brand-kit.json`'s voice descriptors decide how it sounds, its `voice.lexicon` decides which words,
-the craft rules decide how clean the prose is. Write an owned term as written, character for
+the craft rules decide how clean the prose is. Load `desire-mechanism.md` for the draft: grunt test
+on the title and summary, mechanism block per section (never the promise alone), concede-first on
+any cost-of-inaction paragraph. Write an owned term as written, character for
 character, and prefer the reader's noun from `readers_nouns` in body copy and headings.
 
 Apply the cut rules first, then protect the signs of human writing: odd specific detail, mixed

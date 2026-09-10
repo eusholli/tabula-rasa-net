@@ -80,6 +80,11 @@ Banned constructions:
 `evidence-rules.md` already bans hedge-everything prose and slop vocabulary. This list adds
 the patterns that mark text as machine-written even when every claim in it is true.
 
+Relevance beats creativity, but it does not license urgency invention. A plain
+fear-grounded headline still needs its evidence tag, its falsifier, and its voice check per
+`desire-mechanism.md`. If the fear cannot be evidenced, the clever jargon headline is not the
+alternative; a weaker, honest headline is.
+
 ## Rule 9 — no AI-slop patterns (vendored no-ai-slop)
 
 This taxonomy comes from the MIT-licensed `no-ai-slop` skill by Peter Yang, vendored

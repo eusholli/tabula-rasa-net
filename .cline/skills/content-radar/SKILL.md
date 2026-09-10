@@ -125,7 +125,8 @@ company voice. The sweep-level drafts stay here and are gated in Phase 6.
 Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
 `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors` decides how it sounds and its
 `voice.lexicon` decides which words (when a brand-kit exists), and the craft rules keep the prose
-clean. The lexicon matters more here than anywhere: a radar draft is written against a competitor's
+clean. Load `desire-mechanism.md` for sweep-level drafts: five-sentence scaffold before drafting,
+mechanism present per draft, cost-of-inaction claims tagged with falsifiers. The lexicon matters more here than anywhere: a radar draft is written against a competitor's
 language, which is exactly the moment their frame gets borrowed by accident. No em-dash splices, no AI-tell
 vocabulary, no unnamed actors (rule 10). Run the two-pass edit audit before the gate: edit,
 name up to three remaining tells, revise once. Phase 6's gate enforces the mechanical subset.

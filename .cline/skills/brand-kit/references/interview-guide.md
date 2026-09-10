@@ -99,6 +99,8 @@ stop.
    [category] that [does what]. Unlike [alternative], [company] [difference].
 2. Homepage headline, three candidates. **The challenge:** could a competitor put their logo on
    this headline and have it still be true? If yes, it is a category description, not a headline.
+   Run the grunt test (`desire-mechanism.md`) on each candidate. The ladder output informs the
+   candidates; it never overrides voice or lexicon.
 3. Subheadline for each candidate, and the internal one-liner used in hiring and investor updates.
 4. Three or four messaging pillars, each with the page it links to.
 5. Voice: five things this company does say, five it does not. Pull the "does not" list from real

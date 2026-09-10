@@ -51,6 +51,7 @@ line of `strategy.md` exists because you and the user debated it *this session*.
 2. Read the spec **in full**. Load references: `.cline/shared/references/evidence-rules.md`
    (always), `.cline/shared/references/writing-style.md` (always: governs every line of
    `strategy.md`'s prose), `positioning.md` (Phase 3), `category-design.md` (Phases 2 & 4),
+   `desire-mechanism.md` (Phases 2 to 4: ladder, mechanism, scaffold, grunt test),
    `buyer-questions.md` (Phases 4–5), `icp-and-channels.md` (Phases 3 & 5: the four ICP layers
    and the where-to-find-them test). If a research wiki exists, read
    `research/<slug>/wiki/signal-report.md` first and in full: it is the vault's one output,
@@ -157,7 +158,9 @@ against the spec, devil's-advocate pass, concede-first, falsifier per decision.
 Load `positioning.md` and `icp-and-channels.md`. Dunford's step 4 asks who cares
 disproportionately about the value only we provide, and `icp-and-channels.md` is the test that
 answer has to pass: all four layers (firmographic, trigger, buying-committee, disqualifier), or it
-is a demographic rather than an ICP. It also holds the anti-ICP work — who to refuse, and what to
+is a demographic rather than an ICP. Load `desire-mechanism.md` for the desire ladder: run the
+purchase-to-desire rungs on each surviving value before the statement is written, and record the
+rungs in the archive. It also holds the anti-ICP work — who to refuse, and what to
 say when they arrive inbound — which is one of the four things an eager writer skips.
 
 Load `positioning.md`. Work the five components **in sequence** — skipping to the statement is how
@@ -176,7 +179,10 @@ through the contradiction check against the spec before they're written down.
 ## Phase 4 — Message house
 
 Per `category-design.md`: the roof (one umbrella claim), exactly three pillars, and per pillar the
-proof artifact *and the stated proof gap*. Then render per persona — economic buyer, technical
+proof artifact *and the stated proof gap*. Per `desire-mechanism.md`: the mechanism block per
+pillar (why past approaches failed, what is different, why the difference produces the result,
+what the customer must do), the five-sentence scaffold before the roof is written, and the grunt
+test on the roof and each pillar headline. Then render per persona — economic buyer, technical
 buyer, and the justifying champion alone in the room (`buyer-questions.md`) — and write the
 **"what we stopped saying"** list, cross-checked against the spec's `## Quarantine` register and
 anything still live on the site.
@@ -201,7 +207,9 @@ Fill the column from real drift — what the deck says, what the site says, what
 piece said — rather than from imagination.
 
 Both tables are decisions, so both are argued here and logged in Section 6 like any other. `brand-kit`
-distils them for copy; it never adds a term of its own.
+distils them for copy; it never adds a term of its own. Any cost-of-inaction claim committed here
+follows `desire-mechanism.md`: tagged per `evidence-rules.md`, falsifier recorded, concede-first
+applied, voice and lexicon winning over the frame.
 
 ## Phase 5 — Website direction
 

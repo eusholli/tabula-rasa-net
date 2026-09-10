@@ -119,6 +119,8 @@ present it, then challenge the user's reaction — never arrive with a blank for
 - Which attributes survive the true?/durable? test — show the artifact for "true", and name who
   could copy it within 12 months for "durable".
 - "So what?" three times on each surviving attribute, until the answer touches the buyer's P&L.
+- Then the desire ladder (`desire-mechanism.md`): "why does that matter?" until the answer names
+  something the buyer would pay to protect or gain. Record the rungs.
 - Who cares *disproportionately*? If everyone cares a little, there is no position.
 - Which frame (incumbent-plus / new category / adjacent-trend enabler) — and what does choosing it
   cost us in who we're compared against?
@@ -126,7 +128,11 @@ present it, then challenge the user's reaction — never arrive with a blank for
 ### Stage 3 — Message house
 - What is the one sentence we want repeated in rooms we're not in?
 - What are the three pillars — and what does each pillar *concede*?
+- Per pillar, the mechanism block (`desire-mechanism.md`): why past approaches failed, what is
+  different, why the difference produces the result, what the customer must do.
 - What artifact proves each pillar today? Which pillar is running on a proof gap?
+- Grunt test (`desire-mechanism.md`) on the roof and each pillar headline. A cost-of-inaction
+  claim needs its tag, its falsifier, and its voice check.
 - How does each pillar render for the economic buyer, the technical buyer, and the justifying
   champion?
 - What do we stop saying, starting today — and where is the old claim still published?

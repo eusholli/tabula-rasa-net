@@ -235,8 +235,8 @@ An assumption worth tracking over time gets an ID here instead of a bare `[Assum
 tag, so it can be revisited on a cadence instead of re-litigated from scratch every
 session. Cite it inline as `[A1]`, `[A2]`, ... — `verify` fails on any `[A#]` that does
 not resolve to a row below, exactly like the Source Ledger fails on a dangling `[S#]`.
-This register lives here only; a `content-radar`/`content-writer` draft's `[A#]`
-citations resolve against this table, the same fallback rule as `[S#]`. Renew a row
+This register lives here only; a `content-radar` findings file's or `content-writer`
+piece's `[A#]` citations resolve against this table, the same fallback rule as `[S#]`. Renew a row
 (bump `Renewed`) when you re-confirm it still holds instead of adding a duplicate row —
 a second `[A#]` for the same claim is an ID-space collision, not a fresh assumption.
 

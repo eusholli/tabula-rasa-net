@@ -12,7 +12,7 @@ metadata:
 Explains the uncommitted changes to the company intelligence and research content in plain language
 a non-developer can understand, gets approval, and commits them only on request. It is the final
 check before you commit updates a session made with the writing skills (`company-spec`, `strategy`,
-`content-radar`, `content-writer`, `wiki`, `brand-kit`, `geo-audit`): it reports what each area
+`content-radar`, `content-writer`, `wiki`, `brand-kit`, `geo-audit`, `cmo`): it reports what each area
 changed, why, and any flags, so you can approve the work or send it back.
 
 ## Phase 0 — Scope

@@ -1,7 +1,7 @@
 # Desire, mechanism, and the message that carries them
 
-Load this with `strategy` Phases 2-4, `content-writer` Phases 2-4, `content-radar`
-Phase 5 drafts, and `brand-kit` interview Phase B. It covers what happens between
+Load this with `strategy` Phases 2-4, `content-writer` Phases 2-4 and `brand-kit`
+interview Phase B. It covers what happens between
 positioning value and published copy: how a product attribute becomes a desire the
 buyer already feels, how the mechanism that delivers it gets stated plainly, and
 how the resulting message stays evidenced rather than turning into urgency

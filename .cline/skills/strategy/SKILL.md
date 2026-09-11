@@ -1,6 +1,6 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to \"challenge my assumptions\". DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), drafting content from a sweep (content-radar), writing a specific content piece from a topic (content-writer)."
+description: "Develop or revisit the company's committed market strategy — market category definition, positioning, messaging and website direction — through an iterative interview that challenges the user's assumptions against company_specification.md's market and competitive evidence, producing strategy.md, the guiding document the website-builder, content-radar and geo-audit skills execute against. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy/direction, or to \"challenge my assumptions\". DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
@@ -22,13 +22,14 @@ interview IS the skill.
 |---|---|---|
 | Role | Evidence twin — what is *true* | Decision document — what we *say and do* |
 | Owner skill | `company-spec` | `strategy` (this skill) |
-| Consumed by | this skill, all others | `website-builder`, `content-radar`, `content-writer`, `geo-audit` |
+| Consumed by | this skill, all others | `cmo` (plans against it), `website-builder`, `content-radar`, `content-writer`, `geo-audit` |
 
 Three rules keep the two from drifting:
 
 1. **No new facts in `strategy.md`.** Every factual claim cites the spec's Source Ledger (the doc
    carries no ledger of its own — `verify` falls back to the spec's, same as content-radar
-   drafts). A fact discovered mid-interview gets appended to the *spec's* ledger first, then cited.
+   findings and cmo briefings). A fact discovered mid-interview gets appended to the *spec's*
+   ledger first, then cited.
 2. **`strategy.md` is the decision of record.** Where it and the spec's §6/§8 diverge, the
    strategy wins for execution — and Phase 8 proposes the spec edit to the user, never silently.
 3. **Decisions carry falsifiers.** Evidence is tagged `[S#]`/`[Inferred]`/`[Assumption]` per
@@ -365,7 +366,10 @@ table. Archive, never delete.
    the participant. Someone who spent twenty minutes arguing with the console should be able to
    read one paragraph and see where their argument landed, including when the answer is no.
 3. **Handoff note.** State plainly which skills consume what: `website-builder` takes §2–§4;
-   `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets. Note the
+   `content-radar` and `content-writer` take §1–§3; `geo-audit` measures §4's targets; `cmo`
+   plans against all of it. A session that changed a decision leaves the operating plan's
+   `derived_from` pin stale, which is one of the plan's amendment triggers, so name a `cmo`
+   Plan-mode session as the next step whenever that happened. Note the
    two review gates that close the loop on this session's output: `content-review` gates the
    `strategy.md` and `research/` changes before any commit (plain-language approve-then-commit,
    with `verify` status as a flag), and `website-review` gates the `website/` output that

@@ -89,7 +89,7 @@ inside a session you started.
 | Class | What it covers | How `cmo` handles it |
 |---|---|---|
 | A, mechanical | free: `gtm.py validate`, `diff`, `blocked`, `changes`, `wiki-signals`, `wiki-index --check`, `verify` pin warnings, `run_audit.py --summarize`. Paid: `harvest`, the geo-audit spine sweep | Runs the free ones inline. Offers the paid ones with a cost flag and runs them only on your explicit go |
-| B, delegable | `wiki` expert mode; `content-radar` | Offers them. On your go, loads that skill's `SKILL.md` and follows it in the same session. They write drafts or findings and never commit |
+| B, delegable | `wiki` expert mode; `content-radar` | Offers them. On your go, loads that skill's `SKILL.md` and follows it in the same session. They write vault pages or findings and never commit |
 | C, human-gated | `company-spec`, `strategy`, `brand-kit`, `cmo` Plan mode, `website-builder`, publishing anything, `client-update`, the review commits | Never runs them. Names each in the Next sessions queue, with the action it serves, for you to start |
 
 The line between B and C is the decision of record. A class B run produces material a later

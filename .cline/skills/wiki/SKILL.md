@@ -4,7 +4,7 @@ description: "Build and maintain the research knowledge base — an Obsidian vau
 compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
 metadata:
   author: eusholli
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # wiki — the research knowledge base
@@ -37,10 +37,16 @@ Two repo invariants apply with a wiki accent:
    spec's Source Ledger, then cite `[S#]`. Never cite a wiki page from a gated document.
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
-product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy` and
-`company-spec` read, and a vault that files sources for a month without producing one has
-done no work those skills can use. Phase 6 is not the optional tidy-up at the end of a
-session. It is the reason the other phases run.
+product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,
+`company-spec` and `content-radar` read, and a vault that files sources for a month without
+producing one has done no work those skills can use. Phase 6 is not the optional tidy-up at
+the end of a session. It is the reason the other phases run.
+
+**The vault is the loop's Sense stage.** In `.cline/shared/references/marketing-loop.md` this
+skill owns sensing, and with it the community and X channels. While a vault exists,
+`content-radar` and `company-spec` read the signal report and `gtm.py wiki-find` instead of
+re-mining `voices`. So a community signal nobody filed here is one the rest of the engine
+never sees: sweep for it here.
 
 **The 0700 job.** `.cline/skills/wiki/install-wiki-scan.sh` installs a per-instance
 launchd agent that runs `gtm.py wiki-scan --notify` at 07:00 local. It is deterministic

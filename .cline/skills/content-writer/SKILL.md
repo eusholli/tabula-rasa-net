@@ -1,6 +1,6 @@
 ---
 name: content-writer
-description: "Write a single publication-ready content piece from a topic or brief the user supplies: whitepaper, blog post, thought-leadership article, answer to a buyer or AEO question, comparison piece. The piece is written for the audience that will actually read it, speaks from strategy.md's message house, cites numbered references that resolve inside the document, keeps every internal proof gap in a not-for-external appendix, and passes gtm.py verify before being filed. Use when the user asks to write an article, post, essay, paper or piece about a specific topic, to turn a buyer question or a content-radar gap into a finished draft, or to revise a content draft. DO NOT USE FOR: finding what to write or sweeping earned media (content-radar), website page copy (website-builder), positioning or messaging decisions (strategy)."
+description: "Write a single publication-ready content piece from a topic or brief the user supplies: whitepaper, blog post, thought-leadership article, answer to a buyer or AEO question, comparison piece. The piece is written for the audience that will actually read it, speaks from strategy.md's message house, cites numbered references that resolve inside the document, keeps every internal proof gap in a not-for-external appendix, and passes gtm.py verify before being filed. Use when the user asks to write an article, post, essay, paper or piece about a specific topic, to turn a buyer question or a content-radar brief into a finished draft, or to revise a content draft. DO NOT USE FOR: finding what to write or sweeping earned media (content-radar), website page copy (website-builder), positioning or messaging decisions (strategy)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no API keys, no new engine commands."
 metadata:
   author: eusholli
@@ -10,10 +10,11 @@ metadata:
 # Content writer
 
 Writes one publication-ready content piece from a topic the user picked. `content-radar` answers
-"what should we publish" by sweeping earned media, press and community for gaps; this skill answers
-"here is the piece" for a topic you already chose. The two compose: a radar sweep names the gap,
-you pick one, and this skill writes the full piece against the committed message house, gated by
-`gtm.py verify`, exactly like every other document this repo produces.
+"what should we publish" by sweeping press, earned media and competitors for gaps and writing each
+one as a brief; this skill answers "here is the piece" for a topic you already chose. The two
+compose: a radar brief names the gap and its target query, you pick one (usually the one the
+operating plan ranks first), and this skill writes the full piece against the committed message
+house, gated by `gtm.py verify`, exactly like every other document this repo produces.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -77,8 +78,10 @@ that reaches for one is caught at the gate rather than in review. Load the share
 If a research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into the
 theme pages relevant to the topic: they hold the current state of the discussion. Claims drawn from
 the wiki cite the original source its source page records, appended to the spec's Source Ledger
-first, never the wiki page. If `research/content/latest/` exists, read its findings digest so the
-piece complements what is already drafted.
+first, never the wiki page. If the piece comes from a `content-radar` brief, read that brief in
+its `research/content/<date>/findings.md`: it names the gap, the target query, the evidence we
+hold and what already answers the query. Otherwise read the newest findings file, so the piece
+doesn't duplicate a gap already briefed.
 
 ## Phase 2 — Frame the piece
 

@@ -19,8 +19,10 @@ output lands.
 - **`strategy`** turns the spec's evidence into `strategy.md` — the committed market strategy
   (category, positioning, message house, website direction) that `cmo` plans against and
   `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against.
-- **`content-radar`** sweeps earned media, press, community and competitor activity against
-  the spec to find content gaps and draft category-owning content.
+- **`content-radar`** sweeps press, earned media and competitor and own-site changes against
+  the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
+  each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts
+  nothing, and leaves community and X listening to the `wiki`.
 - **`content-writer`** writes one publication-ready piece from a chosen topic, in
   `strategy.md`'s voice and evidenced against the spec's Source Ledger, to
   `research/content/<date>/`.
@@ -57,8 +59,9 @@ output lands.
 - **`wiki`** maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` ingesting curated sources into interlinked pages, and producing the
   one verify-gated output, `research/<slug>/wiki/signal-report.md` — what the market is
-  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy` and
-  `company-spec`.
+  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy`,
+  `company-spec` and `content-radar`. The wiki is the loop's one sensing stage and owns the
+  community and X channels.
 - **`deep-research`** commissions one research brief from an external agent (Manus,
   key-gated) and verifies everything it returns — every claim's URL is fetched and its quote
   checked before it can be cited; the agent is never a Source Ledger row. Two gates sit in
@@ -136,7 +139,7 @@ and the primitive vocabulary are `.cline/shared/references/design-system.md`; th
 can reach is `.cline/shared/references/design-craft.md`.
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
-document instead — e.g. a `content-radar` draft or `content-writer` piece under
+document instead — e.g. a `content-radar` findings file or `content-writer` piece under
 `research/content/<date>/`.
 
 ## Setting up a new company clone
@@ -366,7 +369,7 @@ research/<slug>/work/        ← intermediates (gitignored)
         blocked.jsonl        ← every fetch that could not complete; `blocked` reads this
         spec-health.json     ← from `verify`: word count vs budget, review and assumption
                                staleness. Read by client-update and by the control panel
-research/content/<date>/     ← content-radar's findings digest + drafts
+research/content/<date>/     ← content-radar's findings.md (gaps + briefs) + content-writer pieces
 research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
 research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
@@ -402,7 +405,8 @@ research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated 
                                                   paste-ready client copy rendered from it
 research/<slug>/wiki/signal-report.md           ← from `wiki`: THE output. what the market is
                                                   saying and whether it changed direction;
-                                                  verify-gated; read by cmo/strategy/company-spec
+                                                  verify-gated; read by cmo/strategy/company-spec/
+                                                  content-radar
 research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
                                                   sources + maintained pages; wiki/work/ ignored)
 research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
@@ -426,12 +430,12 @@ There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
 report pipeline. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
 `strategy.md` **in place** the same way, every section debated with the user first; `content-radar`
-writes dated findings/drafts and `content-writer` writes finished, verify-gated pieces to
+writes dated findings and briefs and `content-writer` writes finished, verify-gated pieces to
 `research/content/<date>/`, all citing back into the spec's ledger.
 
 **The coupling:** every document's citations resolve against a Source Ledger.
 `company_specification.md` carries its own embedded `## Source Ledger` table — `verify` reads it
-directly from the file being checked. A `content-radar` draft, a `content-writer` piece, or `strategy.md` normally has no
+directly from the file being checked. A `content-radar` findings file, a `content-writer` piece, or `strategy.md` normally has no
 embedded ledger of its own, so its citations fall back to resolving against
 `company_specification.md`'s ledger. Either
 way: **when you discover a new source mid-session, append it to the relevant Source Ledger before

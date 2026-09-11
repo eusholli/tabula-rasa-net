@@ -48,6 +48,7 @@ import sys
 import textwrap
 import threading
 import time
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -640,7 +641,13 @@ def fetch_one(client: httpx.Client, url: str, paths: Paths, force: bool) -> Page
             prev = None
 
     try:
-        r = client.get(url, follow_redirects=True)
+        # 401/402/403/407 are permanent for this caller (a login wall doesn't
+        # open on a second try) and fall straight through to BLOCK_STATUSES
+        # below, unretried. 429 and 5xx mean "later, not never": http_retry
+        # backs off across up to 4 attempts, honouring Retry-After on a 429,
+        # before this still counts it a failure.
+        r = http_retry(lambda: client.get(url, follow_redirects=True),
+                        label=f"fetch {domain_of(url)}")
         status = r.status_code
         if status >= 400:
             if status in BLOCK_STATUSES:
@@ -1683,6 +1690,7 @@ def cmd_voices(args, paths: Paths) -> None:
 
     with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
         for t in terms:
+            json_ok = False
             try:
                 r = c.get(
                     f"{base}/search{'' if token else '.json'}",
@@ -1693,6 +1701,7 @@ def cmd_voices(args, paths: Paths) -> None:
                     eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
                     break
                 r.raise_for_status()
+                json_ok = True
                 for ch in r.json().get("data", {}).get("children", []):
                     d = ch.get("data", {})
                     txt = re.sub(r"\s+", " ", f"{d.get('title','')} {d.get('selftext','')}").strip()
@@ -1711,6 +1720,51 @@ def cmd_voices(args, paths: Paths) -> None:
                     })
             except Exception as e:
                 eprint(f"  reddit '{t}': {type(e).__name__}")
+
+            # www.reddit.com/search.json 403s for unauthenticated requests
+            # (see _reddit_html_channel's docstring for the history); the RSS
+            # search feed at the same path stays open. Only worth trying when
+            # the JSON call didn't already succeed and there is no OAuth token
+            # — an authenticated call that still failed is a real error, not
+            # evidence of the anonymous-request block, so it's left alone
+            # rather than double-counted here.
+            if not json_ok and not token:
+                try:
+                    rr = c.get(
+                        "https://www.reddit.com/search.rss",
+                        params={"q": t, "sort": "new", "t": "year", "type": "link"},
+                        follow_redirects=True,
+                    )
+                    if rr.status_code in (403, 429):
+                        eprint(f"  reddit rss '{t}': HTTP {rr.status_code}")
+                        continue
+                    rr.raise_for_status()
+                    root = ET.fromstring(rr.content)
+                    ns = {"atom": "http://www.w3.org/2005/Atom"}
+                    for entry in root.findall("atom:entry", ns)[:15]:
+                        title_el = entry.find("atom:title", ns)
+                        link_el = entry.find("atom:link", ns)
+                        updated_el = entry.find("atom:updated", ns)
+                        content_el = entry.find("atom:content", ns)
+                        title = (title_el.text or "").strip() if title_el is not None else ""
+                        url = (link_el.get("href") or "") if link_el is not None else ""
+                        body = ""
+                        if content_el is not None and content_el.text:
+                            body = re.sub(r"<[^>]+>", " ", html.unescape(content_el.text))
+                        txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
+                        if len(txt) < 60 or not url:
+                            continue
+                        if dpat and not dpat.search(txt):
+                            rejected += 1
+                            continue
+                        sub_m = re.search(r"reddit\.com/r/([^/]+)/", url)
+                        items.append({
+                            "src": f"r/{sub_m.group(1)}" if sub_m else "r/?", "term": t,
+                            "text": txt[:600], "url": url, "points": 0,
+                            "date": (updated_el.text or "")[:10] if updated_el is not None else today(),
+                        })
+                except Exception as e:
+                    eprint(f"  reddit rss '{t}': {type(e).__name__}")
 
     # Classify by intent. Crude but deterministic, and it costs nothing.
     PAT = {
@@ -3313,15 +3367,103 @@ _REDDIT_SUB_RE = re.compile(r'class="search-subreddit-link[^"]*"[^>]*>([^<]*)<')
 _REDDIT_BODY_RE = re.compile(r'<div class="md"><p>(.*?)</p>', re.S)
 
 
+def _reddit_rss_channel(terms: list[str], *, cands: list[dict], keep_chatter,
+                        dpat, seen: set[str], proposed: set[str]) -> int:
+    """First-choice fallback transport for when Reddit OAuth creds are absent
+    or the token request fails: reads www.reddit.com/search.rss, Reddit's
+    public Atom search feed. Verified 2026-09-11: the edge WAF that 403s
+    www.reddit.com/search.json for unauthenticated requests (see
+    _reddit_html_channel's docstring for that history) returns 200 on the
+    same query against .rss instead of .json. RSS is a stable, versioned feed
+    format Reddit maintains for readers rather than markup it can reshape at
+    will, so parsing it is far less brittle than regex-scraping HTML, and it
+    does not depend on old.reddit.com staying up — a surface Reddit has
+    signalled it wants to retire.
+
+    Falls through to _reddit_html_channel only when this returns zero
+    candidates (empty feed, transport error, or the edge blocking this
+    endpoint too), so the regex-scraping path becomes a fallback of a
+    fallback rather than the primary no-auth route.
+
+    No vote score in the feed either (Atom has no score field); every row's
+    points default to 0, the same limitation the HTML channel already
+    carries. Paced identically: one second between terms, capped at 10
+    results per term, so the two no-auth transports stay comparable and the
+    request rate stays defensible.
+
+    Returns the number of candidates added, which is what the caller uses to
+    decide whether to fall through to the HTML channel."""
+    per_term = 10
+    added = 0
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for n, t in enumerate(terms):
+            if n:
+                time.sleep(1.0)
+            try:
+                r = c.get(
+                    "https://www.reddit.com/search.rss",
+                    # type=link restricts results to posts. Without it the feed
+                    # mixes in matching subreddits themselves (verified
+                    # 2026-09-11: "marketing automation" with no type param
+                    # returned r/MarketingAutomation as an "entry" with no
+                    # post body), which would otherwise slip into cands as if
+                    # they were posts.
+                    params={"q": t, "sort": "new", "t": "month", "type": "link"},
+                    follow_redirects=True,
+                )
+                if r.status_code in (403, 429):
+                    eprint(f"  reddit RSS search returned {r.status_code}; the edge is "
+                           "throttling this IP. Skipping remaining terms this run.")
+                    break
+                r.raise_for_status()
+                root = ET.fromstring(r.content)
+                for entry in root.findall("atom:entry", ns)[:per_term]:
+                    title_el = entry.find("atom:title", ns)
+                    link_el = entry.find("atom:link", ns)
+                    updated_el = entry.find("atom:updated", ns)
+                    author_el = entry.find("atom:author/atom:name", ns)
+                    content_el = entry.find("atom:content", ns)
+                    title = (title_el.text or "").strip() if title_el is not None else ""
+                    url = link_el.get("href") or "" if link_el is not None else ""
+                    when = (updated_el.text or "")[:10] if updated_el is not None else today()
+                    author = (author_el.text or "").strip() if author_el is not None else ""
+                    author = author.rsplit("/", 1)[-1]  # feed name is "/u/<name>"
+                    body = ""
+                    if content_el is not None and content_el.text:
+                        body = re.sub(r"<[^>]+>", " ", html.unescape(content_el.text))
+                    sub_m = re.search(r"reddit\.com/r/([^/]+)/", url)
+                    sub = f"r/{sub_m.group(1)}" if sub_m else "r/?"
+                    txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
+                    if not url or url in seen:
+                        continue
+                    if len(txt) < 60 or (dpat and not dpat.search(txt)):
+                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
+                        continue
+                    if url in proposed:
+                        continue
+                    proposed.add(url)
+                    cands.append({
+                        "source": f"reddit:{sub}", "term": t,
+                        "title": title or txt[:80], "url": url,
+                        "date": when, "points": 0, "excerpt": txt[:400],
+                    })
+                    added += 1
+            except Exception as e:
+                eprint(f"  reddit rss '{t}': {type(e).__name__}")
+    return added
+
+
 def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
                          dpat, seen: set[str], proposed: set[str]) -> None:
-    """Fallback transport for when Reddit OAuth creds are absent or the token
-    request fails: Reddit's edge WAF started returning 403 on
-    www.reddit.com/search.json and old.reddit.com/search.json for unauthenticated
-    requests in 2026-08 (verified: curl with this script's own UA gets 403 on
-    both JSON endpoints but 200 on old.reddit.com/search — the block targets the
-    JSON content type, not the UA or the IP). This channel reads that still-open
-    HTML page directly and regex-parses the fixed old.reddit.com markup.
+    """Second-tier fallback transport, tried only when _reddit_rss_channel
+    comes back with zero candidates: Reddit's edge WAF started returning 403
+    on www.reddit.com/search.json and old.reddit.com/search.json for
+    unauthenticated requests in 2026-08 (verified: curl with this script's
+    own UA gets 403 on both JSON endpoints but 200 on old.reddit.com/search —
+    the block targets the JSON content type, not the UA or the IP). This
+    channel reads that still-open HTML page directly and regex-parses the
+    fixed old.reddit.com markup.
 
     Understand what this is worth. Regex-parsing HTML is brittle by nature, and
     old.reddit.com is a deprecated surface Reddit has signalled it wants to
@@ -3582,11 +3724,19 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         })
                 except Exception as e:
                     eprint(f"  reddit '{t}': {type(e).__name__}")
+    reddit_fallback = ""  # "" | "rss" | "html", for the summary note below
     if not reddit_ran_json:
-        eprint("  reddit: no OAuth token; reading the old.reddit.com HTML search page "
-               "(brittle — set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the API)")
-        _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat,
-                             seen=seen, proposed=proposed)
+        eprint("  reddit: no OAuth token; reading the RSS search feed "
+               "(set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the full API)")
+        rss_added = _reddit_rss_channel(terms, cands=cands, keep_chatter=keep_chatter,
+                                        dpat=dpat, seen=seen, proposed=proposed)
+        reddit_fallback = "rss"
+        if rss_added == 0:
+            eprint("  reddit rss: no results; falling back to the old.reddit.com HTML "
+                   "page (brittle — set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the API)")
+            _reddit_html_channel(terms, cands=cands, keep_chatter=keep_chatter, dpat=dpat,
+                                 seen=seen, proposed=proposed)
+            reddit_fallback = "html"
 
     # --- X lists (Developer API v2), newest first: member posts plus the
     # external articles they link. Gated twice: either env var missing skips the
@@ -3776,10 +3926,17 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     if tail:
         lines.append(tail)
         lines.append("")
-    if not reddit_ran_json:
+    if reddit_fallback == "rss":
         lines.append(
-            "Reddit rows this run came from the old.reddit.com HTML page, not the API. That "
-            "route is brittle and carries no vote scores (every Reddit row shows 0 pts). Set "
+            "Reddit rows this run came from the RSS search feed, not the API. That route "
+            "carries no vote scores (every Reddit row shows 0 pts). Set "
+            "REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET (free) to read the API instead."
+        )
+    elif reddit_fallback == "html":
+        lines.append(
+            "Reddit rows this run came from the old.reddit.com HTML page — the RSS feed "
+            "returned nothing, so this fell through to the more brittle HTML fallback. "
+            "Carries no vote scores (every Reddit row shows 0 pts). Set "
             "REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET (free) to read the API instead."
         )
         lines.append("")
@@ -6003,16 +6160,20 @@ def manus_key() -> str | None:
 
 
 def http_retry(send, attempts: int = 4, base: float = 1.5, label: str = ""):
-    """One retry loop for the first caller in this file that needs one.
+    """One retry loop, shared by every caller in this file that needs one.
 
     Manus caps task.create at 10 requests a minute and asks for exponential
     backoff with jitter, and a poll that runs for an hour will meet a 502 sooner
     or later. Retries on a transport error and on the statuses that mean "later,
     not never"; returns the response either way once the attempts run out, so
-    the caller still reports what it saw rather than raising over a 429.
+    the caller still reports what it saw rather than raising over a 429. A 429
+    response's `Retry-After` header, when present, widens the wait to at least
+    that many seconds (capped at 60, so one slow site can't stall a whole run)
+    rather than being ignored in favour of the blind backoff schedule.
     """
     last: Exception | None = None
     for i in range(attempts):
+        wait = base * (2 ** i) + random.uniform(0, 0.75)
         try:
             r = send()
         except Exception as e:  # transport: DNS, TLS, read timeout
@@ -6023,7 +6184,14 @@ def http_retry(send, attempts: int = 4, base: float = 1.5, label: str = ""):
             if r.status_code not in (429, 500, 502, 503, 504) or i == attempts - 1:
                 return r
             eprint(f"  {label or 'manus'}: HTTP {r.status_code}, retrying")
-        time.sleep(base * (2 ** i) + random.uniform(0, 0.75))
+            if r.status_code == 429:
+                ra = r.headers.get("Retry-After")
+                if ra:
+                    try:
+                        wait = max(wait, min(float(ra), 60.0))
+                    except ValueError:
+                        pass
+        time.sleep(wait)
     raise last if last else RuntimeError("retry loop fell through")
 
 

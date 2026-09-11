@@ -783,6 +783,27 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
     latest_run_rows = [r for r in rows if r["timestamp"][:10] == latest_run]
     trailing_rows = [r for r in rows if r["timestamp"][:10] in trailing]
 
+    # Who the engines cite when they don't cite us: third-party domains on the
+    # trailing window's uncited rows. Our own domain can't appear (those rows failed
+    # citation_success) and competitor domains are skipped, so what is left is the
+    # earned-media target list content-radar and cmo read.
+    absent: dict[str, dict] = {}
+    for r in trailing_rows:
+        if r.get("citation_success"):
+            continue
+        for u in r.get("extracted_urls") or []:
+            host = normalize_domain(u)
+            if not host or competitor_for_url(u, comps):
+                continue
+            e = absent.setdefault(host, {"domain": host, "count": 0, "queries": set(),
+                                         "sample_urls": []})
+            e["count"] += 1
+            e["queries"].add(r["query_text"])
+            if len(e["sample_urls"]) < 2 and u not in e["sample_urls"]:
+                e["sample_urls"].append(u)
+    absent_rows = [{**e, "queries": len(e["queries"])}
+                   for e in sorted(absent.values(), key=lambda e: (-e["count"], e["domain"]))]
+
     query_rows = []
     for (q, e), by_run in sorted(per_qe.items()):
         seq = [(run, any(flags)) for run, flags in sorted(by_run.items())]
@@ -819,6 +840,7 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
             sorted(comp_cited.items(), key=lambda kv: -kv[1])[:10],
         "competitors_by_text_mention":
             sorted(comp_mentioned.items(), key=lambda kv: -kv[1])[:10],
+        "citation_sources_where_absent": absent_rows[:10],
         "noise_rule": ("single-run shifts are sampling noise (prompt wording alone moves "
                        "measured share-of-voice by up to ~17pp); act only on SUSTAINED "
                        "trends across runs"),

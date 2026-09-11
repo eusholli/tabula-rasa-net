@@ -119,6 +119,11 @@ Cross-reference what's new or changed against:
   the conversation?
 - anticipated search queries (§4): is there a buyer question with no answer anywhere on the web,
   ours or a competitor's? An answer engine cannot cite a page that doesn't exist.
+- where answer engines cite someone else: if a geo-audit report exists, `uv run
+  .cline/skills/geo-audit/run_audit.py --output research/<slug>/geo-audit/citation-report.json
+  --summarize` lists under `citation_sources_where_absent` the third-party pages cited on our
+  buyer queries when we were not. Each page that recurs across runs is a candidate earned-media
+  action; one seen in a single run is a lead.
 - the operating plan's objectives, when one is approved: which objective would closing this gap
   move?
 

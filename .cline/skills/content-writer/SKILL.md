@@ -4,7 +4,7 @@ description: "Write a single publication-ready content piece from a topic or bri
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no API keys, no new engine commands."
 metadata:
   author: eusholli
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Content writer
@@ -49,8 +49,11 @@ the detail goes to the appendix.
    exists to prevent.
 2. Require a topic from the user. If the request is "what should we publish" or a media sweep,
    route to `content-radar`. If it is website page copy, route to `website-builder`.
-3. Grep `research/content/` for existing pieces first. Never draft a duplicate; if the topic is
-   already covered, say so and propose the sharper follow-on instead.
+3. Grep `research/content/` for existing pieces first. Never draft a duplicate. If a piece
+   already carries this `target_query`, propose refreshing it instead of writing a new one. A
+   refresh is a real revision of that file where it stands: its `version` goes up by one, and
+   its `date` moves only when the content changed. If the topic is covered from a different
+   query, say so and propose the sharper follow-on instead.
 
 ## Phase 1 — Load context
 
@@ -96,6 +99,12 @@ citation form and the file's whole shape:
   answer is not obvious, ask. Getting this wrong is the failure named at the top of this file.
 - Which pillar does the piece serve, and which persona hears it?
 - Which buyer query does it answer (spec §4, or `strategy.md` §4 GEO/SEO targets)?
+- What answers that query today? Read the rows whose `query_text` matches it in
+  `research/<slug>/geo-audit/citation-report.json` (their `extracted_urls` and `answer_excerpt`
+  cost nothing to read), then run one web search for the query. Name the format that wins (a
+  checklist, a comparison table, a worked example) and the section the top answers carry that
+  the outline lacks, and record both in the not-for-external appendix. If the outline cannot
+  beat what already answers the query, narrow the piece until it can.
 - What is the one claim or decision the piece moves the reader toward?
 - Five-sentence scaffold (`desire-mechanism.md`) before the outline is approved: painful reality,
   desired future, cost of staying, mechanism, proof. The cost-of-staying sentence carries its

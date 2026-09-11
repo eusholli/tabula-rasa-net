@@ -354,7 +354,11 @@ Present, in chat:
    plan workstream the action serves, or `outside plan: <reason>`. An outside-plan action is
    allowed, and a run of them is an amendment signal worth saying out loud. Cost is a flag when
    the action spends API budget; Kill criterion is required when the action is an experiment.
-   Tag every prose claim: `[S#]` resolves against the spec's Source Ledger (do NOT embed a
+   An earned-media action comes from `content-radar`'s findings or straight from
+   `run_audit.py --summarize`'s `citation_sources_where_absent`: a third-party page the engines
+   cite on our queries when they skip us, recurring across runs. Its route is honest inclusion
+   (contributed data, a correction, a case put to the author), never a paid placement or a link
+   exchange. Tag every prose claim: `[S#]` resolves against the spec's Source Ledger (do NOT embed a
    ledger in the briefing: `verify` falls back to `company_specification.md`'s); numbers read
    from artifacts get `[Inferred]` with the artifact path named on the same physical line
    (verify's tagging check is per line).

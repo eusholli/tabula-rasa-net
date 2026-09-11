@@ -40,6 +40,10 @@ decided. Both exit non-zero and neither is routed around.
    `/sitemap.xml`, `/robots.txt`. **Assert the page-type schema table, not just the presence of any
    `ld+json`:** each page carries the entity-level type its page type requires (a service page has a
    `Service` block, a definitional page a `FAQPage`, every indexable page a `BreadcrumbList`).
+   Then check the host and status rules with `curl -sI`: locally, `/no-such-page` returns `404`,
+   not a soft `200`; once deployed, the non-canonical host (`www` or apex, whichever lost)
+   returns one `301` whose `Location` is the canonical host, and that location returns `200`
+   with no second hop.
 5. **(browser required)** Resize the browser (or DevTools responsive mode) across
    mobile/tablet/desktop breakpoints on the
    homepage and one content-heavy page (`/compare`) to confirm responsiveness.

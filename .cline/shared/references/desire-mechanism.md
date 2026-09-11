@@ -1,7 +1,7 @@
 # Desire, mechanism, and the message that carries them
 
-Load this with `strategy` Phases 2-4, `content-writer` Phases 2-4, `content-radar`
-Phase 5 drafts, and `brand-kit` interview Phase B. It covers what happens between
+Load this with `strategy` Phases 2-4, `content-writer` Phases 2-4 and `brand-kit`
+interview Phase B. It covers what happens between
 positioning value and published copy: how a product attribute becomes a desire the
 buyer already feels, how the mechanism that delivers it gets stated plainly, and
 how the resulting message stays evidenced rather than turning into urgency
@@ -122,6 +122,8 @@ Inventing urgency is clickbait. The line between them is evidence, enforced by
   `voice.lexicon` decide register per company. A fear frame that violates voice
   fails for that company even when the evidence holds.
 
-Unsourced population statistics and money-manifestation packaging are rejected
-outright and would fail `verify` on their own terms. Do not import them to make
-a weak mechanism read strong.
+Unsourced population statistics are rejected outright and would fail `verify`'s
+untagged-statistic check on their own terms. Money-manifestation-style packaging
+is rejected outright too, on craft grounds rather than a mechanical gate: no
+check catches it, so the judgment call is ours. Do not import either to make a
+weak mechanism read strong.

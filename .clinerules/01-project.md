@@ -17,17 +17,19 @@ output lands.
 - **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
   debated with the user session over session and never regenerated from scratch.
 - **`strategy`** turns the spec's evidence into `strategy.md` — the committed market strategy
-  (category, positioning, message house, website direction) that `website-builder`,
-  `content-radar`, `content-writer` and `geo-audit` execute against.
-- **`content-radar`** sweeps earned media, press, community and competitor activity against
-  the spec to find content gaps and draft category-owning content.
+  (category, positioning, message house, website direction) that `cmo` plans against and
+  `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against.
+- **`content-radar`** sweeps press, earned media and competitor and own-site changes against
+  the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
+  each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts
+  nothing, and leaves community and X listening to the `wiki`.
 - **`content-writer`** writes one publication-ready piece from a chosen topic, in
   `strategy.md`'s voice and evidenced against the spec's Source Ledger, to
   `research/content/<date>/`.
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
-  `brand-kit`, `geo-audit`).
+  `brand-kit`, `geo-audit`, `cmo`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -45,17 +47,21 @@ output lands.
 - **`update-check`** checks every external dependency (vendored writing rules, npm packages,
   PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.
-- **`cmo`** advises what to do next from GEO metrics, spec/strategy freshness, content/brand
-  artifacts and competitor changes, and writes a dated, verify-gated briefing to
-  `research/<slug>/cmo/`.
+- **`cmo`** owns the marketing operating plan and every launch or campaign plan, each agreed
+  with the user section by section before it is written to `research/<slug>/cmo/`. It then runs
+  the loop against the plan: reviews GEO metrics, spec/strategy freshness, content/brand
+  artifacts and competitor changes, writes a dated, verify-gated briefing, keeps an action
+  ledger it closes on evidence, and queues the sessions to run next. The loop doctrine is
+  `.cline/shared/references/marketing-loop.md`.
 - **`client-update`** writes the client-facing executive summary of assumption and decision
   status, in Axios Smart Brevity form, to `research/<slug>/client-update/<date>.{md,txt}`.
   **Internal to the engine — never promoted on a managed company's public website.**
 - **`wiki`** maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` ingesting curated sources into interlinked pages, and producing the
   one verify-gated output, `research/<slug>/wiki/signal-report.md` — what the market is
-  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy` and
-  `company-spec`.
+  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy`,
+  `company-spec` and `content-radar`. The wiki is the loop's one sensing stage and owns the
+  community and X channels.
 - **`deep-research`** commissions one research brief from an external agent (Manus,
   key-gated) and verifies everything it returns — every claim's URL is fetched and its quote
   checked before it can be cited; the agent is never a Source Ledger row. Two gates sit in
@@ -133,7 +139,7 @@ and the primitive vocabulary are `.cline/shared/references/design-system.md`; th
 can reach is `.cline/shared/references/design-craft.md`.
 
 `verify` defaults to checking `company_specification.md`; `verify --file <path>` checks a specific
-document instead — e.g. a `content-radar` draft or `content-writer` piece under
+document instead — e.g. a `content-radar` findings file or `content-writer` piece under
 `research/content/<date>/`.
 
 ## Setting up a new company clone
@@ -274,8 +280,10 @@ rigour; a failing check does. It fails the build on:
   here that fails on a hard tier without being universal, and the reason is that the company wrote
   it against its own category's real copy rather than inheriting it
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
-  it was derived from: `derived_from` on `strategy.md` and on a published `content-writer` piece,
-  `spec_ref` and `strategy_ref` on `brand-kit.md`, `brand_kit_ref` on `site-design.md`. `verify`
+  it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
+  `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
+  operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, `brand_kit_ref` on
+  `site-design.md`. `verify`
   resolves each one and compares the pinned date and version against what that file now says. A
   warning rather than a failure, deliberately: a document left pinned to an older decision is a
   session's judgment call, and failing here would force every strategy session to touch four
@@ -361,7 +369,7 @@ research/<slug>/work/        ← intermediates (gitignored)
         blocked.jsonl        ← every fetch that could not complete; `blocked` reads this
         spec-health.json     ← from `verify`: word count vs budget, review and assumption
                                staleness. Read by client-update and by the control panel
-research/content/<date>/     ← content-radar's findings digest + drafts
+research/content/<date>/     ← content-radar's findings.md (gaps + briefs) + content-writer pieces
 research/content/latest      ← symlink to the newest dated dir
 research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
 research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
@@ -384,13 +392,21 @@ research/<slug>/website/proof-points.md         ← from `website-builder` (inte
 research/<slug>/deep-research/<date>/findings.{json,md}  ← from `deep-research`: an external agent's
                                                   claims, each one re-fetched and quote-checked
                                                   by us. Manual, key-gated, never auto-dispatched
-research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags
+research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags;
+                                                  objective targets set in `cmo` Plan mode
+research/<slug>/cmo/operating-plan.md           ← from `cmo` Plan mode: the one approved marketing
+                                                  operating plan, amended in place, verify-gated
+research/<slug>/cmo/plans/<date>-<name>.md      ← from `cmo` Plan mode: launch and campaign plans,
+                                                  each serving one operating-plan workstream
 research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
+research/<slug>/cmo/actions.md                  ← from `cmo`: the action ledger, opened by one
+                                                  review and closed by a later one on evidence
 research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated record + the
                                                   paste-ready client copy rendered from it
 research/<slug>/wiki/signal-report.md           ← from `wiki`: THE output. what the market is
                                                   saying and whether it changed direction;
-                                                  verify-gated; read by cmo/strategy/company-spec
+                                                  verify-gated; read by cmo/strategy/company-spec/
+                                                  content-radar
 research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
                                                   sources + maintained pages; wiki/work/ ignored)
 research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
@@ -414,12 +430,12 @@ There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
 report pipeline. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
 `strategy.md` **in place** the same way, every section debated with the user first; `content-radar`
-writes dated findings/drafts and `content-writer` writes finished, verify-gated pieces to
+writes dated findings and briefs and `content-writer` writes finished, verify-gated pieces to
 `research/content/<date>/`, all citing back into the spec's ledger.
 
 **The coupling:** every document's citations resolve against a Source Ledger.
 `company_specification.md` carries its own embedded `## Source Ledger` table — `verify` reads it
-directly from the file being checked. A `content-radar` draft, a `content-writer` piece, or `strategy.md` normally has no
+directly from the file being checked. A `content-radar` findings file, a `content-writer` piece, or `strategy.md` normally has no
 embedded ledger of its own, so its citations fall back to resolving against
 `company_specification.md`'s ledger. Either
 way: **when you discover a new source mid-session, append it to the relevant Source Ledger before
@@ -432,7 +448,8 @@ precedence order. `company_specification.md` holds the evidence, `strategy.md` d
 page. Each one wins over the next, and each skill writes only the document it owns. That split is
 deliberate: it is what stops a brand session from quietly rewriting a strategic position, and it is
 why a session that finds a problem in a neighbouring document defers the edit rather than making
-it.
+it. `cmo`'s operating plan sits below `strategy.md` on the same terms: it executes the strategy,
+and a plan that needs a strategic change writes a row rather than making it.
 
 The deferral needs somewhere to go. `research/<slug>/reconcile.md` is a table, one row per edit a
 document owes because a neighbouring document changed: what changed and where, which document owes

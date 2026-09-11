@@ -4,7 +4,7 @@ description: "Build and iterate on the company's marketing website in website/ (
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # website-builder
@@ -197,6 +197,13 @@ Checklist:
 - [ ] Per-page metadata beyond a bare title: a real `description`, `alternates.canonical`,
       and OpenGraph/Twitter card fields on every public route, plus an OG image (file
       convention or generated).
+- [ ] One canonical host, `www` or apex and never both: the other answers with a single 301,
+      and canonicals and the sitemap name the canonical host only.
+- [ ] Every public route has its own title and description, and its slug, title and `<h1>`
+      name the same topic.
+- [ ] Every sitemap route is reached by at least one internal link, and an unknown path
+      returns a real 404 status, not a soft 200.
+- [ ] No redirect chains: every redirect lands on its final URL in one hop.
 - [ ] Every `<img>`/`Image` carries a meaningful `alt` (purely decorative images use an
       empty alt).
 - [ ] Analytics mounted in the root layout per the analytics section of that same reference,

@@ -1,7 +1,7 @@
 # Writing style — read this before writing deliverable prose
 
 This file governs every prose deliverable in this repo: `company_specification.md`,
-`strategy.md`, research documents, content-radar drafts, website copy, proof ledgers,
+`strategy.md`, research documents, content-radar findings, website copy, proof ledgers,
 brand-kit notes. It does not govern chat replies, code, shell commands, file paths, or
 technical vocabulary. Swap in everyday words only where precision survives: never rename a
 3GPP term, a protocol, a product name, or a competitor's feature to satisfy a rule below.

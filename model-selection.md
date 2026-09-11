@@ -82,13 +82,13 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | brand-kit `extract` | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |
 | brand-kit `init` / `import` | Opus 5 | high | none | An adversarial interview is only as good as the model's willingness to argue; a cheaper model agrees, and the output is a brand indistinguishable from every other generated one. The skill states this requirement before it starts |
 | brand-kit `reference` | Opus 5 | high | none | The carry/change split is an argument about which of another company's decisions transfer to a different reader, and a cheap model carries everything. An empty change list is a failed run |
-| content-radar | Sonnet 5 | medium | none | Prose must pass the style gate; cheap models cost more in retry loops |
-| content-writer | Sonnet 5 | medium | Opus 5 high for a flagship piece the category argument rests on | One finished piece against the message house, every claim tied to the ledger. Same style-gate economics as content-radar |
+| content-radar | Sonnet 5 | medium | none | Findings, not drafts: the judgment is ranking gaps against the message house and the plan, and every brief it writes has to survive content-writer's gate |
+| content-writer | Sonnet 5 | medium | Opus 5 high for a flagship piece the category argument rests on | One finished piece against the message house, every claim tied to the ledger. Prose must pass the style gate, and cheap models cost more in retry loops |
 | content-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | Reads a bounded `gtm.py changes` digest and explains it to a non-developer. Judgment is in the flagging, not the prose |
 | website-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | The `website/` sibling of content-review, same shape: bounded digest in, visitor-visible themes out |
 | wiki | Sonnet 5 | medium | Opus 5 high for the signal report when it argues a change of market direction; Haiku 4.5 for a mechanical `expert` sweep | Bulk ingest is deterministic in `gtm.py`; the model ranks against the lens and writes the one gated page. Expert mode runs the whole loop unattended, so the ranking has to hold up without a reviewer |
 | deep-research | Sonnet 5 | medium | none | The model writes the brief and decides what happens to each finding; the research runs outside it and the corroboration is deterministic in `gtm.py`. A stronger model would not make the external agent cheaper or the quote check stricter |
-| cmo | Sonnet 5 | medium | Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate |
+| cmo | Sonnet 5 | medium | Opus 5 high for a Plan-mode session; Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate. A Plan-mode session writes the plan every later review is measured against, so it gets the strategy skill's model |
 | client-update | Sonnet 5 | medium | Opus 5 high when the news is bad and the framing matters | Short outward-facing prose under a format constraint; the ledger diff is mechanical, the honesty is not |
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |

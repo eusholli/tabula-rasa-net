@@ -4,7 +4,7 @@ description: "Audit whether the company gets cited and how it gets described in 
 compatibility: "Requires uv (Python 3.11+), outbound network access, and at least one of ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, PERPLEXITY_API_KEY; PLAUSIBLE_API_KEY optional."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GEO audit
@@ -244,6 +244,15 @@ provider payloads IS gitignored (`research/*/geo-audit/raw/`).
 cited-runs across runs, overall and brand-mention rates, competitor rankings by cited domain and
 by text mention, and a trend flag per query. It handles every schema generation in the file
 (passing `--matrix` supplies the competitor table for domain mapping).
+
+The digest also carries `citation_sources_where_absent`: over the trailing three runs, the
+third-party domains cited on answers that did not cite us, competitor domains excluded, top ten
+by count, each with its number of distinct queries and up to two sample URLs. These are the pages
+already answering our buyer queries without us. `content-radar` and `cmo` read the list as
+earned-media targets, and the route onto such a page is honest inclusion: contributed data, a
+correction, a case put to the author. Paid placement and link exchanges are ruled out, for the
+reasons `.cline/shared/references/marketing-loop.md` records. The noise rule below applies here
+too: a domain seen in a single run is a lead, not a target.
 
 The noise rule, grounded in measured sampling instability: a single synonym swap in a prompt moved
 a brand's measured share of voice by up to ~17 percentage points and changed a third of the

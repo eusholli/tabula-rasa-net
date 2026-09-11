@@ -6,7 +6,8 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
 - **strategy** — turns the spec's evidence into `strategy.md`, the committed category/positioning/
   messaging/website strategy, via an interview that challenges your assumptions
-- **content-radar** — sweeps press/community/competitors against the spec; drafts content
+- **content-radar** — sweeps press and competitors against the spec and the wiki's signal
+  report; writes ranked content gaps as briefs for content-writer and earned-media actions for cmo
 - **content-writer** — writes one publication-ready piece from a topic you choose (blog post,
   thought-leadership article, buyer-question answer, comparison): brand voice, every claim
   evidence-tagged, `verify`-gated
@@ -23,8 +24,10 @@ engine (`.cline/shared/scripts/gtm.py`):
   commit site work)
 - **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream docs
   and remotes) for drift and proposes follow-ups; run it weekly or whenever
-- **cmo** — advises what to do next from the same status the control panel displays (shared
-  artifacts + `kpi-targets.json`); debates it with you, then writes a dated verified briefing
+- **cmo** — owns the marketing operating plan and every launch or campaign plan, agreed with you
+  section by section; then reviews the same status the control panel displays (shared artifacts +
+  `kpi-targets.json`) against that plan, debates what to do next, writes a dated verified
+  briefing, keeps an action ledger, and queues the sessions to run next
 - **client-update** — writes the client-facing executive summary of where your assumptions stand
   and what changed since the last one, in Axios Smart Brevity: a verified dated record plus a
   paste-ready plain-text copy for email. Internal to the engine; never promoted on a managed
@@ -176,10 +179,10 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
 | brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/`: `brand-kit.md` + `site-design.md` (the specs), `brand-kit.json`, extraction evidence |
 | website-builder | **both specs from brand-kit** on a new site (stops without them), **`company_specification.md`**, `strategy.md` when present (direction of record) | `website/`, `research/<slug>/website/proof-points.md`, `research/<slug>/website/site-manifest.json` |
-| content-radar | **`company_specification.md`**, `strategy.md` first when present | dated findings + drafts under `research/content/<date>/` |
+| content-radar | **`company_specification.md`**, `strategy.md` first when present, the wiki's `signal-report.md` when present | a dated `findings.md` under `research/content/<date>/`: ranked gaps, each a content-writer brief or an earned-media action |
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), `strategy.md` §4 query targets when present | `research/<slug>/geo-audit/` reports (append-only) |
-| cmo | every artifact above, plus `research/<slug>/kpi-targets.json` | dated briefing under `research/<slug>/cmo/` |
+| cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
 | client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `proof-points.md` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | deep-research | the brief you write with it, `company_specification.md` sections it needs for context; requires `MANUS_API_KEY` | dated `findings.json` + `findings.md` under `research/<slug>/deep-research/`, each finding marked `ok`, `unquoted` or `unreachable` |
@@ -188,76 +191,39 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
-decisions). brand-kit, website-builder, content-radar, content-writer and geo-audit are the **execution layer**
-that consumes both. cmo is the **advisory layer** that reads everything once it exists, and client-update is the
-**reporting layer** that tells the client what all of it adds up to.
-wiki is the **research layer** the other skills read: your clipped sources become a
-maintained, cross-referenced knowledge base. update-check maintains the engine itself and
-is independent of company data.
+decisions). wiki is the **sensing layer** the others read: your clipped sources and its sweeps
+become a maintained, cross-referenced knowledge base and a signal report on what the market is
+saying. cmo is the **planning and review layer**: it agrees the operating plan with you, then
+measures everything against it. brand-kit, website-builder, content-radar and content-writer are
+the **execution layer** that runs the plan, geo-audit measures it, and client-update is the
+**reporting layer** that tells the client what all of it adds up to. update-check maintains the
+engine itself and is independent of company data.
 
-### First run on a fresh instance
+### First run and the standing loop
 
-After the clone setup above (instance mode committed, spec scaffolded):
+The loop, stage by stage, lives in `.cline/shared/references/marketing-loop.md`: who owns each
+stage, how cmo tells a fresh stage from a stale one, the full trigger table, and what cmo may run
+inside a session without you starting it. The short version:
 
-1. **company-spec** — the bootstrap interview fills in the spec. This is the long session; it ends
-   with `gtm.py verify` green and the "Initial company specification" commit. Everything else is
-   blocked until this exists.
-2. **strategy** — commits the category, positioning, message house, website direction and the §4
-   GEO/SEO target queries the measurement skills use. Requires step 1.
-3. **brand-kit** — writes the two specifications the site is built from. Start with `extract`
-   against your current live site to gather evidence, then `init` to argue the brand out (or
-   `import` if you have a site or a repo to start from). These are long, deliberately adversarial
-   interviews: run them on Opus at high effort. They produce `brand-kit.md` and `site-design.md`.
-4. **website-builder** — builds and iterates the new site locally from those two specifications,
-   plus strategy and spec. It will not scaffold a new site without them.
-5. **geo-audit** — first citation sweep. It audits the *public* domain, so it can run as early as
-   step 2 to baseline current visibility before the new site ships. One run is a snapshot; trend
-   claims need 3+ runs of the same frozen query spine.
-6. **content-radar** — first sweep and drafts against the committed message house; pick a gap from
-   it and run **content-writer** to produce the first full, verified piece.
-7. **cmo** — first briefing, once the artifacts above exist. If `kpi-targets.json` is missing it
-   says so and treats metrics as informational (no flags); create it then — the briefing proposes
-   targets — so the control panel and cmo compute flags from the same file.
-8. **client-update** — the first client report, once the spec has an Assumption Ledger worth
-   reporting on. It is the only skill that produces something you send outside the team, so it runs
-   last and only on your approval.
+1. **First run**, after the clone setup above: company-spec (the bootstrap interview; everything
+   else waits for it), wiki (bootstrap the vault and produce a first signal report), strategy, a
+   geo-audit baseline against the public domain as it stands, then **cmo in Plan mode** to agree
+   the first operating plan. brand-kit, website-builder, content-radar and content-writer then run
+   the plan's workstreams, cmo reviews the result, and client-update reports it on your approval.
+2. **The standing loop:** sense (wiki), adjudicate (company-spec), decide (strategy), plan (cmo),
+   express (brand-kit), execute (website-builder, content-radar, content-writer), measure
+   (geo-audit and the control panel), review (cmo), and the review's findings feed the next round.
+   Every cmo review, monthly by default, ends with an ordered queue of the sessions to run next, so
+   you rarely need the trigger table yourself.
 
-Steps 3, 5 and 6 depend only on steps 1–2, not on each other — order them as you like. But run
-brand-kit before website-builder (which requires its two specifications for a new site) and before
-content-writer (which wants the voice), and run geo-audit before the
-new site ships if you want a before/after baseline. update-check has no company dependency: run it
-weekly from day one. wiki has only a spec dependency: bootstrap the vault any time after step 1
-and it starts compounding from the sources you clip.
+Three rules of thumb, argued in full in that file:
 
-### Iterating: the standing loop
-
-Steady state is a cycle: **spec** (what is true) → **strategy** (what we commit to) →
-**execution** (website-builder, content-radar) → **measurement** (geo-audit, control panel) →
-**priorities** (cmo) → and the briefing's findings feed the next **spec** debate.
-
-| Trigger | What to rerun, in order |
-|---|---|
-| Weekly, while the category is young | company-spec revisit (one debated section); update-check; a wiki run to produce a fresh signal report if sources were ingested |
-| `gtm.py diff` shows competitor pages changed | company-spec §7 touch-up; strategy revisit if an assumption broke; content-radar to sweep, then content-writer to write the gap into a full piece |
-| A harvest or sweep reports pages it could not fetch | `gtm.py blocked` to see the queue grouped by host. Incumbents that 403 every scraper are expected and get sourced from trade press instead; say so in the document rather than leaving the gap silent |
-| `strategy.md` revised | website-builder, content-radar and content-writer execute the new direction; if §4 query targets changed, geo-audit's spine changes too (trend continuity restarts) |
-| New site ships or a redesign lands | geo-audit to measure citation movement. The specifications stay current through website-builder's own reconciliation, so no brand-kit re-run is needed unless the brand itself changed |
-| Someone edited the site by hand | nothing: the next website-builder run reads the drift with `gtm.py site-audit` and reconciles the specifications to it |
-| Monthly | geo-audit sweep (the automated "ten-minute monthly check"); cmo briefing on the trend |
-| Occasionally, and never in the trend spine | geo-audit calibration: `--calibrate-sheet` writes a capture sheet, you ask the four chat UIs by hand, `--calibrate-score <date>` scores the answer against the newest API rows. It measures how far the provider APIs sit from what a buyer is actually shown |
-| On your client-reporting cadence | client-update: what the assumptions say now, what changed, what shipped |
-| Quarterly, once the category settles | full company-spec + strategy revisit |
-| Daily 07:00 (automatic) + whenever you clip sources | wiki: the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a session to synthesize; lint every few ingests |
-| Before committing a session's work | content-review (spec/strategy/research) and website-review (site): plain-language review, approve or revise, then optional commit |
-
-Two rules of thumb:
-
-- **Never execute against stale decisions.** When `strategy.md` changes, rerun the execution
-  skills before measuring again, or geo-audit measures a site and content that no longer say what
-  you committed to.
-- **The dashboard and cmo never diverge by construction** — both read the same artifacts and
-  `kpi-targets.json`. Use the control panel for a glance between sessions; use cmo for the debate
-  about what to do next.
+- **Never execute against stale decisions.** When `strategy.md` changes, amend the plan and rerun
+  the execution skills before measuring again.
+- **The dashboard and cmo never diverge by construction.** Both read the same artifacts and
+  `kpi-targets.json`.
+- **Sensing belongs to the wiki.** The other skills read its signal report rather than re-mining
+  the same channels.
 
 ## Working in an instance: commit discipline
 

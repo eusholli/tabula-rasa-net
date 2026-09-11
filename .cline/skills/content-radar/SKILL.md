@@ -1,19 +1,28 @@
 ---
 name: content-radar
-description: "Sweep earned media, press, community discussion and competitor/own activity against company_specification.md to find content gaps and draft category-owning content. Use when the user asks for content strategy, competitive content gaps, \"what should we publish\", press/media monitoring, or an earned-media sweep. DO NOT USE FOR: writing one finished piece from a chosen topic (content-writer), positioning or messaging decisions (strategy), or reviewing and committing drafts (content-review)."
+description: "Sweep press, earned media and competitor and own-site changes against company_specification.md, strategy.md and the wiki's signal report to find content gaps, and write them as one ranked findings file: each gap either a brief for content-writer or an earned-media action for cmo to weigh. Use when the user asks for content strategy, competitive content gaps, \"what should we publish\", press/media monitoring, or an earned-media sweep. DO NOT USE FOR: writing a piece (content-writer), community or X listening (wiki, which owns those channels), positioning or messaging decisions (strategy), or reviewing and committing (content-review)."
 compatibility: "Requires uv (Python 3.11+), outbound network access, and a web search/fetch tool for press and video gap-fill."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # Content radar
 
-Reads `company_specification.md` as the single source of company truth, sweeps for earned media,
-press releases, community discussion and competitor + own activity, and drafts findings plus
-content to help own the category. **Every invocation is a fresh sweep** — manually triggered, no
-bootstrap/revisit branching, no cron. If `company_specification.md` doesn't exist yet, stop and
-point the user at the `company-spec` skill first; there is nothing to sweep against without it.
+Reads `company_specification.md` as the single source of company truth and `strategy.md` as the
+decision it executes, sweeps press releases, earned media and competitor and own-site changes, and
+writes one findings file: what changed, and a ranked list of content gaps. It writes no content. A
+gap our own page should fill becomes a brief that `content-writer` writes from. A gap that lives on
+someone else's page becomes an earned-media action that `cmo` weighs for its action ledger.
+
+**Every invocation is a fresh sweep**: manually triggered, no bootstrap/revisit branching, no cron.
+If `company_specification.md` doesn't exist yet, stop and point the user at the `company-spec`
+skill first; there is nothing to sweep against without it.
+
+Community and X listening is not this skill's channel. The `wiki` owns sensing
+(`.cline/shared/references/marketing-loop.md`), and this skill reads its signal report instead of
+re-mining the same forums. Two sweeps of one channel produce two accounts of the market that
+disagree, and nobody owns the difference.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -22,136 +31,156 @@ G=".cline/shared/scripts/gtm.py"
 uv run $G <command>
 ```
 
-## Phase 1 — Load context
+## Phase 1: Load context
 
-Read the spec's frontmatter block (company/website/category — a few lines) directly, then print
-exact sections instead of the whole file (day-1000 retention policy — a bounded read, not a
+Read the spec's frontmatter block (company/website/category, a few lines) directly, then print
+exact sections instead of the whole file (day-1000 retention policy: a bounded read, not a
 scoped-down analysis):
 
 ```bash
 uv run .cline/shared/scripts/gtm.py spec --sections 4 5 6 7 8 "source ledger"
 ```
 
-This is deliberately the same section set Phase 1 has always named below, mechanized rather than
-read whole. It excludes §1/§2/§9, Open Questions, Quarantine and Review History — none of which
-this phase's own guidance below ever cites. If a sweep's findings ever seem to need one of those
-(a company-overview fact, a friction point), pull it explicitly: `gtm.py spec --sections 1` (or
-`2`, `9`). Never fall back to reading the whole file by default — an absent section is a gap to
-name in the findings, not a reason to widen the read every session.
+This excludes §1/§2/§9, Open Questions, Quarantine and Review History, none of which this phase's
+own guidance below ever cites. If a sweep's findings ever seem to need one of those (a
+company-overview fact, a friction point), pull it explicitly: `gtm.py spec --sections 1` (or `2`,
+`9`). Never fall back to reading the whole file by default: an absent section is a gap to name in
+the findings, not a reason to widen the read every session.
 
-If `strategy.md` exists at repo root, read it first: it is
-the committed category POV, positioning and message house that every draft must speak from — judge
-gaps against its §1 category decision and §3 message house, and treat its §4 GEO/SEO targets as the
-query list that matters. The spec remains the evidence base for citations and proof. If it doesn't
-exist yet, note in the final report that content was drafted against the spec's uncommitted §6
-derivation. Also load `.cline/shared/references/writing-style.md`: every draft this skill
-produces is public-facing prose, and Phase 5 drafts in the company voice it defines. If a
-research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into
-pages relevant to this sweep: theme pages hold the current state of each discussion, and
-the people/companies pages hold the voices already tracked — including recent X-derived
-sources (posts from the user's curated X Lists, ingested via the wiki sweep), which often
-carry positioning and pricing chatter days before it reaches trade press. The wiki is
-internal research:
-claims that make it into drafts cite the original source recorded on the wiki's source
-page, appended to the spec's Source Ledger per the coupling rule — never the wiki page
-itself. Spec sections to mine, with particular attention to:
+If `strategy.md` exists at repo root, read it first: it is the committed category POV,
+positioning and message house every gap is judged against. Judge gaps against its §1 category
+decision and §3 message house, and treat its §4 GEO/SEO targets as the query list that matters.
+The spec remains the evidence base for citations and proof. If it doesn't exist yet, say in the
+findings that gaps were judged against the spec's uncommitted §6 derivation.
 
-- **§7 Competitive Landscape** — who to watch, and where each one is genuinely strong (a content
+If `research/<slug>/cmo/operating-plan.md` exists with `status: approved`, read its Objectives and
+Execution Plan. A gap is ranked by the objective it would move, and one that moves none is still
+reported, marked outside the plan.
+
+If a research wiki exists, read `research/<slug>/wiki/signal-report.md` in full: its `## What
+changed` and `## What this means for us` are the community read this sweep builds on, and its
+`## Check these` says where not to trust it. Then run `uv run $G wiki-find "<sweep topic>"` and
+drill into the pages it ranks: theme pages hold the current state of each discussion, and the
+people and companies pages hold the voices already tracked. The wiki is internal research. Claims
+that make it into the findings cite the original source recorded on the wiki's source page,
+appended to the spec's Source Ledger per the coupling rule, never the wiki page itself. The signal
+report's own `[S#]` tags resolve against its embedded ledger, not the spec's: cite a claim from it
+as `[Inferred]` with `research/<slug>/wiki/signal-report.md` named on the same physical line, or
+add its source to the spec's ledger first.
+
+Spec sections to mine, with particular attention to:
+
+- **§7 Competitive Landscape**: who to watch, and where each one is genuinely strong (a content
   gap analysis that ignores a competitor's real strengths produces content that gets laughed at)
-- **§5 Ecosystem & Communities** — where to watch, including which forums are a known dead end; if
-  the spec already recorded the community channel as empty, don't re-spend a sweep's worth of
-  effort rediscovering that
-- **§6 Positioning & Messaging** — our voice, the three pillars, and what to stop saying
-- **§8 Strategic Growth Vectors & GTM Motion** — the category and channels we're trying to dominate
-- **§4 ICP Search Behaviors** — the queries content should be findable for, including answer-engine
+- **§5 Ecosystem & Communities**: the press, analyst and event venues worth watching. The
+  community forums in it are the wiki's to sweep
+- **§6 Positioning & Messaging**: our voice, the three pillars, and what to stop saying
+- **§8 Strategic Growth Vectors & GTM Motion**: the category and channels we're trying to dominate
+- **§4 ICP Search Behaviors**: the queries content should be findable for, including answer-engine
   (AEO) queries
 
-## Phase 2 — Sweep
+## Phase 2: Sweep
 
 ```bash
 uv run $G harvest --pages 10 --competitors 8
-uv run $G voices
 uv run $G diff
 ```
 
-`harvest` refreshes competitor pages **and** the focus company's own site automatically — no
-separate step needed. `voices` mines HN/Reddit; if §5 already found the community channel empty,
-still worth a periodic recheck (a new subreddit or a shifted regulatory climate can open a
-previously empty channel), but don't expect signal — and don't manufacture sentiment from adjacent
-noise if it stays empty. `diff` reports exactly which pages changed since the last sweep —
-competitor pricing pages, new customer logos, a repositioned homepage. **Re-analyse only what
-changed.**
+`harvest` refreshes competitor pages **and** the focus company's own site automatically; no
+separate step needed. `diff` reports exactly which pages changed since the last sweep: competitor
+pricing pages, new customer logos, a repositioned homepage. **Re-analyse only what changed.**
 
-## Phase 3 — Gap-fill (targeted, not exhaustive)
+**No vault yet?** If `research/<slug>/wiki/index.md` does not exist, run `uv run $G voices` once
+as the fallback for the community read, and report the missing vault as a finding: the action is
+a `wiki` bootstrap, after which this skill stops mining community channels. If `voices` comes back
+empty, say so; don't manufacture sentiment from adjacent noise.
 
-`gtm.py`'s harvest is httpx+trafilatura text-page extraction — it has **no video/audio transcript
+## Phase 3: Gap-fill (targeted, not exhaustive)
+
+`gtm.py`'s harvest is httpx+trafilatura text-page extraction: it has **no video/audio transcript
 ingestion**. Press releases, conference talks, interviews and video content always need manual
-web search/fetch gap-fill (whatever web fetch/search and browser tools the client provides —
+web search/fetch gap-fill (whatever web fetch/search and browser tools the client provides:
 Cline: `fetch_web_content`; Claude Code: `WebFetch`; other clients: their equivalent, whatever it
 is named); the scripts cannot reach them.
-Grade every source per `.cline/shared/references/evidence-rules.md` — Tier D SEO mills (wiseguyreports,
-marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate "recent developments" and
-are never citable.
+Grade every source per `.cline/shared/references/evidence-rules.md`: Tier D SEO mills
+(wiseguyreports, marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate
+"recent developments" and are never citable.
 
 If a gap needs more digging than a few targeted fetches can do, say so and offer the user
 `/deep-research`, which sends one brief to an external research agent and re-fetches everything it
 returns. Offer it, never dispatch it: each run costs the user real money.
 
-## Phase 4 — Analyze
+## Phase 4: Analyze
 
 Cross-reference what's new or changed against:
 
-- the positioning pillars (§6) — is a competitor claiming ground we own, or ground we've conceded?
-- the target category (§8) — is anyone else trying to define this category, and are we visible in
+- the positioning pillars (§6): is a competitor claiming ground we own, or ground we've conceded?
+- the target category (§8): is anyone else trying to define this category, and are we visible in
   the conversation?
-- anticipated search queries (§4) — is there a buyer question with no answer anywhere on the web,
+- anticipated search queries (§4): is there a buyer question with no answer anywhere on the web,
   ours or a competitor's? An answer engine cannot cite a page that doesn't exist.
+- where answer engines cite someone else: if a geo-audit report exists, `uv run
+  .cline/skills/geo-audit/run_audit.py --output research/<slug>/geo-audit/citation-report.json
+  --summarize` lists under `citation_sources_where_absent` the third-party pages cited on our
+  buyer queries when we were not. Each page that recurs across runs is a candidate earned-media
+  action; one seen in a single run is a lead.
+- the operating plan's objectives, when one is approved: which objective would closing this gap
+  move?
 
-The output of this phase is a short list of **concrete** content gaps — specific enough to draft
-against — not a general summary of "what's happening."
+The output of this phase is a short list of **concrete** gaps, specific enough to act on, not a
+general summary of "what's happening." Each one is one of two kinds:
 
-## Phase 5 — Draft
+- **A brief**: a gap our own page should fill. Name the target query, the reader, the pillar it
+  serves, the evidence we hold for it and the proof gap we don't, what already answers the query
+  (when the sweep saw it), and the plan objective or workstream it serves.
+- **An earned-media action**: a gap that lives on someone else's page, such as an article, a
+  roundup, an analyst note or a comparison that answers the query without us. Name the page, why
+  it matters (it ranks, or answer engines cite it), and the honest route in: contributed data, a
+  correction, a case put to the author. Paid placement and link exchanges are ruled out; the
+  reason is in `marketing-loop.md`.
 
-Write a findings digest and draft content pieces to `research/content/<date>/`, and update a
-`latest` symlink pointing at it. Any source discovered mid-sweep that isn't already in
-`company_specification.md`'s Source Ledger gets appended there **before** it's cited in a draft —
-the same coupling discipline as everywhere else in this repo. Drafts don't carry their own embedded
-ledger; citations resolve against the spec's ledger.
+## Phase 5: Write the findings
 
-A gap that deserves a full piece now, not just a sweep-level draft, is handed to `content-writer` as
-a brief: this skill names the gap, that skill writes the finished, verify-gated piece in the same
-company voice. The sweep-level drafts stay here and are gated in Phase 6.
+Write `research/content/<date>/findings.md` and update a `latest` symlink pointing at the dated
+directory. In this order:
 
-Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
-`research/<slug>/brand-kit/brand-kit.json` `voice.descriptors` decides how it sounds and its
-`voice.lexicon` decides which words (when a brand-kit exists), and the craft rules keep the prose
-clean. Load `desire-mechanism.md` for sweep-level drafts: five-sentence scaffold before drafting,
-mechanism present per draft, cost-of-inaction claims tagged with falsifiers. The lexicon matters more here than anywhere: a radar draft is written against a competitor's
-language, which is exactly the moment their frame gets borrowed by accident. No em-dash splices, no AI-tell
-vocabulary, no unnamed actors (rule 10). Run the two-pass edit audit before the gate: edit,
-name up to three remaining tells, revise once. Phase 6's gate enforces the mechanical subset.
+1. `## What changed`: since the last sweep, from the harvest diff, the press gap-fill and the
+   signal report.
+2. `## Gaps`: a ranked table (rank, gap, kind, target query, serves, evidence), then one short
+   block per brief carrying the fields Phase 4 named, so `content-writer` can start from it
+   without re-running the sweep.
+3. `## Earned-media actions`: one bullet per action. These are proposals for `cmo`; this skill
+   never writes to `research/<slug>/cmo/`.
+4. `## Empty channels`: every channel that came back with nothing, as findings.
 
-## Phase 6 — Gate
+Any source discovered mid-sweep that isn't already in `company_specification.md`'s Source Ledger
+gets appended there **before** it's cited, the same coupling discipline as everywhere else in this
+repo. The findings file carries no embedded ledger; its citations resolve against the spec's. It is
+internal research with no `audience` key, so its prose follows `writing-style.md`'s craft rules
+like any research document, and none of the company-voice layer applies.
 
-Every factual claim in every draft — the findings digest included — carries `[S#]`, `[Inferred]`,
-or `[Assumption]`. Run, per substantive draft:
+## Phase 6: Gate
+
+Every factual claim carries `[S#]`, `[Inferred]`, or `[Assumption]`. Run:
 
 ```bash
-uv run $G verify --file research/content/<date>/<piece>.md --links
+uv run $G verify --file research/content/<date>/findings.md --links
 ```
 
 Fix what it reports before presenting anything. Do not route around it.
 
-## Phase 7 — Present
+## Phase 7: Present
 
-Summarize: what changed since the last sweep, the sharpest content gap found, the drafts produced,
-and whether each passed `verify`. Give file paths. Flag any verify failures that still need fixing
-rather than silently omitting the piece.
+Summarize: what changed since the last sweep, the sharpest gap found, the briefs and earned-media
+actions, and whether the findings passed `verify`. Give the file path, and offer to hand the
+top-ranked brief to `content-writer`. Flag any verify failures that still need fixing rather than
+silently omitting a gap.
 
 ---
 
 ## Reporting back
 
 Report the measured token saving from the harvest stderr, not an estimate. Be explicit about which
-findings came from the scripted sweep vs. manual gap-fill web search/fetch — the user should
-be able to tell which parts are cheap and repeatable versus which required a judgment call.
+findings came from the scripted sweep, which from the wiki, and which from manual gap-fill web
+search/fetch: the user should be able to tell which parts are cheap and repeatable and which
+required a judgment call.

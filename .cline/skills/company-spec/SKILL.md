@@ -1,10 +1,10 @@
 ---
 name: company-spec
-description: "Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to \"revisit the spec\", \"update the company spec\", \"review our positioning\", etc. DO NOT USE FOR: committing positioning or messaging decisions (use the strategy skill), status or next-actions briefings (cmo), drafting public content (content-radar), building the website (website-builder)."
+description: "Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to \"revisit the spec\", \"update the company spec\", \"review our positioning\", etc. DO NOT USE FOR: committing positioning or messaging decisions (use the strategy skill), status or next-actions briefings (cmo), finding content gaps (content-radar), building the website (website-builder)."
 compatibility: "Requires uv (Python 3.11+), outbound network access for harvest/discover, and a web search/fetch tool for gap-fill; a search API key is optional."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Company specification maintainer
@@ -107,7 +107,10 @@ Then:
    spend the session on, that is a legitimate answer to step 2.
 3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
    changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
-4. Depending on the topic, optionally re-`discover` or re-`voices`. If the session touches §7,
+4. Depending on the topic, optionally re-`discover`. For the community read, use the wiki when a
+   vault exists: the signal report from step 1, or `uv run $G wiki-find "<topic>"`. Re-run
+   `voices` only when no vault exists, because the wiki owns that channel and a second sweep of
+   it produces a second account nobody reconciles. If the session touches §7,
    load `.cline/shared/references/competitive-analysis.md` before editing a dossier: it holds the
    tiering, the concede-first rule and the win/loss discipline the section is graded on.
 5. Draft a short "what changed / what's up for debate" briefing scoped to the implicated `##`

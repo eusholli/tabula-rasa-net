@@ -88,7 +88,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | website-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | The `website/` sibling of content-review, same shape: bounded digest in, visitor-visible themes out |
 | wiki | Sonnet 5 | medium | Opus 5 high for the signal report when it argues a change of market direction; Haiku 4.5 for a mechanical `expert` sweep | Bulk ingest is deterministic in `gtm.py`; the model ranks against the lens and writes the one gated page. Expert mode runs the whole loop unattended, so the ranking has to hold up without a reviewer |
 | deep-research | Sonnet 5 | medium | none | The model writes the brief and decides what happens to each finding; the research runs outside it and the corroboration is deterministic in `gtm.py`. A stronger model would not make the external agent cheaper or the quote check stricter |
-| cmo | Sonnet 5 | medium | Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate |
+| cmo | Sonnet 5 | medium | Opus 5 high for a Plan-mode session; Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate. A Plan-mode session writes the plan every later review is measured against, so it gets the strategy skill's model |
 | client-update | Sonnet 5 | medium | Opus 5 high when the news is bad and the framing matters | Short outward-facing prose under a format constraint; the ledger diff is mechanical, the honesty is not |
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |

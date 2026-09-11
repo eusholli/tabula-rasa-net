@@ -34,7 +34,10 @@ Architecture invariants (do not undo):
    `flagFor`, freshness bands) and the cmo skill read the same file, so displayed flags and
    advised flags are identical by construction. Never hardcode targets or bands in app code
    (the fallbacks in `server/state/targetsFile.ts` and the seed exist only to keep a fresh
-   template bootable).
+   template bootable). `cmo` may write an `objective` key on a target, naming the operating-plan
+   objective it measures; the panel ignores the key until it groups by it. The operating plan
+   under `research/<slug>/cmo/` is displayed here, never edited: it changes only in a `cmo`
+   Plan-mode session.
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. This holds precisely because the
    sibling `agent/` process is the one place that does both, isolated behind loopback and the

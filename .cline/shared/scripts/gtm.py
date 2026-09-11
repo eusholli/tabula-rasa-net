@@ -1874,9 +1874,10 @@ def load_lexicon(paths: Paths) -> dict:
 
 # The frontmatter fields a document uses to pin the document it was derived from:
 # strategy.md pins the spec with `derived_from`, brand-kit.md pins both strategy and
-# the spec, site-design.md pins brand-kit. Mapped below to the skill that owns each
-# referenced document, because the useful half of a staleness warning is which session
-# has to run to clear it.
+# the spec, site-design.md pins brand-kit, cmo's operating plan pins strategy and each
+# launch or campaign plan pins the operating plan. Mapped below to the skill that owns
+# each referenced document, because the useful half of a staleness warning is which
+# session has to run to clear it.
 REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
 
 DOC_OWNERS = {
@@ -1884,6 +1885,7 @@ DOC_OWNERS = {
     "strategy.md": "strategy",
     "brand-kit.md": "brand-kit",
     "site-design.md": "brand-kit",
+    "operating-plan.md": "cmo",
 }
 
 
@@ -1902,9 +1904,10 @@ def parse_ref_field(value) -> "tuple[str, date | None, str | None]":
 
 def resolve_ref_target(name: str, target: Path, paths: Paths) -> "Path | None":
     """Find the file a ref field names: beside the referring document first, then the
-    repo root, then this company's brand-kit directory. Three places, because that is
-    where the four referenced documents actually live."""
-    for cand in (target.parent / name, paths.root / name, paths.out / "brand-kit" / name):
+    repo root, then this company's brand-kit and cmo directories. Four places, because
+    that is where the five referenced documents actually live."""
+    for cand in (target.parent / name, paths.root / name, paths.out / "brand-kit" / name,
+                 paths.out / "cmo" / name):
         if cand.is_file():
             return cand
     return None

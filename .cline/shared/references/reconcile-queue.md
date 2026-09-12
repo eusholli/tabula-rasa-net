@@ -11,6 +11,15 @@ That deferral is correct. A skill that edits outside its lane takes a decision i
 no authority over, and the same decision then gets revised in one file and not the
 other, which is the failure the split exists to prevent.
 
+**`website/` sits below all four, and it is the only one a buyer reads.** It is not a
+fifth document and it never owes a row: a shipped page is the thing the documents are
+about. The chain above decides what the site should say; the site decides the words it
+says it in, and where the two disagree `.clinerules/02-website.md` rule 1 gives it to
+the site. So the traffic between the site and the chain runs one specific way. A
+rendering the site changed is reconciled *into* `site-design.md` in the build session
+itself, with no row. A **claim** the site contradicts is the one case that reaches back
+up to `strategy.md`, and that is the fifth row shape below.
+
 The deferral is also where the system leaked. Until this file existed, "repairing that
 is a `company-spec` session's job" was a sentence in a chat log that died when the
 session ended. Nothing carried it forward, nothing counted it, and nobody could ask how
@@ -63,6 +72,15 @@ The four common shapes:
 - A `wiki` session reaches a verdict on a live assumption. `wiki` never edits the
   spec, so its `## What this means for us` is a queue of its own; a row here points
   at it rather than copying it.
+- A `website-builder` or `website-review` session ships a page that contradicts a
+  **claim** `strategy.md` committed. This is the fifth shape and the one the queue was
+  missing. Note what it is not: the site changing a *word*, a route, a slug, a nav item
+  or a section order owes nothing to `strategy.md`, because that document holds none of
+  those. The owed edit there is `site-design.md`'s, and `website-builder` Phase 2.5
+  makes it in-session rather than writing a row. A row belongs here only when what the
+  page *asserts* moved — the category, the roof, a pillar, a concession, an owned or
+  refused term, whether the ask is a conversation or a trial — and the build session's
+  bounded reopen clause did not settle it with the user there.
 
 ## Who clears a row
 

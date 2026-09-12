@@ -16,6 +16,16 @@ Owns two documents. Everything else this skill produces exists to serve them.
 | `research/<slug>/brand-kit/brand-kit.md` | Positioning and messaging, voice, colour, type, visual direction, component styles, logo directions |
 | `research/<slug>/brand-kit/site-design.md` | Sitemap, per-page section lists, wireframes, fold discipline, exact copy, motion budget, build notes |
 
+**`site-design.md` is the only place a page string, a route, a slug, a page title or a navigation
+item is written down.** Not `brand-kit.md`, which argues the headline in §1.2 and then points at
+`site-design.md` §2.4 for the string itself, and not `strategy.md`, which holds claims and the
+constraints a rendering must satisfy and deliberately holds no copy at all. This is narrower than it
+sounds and it is load-bearing: a string in two documents gets revised in one of them, and a string in
+`strategy.md` turns every later wording change into a positioning question, because `strategy.md`
+sits at the top of the precedence chain. If an interview in this room finds page copy sitting in
+`strategy.md`, that is drift to be removed in a `strategy` session, not a decision to distil. The
+reasoning is `.cline/shared/references/reconcile-queue.md` and `.clinerules/02-website.md` rule 3.
+
 `website-builder` reads both and builds what they say. v0's own guidance is that a generated design
 brief must be followed rather than reinterpreted, so these two documents are that brief, authored
 deliberately instead of accepted from a generator. See

@@ -109,7 +109,8 @@ uv run $G migrate                             # idempotent housekeeping for a pr
 uv run $G diff                                # which cached pages changed since the last harvest
 uv run $G blocked                             # URLs no fetch could complete, grouped by host
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
-uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic
+uv run $G site-audit --site website           # website-builder: what moved, as material/editorial/cosmetic,
+                                              #   plus the home fold against site-design.md's copy table
 uv run $G site-audit --site website --write   # record the baseline once the specs match the site
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing

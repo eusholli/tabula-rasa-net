@@ -28,6 +28,22 @@ Two rules of application follow.
    surface stay prompt-level or go. See `.cline/shared/references/first-principles.md`
    for the full method.
 
+### Considered and refused: ASD-STE100
+
+Simplified Technical English has been proposed twice, on 2026-08-13 and again on 2026-09-12,
+and refused both times. It is the controlled language aerospace uses for maintenance manuals:
+roughly nine hundred approved words, one meaning and one part of speech each, around sixty
+rules. The deliverables here are arguments, not procedures, and their load-bearing moves are
+the ones a controlled dictionary has no register for: conceding where a competitor is better,
+grading confidence, naming a falsifier, recording that we disagreed internally. It also works
+directly against the keep-list in rule 9, and `strategy.md` §3 is quoted into public copy, so
+flattened prose there reaches a buyer. Orwell's rules 2 to 5 already deliver the short words,
+the cut words, the active voice and the everyday English. The one rule worth having, one term
+with one meaning, is already shipped better aimed as `voice.lexicon`, which is hard-gated
+against this company's own category instead of a universal dictionary. What remains open as a
+prompt-level discipline: one claim per sentence wherever the sentence carries a number or an
+evidence tag, which also keeps the figure and its tag on the same physical line for `verify`.
+
 ## The base layer — Orwell, 1946
 
 Six rules from *Politics and the English Language*. They govern all deliverable prose.

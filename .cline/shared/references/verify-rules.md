@@ -50,8 +50,11 @@ a document, not just that `verify` runs.
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
   it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
   `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
-  operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, `brand_kit_ref` on
-  `site-design.md`. `verify`
+  operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, and `brand_kit_ref` plus
+  `strategy_ref` on `site-design.md`. `site-design.md` pins the strategy as well as the brand kit
+  from 2026-09-12, because it now holds every page string and `strategy.md` §3 holds the
+  constraints those strings have to satisfy: a strategy that moves past this document is a
+  divergence in the document that owns the words, and nothing saw it before. `verify`
   resolves each one and compares the pinned date and version against what that file now says. A
   warning rather than a failure, deliberately: a document left pinned to an older decision is a
   session's judgment call, and failing here would force every strategy session to touch four

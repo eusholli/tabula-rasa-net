@@ -18,6 +18,7 @@ slug: <slug>
 version: 0.1
 last_reviewed: <YYYY-MM-DD>
 brand_kit_ref: brand-kit.md v<x.y>
+strategy_ref: strategy.md <YYYY-MM-DD>
 source_mode: <init | import-git | import-url | extract>
 ---
 
@@ -59,12 +60,21 @@ section below answers to it, and a section that does not answer to it gets cut.>
 
 <!-- Priority means build order, not importance. P0 ships first and alone. Resist listing ten
      pages: an excellent home page beats six mediocre ones, and every page added is a page that
-     goes stale. -->
+     goes stale.
+
+     This table is the only place a route or a slug is written down. strategy.md section 4 decides
+     which arguments earn a public surface and what evidence gates each one; it names arguments, not
+     routes, so renaming a slug here never obliges an edit there. If a route appears in strategy.md,
+     that is drift to remove in a strategy session. Every row should trace to an argument section 4
+     admitted, and a row that traces to nothing is a page nobody decided to build. -->
 
 **Not building, and why:** <the pages a company like this usually has and this one is refusing.
 Name them. A blog nobody will write is worse than no blog.>
 
 ## 1.1 Navigation
+
+<!-- Also the only place header, footer and mobile items are written down. strategy.md holds no
+     navigation list. -->
 
 **Header:** <items, left to right, with the CTA last>
 **Footer:** <groups and items>
@@ -127,7 +137,21 @@ Below and no higher: <list>.
 
 <Exact strings for every heading, subhead, button label and eyebrow in this page. The audit reads
 these verbatim: a string here that no longer matches the built site is either a typo fix to patch
-back, or a change to argue. Write them as they will ship, not as a description of them.>
+back, or a change to argue. Write them as they will ship, not as a description of them.
+
+On the home page, the first rows are gated rather than trusted. `gtm.py site-audit` follows the `/`
+route into the component that renders its `<h1>` and compares the headline (by line), the
+subheadline (by type role) and each call to action against this table, so label those rows in that
+vocabulary: `H1` or `H1, line 1`/`H1, line 2`, `Subheadline`, `Primary CTA`, `Quiet CTA`. Rows
+labelled for a numbered section, or for a figure, are left to a human reader. Below the fold and on
+every other page nothing is gated, which is the reason this table is written with that much care.
+
+This table is the string of record. Nothing else in the repo holds these strings: brand-kit.md
+section 1.2 argues the headline and points here, and strategy.md holds no copy. What strategy.md
+section 3 does hold is what the fold must do: the category named, the grunt test passed, the
+concession made, no unsourced figure. Every string below is free to change so long as it still
+satisfies that. A rewrite that breaks one of those constraints is the one case that goes back to a
+strategy session.>
 
 | Element | String |
 |---|---|

@@ -19,7 +19,8 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
-  site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic
+  site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic,
+              and check the home page fold against site-design.md's copy table
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
   deep-research dispatch a brief to an external research agent, then verify every URL and
                quote it returns against our own fetch (--go required to spend)
@@ -1928,8 +1929,9 @@ def load_lexicon(paths: Paths) -> dict:
 
 # The frontmatter fields a document uses to pin the document it was derived from:
 # strategy.md pins the spec with `derived_from`, brand-kit.md pins both strategy and
-# the spec, site-design.md pins brand-kit, cmo's operating plan pins strategy and each
-# launch or campaign plan pins the operating plan. Mapped below to the skill that owns
+# the spec, site-design.md pins brand-kit and (from 2026-09-12, now that it holds every
+# page string) strategy, cmo's operating plan pins strategy and each launch or campaign
+# plan pins the operating plan. Mapped below to the skill that owns
 # each referenced document, because the useful half of a staleness warning is which
 # session has to run to clear it.
 REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
@@ -4937,6 +4939,13 @@ def cmd_wiki_find(args, paths: Paths) -> None:
 #
 # A run where the user fixed six typos and reworded a paragraph therefore costs no model reading
 # at all, which is the whole point.
+#
+# One section of the report is not a delta at all. The fold -- the headline, subheadline and asks
+# a visitor reads first -- is compared against the copy table in site-design.md that claims to be
+# the string of record for them. Everything else here asks what moved since the last baseline,
+# which says nothing about whether the document describing it was ever right, and the copy inside
+# a component was never extracted at all. So the first sentence on the site contradicted three
+# specification documents for a day with every gate green. See `the fold` below.
 
 SA_SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".turbo", ".vercel", "coverage"}
 SA_HASH_EXT = {
@@ -5144,6 +5153,183 @@ def _sa_parse_jsx_page(text: str, rel: str) -> tuple[list[dict], list[dict]]:
     return sections, strings
 
 
+# ---------------------------------------------------------------- the fold
+#
+# Everything above reads a route's own file. On a page that is nine `<Section>` wrappers around
+# nine imported components, that file holds no sentence a visitor reads: the first one lives two
+# files away. That is how this site shipped a hero contradicting three specification documents
+# for a day with every gate green (site-design.md section 9, the 2026-09-11 High row). The strings
+# a reader meets first are the ones most worth gating, so the home route is followed into the
+# component holding its `<h1>` and those strings are extracted by name, then compared against the
+# copy table that owns them.
+#
+# Two bounds keep this from becoming a bundler. Imports are followed from the route's own file and
+# one level past it, and no more than SA_FOLD_FOLLOW_CAP files are opened: a fold that cannot be
+# reached in two hops is reported as unreachable rather than chased.
+
+SA_SUBHEAD_ROLES = ("lede", "subhead", "subheadline", "standfirst", "deck")
+SA_CTA_TAG = re.compile(r"^(?:a|[A-Za-z]*(?:Button|Cta|CTA|Link))$")
+SA_CTA_KINDS = {"primary": "primary cta", "quiet": "quiet cta", "secondary": "quiet cta",
+                "ghost": "quiet cta"}
+SA_FOLD_FOLLOW_CAP = 24
+
+
+def _sa_jsx_visible(raw: str) -> str:
+    """The text a visitor sees in a JSX fragment: tags gone, expressions gone, space collapsed.
+    An expression is dropped rather than guessed at, because a string this cannot read is a string
+    the specification should not be holding verbatim either."""
+    t = re.sub(r"<[^>]*>", " ", raw)
+    t = re.sub(r"\{[^{}]*\}", " ", t)
+    return " ".join(t.split())
+
+
+def _sa_resolve_import(spec: str, file: Path, src: Path) -> "Path | None":
+    """`@/x` against the source root, `./x` and `../x` against the importing file. Anything else
+    is a package and is not ours to read."""
+    if spec.startswith("@/"):
+        base = src / spec[2:]
+    elif spec.startswith("."):
+        base = (file.parent / spec).resolve()
+    else:
+        return None
+    for cand in (Path(f"{base}.tsx"), Path(f"{base}.ts"), base / "index.tsx", base / "index.ts"):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _sa_find_h1(text: str) -> "tuple[str, int] | None":
+    """The page's first heading, as (inner markup, line). Two shapes: a bare `<h1>`, and the
+    heading primitive at level 1, which is what a site built on this template actually ships."""
+    for pat in (r"<h1\b[^>]*>(.*?)</h1>",
+                r"<([A-Z]\w*)\b[^>]*\blevel=\{1\}[^>]*>(.*?)</\1>"):
+        m = re.search(pat, text, re.S)
+        if m:
+            return m.group(m.lastindex), _sa_line_of(text, m.start())
+    return None
+
+
+def _sa_fold_from_component(text: str, rel: str) -> list[dict]:
+    """The fold's strings from the component that holds the `<h1>`: the headline by line, the
+    subheadline by type role, and each call to action with its target. Keyed in the vocabulary a
+    copy table uses, so the two sides can be matched by name rather than by position."""
+    found = _sa_find_h1(text)
+    if not found:
+        return []
+    inner, line = found
+    out: list[dict] = []
+    spans = [_sa_jsx_visible(s) for s in re.findall(r"<span\b[^>]*>(.*?)</span>", inner, re.S)]
+    lines = [s for s in spans if s] or [x for x in (_sa_jsx_visible(inner),) if x]
+    if len(lines) == 1:
+        out.append({"key": "h1", "value": lines[0], "line": line})
+    else:
+        for i, text_line in enumerate(lines, 1):
+            out.append({"key": f"h1 line {i}", "value": text_line, "line": line})
+    roles = "|".join(SA_SUBHEAD_ROLES)
+    m = re.search(rf"<([A-Za-z][\w.]*)\b[^>]*\brole=[\"'](?:{roles})[\"'][^>]*>(.*?)</\1>",
+                  text, re.S)
+    if m:
+        sub = _sa_jsx_visible(m.group(2))
+        if sub:
+            out.append({"key": "subheadline", "value": sub, "line": _sa_line_of(text, m.start())})
+    seen: dict[str, int] = {}
+    for m in re.finditer(r"<([A-Za-z][\w.]*)\b([^>]*\bhref=[^>]*?)>(.*?)</\1>", text, re.S):
+        tag, attrs, body = m.group(1), m.group(2), m.group(3)
+        if not SA_CTA_TAG.match(tag):
+            continue
+        label = _sa_jsx_visible(body)
+        if not label:
+            continue
+        var = re.search(r"\bvariant=[\"'](\w+)[\"']", attrs)
+        key = SA_CTA_KINDS.get(var.group(1).lower() if var else "", "cta")
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > 1:
+            key = f"{key} {seen[key]}"
+        href = re.search(r"\bhref=(?:[\"']([^\"']*)[\"']|\{([^}]*)\})", attrs)
+        out.append({"key": key, "value": label, "line": _sa_line_of(text, m.start())})
+        if href:
+            target = href.group(1) if href.group(1) is not None else f"{{{href.group(2).strip()}}}"
+            out.append({"key": f"{key} target", "value": target,
+                        "line": _sa_line_of(text, m.start())})
+    for item in out:
+        item["file"] = rel
+    return out
+
+
+def _sa_fold(site: Path, src: Path, route_source: Path) -> tuple[list[dict], list[str]]:
+    """Follow the home route into its own components until the `<h1>` turns up. Returns the fold's
+    strings and any warning about not finding them, because an unreadable fold has to be louder
+    than an unchanged one."""
+    queue: list[tuple[Path, int]] = [(route_source, 0)]
+    opened: set[Path] = set()
+    while queue and len(opened) < SA_FOLD_FOLLOW_CAP:
+        current, depth = queue.pop(0)
+        if current in opened or not current.is_file():
+            continue
+        opened.add(current)
+        text = _sa_read(current)
+        if current != route_source:
+            strings = _sa_fold_from_component(text, _sa_rel(site, current))
+            if strings:
+                return strings, []
+        if depth >= 2:
+            continue
+        order = {m.group(1): m.start() for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text)}
+        imports: list[tuple[int, Path]] = []
+        for m in re.finditer(r"""import\s+([^;]*?)\s*from\s*["']([^"']+)["']""", text, re.S):
+            target = _sa_resolve_import(m.group(2), current, src)
+            if target is None:
+                continue
+            names = re.findall(r"[A-Z]\w*", m.group(1))
+            rank = min((order[n] for n in names if n in order), default=10 ** 6)
+            imports.append((rank, target))
+        for _, target in sorted(imports, key=lambda t: t[0]):
+            queue.append((target, depth + 1))
+    return [], ["the home route's fold could not be read: no <h1> within two imports of the "
+                "route's own file, so the strings a visitor reads first are unverified"]
+
+
+def _sa_spec_fold_key(label: str) -> "str | None":
+    """Map a copy table's Element label onto a fold key. A label naming a numbered section or the
+    page's figure is deliberately out of scope: this compares the fold, not the page."""
+    text = _sa_norm(label)
+    if re.match(r"^s\d", text) or "figure" in text:
+        return None
+    m = re.match(r"^h1\b\D*(\d+)?\s*$", text)
+    if m:
+        return f"h1 line {m.group(1)}" if m.group(1) else "h1"
+    if re.match(r"^(?:sub\w*|lede|standfirst|deck)\b", text):
+        return "subheadline"
+    if "cta" in text or "button" in text or "ask" in text:
+        if "primary" in text:
+            return "primary cta"
+        if "quiet" in text or "secondary" in text:
+            return "quiet cta"
+    return None
+
+
+def _sa_spec_fold_rows(doc: str) -> tuple[dict, str]:
+    """The home page's copy table, as {fold key: string}, plus the label to cite it by. The
+    document's own structure finds it: the numbered page section whose route is `/`, then that
+    section's `.4 Copy` subsection."""
+    m = re.search(r"^#\s+(\d+)\.\s+[^\n]*\(`/`\)", doc, re.M)
+    if not m:
+        return {}, ""
+    n = m.group(1)
+    sub = re.search(rf"^##\s+{n}\.4\b[^\n]*\n(.*?)(?=^#{{1,2}}\s|\Z)", doc, re.S | re.M)
+    if not sub:
+        return {}, ""
+    rows: dict[str, str] = {}
+    _, _, data = parse_table(sub.group(1))
+    for row in data:
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        key = _sa_spec_fold_key(cells[0])
+        if key and key not in rows:
+            rows[key] = cells[1].strip().strip("`").strip()
+    return rows, f"section {n}.4"
+
 def _sa_route_for_content(slug: str) -> str:
     return "/" if slug in ("home", "index") else f"/{slug}"
 
@@ -5299,6 +5485,19 @@ def _sa_build_manifest(root: Path, site: Path) -> dict:
     else:
         warnings.append("no app/ directory found: routes may be incomplete")
 
+    # The home route's fold, followed into the components that hold it. Recorded in the same
+    # per-route string map as everything else, prefixed so the keys cannot collide with the
+    # route file's own, and spec-bound because a copy table quotes every one of them verbatim.
+    fold: list[dict] = []
+    home = next((r for r in routes if r["route"] == "/"), None)
+    if home:
+        fold, fold_warnings = _sa_fold(site, src, site.parent / home["source"])
+        warnings.extend(fold_warnings)
+        strings.setdefault("/", []).extend(
+            {"key": f"fold {s['key']}", "value": s["value"], "file": s["file"],
+             "line": s["line"], "spec_bound": not s["key"].endswith("target")}
+            for s in fold)
+
     blocks: list[dict] = []
     for holder in ("blocks", "components"):
         base = src / holder
@@ -5331,6 +5530,7 @@ def _sa_build_manifest(root: Path, site: Path) -> dict:
         "blocks": blocks,
         "sections": sections,
         "strings": strings,
+        "fold": fold,
         "settings": _sa_settings(site),
         "intent": intent,
         "hashes": hashes,
@@ -5418,10 +5618,17 @@ def _sa_classify(prev: dict, cur: dict) -> dict:
             material.append(f"site setting changed: {key}  {pset.get(key)}  ->  {cset.get(key)}")
 
     pst, cst = prev.get("strings", {}), cur.get("strings", {})
+    # A baseline recorded before this command could follow a route into its components has no
+    # fold keys at all. Those strings are newly *read*, not newly shipped, and reporting them as
+    # material would tell every site with an older baseline that its specifications are wrong
+    # about a fold they describe correctly.
+    fold_unread = "fold" not in prev
     for route in sorted(set(pst) | set(cst)):
         pm = {s["key"]: s for s in pst.get(route, [])}
         cm = {s["key"]: s for s in cst.get(route, [])}
         for k in sorted(set(cm) - set(pm)):
+            if fold_unread and k.startswith("fold "):
+                continue
             if cm[k].get("spec_bound"):
                 material.append(f"new spec-bound string on {route}: {k} = \"{cm[k]['value']}\"")
         for k in sorted(set(pm) - set(cm)):
@@ -5446,6 +5653,113 @@ def _sa_classify(prev: dict, cur: dict) -> dict:
             "intent": intent_changes, "touched_files": touched}
 
 
+def _sa_fold_vs_spec(fold: list[dict], spec_path: Path) -> dict:
+    """The one site-to-specification comparison in this command. Everything else here diffs the
+    site against its own last baseline, which says what moved and nothing about whether the
+    document describing it was ever right. The fold is compared against the copy table instead,
+    because the table claims to be the string of record and nothing checked that claim.
+
+    Both directions are reported, and neither is a verdict. `.clinerules/02-website.md` rule 1
+    gives a wording to the site, so a difference is normally the table's edit to make; a
+    difference large enough to change what the page asserts is a claim question and goes to a
+    `strategy` session. The ratio separates the two mechanically and the reader decides."""
+    out = {"label": "", "spec": spec_path.name, "editorial": [], "rewritten": [],
+           "missing": [], "orphan": [], "warnings": []}
+    if not fold:
+        out["warnings"].append("no fold strings were read from the site, so the copy table is "
+                               "unverified: see the extraction warnings for why")
+        return out
+    if not spec_path.is_file():
+        out["warnings"].append(f"{spec_path.name} not found: the fold is unverified against any "
+                               "copy table")
+        return out
+    rows, label = _sa_spec_fold_rows(spec_path.read_text())
+    out["label"] = label
+    if not rows:
+        out["warnings"].append(f"{spec_path.name} has no copy table for the `/` page, or none "
+                               "whose Element column names a headline: the fold is unverified")
+        return out
+    site = {s["key"]: s for s in fold if not s["key"].endswith("target")}
+    # One headline written as two lines in one place and one string in the other is the same
+    # headline, not two findings. Join the split side before comparing.
+    h1_lines = sorted(k for k in site if k.startswith("h1 line"))
+    if "h1" in rows and h1_lines:
+        site = {k: v for k, v in site.items() if not k.startswith("h1 line")} | {
+            "h1": {"value": " ".join(site[k]["value"] for k in h1_lines),
+                   "file": site[h1_lines[0]]["file"], "line": site[h1_lines[0]]["line"]}}
+    spec_lines = sorted(k for k in rows if k.startswith("h1 line"))
+    if "h1" in site and spec_lines:
+        rows = {k: v for k, v in rows.items() if not k.startswith("h1 line")} | {
+            "h1": " ".join(rows[k] for k in spec_lines)}
+    for key in sorted(set(site) | set(rows)):
+        if key not in rows:
+            out["missing"].append(f"{key} ({site[key]['file']}:{site[key]['line']})\n"
+                                  f"      ships: {site[key]['value']}\n"
+                                  f"      {label or 'the copy table'}: no row")
+            continue
+        if key not in site:
+            out["orphan"].append(f"{key}\n      {label or 'the copy table'}: {rows[key]}\n"
+                                 f"      ships: nothing this command could read")
+            continue
+        if _sa_norm(site[key]["value"]) == _sa_norm(rows[key]):
+            continue
+        entry = (f"{key} ({site[key]['file']}:{site[key]['line']})\n"
+                 f"      ships: {site[key]['value']}\n"
+                 f"      {label or 'the copy table'}: {rows[key]}")
+        if _sa_similar(rows[key], site[key]["value"]) >= SA_EDITORIAL_RATIO:
+            out["editorial"].append(entry)
+        else:
+            out["rewritten"].append(entry)
+    return out
+
+
+def _sa_print_fold(report: dict) -> int:
+    """Prints the fold comparison and returns how much of it a `--check` run should fail on."""
+    hard = len(report["rewritten"]) + len(report["missing"]) + len(report["orphan"])
+    total = hard + len(report["editorial"])
+    spec = report["spec"]
+    where = f"{spec} {report['label']}" if report["label"] else spec
+    if report["warnings"]:
+        print("## Fold — unverified\n")
+        for w in report["warnings"]:
+            print(f"  ! {w}")
+        print()
+        return 0
+    if not total:
+        print(f"## Fold (0)\n\n  The headline, subheadline and both asks on `/` are exactly what "
+              f"{where} says\n  they are. This is the only check that reads the copy inside a "
+              f"component.\n")
+        return 0
+    print(f"## Fold ({total}) — what a visitor reads first, against {where}\n")
+    if report["editorial"]:
+        print("  Editorial, a typo's worth. The site is right under `.clinerules/02-website.md` "
+              "rule 1:\n  patch the copy table verbatim.\n")
+        for e in report["editorial"]:
+            print(f"  - {e}")
+        print()
+    if report["rewritten"]:
+        print("  Rewritten. Apply the one test: does the shipped page still make the same claim?\n"
+              "  If yes, the copy table takes these strings as written. If no, a committed "
+              "decision is in\n  play and it is argued in a `strategy` session against "
+              "`strategy.md` section 3's fold\n  constraints, not settled here.\n")
+        for e in report["rewritten"]:
+            print(f"  - {e}")
+        print()
+    if report["missing"]:
+        print("  Shipping with no row. The copy table is the string of record, so a string with "
+              "no row\n  is a string nobody decided: add the row, or change the page.\n")
+        for e in report["missing"]:
+            print(f"  - {e}")
+        print()
+    if report["orphan"]:
+        print("  Specified and not shipping. Either the page dropped it, or it sits in a "
+              "component this\n  command could not follow. Check the page before editing "
+              "either side.\n")
+        for e in report["orphan"]:
+            print(f"  - {e}")
+        print()
+    return hard
+
 def _sa_print_list(title: str, items: list[str], cap: int = 40) -> None:
     print(f"## {title} ({len(items)})\n")
     for i in items[:cap]:
@@ -5466,6 +5780,9 @@ def cmd_site_audit(args, paths: Paths) -> None:
     manifest_path = Path(args.manifest) if args.manifest else out_dir / "site-manifest.json"
 
     cur = _sa_build_manifest(paths.root, site)
+    fold_report = _sa_fold_vs_spec(cur.get("fold") or [],
+                                   paths.out / "brand-kit" / "site-design.md")
+    delta: dict | None = None
 
     if args.inventory or not manifest_path.exists():
         print(f"# Site inventory — {f.company} — {cur['generated']}\n")
@@ -5555,8 +5872,17 @@ def cmd_site_audit(args, paths: Paths) -> None:
             print("\n  A warning means part of the site could not be read mechanically. Treat that "
                   "area as unverified rather than unchanged.\n")
 
-        if args.check and delta["material"]:
-            die(f"{len(delta['material'])} material change(s) not yet reflected in the specifications")
+    fold_unreflected = _sa_print_fold(fold_report)
+
+    if args.check:
+        material = len(delta["material"]) if delta else 0
+        if material or fold_unreflected:
+            parts = []
+            if material:
+                parts.append(f"{material} material change(s)")
+            if fold_unreflected:
+                parts.append(f"{fold_unreflected} fold string(s)")
+            die(" and ".join(parts) + " not yet reflected in the specifications")
 
     if args.write:
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -6948,7 +7274,8 @@ def main() -> None:
     p.add_argument("--inventory", action="store_true",
                    help="print the full extracted inventory as well as the delta")
     p.add_argument("--check", action="store_true",
-                   help="exit 1 if any material change is unreflected in the specifications")
+                   help="exit 1 if any material change, or any fold string beyond a typo's "
+                        "worth, is unreflected in the specifications")
     p.set_defaults(fn=cmd_site_audit)
 
     p = sub.add_parser("design-check",

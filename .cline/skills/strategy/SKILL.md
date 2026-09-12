@@ -4,7 +4,7 @@ description: "Develop or revisit the company's committed market strategy — mar
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Strategy — category, positioning, messaging, website direction
@@ -212,19 +212,41 @@ distils them for copy; it never adds a term of its own. Any cost-of-inaction cla
 follows `desire-mechanism.md`: tagged per `evidence-rules.md`, falsifier recorded, concede-first
 applied, voice and lexicon winning over the frame.
 
+**The message house states claims and constraints. It never states strings.** No H1, no subheadline,
+no button label, no route and no navigation list belongs in §3, or anywhere else in this document.
+Those are renderings, and they live in `site-design.md` §2.4, which `brand-kit` owns and
+`website-builder` builds from. The distinction is not stylistic. A string written here sits at the
+top of the precedence chain, so every later wording change becomes a positioning question by
+construction, and a build session that finds a better line at a real browser width has no legal way
+to record it. What §3 may commit about a rendering is the **constraint** it has to satisfy: the
+category named in the largest type, the grunt test passed, the concession made, no unsourced figure
+above the fold, the separation the fold has to carry. A constraint is checkable against whatever
+string eventually ships, and it survives a rewrite. Write the constraint and let the page find the
+words.
+
 ## Phase 5 — Website direction
 
-The handoff contract to `website-builder`, `content-radar` and `geo-audit`:
+The handoff contract to `website-builder`, `content-radar` and `geo-audit`. This phase decides what
+the public surface has to **do**, and what evidence entitles it to. It does not write the site.
+Routes, slugs, page titles, header and footer items and per-page composition belong to
+`site-design.md`, and naming them here is what produced a reconcile queue full of renamed slugs and
+disagreeing header counts.
 
-- **Information architecture** — the page map, adjusted to what the evidence honestly supports;
-  never force a page the spec can't back.
+- **What the public surface must carry** — which arguments earn a public page at all, adjusted to
+  what the evidence honestly supports, and the gate on each: the proof artifact or the assumption
+  that has to land before that page may be built. Never force a page the spec can't back. Name the
+  argument, not the route.
 - **Priority pages ↔ buyer query map** — take the spec's §4 AI-search query map; per question:
-  asset, owner, exists?. The "no" rows are the build list, in priority order.
-- **GEO/SEO targets** — the queries to win and which page answers each. This is the list
+  which argument answers it, owner, exists?. The "no" rows are the build list, in priority order.
+  The asset column names the **argument**, so a later slug rename never obliges an edit here.
+- **GEO/SEO targets** — the queries to win and which argument answers each. This is the list
   `geo-audit` measures against.
-- **Conversion paths** — per segment, what the site asks the visitor to do; check it matches the
-  sales motion the spec's §8 describes.
-- **Fix-first list** — anything currently live that actively damages trust.
+- **Conversion paths** — per segment, what the site asks the visitor to do, written as the decision
+  rather than the button: whether the ask is a conversation or a self-serve trial, which asks are
+  refused, and why. Check it matches the sales motion the spec's §8 describes. The label on the
+  button is `site-design.md`'s.
+- **Fix-first list** — anything currently live that actively damages trust, named by what it claims
+  rather than by the string it happens to use.
 
 `icp-and-channels.md`'s channel section is the check on this phase: a page map and a query map say
 where the buyer lands, not how they got there. Where the segment already is — which communities,
@@ -235,6 +257,13 @@ channel nobody in the ICP actually uses is a page that will never be read.
 describes what ships, not what §4 previously wished for: run `gtm.py site-audit --site website`
 first and reconcile §4 to the drift it reports. Changing the site instead is a separate decision
 that needs explicit per-item approval and routes through `website-review`.
+
+**And the converse, which is what stops this phase being re-run for nothing.** A shipped page that
+contradicts a **claim** this document committed is a strategy question, and it belongs in a session
+like this one. A shipped page that kept the claim and found better words for it is not. That is the
+render doing the one thing a render can do that a document cannot, and the only document owing an
+edit is `site-design.md`. `website-builder` is told the same rule from its own side, so neither
+skill sends the user to the other over a wording change.
 
 ## Phase 6 — Validation & measurement
 
@@ -319,14 +348,20 @@ last_reviewed: <date>
 ### One-liner
 
 ## 3. Message House
+<!-- Claims and constraints only. No H1, no subhead, no button label, no route: site-design.md §2.4. -->
 ### Roof
+### The bridge (the axis that disqualifies each alternative)
 ### Pillars — proof artifact + proof gap each
 ### Per-persona renders
+### What the fold must do (constraints the hero has to satisfy, never the strings)
 ### Terms we own
 ### What we stopped saying
+### The elevator pitch
 
 ## 4. Website Direction
-### Information architecture
+<!-- Arguments, evidence gates, queries and conversion decisions. Routes, slugs, page titles and
+     navigation items live in site-design.md §1 and §1.1. -->
+### What the public surface must carry (argument, gate, wave)
 ### Priority pages ↔ buyer query map
 ### GEO/SEO targets
 ### Conversion paths

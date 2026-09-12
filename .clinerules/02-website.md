@@ -32,9 +32,20 @@ sentence on the site is already in front of a buyer and already in a model's ind
 
 **3. Inconsistencies get resolved through the skills, never by hand on either side.** Run
 `gtm.py site-audit --site website` to read the drift mechanically, take it through
-`website-builder` Phase 2.5, and settle any positioning question in a `strategy` session where it
-is argued against the evidence and logged. Approved site changes then route through
-`website-review` before they are committed.
+`website-builder` Phase 2.5, and settle a **claim** question in a `strategy` session where it is
+argued against the evidence and logged. Approved site changes then route through `website-review`
+before they are committed.
+
+**A wording question is not a claim question, and treating it as one is how this rule used to
+misfire.** A claim is what the page asserts: the category, the umbrella claim, which pillars, what
+each concedes, the terms we own and refuse, whether the ask is a conversation or a self-serve trial.
+Those belong to `strategy.md` and a site that contradicts one goes to a `strategy` session. The
+words, the routes, the slugs, the navigation and the section order are not claims. They belong to
+`site-design.md`, the site is right about them under rule 1, and the fix is a `site-design.md` edit
+under rule 2's item-by-item approval — not a strategy session, and not a re-run of anything. One
+test: does the shipped page still make the same claim? If yes, nothing strategic is in play.
+`strategy.md` holds no page strings, routes or nav items by design, so there is nothing there for a
+wording change to contradict; a string found in it is drift to be removed, not a decision to obey.
 
 **The primitives are the site's vocabulary, and a new one is a specification decision.**
 `website/components/primitives/` is copied from `.cline/skills/website-builder/primitives/` and

@@ -4,7 +4,7 @@ description: "Build and iterate on the company's marketing website in website/ (
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
-  version: "2.1.0"
+  version: "2.3.0"
 ---
 
 # website-builder
@@ -46,9 +46,16 @@ waived by a brief.
 1. **The live site wins over the specifications** on an iterate run. Someone edited a real page for
    a real reason. Phase 2.5 reconciles the specs to the site, not the other way round.
 2. `strategy.md` wins over `brand-kit.md` on positioning and messaging.
-3. `brand-kit.md` and `site-design.md` win over this document's own defaults on anything they
+3. **The live site wins over `strategy.md` on rendering, and never on a claim.** Rendering is the
+   strings, the routes, the navigation, the section order and the composition: the site is right
+   about all of it, and the document that gets corrected is `site-design.md`. A claim is what the
+   page asserts — the category, the roof, which pillars, what each concedes, the terms we own and
+   refuse, whether the ask is a conversation or a trial. There the strategy is right, and a page
+   contradicting one is not drift to absorb but a decision to reopen, under the bounded clause
+   below. This is the rule whose absence made every hero iteration a positioning question.
+4. `brand-kit.md` and `site-design.md` win over this document's own defaults on anything they
    decide: colour, type, layout, the section list, the motion budget.
-4. This document's defaults fill what the specs leave silent, and every silence filled that way gets
+5. This document's defaults fill what the specs leave silent, and every silence filled that way gets
    reported as a spec gap rather than absorbed.
 
 **Proof points are recorded, never rendered.** Every claim published on the site traces to a
@@ -91,9 +98,12 @@ and reconciles the specifications to it; `design-check` reads whether the build 
 vocabulary the specifications decided. Both are static analysis over the source, both exit non-zero,
 and neither is routed around. Everything else here is TypeScript/Next.js application territory, not
 Python harvest/verify territory. The remaining `gtm.py` touchpoint is the proof
-ledger, gated with `verify --file` (Phase 6). Rendered **copy** is still not mechanically gated:
-`design-check` reads the build's vocabulary, not its prose, so the style greps in
-`references/verification.md` items 9 to 11 remain hand-run. See Phase 6 and Open risk #4 in
+ledger, gated with `verify --file` (Phase 6). Rendered **copy** is gated in one place and nowhere
+else: `site-audit` follows the home route into the component holding its `<h1>` and holds the fold
+(both headline lines, the subheadline, both asks) to `site-design.md` §2.4's copy table. Everything
+below that fold, and every other page, is unread by any gate, so the style greps in
+`references/verification.md` items 9 to 11 remain hand-run and `design-check` still reads the
+build's vocabulary rather than its prose. See Phase 6 and Open risk #4 in
 [references/risks.md](references/risks.md).
 
 **Keystatic is an opt-in layer, and it is a smaller, newer project than most of what this repo
@@ -121,12 +131,20 @@ Parse the `slug:` frontmatter field — the same field every other command in th
 output path on.
 
 Locate `strategy.md` at repo root. **When present, it is the decision of record** for positioning,
-messaging and page priorities: take the positioning statement and message house from its §2–§3 and
-the IA/priority-page build list and fix-first list from its §4, rather than re-deriving them from
-the spec's §6/§4 — the spec remains the market-research and evidence base (ICP segments, competitor
-dossiers, proof points, citations, graded customer evidence) every claim on the site must trace
-back to. When absent, derive from the spec as before and note in Reporting back that no committed
-strategy exists yet.
+messaging and page priorities: take the positioning statement and message house from its §2–§3, and
+from its §4 which arguments have earned a public surface, what evidence gates each one, the query
+map, the GEO targets and the fix-first list — rather than re-deriving them from the spec's §6/§4.
+The spec remains the market-research and evidence base (ICP segments, competitor dossiers, proof
+points, citations, graded customer evidence) every claim on the site must trace back to. When
+absent, derive from the spec as before and note in Reporting back that no committed strategy exists
+yet.
+
+**What `strategy.md` does not hold, and must not be read as holding.** It states claims and the
+constraints a rendering has to satisfy. It does not state strings, routes, slugs, page titles or
+navigation items, and a copy of one found in there is drift rather than a decision. Every string on
+every page comes from `site-design.md`'s copy tables, every route and the nav from its §1 and §1.1.
+Where `strategy.md` §3 names what the fold must do, that is a checklist to hold the shipped hero
+against, not copy to paste into a heading.
 
 **Locate the two specifications: `research/<slug>/brand-kit/brand-kit.md` and
 `research/<slug>/brand-kit/site-design.md`.** What happens when they are missing depends on the
@@ -170,11 +188,20 @@ Check for `website/` at repo root.
   and diff this run's changes against that baseline. **Never regenerate the whole tree on an iterate
   run** — only Phase 3's newly-identified gaps get scaffolded; everything else is left alone.
   Then run the **strategy-drift check**: if `strategy.md` exists, compare its `version`/
-  `last_reviewed` frontmatter and committed decisions against what the live site currently says
-  (hero, pillars, IA, page set). Where the strategy has moved past the site, the drift items —
-  together with `strategy.md` §4's Fix-first list and any §5 measurement findings that demand copy
-  changes — become the highest-priority work of this run, ahead of any new-page scaffolding.
-  Report drift found (or "no drift") in Reporting back.
+  `last_reviewed` frontmatter and committed decisions against what the live site currently
+  **claims**. The compared surface is claims, not renderings: the category and roof, which pillars
+  the site argues and what each concedes, the terms §3 says we own and refuse, the evidence gates
+  §4 put on each argument, and §4's conversion-path decisions. Where the strategy has moved past
+  the site on one of those, the drift items — together with `strategy.md` §4's Fix-first list and
+  any §5 measurement findings that demand copy changes — become the highest-priority work of this
+  run, ahead of any new-page scaffolding. Report drift found (or "no drift") in Reporting back.
+
+  **A different string, route, slug, nav item or section order is not strategy drift.** Per
+  precedence rule 3 the site is right about those and `site-design.md` is the document that gets
+  corrected, which Phase 2.5 already does. Counting a rewritten headline as strategy drift is what
+  used to send the user back to a `strategy` session for a wording change, and it is wrong: the
+  shipped line is the decision on wording. Hold it against `strategy.md` §3's "what the fold must
+  do" constraints instead, and escalate only when it fails one of those.
 
 ### GEO/SEO baseline audit (iterate path)
 
@@ -245,8 +272,13 @@ buckets, and you act on each differently:
 | **Material** | The specifications are now wrong about something structural: a route, a design token, a font, a component, a section list or its order, a site setting, or a spec-quoted string that was genuinely rewritten | Bring each one to the user. Argue whether the site or the spec is right. Usually the site is, and the spec gets updated to match |
 | **Editorial** | A spec-quoted string changed by about a typo's worth (90% or more similar) | Patch the specification verbatim. No debate, no user question, no rewrite of the surrounding sentence |
 | **Cosmetic** | Everything else that got touched | Nothing. The output says "Do not read these files" and it means it |
+| **Fold** | Not a delta at all: the home page's headline, subheadline and asks, read out of the component that renders them and compared against `site-design.md` §2.4. A typo's worth prints as editorial; anything larger prints as a rewrite, and a string shipping with no row, or a row shipping nowhere, prints as its own item | Patch §2.4 for an editorial difference. For a rewrite, apply one test: does the page still make the same claim? If yes, §2.4 takes the shipped strings. If no, a committed decision is in play, and it goes to the bounded reopen clause in Phase 2.5 rather than into a copy table |
 
-A clean run prints six lines and ends. That is the common case and it should stay cheap.
+A clean run prints six lines and a `Fold (0)` line, and ends. That is the common case and it should
+stay cheap. The fold section is the only part of this report that compares the site against a
+specification rather than against its own last baseline: every other bucket answers "what moved",
+which says nothing about whether the document describing it was ever right. That distinction is why
+a hero contradicting three documents passed every gate for a day (`site-design.md` §9, 2026-09-11).
 
 **Handle material items one at a time, and get approval per item.** For each: say what the site now
 does, say what the specification currently claims, and recommend which one is right. A section
@@ -264,6 +296,35 @@ unverified rather than unchanged, and say so in Reporting back. A warning is not
 **When no specifications exist**, skip this phase, say it was skipped and why, and offer
 `brand-kit import <live URL>` to create them. Do not fabricate a specification from the site as a
 side effect of a build run: that is `brand-kit`'s interview, and it needs the user in the room.
+
+### Reopening a strategy decision from this room — bounded, four conditions
+
+Almost everything this phase finds is a rendering, and a rendering is settled here: the site is
+right, `site-design.md` gets corrected, nobody is sent anywhere. Occasionally a page contradicts a
+**claim** `strategy.md` committed, and that cannot be absorbed by patching a copy table. It also
+must not become "go and re-run `strategy`", which is the dead end this skill used to produce.
+`brand-kit` already has the mechanism and this skill takes the same one, for the same reason:
+rendering a decision is the first thing that can show the decision was wrong.
+
+A committed strategy decision may be **reopened** from a build session when its own falsifier has
+fired, or when the render exposes a defect the strategy session could not have seen — a claim that
+cannot be said in the space the page has, a concession that reads as an apology once set in type, a
+term we own that no heading can carry. Reopened, not overruled. Four conditions, all of them:
+
+1. **Say it out loud before the user chooses**, naming which committed decision is in play, which
+   §3 constraint or §4 gate the page fails, and what fired. Not after they have picked.
+2. **The user decides.** This skill argues; it does not carry a strategy decision on its own.
+3. **If the decision changes, write the correction into `strategy.md` and its Decision Log in the
+   same session**, with the falsifier for the replacement. A site quietly holding a position
+   `strategy.md` still contradicts is the exact drift the precedence chain exists to prevent, and
+   writing only the site produces it. `strategy.md` is the one document outside `website/` and the
+   two brand specs this skill may write, and only here, only under these four conditions.
+4. **Anything not corrected in-session becomes a row in `research/<slug>/reconcile.md`**
+   (`.cline/shared/references/reconcile-queue.md`), naming `strategy.md` as the document owing the
+   edit. Not a sentence in the session summary.
+
+The test for which side of the line something sits on is one question: does the shipped page still
+make the same claim? If yes, it is a rendering, and nothing above applies.
 
 ## Phase 3 — Plan the site: IA and content mapping
 
@@ -528,9 +589,9 @@ it before writing `keystatic.config.ts`: the block schemas there are what each
 
 | Source | Artifact | Note |
 |---|---|---|
-| `strategy.md` §2 positioning statement (spec §6 when no strategy yet) | Homepage `Hero` headline/subhead | Full text from the source document, not brand-kit's excerpt |
+| `site-design.md` §2.4 copy table | Homepage `Hero` headline/subhead | Exact strings, verbatim. `strategy.md` §2–§3 is the check, never the source: the hero has to satisfy §3's "what the fold must do" constraints and may not contradict the positioning statement. Never paste §2 prose into an H1 |
 | `strategy.md` §3 message-house pillars (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into the proof ledger, never omitted — never rendered |
-| `strategy.md` §4 priority pages ↔ query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | Prefer real engine-tested `query_text` phrasing where available |
+| `strategy.md` §4 arguments + gates, query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | §4 says which argument earns a page and what evidence gates it; the route and title come from `site-design.md` §1. Do not build a page whose gate has not landed. Prefer real engine-tested `query_text` phrasing where available |
 | §7 comparison matrix | `/compare`, `ComparisonTable` | Row order preserved (losing axis first) |
 | §9 objections | `FAQ` block | Honest answers public; proof-gap text carried into the proof ledger |
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
@@ -664,6 +725,14 @@ eventually makes it worthless:
 5. Re-record the site baseline: `gtm.py site-audit --site website --write`. Do this last, after the
    specifications match, because the baseline means "the specs describe this site" and recording it
    early makes that a lie.
+6. **Open a reconcile row for anything the site taught `strategy.md`.** Steps 1 to 4 cover the two
+   brand documents, and for a wording or route change that is the whole debt — `strategy.md` holds
+   no strings, so it owes nothing. But where this run moved a **claim** and Phase 2.5's reopen
+   clause did not settle it in-session, the edit `strategy.md` owes goes into
+   `research/<slug>/reconcile.md` now, in the same breath as telling the user: logged date, what
+   shipped and where, `strategy.md` as the document owing the edit, what the edit is, status `open`.
+   This skill opened no rows at all before, which is why a build session that improved the argument
+   had nowhere to put the consequence.
 
 ## Phase 8 — Mark changes for review
 
@@ -720,7 +789,9 @@ re-run, the proof-ledger gate, leak greps (proof apparatus, internal framing, st
 metadata/analytics spot-check. Run every item; any failure is baseline debt, fixed before Phase 8.
 
 Two of those items are gates rather than checks, and neither is routed around. **Item 12**,
-`site-audit --check`, holds the specifications to what shipped. **Item 13**, `uv run
+`site-audit --check`, holds the specifications to what shipped, and since 2026-09-12 that includes
+the fold: it exits non-zero when the headline, subheadline or either ask differs from
+`site-design.md` §2.4 by more than a typo, ships with no row there, or has a row and ships nowhere. **Item 13**, `uv run
 .cline/shared/scripts/gtm.py design-check --site website`, holds the build to the vocabulary the
 specifications decided: the contract complete and resolving, no framework default ramp, no arbitrary
 value where a token exists, no repeated container literal, no uncaptioned table, one `<h1>` a page.

@@ -68,10 +68,16 @@ with `strategy.md`, `strategy.md` wins and this one gets corrected.
 
 Named competitors: <list>.
 
-## 1.2 Homepage headline
+## 1.2 Homepage headline: the argument, not the string of record
 
 <!-- Three candidates, then the pick. The test each must survive: could a competitor put their logo
-     on this headline and have it still be true? If yes it is a category description. -->
+     on this headline and have it still be true? If yes it is a category description.
+
+     Where the string itself lives: site-design.md section 2.4, and only there. This section holds
+     why this headline won and what the rejected ones claimed, which is what a reader six months out
+     needs and a copy table cannot carry. Restating the shipped string here makes a second copy that
+     drifts, and the audit reads 2.4. Once the page ships, 2.4 is the string of record and this
+     section is the reasoning behind it. -->
 
 **[SELECT ONE]**
 
@@ -79,7 +85,12 @@ Named competitors: <list>.
 2. <headline> — <same>
 3. <headline> — <same>
 
-Subheadline for the pick: <one or two sentences>.
+**The pick and why it beat the other two:** <one or two sentences. Then the constraints it has to
+keep satisfying, taken from strategy.md section 3: the category named, the grunt test passed, the
+concession made, no unsourced figure. A later rewrite is free to change the words and is held to
+these.>
+
+**String of record:** `site-design.md` section 2.4.
 
 ## 1.3 Messaging pillars
 

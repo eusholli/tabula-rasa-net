@@ -94,3 +94,10 @@ That note is a memory-bank write, so this skill owns the budget check the writin
 from `activeContext.md` into `progress.md` and progress.md's overflow into
 `memory-bank/archive/<date>.md`, and report what rolled in the digest. Report-only posture
 applies here too — rolling entries to the archive moves text, it deletes nothing.
+
+This skill also owns the always-on instruction-file budget `.clinerules/01-project.md`
+states under "Keeping this file small": run `wc -c .clinerules/01-project.md` and report
+the count against its 30,000-byte budget in the digest. Report-only, same as every other
+line item here — an overage is a proposal for a later session to extract the offending
+section to a `.cline/shared/references/<name>.md` file, never an automatic edit by this
+skill.

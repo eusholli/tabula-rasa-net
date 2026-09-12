@@ -2177,8 +2177,9 @@ def cmd_verify(args, paths: Paths) -> None:
     #
     # SLOP_HARD fails the build. Every phrase here is marketing filler in every context a
     # document in this repo could plausibly use it in, so a hit is a defect, not a judgement
-    # call. `.clinerules/01-project.md` has always said `verify` fails on slop vocabulary;
-    # before this it only warned, and the success banner printed "prose style clean" anyway.
+    # call. `.cline/shared/references/verify-rules.md` has always said `verify` fails on slop
+    # vocabulary; before this it only warned, and the success banner printed "prose style clean"
+    # anyway.
     SLOP_HARD = [
         r"(?i)\bleverage synerg", r"(?i)\bbest-in-class\b", r"(?i)\bgame[- ]chang",
         r"(?i)\bparadigm shift\b", r"(?i)\bseamlessly integrat", r"(?i)\bworld-class\b",
@@ -6127,7 +6128,7 @@ def cmd_design_check(args, paths: Paths) -> None:
 # ---------------------------------------------------------------- deep research
 
 
-# Tier D per .clinerules/01-project.md: the SEO market-research mills that
+# Tier D per .cline/shared/references/evidence-rules.md: the SEO market-research mills that
 # fabricate market sizes and "recent developments". A finding pointing at one of
 # these is dropped before it costs a fetch, because there is no version of it we
 # could ever cite. Matched on the registrable tail, so a country subdomain is

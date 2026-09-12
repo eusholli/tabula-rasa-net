@@ -144,37 +144,17 @@ document instead — e.g. a `content-radar` findings file or `content-writer` pi
 
 ## Setting up a new company clone
 
-This repo is the generic template — cloned once per managed company. Its own `.gitignore` keeps
-`company_specification.{md,pdf}`, `research/`, `website/` and `memory-bank/` out of *this* repo's
-history entirely, so the template stays clean and generic forever.
-
-1. `git clone <this-repo-url> <company-slug> && cd <company-slug>`
-2. `git remote rename origin upstream` — this repo is now the upstream source of engine
-   improvements, not the company's own origin.
-3. `git remote add origin <new-per-company-remote>` (if/when a dedicated remote exists for this
-   company).
-4. `cp .gitignore.company .gitignore` (cp, NOT mv — the file stays tracked, so upstream
-   ignore-rule improvements keep merging into it) — switches this clone from "template mode"
-   (ignore all company data) to "instance mode": tracks `company_specification.{md,pdf}` and
-   dated `research/` output, while still ignoring `gtm.py`'s regenerable `research/.cache/` and
-   `research/*/work/` intermediates.
-5. `uv run .cline/shared/scripts/gtm.py init`, fill in the spec, then
-   `git add .gitignore company_specification.md && git commit`.
-
-To pull later engine improvements into an existing company clone: `git fetch upstream && git merge
-upstream/main`. Upstream's history never touches `company_specification.md`/`research/`, so this
-merges cleanly; the two places it can conflict are `.gitignore` (if upstream ever changes the
-universal-junk lines — resolve by keeping the instance-mode ignore list with any new universal
-lines merged in) and `memory-bank/` (both sides update it — keep the instance's version, port any
-template notes by hand).
-
-The entry points (`CLAUDE.md`, `AGENTS.md`) and both symlink registries (`.claude/skills/`,
-`.agents/skills/`) arrive through that same merge, because all four are tracked in the template.
-`CLAUDE.md` and `AGENTS.md` are ignored by nothing. The registries sit under a template
-`.gitignore` rule that ignores `.agents/` and `.claude/` wholesale, and are force-added past it on
-purpose: a tracked file beats the ignore rule. Never untrack any of them to tidy up, and never add
-an ignore rule that would catch them — a clone would silently lose every skill, or land with no
-entry point for two of its three clients.
+This repo is the generic template — cloned once per managed company, its own `.gitignore`
+keeping company data out of the template's history entirely. The clone steps (remote rename,
+`cp .gitignore.company .gitignore`, `gtm.py init`), the upstream-merge flow for pulling later
+engine improvements into an existing clone, and the guardrail on the entry points and symlink
+registries arriving through that same merge are one-time-per-clone concerns and are documented
+in full in `README.md`, the source of truth for the user-facing lifecycle. The one guardrail
+worth restating here because it is easy to violate by accident: `CLAUDE.md`, `AGENTS.md`,
+`.claude/skills/` and `.agents/skills/` are force-added past a template `.gitignore` rule that
+would otherwise catch them. Never untrack any of them to tidy up, and never add an ignore rule
+that would catch them — a clone would silently lose every skill, or land with no entry point
+for two of its three clients.
 
 ### Keeping the entry points in step
 
@@ -215,6 +195,23 @@ the specific commits — NEVER merge or push an instance branch into the templat
 contains company data). The full user-facing lifecycle (setup, both improvement flows, conflict
 resolution, guardrails) is documented in `README.md`.
 
+### Keeping this file small
+
+`01-project.md`, `03-writing.md` and `05-custom-instructions.md` are `@`-imported by `CLAUDE.md`
+into every session regardless of which skill runs, so their combined size is a tax every session
+pays whether or not it needs the content. Content that only one or two skills need, or that is
+detailed/mechanical rather than a map-level pointer, belongs in a
+`.cline/shared/references/<name>.md` file loaded on demand by the skill(s) that need it — never
+inlined here. This file holds the skill map, the two invariants, and the handful of gotchas and
+gate categories every session needs to know exist; it does not hold their full mechanics.
+
+`.clinerules/01-project.md` carries a **30,000-byte budget**, checked with
+`wc -c .clinerules/01-project.md`. `update-check` reports the count in its digest on every run,
+the same report-only posture it already applies to the `memory-bank/` budgets — an overage is
+a finding for a human session to act on, not a blocked commit. A session that adds detailed
+content here as part of a larger change extracts it to a reference file before that change
+lands, rather than leaving the overage for `update-check` to find later.
+
 ## Architecture — the two invariants
 
 Both exist for a reason. Undoing either quietly destroys the point of the tool.
@@ -240,118 +237,15 @@ transcript ingestion.
 ### 2. `verify` is a hard gate, not a lint
 
 It exits non-zero and must not be routed around. Prompting a model to "be rigorous" does not produce
-rigour; a failing check does. It fails the build on:
-
-- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` on
-  the line
-- a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
-  to no Assumption Ledger row
-- a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
-  heading the document does not have. Fires only on a document with numbered `##` headings, which
-  is the spec, `strategy.md` and most external pieces. Cutting a section is the healthiest edit
-  there is and the one that breaks a document from the inside: the sequence gains a hole and every
-  cross-reference to the cut section points at nothing, while every individual line stays well
-  formed, so nothing else here can see it. Cross-document references are written `§N` and are
-  deliberately not matched, so citing the spec's §4 from `strategy.md` stays legal
-- an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
-  such heading, so this can't fire against it — it still applies to anything that does have one)
-- a Risks section left at its `_(not generated)_` scaffold placeholder. Note the narrow shape: the
-  check catches a section nobody filled in, not a section filled in thinly
-- **slop vocabulary**, in two tiers. Nine unambiguous marketing phrases fail the build
-  ("leverage synergies", "best-in-class", "game-changing", "paradigm shift", "seamlessly
-  integrate", "world-class", "revolutionize", "cutting-edge", "in today's fast-paced"). Three more
-  warn rather than fail — unlock, harness, elevate — because each has a real technical sense in a
-  software document (a feature flag unlocks, a test harness is a harness, a severity or a z-index
-  is elevated), and a check that cries wolf is a check writers learn to skip
-- **style violations**: an em dash or gated AI-tell vocabulary (delve, "look no further",
-  "not just … but", "experts agree", "marks a pivotal moment", …) in prose lines. The full
-  system is `.cline/shared/references/writing-style.md`; its rule 9 is vendored from
-  petergyang/no-ai-slop under `.cline/shared/vendor/no-ai-slop/` (pinned; `update-check`
-  watches for upstream drift)
-- a **refused term** from this company's lexicon, and a **warning** on a near-synonym standing in
-  for a term it owns. The register lives in `research/<slug>/brand-kit/brand-kit.json` under
-  `voice.lexicon`, decided in `strategy.md` §3 "Terms we own" and "What we stopped saying" and
-  distilled in `brand-kit.md` §2.3. It is per-company and opt-in by file existence, exactly like
-  `design-check`'s reads: no brand kit, or a `status` that is not `specified`, means none of it
-  runs. A row may carry `scope: external`, which fires only against a document declaring
-  `audience: external`, and an `exempt` list of case-sensitive proper nouns, which exists because
-  a frame we refuse is often also a competitor's product name. Absence is never checked: no
-  warning is ever raised because a document failed to use a term. This is the only vocabulary list
-  here that fails on a hard tier without being universal, and the reason is that the company wrote
-  it against its own category's real copy rather than inheriting it
-- a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
-  it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
-  `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
-  operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, `brand_kit_ref` on
-  `site-design.md`. `verify`
-  resolves each one and compares the pinned date and version against what that file now says. A
-  warning rather than a failure, deliberately: a document left pinned to an older decision is a
-  session's judgment call, and failing here would force every strategy session to touch four
-  documents, which is the coupling the document split exists to prevent. It must simply never be
-  invisible, and for a long time it was: in the instance that found this, both brand
-  specifications sat pinned to a strategy two versions ahead of them, for two days, with every
-  gate green
-- with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
-  refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
-  network is not the document's fault
-
-A document that declares `audience: external` in its frontmatter is one we hand to a buyer, and
-`verify` holds it to a reader's terms instead of ours. The reader cannot see the spec's Source
-Ledger, so `[S26]` resolves to nothing for them. Such a document carries its own `## References`
-table with integer ids, and three checks change:
-
-- a **dangling numbered reference** — `[7]` resolving to no References row — fails exactly as a
-  dangling `[S#]` does, and a reference listed but never cited warns
-- an **internal evidence tag in the published body** fails: `[S#]`, `[A#]`, `[Inferred]` or
-  `[Assumption]` appearing anywhere above the `## Appendix …: not for external distribution`
-  heading. Below that heading the internal form is correct and resolves against the spec's ledger
-  as usual, because the appendix is our record rather than the reader's
-- a **numbered reference satisfies the untagged-statistic rule**, so a statistic still needs a
-  citation on its own physical line and only the form changes. `--links` covers the reference
-  URLs as well as the ledger's
-- three **evidence-presentation rules** cross from `design-check`, which enforces them inside
-  `website/`, stated in Markdown's terms: more than one top-level `#` heading fails; an
-  uncaptioned table and an image with empty alt text warn. They warn rather than fail because no
-  external piece exists yet to calibrate against. The reasoning, and the line between what crosses
-  the medium boundary and what does not, is `.cline/shared/references/design-craft.md` §10
-
-Nothing above changes for a document with no `audience` key, which is every document in the repo
-except a `content-writer` piece written for publication. The gate exists because the prose rule it
-replaced was unenforced: `content-writer` v1.0 shipped a whitepaper carrying internal tags and our
-own proof gaps in the body, and no check could see it.
-
-Both slop tiers, the style gate and the lexicon read **prose only**. Table rows, blockquotes,
-fenced code, any line containing a URL, a leading list marker, `` `inline code` `` spans,
-double-quoted spans (including a quotation that wraps across one line break) and `*emphasized*`
-spans are all stripped before matching, because quoting or naming a banned phrase is not using it:
-a brand kit has to be able to write down the words it bans. Single-quoted spans are deliberately
-not stripped, because an apostrophe is the same character and pairing across "don't" and "isn't"
-would swallow the text between them.
-
-Further retention gates fire **only against the two living documents a session debates with the
-user**, `company_specification.md` and `strategy.md` (a one-off draft under `research/content/`
-has no Review History and no budget to enforce). Against the spec: the document is over its
-6,000-word **prose** budget; `last_reviewed` is more than 120 days old; a live assumption has
-gone more than 180 days without renewal; or a still-cited source was retrieved more than 365
-days ago. Against `strategy.md`: the same 6,000-word prose budget, a Decision Log past 24 rows
-(`gtm.py migrate --apply` archives the overflow to
-`research/<slug>/strategy/decision-log-archive.md`; archive, never delete, because a superseded
-row is the record of what evidence moved a decision). The `derived_from` staleness warning that
-used to live here is gone, replaced by the cross-document pin check above, which reads the same
-field on every document that carries one instead of only on `strategy.md` and only in one
-direction.
-
-The word budget counts **prose only** (`prose_words` in `gtm.py`): tables, fenced code,
-frontmatter, URLs and `[S#]`/`[A#]`/`[Inferred]`/`[Assumption]` tags are excluded. The budget
-exists to keep the *argument* a size a human can debate in one sitting, and a growing ledger or
-log must never force an analysis cut, so structure is bounded by row windows and staleness
-instead (Review History windows at 12 rows). `gtm.py validate` prints the per-section
-prose/table breakdown so an over-budget session trims with the map in hand, and an over-budget
-prose section is resolved by an explicit in-session decision about what leaves for the wiki or
-the archive, never by silent shaving. All retention hits are downgraded from failures to
-warnings while a `retention_grace_until` date in the frontmatter is in the future, which is what
-`gtm.py migrate` sets so a pre-day-1000 document can be brought up to the conventions in stages
-rather than in one blocking session.
+rigour; a failing check does. At a glance, it fails or warns on: an untagged statistic, a dangling
+citation, a hole in a numbered section sequence, an Execution Plan with no kill criteria, an
+unfilled Risks section, slop vocabulary (two tiers, nine hard-fail phrases plus three warn-only),
+style violations (em dashes, gated AI-tell phrases), a refused lexicon term, a stale cross-document
+pin, and (with `--links`) a dead source URL. A document declaring `audience: external` is additionally
+held to a reader's terms (its own numbered References table, no internal evidence tags in the
+published body). The full mechanics of every check — what exactly triggers each one, the
+external-audience rules, the prose-only matching exclusions, and the retention/word-budget gates
+against the spec and `strategy.md` — are `.cline/shared/references/verify-rules.md`.
 
 ## The data flow, and the coupling that will bite you
 
@@ -362,61 +256,19 @@ company_specification.md     ← the living digital twin — permanent, root-lev
 strategy.md                  ← strategy skill: committed category/positioning/messaging/website
         │                      direction — the decision of record for the execution skills below
         ▼
-research/<slug>/work/        ← intermediates (gitignored)
-        facts.json           ← from `validate`
-        discover.json        ← from `discover`
-        harvest-index.json   ← content hashes; `diff` reads this
-        blocked.jsonl        ← every fetch that could not complete; `blocked` reads this
-        spec-health.json     ← from `verify`: word count vs budget, review and assumption
-                               staleness. Read by client-update and by the control panel
-research/content/<date>/     ← content-radar's findings.md (gaps + briefs) + content-writer pieces
-research/content/latest      ← symlink to the newest dated dir
-research/<slug>/brand-kit/brand-kit.md          ← from `brand-kit`: the brand specification
-research/<slug>/brand-kit/site-design.md        ← from `brand-kit`: the site specification
-research/<slug>/brand-kit/brand-kit.json        ← projection of brand-kit.md for machine readers
-research/<slug>/brand-kit/references/<name>.md   ← from `brand-kit reference`: a site we admire and
-                                                  do not own, split into carry across / change /
-                                                  cannot extract. Never a Source Ledger row
-research/<slug>/brand-kit/compositions/<page>-<date>.html  ← from `website-builder` Phase 3: the two
-                                                  greyscale compositions the user chose between
-research/<slug>/website/site-manifest.json      ← `gtm.py site-audit` baseline: "the specs describe this site"
-.cline/skills/website-builder/primitives/       ← the primitive vocabulary, template-owned. Copied
-                                                  into website/components/primitives/ and bound to
-                                                  the company's tokens; re-copied on later runs, so
-                                                  never hand-edited in place
-research/<slug>/geo-audit/citation-report.json  ← from `geo-audit` (optional input below)
-research/<slug>/geo-audit/calibration/<date>/   ← from `geo-audit --calibrate-*`: the manual
-                                                  capture sheet and its scoring. Occasional,
-                                                  outside the trend spine, never merged back
-research/<slug>/website/proof-points.md         ← from `website-builder` (internal — recorded, never rendered)
-research/<slug>/deep-research/<date>/findings.{json,md}  ← from `deep-research`: an external agent's
-                                                  claims, each one re-fetched and quote-checked
-                                                  by us. Manual, key-gated, never auto-dispatched
-research/<slug>/kpi-targets.json                ← shared targets: control-panel seed + `cmo` flags;
-                                                  objective targets set in `cmo` Plan mode
-research/<slug>/cmo/operating-plan.md           ← from `cmo` Plan mode: the one approved marketing
-                                                  operating plan, amended in place, verify-gated
-research/<slug>/cmo/plans/<date>-<name>.md      ← from `cmo` Plan mode: launch and campaign plans,
-                                                  each serving one operating-plan workstream
-research/<slug>/cmo/<date>.md                   ← from `cmo` (dated, verify-gated briefings)
-research/<slug>/cmo/actions.md                  ← from `cmo`: the action ledger, opened by one
-                                                  review and closed by a later one on evidence
-research/<slug>/client-update/<date>.{md,txt}   ← from `client-update`: gated record + the
-                                                  paste-ready client copy rendered from it
-research/<slug>/wiki/signal-report.md           ← from `wiki`: THE output. what the market is
-                                                  saying and whether it changed direction;
-                                                  verify-gated; read by cmo/strategy/company-spec/
-                                                  content-radar
-research/<slug>/wiki/                           ← from `wiki`: Obsidian research vault (raw/
-                                                  sources + maintained pages; wiki/work/ ignored)
-research/<slug>/strategy/interviews/console/    ← written by the control panel's chat, one file per
-                                                  conversation; read by `strategy` Phase 0
-research/<slug>/reconcile.md                    ← cross-document edit debt: one row per edit a
-                                                  document owes because a neighbouring document
-                                                  changed. Opened by the session that deferred it,
-                                                  cleared by the session that owns the document.
-                                                  Never gated by `verify`; doctrine in
-                                                  `.cline/shared/references/reconcile-queue.md`
+research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
+                               harvest-index.json, blocked.jsonl, spec-health.json
+research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
+research/<slug>/brand-kit/   ← brand-kit.md, site-design.md, brand-kit.json, references/, compositions/
+research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
+research/<slug>/website/     ← site-manifest.json, proof-points.md (both internal, never rendered)
+research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
+research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md
+research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
+research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
+                               strategy/company-spec/content-radar
+research/<slug>/reconcile.md ← cross-document edit debt queue (doctrine: reconcile-queue.md)
+research/<slug>/kpi-targets.json  ← shared targets: control-panel seed + `cmo` flags
         │
         ▼
 website/                     ← website-builder: Next.js App Router + Tailwind 4 + shadcn/ui,
@@ -425,6 +277,10 @@ control-panel/               ← status dashboard over the artifacts (Next.js, r
                                projection) plus one read-only strategy chat, whose agent process is
                                the only thing here that calls a model. See 04-control-panel.md
 ```
+
+Each path's full detail (what writes it, what reads it, its exact shape) lives in the
+`SKILL.md` of the skill that owns it — this is the map of where things land, not the
+specification of what's in them.
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
@@ -481,31 +337,12 @@ what separate the work from expensive slop, and an eager writer will skip all of
 
 ## Evidence rules (non-negotiable)
 
-Three tags: `[S#]` sourced · `[Inferred]` reasoned from sourced facts · `[Assumption]` unvalidated,
-with a stated way to validate it cheaply.
-
-Source tiers: **A** primary/vendor · **B** reputable trade press · **C** aggregators (Tracxn,
-getlatka, PitchBook — *estimates*, never fact) · **D** SEO market-research mills (wiseguyreports,
-marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) — **never cite these; they
-fabricate "recent developments" and market sizes.** If a fact appears only in Tier D, it is not a
-fact.
-
-Grade customer evidence: customer-confirmed > independent trade press > vendor first-party > a logo
-on a wall. No top-down TAM — build bottom-up with every input labelled and the arithmetic visible.
-
-**An external research agent proposes; `gtm.py` verifies.** The `deep-research` skill sends a brief
-to a hosted research agent, which returns claims each carrying a URL and a verbatim quote. The
-script then fetches every URL itself, through the same path every other command uses, and checks
-the quote against the text we extracted. Only a finding whose page fetched and whose quote matched
-can become a Source Ledger row, and that row cites the publisher, never the agent. Everything else
-is a lead rather than evidence, and no prose the agent writes is copied into a document. The reason
-is measured rather than assumed: it is accurate about the world and unreliable about its own work,
-so it is used for judgment and never for transport. The evidence is in
-`.cline/shared/references/deep-research.md`.
-
-**When a channel turns up nothing, report the emptiness as a finding.** If `voices` says the
-community signal is empty, say so, tag buyer-language claims `[Assumption]`, and route the effort to
-customer interviews. Never synthesise sentiment from adjacent noise.
+Three tags (`[S#]` sourced, `[Inferred]` reasoned, `[Assumption]` unvalidated), four source
+tiers A-D (never cite Tier D), bottom-up TAM only, and the "silence is data" rule for an empty
+channel — the full rules, non-negotiable and not restated here, are
+`.cline/shared/references/evidence-rules.md`. An external research agent (the `deep-research`
+skill) proposes findings; it never writes a Source Ledger row itself — `gtm.py` re-fetches and
+quote-checks everything first, per `.cline/shared/references/deep-research.md`.
 
 ## Gotchas that have already cost time
 

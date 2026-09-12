@@ -81,8 +81,8 @@ claimed".
 **Tier D never costs a fetch.** `TIER_D_DOMAINS` in `gtm.py` drops the SEO
 market-research mills before the corroboration pass, as does any finding the agent
 self-tags `D`. They appear in the digest as rejected, with the domain, so a rejection is
-visible rather than silent. `.clinerules/01-project.md` holds the tier rules; this list is
-their enforcement, and a newly-met mill goes in the list, not in a skill.
+visible rather than silent. `.cline/shared/references/evidence-rules.md` holds the tier rules;
+this list is their enforcement, and a newly-met mill goes in the list, not in a skill.
 
 **Completeness is checked, not assumed.** `--expect N` exists for the failure above: a
 short return with an empty `not_found` is the exact shape of the 104/104 report, and it

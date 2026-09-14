@@ -143,7 +143,8 @@ decided. Both exit non-zero and neither is routed around.
     Read `--json` output when you want the arbitrary-value histogram rather than the count. A
     failure is fixed at its source: a missing token goes into `globals.css`, a repeated literal
     becomes a primitive, a reach past the vocabulary becomes a specification decision. A floor
-    broken on the user's explicit instruction is fine and belongs in the decision log; one broken
+    broken on the user's explicit instruction is fine and belongs in the session's record under
+    `research/<slug>/brand-kit/interviews/<date>.md`; one broken
     silently is a defect.
 
 14. **What the check cannot see.** `design-check` reads vocabulary, never judgment. Three floors

@@ -5791,8 +5791,9 @@ def cmd_site_audit(args, paths: Paths) -> None:
                 print(f"  ... and {len(delta['intent']) - 40} more")
             print("\n  Not visitor-visible, and not a fact to adopt. A marker naming a component "
                   "belongs\n  in site-design.md as planned-not-built. A marker that contradicts "
-                  "either specification\n  is an audit-log finding: the code records what someone "
-                  "intended at the time, the\n  specification records what was decided since.\n")
+                  "either specification\n  is a finding for research/<slug>/reconcile.md: the code "
+                  "records what someone\n  intended at the time, the specification records what was "
+                  "decided since.\n")
 
         cosmetic = [t for t in delta["touched_files"]]
         if cosmetic and not (delta["material"] or delta["editorial"] or delta["intent"]):

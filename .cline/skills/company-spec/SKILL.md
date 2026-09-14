@@ -4,7 +4,7 @@ description: "Bootstrap or revisit company_specification.md, the living strategi
 compatibility: "Requires uv (Python 3.11+), outbound network access for harvest/discover, and a web search/fetch tool for gap-fill; a search API key is optional."
 metadata:
   author: eusholli
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Company specification maintainer
@@ -22,12 +22,34 @@ not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 **Relationship to the `strategy` skill.** This document is the *evidence twin* — what is true.
 `strategy.md` (owned by the `strategy` skill) is the *decision document* — what the company says
 and does, derived from this evidence. Keep §6's analysis honest and current, but positioning and
-messaging *decisions* are committed there, not here — when a strategy session contradicts §6/§8,
+messaging *decisions* are committed there, not here. When a strategy session contradicts §6 or §8,
 note the divergence and let the strategy skill's reconcile step propose the edit with the user.
 That deferral has a destination: `research/<slug>/reconcile.md`, the cross-document edit queue
 (`.cline/shared/references/reconcile-queue.md`). Rows naming this document are cleared here, in
 Revisit step 2a, and rows this session opens against `strategy.md` or a brand document are
 written here before the session summary.
+
+**How to cite the strategy, which changed shape on 2026-09-14.** `strategy.md` is nine numbered
+sections on the Play Bigger framework: The Disease, The False Cures, The Category, The Cure,
+Positioning, Messaging, The Stakes, Website Direction, and Validation & Measurement. It records
+decisions only, which means it holds no Decision Log, no Open Questions, no falsifiers and no dates
+inside a section: the argument behind a decision lives in
+`research/<slug>/strategy/interviews/<date>.md`, and the rows its retired log carried are frozen in
+`research/<slug>/strategy/decision-log-archive.md`, which nothing reads.
+
+Three rules follow, and they are rules rather than preferences because each one has already cost a
+sweep:
+
+1. **Name a strategy section, never its number.** `§6` in this document means *this* document's
+   section 6, and a numbered strategy reference breaks every time the strategy is renumbered. Write
+   "`strategy.md`'s Messaging section", never "`strategy.md` §3".
+2. **Never cite a strategy Decision Log.** It does not exist. When a row in this document's own
+   `## Decision Log` records a resolution that came from a strategy session, its Evidence cell
+   names the strategy section that now holds the decision and, where one exists, the dated session
+   archive that argued it.
+3. **The section list above is the checkable half.** A reference naming a section that is not on it
+   has drifted, and so has a strategy claim quoted here in the present tense that its section no
+   longer carries.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -105,6 +127,13 @@ Then:
    not cover stays open. Clearing is not automatic assent: a row proposes an edit and this
    session decides, per the one rule above. If a row's edit is what the user actually wants to
    spend the session on, that is a legitimate answer to step 2.
+
+   **Two housekeeping checks belong in this step, and both are cheap.** Read `strategy.md`'s `##`
+   heading list, which costs a line per section rather than the document, and confirm that every
+   `strategy.md` reference in `company_specification.md` names a section on it, that no cell cites
+   a strategy Decision Log or a strategy Open Question, and that no strategy claim quoted here in
+   the present tense has left the section it is attributed to. A reference that fails any of the
+   three is a factual correction, not a debate.
 3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
    changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
 4. Depending on the topic, optionally re-`discover`. For the community read, use the wiki when a
@@ -149,7 +178,8 @@ Then:
    stay separate (day-1000 plan step 7), and a later session should see a question was already
    settled rather than re-asking it. `gtm.py validate`'s health report flags `## Review History`
    once it passes 12 rows; `gtm.py migrate` (when run) archives the older rows, this step doesn't
-   need to do that by hand.
+   need to do that by hand. Rule 2 above applies to every row you move: the Evidence cell names a
+   strategy section or a dated session archive, never a strategy decision log.
 10. **Rot canary** (day-1000 plan step 9, human process, not a gate): if
     `research/<slug>/canary/questions.md` exists and this Revisit's cadence lines up with the last
     canary run (see `.cline/shared/references/rot-canary.md`), run it now, right after this

@@ -262,7 +262,10 @@ strategy.md                  ← strategy skill: committed category/positioning/
 research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
                                harvest-index.json, blocked.jsonl, spec-health.json
 research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
-research/<slug>/brand-kit/   ← brand-kit.md, site-design.md, brand-kit.json, references/, compositions/
+research/<slug>/strategy/    ← interviews/<date>.md, the only narrative record of a decision,
+                               plus decision-log-archive.md, frozen and read by nothing
+research/<slug>/brand-kit/   ← brand-kit.md, site-design.md, brand-kit.json, references/,
+                               compositions/, interviews/<date>.md, and the two frozen archives
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/website/     ← site-manifest.json, proof-points.md (both internal, never rendered)
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us

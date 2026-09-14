@@ -72,7 +72,9 @@ Per-engine API key / model-override env vars:
   anthropic:  ANTHROPIC_API_KEY   (model override: ANTHROPIC_MODEL)
   openai:     OPENAI_API_KEY      (model override: OPENAI_MODEL)
   google:     GOOGLE_API_KEY      (model override: GOOGLE_MODEL)
-  perplexity: PERPLEXITY_API_KEY  (model override: PERPLEXITY_MODEL)
+  perplexity: PERPLEXITY_API_KEY  (model override: PERPLEXITY_MODEL, a provider/model
+                                   id such as "perplexity/sonar" or an Agent API preset
+                                   name such as "low"; default perplexity/sonar)
 Plausible:    PLAUSIBLE_API_KEY   (site override: PLAUSIBLE_SITE_ID, default = target
                                    domain; goal: PLAUSIBLE_GOAL, unset = goal query skipped)
 """
@@ -211,7 +213,7 @@ def endpoint_for(engine: str, api_key: str, model: str) -> tuple[str, dict]:
         return (f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 {"x-goog-api-key": api_key, "Content-Type": "application/json"})
     if engine == "perplexity":
-        return ("https://api.perplexity.ai/v1/sonar",
+        return ("https://api.perplexity.ai/v1/agent",
                 {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
     raise ValueError(f"unknown engine: {engine}")
 
@@ -311,31 +313,103 @@ def parse_google(data: dict) -> ParsedResponse:
     return ParsedResponse(urls, "\n".join(texts))
 
 
+def _perplexity_selector(model: str) -> dict:
+    """The Agent API takes either a `model` id or a `preset` name, and the slash is what
+    tells them apart (`provider/model`, e.g. `perplexity/sonar`). This engine defaults to
+    the pinned id because a preset runs a third-party model underneath: `low`, the
+    documented successor to Sonar Pro, currently runs `openai/gpt-5.6-luna`, so driving
+    this engine by preset would relabel an OpenAI answer with Perplexity's search index
+    behind it as the Perplexity surface and quietly duplicate the openai engine's rows.
+    `PERPLEXITY_MODEL=low` opts into a preset deliberately, and build_perplexity's caller
+    logs the model the response reports, so a preset swap shows up in the log rather than
+    hiding inside the API."""
+    return {"model": model} if "/" in model else {"preset": model}
+
+
+# Sonar always searched and always cited what it used, both implicitly. The Agent API is a
+# general agent API and does neither unless asked: a live call to `perplexity/sonar` with a
+# web_search tool came back with three search_results items and an answer carrying no
+# citation markers at all. Those two properties are exactly what this engine's rows measure,
+# so they are asked for explicitly. With the instruction, a row that returns nothing means
+# "searched, not cited", and the markers map the answer to the results it rested on instead
+# of crediting every result the searches happened to return.
+_PERPLEXITY_INSTRUCTIONS = (
+    "Call the web search tool before answering. Do not rely on your own knowledge when "
+    "search results can answer the question. Cite the results you use: after each sentence "
+    "that rests on them, put the result's id in square brackets, like [1] or [1][2]. Cite "
+    "only results you used, never invent an id, and do not add a references section."
+)
+
+
+def _perplexity_body(model: str, turn_input: str | list[dict], region_iso: str) -> dict:
+    """The one request shape both the sweep and the probes send, so the two cannot drift."""
+    return {
+        **_perplexity_selector(model),
+        "input": turn_input,
+        "instructions": _PERPLEXITY_INSTRUCTIONS,
+        # The web_search tool is what makes this an answer-engine measurement. Only the
+        # location filter is set: search_context_size and max_results stay at the platform
+        # defaults, the same way the Sonar calls these rows replace left them alone, so
+        # citation breadth is unchanged. max_output_tokens caps completion length only,
+        # exactly as max_tokens did.
+        "tools": [{"type": "web_search",
+                   "user_location": {"country": region_iso}}],
+        "max_output_tokens": 800,
+    }
+
+
 def build_perplexity(api_key: str, model: str, q: dict) -> tuple[str, dict, dict]:
     url, headers = endpoint_for("perplexity", api_key, model)
-    body = {
-        "model": model,
-        "messages": [{"role": "user", "content": q["query_text"]}],
-        "web_search_options": {"user_location": {"country": q["region_iso"]}},
-        # Caps completion length only — search_context_size/search_type are left at their
-        # defaults so citation breadth is untouched; the audit just doesn't need a long
-        # answer.
-        "max_tokens": 800,
-    }
-    return url, headers, body
+    return url, headers, _perplexity_body(model, q["query_text"], q["region_iso"])
+
+
+_CITE_MARKER = re.compile(r"\[(?:web:)?(\d+)\]")
 
 
 def parse_perplexity(data: dict) -> ParsedResponse:
-    texts = []
-    for choice in data.get("choices") or []:
-        content = (choice.get("message") or {}).get("content")
-        if content:
-            texts.append(content)
-    citations = data.get("citations")
-    if citations:
-        return ParsedResponse(list(citations), "\n".join(texts))
-    urls = [r["url"] for r in (data.get("search_results") or []) if r.get("url")]
-    return ParsedResponse(urls, "\n".join(texts))
+    """Agent API response. The answer text is the `output_text` parts of the `message`
+    items, and its inline `[n]` / `[web:n]` markers are positional references into the
+    separate `search_results` item, whose `results[]` each carry the `id` a marker names.
+    Same preference order as the Sonar parser this replaces: the cited subset when the
+    markers resolve to it, the whole result set only when they do not (a preset's own
+    system prompt emits `[web:n]`, a plain model asked to cite emits `[n]`, and both are
+    accepted). `fetch_url_results` holds pages the agent opened rather than cited, so it
+    is deliberately not read."""
+    texts: list[str] = []
+    by_id: dict[str, str] = {}
+    all_urls: list[str] = []
+    for item in data.get("output") or []:
+        if item.get("type") == "search_results":
+            for r in item.get("results") or []:
+                url = r.get("url")
+                if not url:
+                    continue
+                all_urls.append(url)
+                if r.get("id") is not None:
+                    by_id[str(r["id"])] = url
+        elif item.get("type") == "message":
+            for part in item.get("content") or []:
+                if part.get("type") == "output_text" and part.get("text"):
+                    texts.append(part["text"])
+    text = "\n".join(texts)
+    cited: list[str] = []
+    for marker in _CITE_MARKER.finditer(text):
+        url = by_id.get(marker.group(1))
+        if url and url not in cited:
+            cited.append(url)
+    return ParsedResponse(cited or all_urls, text)
+
+
+def row_model(engine: str, configured: str, data: dict) -> str:
+    """The model slug the run row logs, which the schema calls "the model slug actually
+    used". Three engines are pinned by the request itself, so what was configured is what
+    ran. Perplexity's Agent API is the exception: a preset's underlying model can change
+    without notice, and the response reports the model it used, so logging that is the
+    only way such a swap becomes visible in an append-only trend log."""
+    if engine != "perplexity":
+        return configured
+    resolved = data.get("model")
+    return str(resolved) if resolved else configured
 
 
 def build_probe_body(engine: str, model: str, region_iso: str,
@@ -369,14 +443,14 @@ def build_probe_body(engine: str, model: str, region_iso: str,
         contents.append({"role": "user", "parts": [{"text": new_turn}]})
         return {"contents": contents, "tools": [{"google_search": {}}]}
     if engine == "perplexity":
-        messages = []
+        # Replayed turns in the Agent API's own item shape (type/role/content), which is
+        # its documented way to carry a conversation, rather than the Sonar message array.
+        turns: list[dict] = []
         for u, a in history:
-            messages.append({"role": "user", "content": u})
-            messages.append({"role": "assistant", "content": a})
-        messages.append({"role": "user", "content": new_turn})
-        return {"model": model, "messages": messages,
-                "web_search_options": {"user_location": {"country": region_iso}},
-                "max_tokens": 800}
+            turns.append({"type": "message", "role": "user", "content": u})
+            turns.append({"type": "message", "role": "assistant", "content": a})
+        turns.append({"type": "message", "role": "user", "content": new_turn})
+        return _perplexity_body(model, turns, region_iso)
     raise ValueError(f"unknown engine: {engine}")
 
 
@@ -395,6 +469,10 @@ class Engine:
 # verify these are still current before relying on them. Each is overridable via its
 # *_MODEL env var without touching this file. Microsoft Copilot has no public API for the
 # consumer product and is deliberately absent from this table — see SKILL.md Phase 3.
+# The perplexity default is a frozen Agent API model id rather than one of Perplexity's
+# presets, because a preset runs a third-party model underneath and this engine measures
+# the Perplexity surface; `GET https://api.perplexity.ai/v1/models` verifies the id still
+# resolves. Re-pointed from Sonar to the Agent API 2026-09-14, Sonar retires 2026-09-27.
 ENGINES: dict[str, Engine] = {
     "anthropic": Engine("anthropic", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
                          "claude-haiku-4-5-20251001", True, build_anthropic, parse_anthropic),
@@ -403,7 +481,7 @@ ENGINES: dict[str, Engine] = {
     "google": Engine("google", "GOOGLE_API_KEY", "GOOGLE_MODEL",
                       "gemini-3.5-flash", False, build_google, parse_google),
     "perplexity": Engine("perplexity", "PERPLEXITY_API_KEY", "PERPLEXITY_MODEL",
-                          "sonar-pro", True, build_perplexity, parse_perplexity),
+                          "perplexity/sonar", True, build_perplexity, parse_perplexity),
 }
 
 
@@ -502,7 +580,7 @@ def run_sweep(client: httpx.Client, active: list[ResolvedEngine], queries: list[
             results.append({
                 "timestamp": now_iso(),
                 "engine": re_.engine.name,
-                "model": re_.model,
+                "model": row_model(re_.engine.name, re_.model, data),
                 "pipeline_stage": q["pipeline_stage"],
                 "region": q["region_label"],
                 "region_localized": re_.engine.supports_region,
@@ -540,6 +618,7 @@ def run_probes(client: httpx.Client, active: list[ResolvedEngine], probes: list[
             history: list[tuple[str, str]] = []
             prev_response_id: str | None = None
             turns_out: list[dict] = []
+            model_used = re_.model
             for turn_q in probe["turns"]:
                 body = build_probe_body(re_.engine.name, re_.model,
                                         probe.get("region_iso", "US"), history, turn_q,
@@ -561,6 +640,7 @@ def run_probes(client: httpx.Client, active: list[ResolvedEngine], probes: list[
                                 "persona": probe.get("persona", ""),
                                 "turn": turn_q, "response": data})
                 brand_hits = find_mentions(parsed.text, brand_aliases)
+                model_used = row_model(re_.engine.name, re_.model, data)
                 turns_out.append({
                     "query": turn_q,
                     "brand_mentioned": bool(brand_hits),
@@ -577,7 +657,7 @@ def run_probes(client: httpx.Client, active: list[ResolvedEngine], probes: list[
             records.append({
                 "timestamp": now_iso(),
                 "engine": re_.engine.name,
-                "model": re_.model,
+                "model": model_used,
                 "persona": probe.get("persona", ""),
                 "region": probe.get("region_label", ""),
                 "region_localized": re_.engine.supports_region,

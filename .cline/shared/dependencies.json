@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_checked": "2026-09-04",
+  "last_checked": "2026-09-14",
   "dependencies": [
     {
       "name": "no-ai-slop",
@@ -25,7 +25,7 @@
     {
       "name": "next",
       "type": "npm",
-      "current": "16.3.0",
+      "current": "16.3.4",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/next/latest and compare version",
       "on_drift": "Report only, never auto-upgrade. Read website/node_modules/next/dist/docs/ and the release notes first; a major line change is its own planned website-builder run."
@@ -53,6 +53,14 @@
       "manifest": "control-panel/package.json",
       "check": "Compare control-panel/package.json against website/package.json: the two Next.js apps are expected to track the same next/react/tailwind line, and a silent split is the drift worth catching. Then GET https://registry.npmjs.org/drizzle-orm/latest and .../better-sqlite3/latest for the two deps only this app has.",
       "on_drift": "Report only. A next/react/tailwind split between the two apps is the finding: .clinerules/04-control-panel.md tells agents to read website/node_modules/next docs for both, which is wrong the moment the versions diverge. better-sqlite3 is native and rebuilds on a Node major change."
+    },
+    {
+      "name": "website npm manifest (remaining packages)",
+      "type": "npm-manifest",
+      "current": "shadcn ^4.21.0, lucide-react ^1.42.0, radix-ui ^1.6.7, class-variance-authority ^0.7.1, clsx ^2.1.1, tailwind-merge ^3.6.0, tw-animate-css ^1.4.0, @tailwindcss/postcss ^4",
+      "manifest": "website/package.json",
+      "check": "The next/react/tailwindcss rows above cover the three that matter; this row covers the rest of website/package.json, which no row watched until 2026-09-14. Every entry is a caret range, so none of them drifts inside its own range by definition: check only whether one has fallen a major line behind its npm latest (GET https://registry.npmjs.org/<package>/latest), which means the site is pinned to a stack the docs have moved past.",
+      "on_drift": "Report only. A major-line bump goes through npm run build && npm run lint plus a visual pass; a component-library major (radix-ui, shadcn, lucide-react) is its own website-builder run, since it can change the primitives the site is built from."
     },
     {
       "name": "@vercel analytics package",
@@ -159,10 +167,10 @@
     {
       "name": "geo-audit provider models",
       "type": "provider-models",
-      "current": "anthropic=claude-haiku-4-5-20251001, openai=gpt-4.1, google=gemini-3.5-flash, perplexity=sonar-pro",
+      "current": "anthropic=claude-haiku-4-5-20251001, openai=gpt-4.1, google=gemini-3.5-flash, perplexity=perplexity/sonar (Agent API; the Sonar-era id sonar-pro retires with Sonar on 2026-09-27)",
       "manifest": ".cline/skills/geo-audit/run_audit.py (ENGINES table)",
-      "pinned_date": "2026-07",
-      "check": "For each provider whose key is set in .env, list the models the API offers and confirm the pinned id still resolves: Anthropic GET https://api.anthropic.com/v1/models, OpenAI GET https://api.openai.com/v1/models, Google GET https://generativelanguage.googleapis.com/v1beta/models. Perplexity publishes no list endpoint - check its model-cards doc page. A provider with no key in .env is 'not installed', not drift.",
+      "pinned_date": "2026-09",
+      "check": "For each provider whose key is set in .env, list the models the API offers and confirm the pinned id still resolves: Anthropic GET https://api.anthropic.com/v1/models, OpenAI GET https://api.openai.com/v1/models, Google GET https://generativelanguage.googleapis.com/v1beta/models, Perplexity GET https://api.perplexity.ai/v1/models with `Authorization: Bearer $PERPLEXITY_API_KEY` (OpenAI List Models format; this endpoint appeared with the Agent API, replacing the earlier 'Perplexity publishes no list endpoint' note). A provider with no key in .env is 'not installed', not drift. Note PERPLEXITY_MODEL may also be set to a preset name, which this check cannot verify, since presets are not model ids.",
       "on_drift": "Report only. A retired or superseded model id makes that engine fail at run time while the others still answer, so the run looks partial rather than broken. On approval, bump the id in run_audit.py's ENGINES table and its dated comment, then re-run geo-audit --plan-only to confirm every keyed engine still resolves. Never change a model id mid-trend without noting it in the citation report, since a model change breaks trend comparability."
     }
   ]

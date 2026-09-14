@@ -127,7 +127,7 @@ refuse outright.
 | Anthropic | `POST api.anthropic.com/v1/messages` | `x-api-key` + `anthropic-version` | `web_search_20250305` tool — agentic, model decides whether to search | ✅ `user_location.country` | `content[].citations[].url` on text blocks |
 | OpenAI | `POST api.openai.com/v1/responses` | `Authorization: Bearer` | `web_search` tool — agentic | ✅ `user_location` on the tool | `output[]` message → `content[]` output_text → `annotations[]` `url_citation` |
 | Google Gemini | `POST generativelanguage.googleapis.com/.../generateContent` | `x-goog-api-key` | `google_search` tool — agentic | ❌ no location parameter exists on this API | `candidates[0].groundingMetadata.groundingChunks[].web.title` (bare domain — see caveat below, **not** `.uri`) |
-| Perplexity (Sonar) | `POST api.perplexity.ai/v1/sonar` | `Authorization: Bearer` | none needed — Sonar always searches, no agentic ambiguity | ✅ `web_search_options.user_location.country` | `citations[]`, else `search_results[].url` |
+| Perplexity (Agent API) | `POST api.perplexity.ai/v1/agent` | `Authorization: Bearer` | `web_search` tool — required, and the request carries instructions demanding it, since the model otherwise answers from its own knowledge | ✅ `user_location.country` on the `web_search` tool | `output[]` `search_results` item → `results[].url`, narrowed to the ids the answer's inline `[n]` / `[web:n]` markers name |
 
 **Gemini-specific trap (confirmed by a live test run, undocumented by Google):**
 `groundingChunks[].web.uri` is an opaque `vertexaisearch.cloud.google.com/grounding-api-redirect/...`
@@ -142,6 +142,22 @@ not something regenerated per run — `run_audit.py` falls back to a built-in cu
 default per engine when unset. Model IDs drift; if results look stale, check the env var is pointing
 at a current model before assuming the citation logic is broken.
 
+`PERPLEXITY_MODEL` takes either shape the Agent API accepts, and the slash is what tells them apart:
+a `provider/model` id (the default, `perplexity/sonar`) or a preset name such as `low`. The default
+is the frozen id on purpose. Perplexity's presets are the better answer for a general application and
+`low` is the documented successor to Sonar Pro, but each preset runs a third-party model underneath
+(`low` currently runs `openai/gpt-5.6-luna`), so a preset here would relabel an OpenAI answer with
+Perplexity's search index behind it as the perplexity row and partly duplicate the openai engine's
+own rows. `GET https://api.perplexity.ai/v1/models` lists the ids the Agent API accepts. Every
+perplexity row logs the model the response reports rather than the configured one, so a preset swap
+underneath shows up in the log instead of hiding inside the API.
+
+This engine moved from `POST /v1/sonar` to the Agent API on 2026-09-14, because Sonar Chat
+Completions and its `sonar-pro` id are retired on 2026-09-27. The rows before and after that date are
+not comparable as one trend line without saying so: the surface is still Perplexity's own model and
+search index, but the request shape, the citation extraction and the answer's own citation style all
+changed in the same step, and the `model` field records which side of the line a row sits on.
+
 **Localization is CRITICAL and must not rely on a local VPN** — every engine's search runs
 server-side, so a client-side VPN has no effect. Three of the four engines localize via a
 `user_location` country parameter (see table); **Google Gemini has no location parameter at all** —
@@ -150,18 +166,32 @@ region. `run_audit.py` tags every output row with `region_localized: true|false`
 lists `region_localization_unsupported` so this gap stays visible rather than silently conflated
 with a true regional miss.
 
-**Caveat to design around:** Anthropic, OpenAI and Gemini's search tools are agentic — the model
-decides autonomously whether a search is needed, so a result with no citations is ambiguous between
-"searched, not cited" and "never searched." Phrase generated queries to naturally invite a live
-lookup (e.g. include "currently" / "right now" / "today") so invocation is reliable, and note the
-ambiguity in the Phase 4 output either way. **Perplexity Sonar has no such ambiguity** — it always
-searches — which makes it the most reliable single signal in the sweep when in doubt.
+**Caveat to design around:** Anthropic, OpenAI, Gemini and now Perplexity's `web_search` tool are
+agentic — the model decides autonomously whether a search is needed, so a result with no citations is
+ambiguous between "searched, not cited" and "never searched." Phrase generated queries to naturally
+invite a live lookup (e.g. include "currently" / "right now" / "today") so invocation is reliable, and
+note the ambiguity in the Phase 4 output either way. The perplexity request narrows this on its own
+side: Sonar always searched, which is why it used to be the most reliable single signal in the sweep,
+and the Agent API does not, so every perplexity call carries instructions requiring the tool call
+before the answer. That is our instruction and not an API guarantee, so a perplexity row that returns
+no citations is still checked against the raw sidecar's `output` array before it is read as a miss:
+no `search_results` item means the model answered from its own knowledge and the row says nothing
+about the index.
+
+**Perplexity-specific trap (confirmed by a live test run, undocumented by Perplexity):** on the
+Agent API, an answer does not cite its sources unless it is asked to. The same call that returned
+three `search_results` blocks returned an answer with no citation markers at all, which left the
+parser nothing to narrow the result set by and quietly turned *cited* into *retrieved*. So the
+request carries an instruction requiring inline `[n]` markers, and the parser reads the cited subset
+those markers name, falling back to the whole result set only when nothing resolves. Ten cited pages
+out of fifteen returned is the difference between the two behaviours on a single query. The old
+Sonar API did both jobs implicitly, which is why nothing in this file had to say so before.
 
 **Probes run as fresh multi-turn conversations**, one per probe × engine, turns in order.
-Anthropic, Gemini and Perplexity take accumulated message history natively; OpenAI's Responses
-API chains server-side via `previous_response_id` (the search tool and region parameters are
-re-sent on every turn). If a turn errors, that probe stops there: a broken conversation state
-makes later turns meaningless, and the partial record is kept with the error noted.
+Anthropic, Gemini and Perplexity take the accumulated history in the request itself, each in its own
+item shape; OpenAI's Responses API chains server-side via `previous_response_id` (the search tool and
+region parameters are re-sent on every turn). If a turn errors, that probe stops there: a broken
+conversation state makes later turns meaningless, and the partial record is kept with the error noted.
 
 **Keep this out of the model's context.** Implement the dispatch loop as a single standalone
 script/program invoked as one subprocess call — not as a sequence of individual per-query tool calls

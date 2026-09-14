@@ -5860,6 +5860,7 @@ DC_REQUIRED_TOKENS = [
     "--spacing-section-compact", "--spacing-section-standard", "--spacing-section-hero",
     "--text-display", "--text-title", "--text-heading", "--text-lede", "--text-body",
     "--text-caption", "--text-eyebrow", "--text-metric",
+    "--font-eyebrow", "--font-metric",
     "--radius-panel", "--radius-control", "--radius-chip",
 ]
 # Every type role, by bare name: the eight in the contract plus the two advised extensions.

@@ -16,8 +16,8 @@ const textRoleClass: Record<TextRole, string> = {
   lede: 'text-lede',
   body: 'text-body',
   caption: 'text-caption',
-  eyebrow: 'text-eyebrow font-mono uppercase',
-  metric: 'text-metric font-mono tabular-nums',
+  eyebrow: 'text-eyebrow font-eyebrow uppercase',
+  metric: 'text-metric font-metric tabular-nums',
 }
 
 const toneClass: Record<InkTone, string> = {

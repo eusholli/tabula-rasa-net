@@ -4,7 +4,7 @@ description: "Own the company's brand and site-design specifications. Use when t
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # brand-kit

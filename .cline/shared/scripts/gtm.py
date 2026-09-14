@@ -1028,14 +1028,15 @@ SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this many PROSE words (tab
                           # staleness instead, so harvesting a new source never forces an
                           # analysis cut. Trim prose into research/<slug>/wiki/ or the
                           # archive, don't just grow.
-STRATEGY_WORD_BUDGET = 6000  # the same prose measure applied to strategy.md, the decision
-                             # document the execution skills read. Its Decision Log table is
-                             # excluded from the count and bounded by the row window below.
-STRATEGY_DECISION_LOG_WINDOW = 24  # past this many rows, `verify` fails strategy.md and
-                                   # `migrate --apply` archives the oldest to
-                                   # research/<slug>/strategy/decision-log-archive.md --
-                                   # archive, never delete: a superseded row (17a reversing
-                                   # 17) is the record of what evidence moved a decision.
+STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, the decision
+                             # document the execution skills read. It WARNS rather than fails
+                             # (the role == "strategy" block in `verify`): the strategy is a
+                             # decision sheet a human reads, so an overage is a readability
+                             # signal, where the spec's is unread evidence. Until 2026-09-14
+                             # this file also carried a Decision Log bounded by a 24-row
+                             # window; the log, its window and `migrate`'s archival step were
+                             # retired with it, and the rows are frozen in
+                             # research/<slug>/strategy/decision-log-archive.md.
 LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cadence
                                   # company-spec's own SKILL.md describes (weekly early on,
                                   # quarterly once the category settles)
@@ -1047,7 +1048,9 @@ MIGRATE_POLICY_VERSION = 3  # bumped whenever `gtm.py migrate` gains a new mecha
                               # applied, so a second `migrate --apply` on an already-current spec
                               # is a no-op -- the idempotency the plan calls for.
                               # v3: strategy.md Decision Log windowing to
-                              # research/<slug>/strategy/decision-log-archive.md.
+                              # research/<slug>/strategy/decision-log-archive.md. That step was
+                              # RETIRED on 2026-09-14 with the log itself, so v3 stays the
+                              # current version: a removed step needs no retro-application.
 RETENTION_GRACE_DAYS = 30  # `migrate` grants this many days of warning-only retention checks
                              # to a spec that would otherwise fail `verify` the moment the
                              # day-1000 gates land on an existing, unreviewed company clone --
@@ -1298,19 +1301,11 @@ def cmd_validate(args, paths: Paths) -> None:
     if strategy_md.exists():
         sdoc = strategy_md.read_text(encoding="utf-8")
         s_prose = prose_words(sdoc)
-        s_log_rows = 0
-        for head, text in split_sections(strip_frontmatter(sdoc)):
-            if "decision log" in head.lower():
-                _, _, s_rows = parse_table(text)
-                s_log_rows = len(data_rows(s_rows))
-                break
-        print(f"strategy prose:      {s_prose} (budget {STRATEGY_WORD_BUDGET})")
-        print(f"strategy log rows:   {s_log_rows} (window {STRATEGY_DECISION_LOG_WINDOW})")
+        mark = " -- over the advisory budget" if s_prose > STRATEGY_WORD_BUDGET else ""
+        print(f"strategy prose:      {s_prose} (advisory budget {STRATEGY_WORD_BUDGET}){mark}")
         strategy_info = {
             "prose_word_count": s_prose,
             "word_budget": STRATEGY_WORD_BUDGET,
-            "decision_log_rows": s_log_rows,
-            "decision_log_window": STRATEGY_DECISION_LOG_WINDOW,
         }
 
     last_reviewed_date = parse_iso_date(f.last_reviewed)
@@ -2335,7 +2330,7 @@ def cmd_verify(args, paths: Paths) -> None:
     # 6. Retention-policy gate (day-1000 plan step 6). Fires on the two living
     #    documents a session debates with the user: the spec (word budget,
     #    last_reviewed, assumption and source staleness) and strategy.md (word
-    #    budget, Decision Log window, derived_from staleness as a warning).
+    #    budget, advisory rather than blocking since 2026-09-14).
     #    A one-off draft under research/content/ has no Review History, no word
     #    budget and no Assumption Ledger of its own to enforce.
     #    The word budget counts PROSE only (prose_words): tables, fenced code,
@@ -2410,26 +2405,20 @@ def cmd_verify(args, paths: Paths) -> None:
                 )
 
     if role == "strategy":
+        # Advisory by design, 2026-09-14. The strategy is a decision sheet the user reads and
+        # debates, not the evidence twin: an overage costs readability, and a gate that blocks
+        # the commit over it pushes a session into shaving prose to pass, which is the failure
+        # the spec's own budget message warns against. The spec's budget stays a failure. The
+        # Decision Log and its 24-row window that used to be checked here were retired in the
+        # same change; the rows are frozen in research/<slug>/strategy/decision-log-archive.md.
         prose_total = prose_words(doc)
         if prose_total > STRATEGY_WORD_BUDGET:
-            retention_hit(
-                f"strategy.md is {prose_total} prose words, over the "
-                f"{STRATEGY_WORD_BUDGET}-word retention budget (tables, URLs and citation "
-                f"tags excluded) -- the strategy skill's Retire step decides aloud what "
-                f"leaves for the wiki or the archive; do not shave silently"
+            warnings.append(
+                f"strategy.md is {prose_total} prose words, over the advisory "
+                f"{STRATEGY_WORD_BUDGET}-word budget (tables, URLs and citation tags "
+                f"excluded) -- decide what leaves rather than shaving silently; "
+                f"`gtm.py validate` prints the per-section breakdown"
             )
-        for head, text in split_sections(strip_frontmatter(doc)):
-            if "decision log" in head.lower():
-                _, _, log_rows = parse_table(text)
-                log_rows = data_rows(log_rows)
-                if len(log_rows) > STRATEGY_DECISION_LOG_WINDOW:
-                    retention_hit(
-                        f"strategy.md Decision Log has {len(log_rows)} rows, over the "
-                        f"{STRATEGY_DECISION_LOG_WINDOW}-row window -- `gtm.py migrate "
-                        f"--apply` archives the oldest to research/<slug>/strategy/"
-                        f"decision-log-archive.md (archive, never delete)"
-                    )
-                break
     # 6b. Cross-document freshness (generalises the strategy-only derived_from check
     #     this replaced). Four frontmatter fields pin a document to the one it was
     #     derived from, and until now nothing opened them: in the instance this check
@@ -2532,7 +2521,6 @@ DEFAULT_KPI_TARGETS: dict = {
         {"key": "spec.stale_ledger_rows", "label": "Spec stale cited sources", "target": 0, "direction": "lte"},
         {"key": "spec.assumptions_due_renewal", "label": "Assumptions due renewal", "target": 0, "direction": "lte"},
         {"key": "strategy.word_count", "label": "Strategy prose word count", "target": STRATEGY_WORD_BUDGET, "direction": "lte"},
-        {"key": "strategy.decision_log_rows", "label": "Strategy Decision Log rows", "target": STRATEGY_DECISION_LOG_WINDOW, "direction": "lte"},
         {
             "key": "spec.review_history_rows",
             "label": "Review History rows",
@@ -2635,49 +2623,6 @@ def cmd_migrate(args, paths: Paths) -> None:
             with archive_path.open("a", encoding="utf-8") as fh:
                 fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
         break
-
-    # 1b. Archive strategy.md Decision Log rows beyond the window (same policy as
-    #     Review History above: archive, never delete; a superseded row is the
-    #     record of what evidence moved a decision). Window overflow is
-    #     bookkeeping, so migrate may do it mechanically; RETIRING a row's
-    #     content stays a strategy-session decision.
-    strategy_md = paths.root / "strategy.md"
-    if strategy_md.exists():
-        sdoc = strategy_md.read_text(encoding="utf-8")
-        for head, text in split_sections(strip_frontmatter(sdoc)):
-            if "decision log" not in head.lower():
-                continue
-            header, sep, rows = parse_table(text)
-            data = data_rows(rows)
-            if len(data) <= STRATEGY_DECISION_LOG_WINDOW or not header:
-                break
-            old_table = "\n".join([header, sep, *rows])
-            if old_table not in sdoc:
-                actions.append(
-                    "SKIPPED strategy.md Decision Log archival: the table is not one "
-                    "contiguous block, so it cannot be rewritten safely. Remove any blank "
-                    "or non-table line inside it and re-run."
-                )
-                break
-            archived = data[: len(data) - STRATEGY_DECISION_LOG_WINDOW]
-            kept = data[len(data) - STRATEGY_DECISION_LOG_WINDOW :]
-            archive_path = paths.out / "strategy" / "decision-log-archive.md"
-            actions.append(
-                f"archive {len(archived)} strategy.md Decision Log row(s) -> "
-                f"{archive_path.relative_to(paths.root)} (keep newest "
-                f"{STRATEGY_DECISION_LOG_WINDOW})"
-            )
-            if not dry:
-                pointer = (
-                    f"| -- | migrate | {today()} | archived {len(archived)} older row(s) "
-                    f"-> {archive_path.relative_to(paths.root)} | |"
-                )
-                new_table = "\n".join([header, sep, *kept, pointer])
-                strategy_md.write_text(sdoc.replace(old_table, new_table, 1), encoding="utf-8")
-                archive_path.parent.mkdir(parents=True, exist_ok=True)
-                with archive_path.open("a", encoding="utf-8") as fh:
-                    fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
-            break
 
     if already_current:
         # Only windowing could have produced actions above; the one-time steps
@@ -5741,7 +5686,7 @@ def _sa_print_fold(report: dict) -> int:
         print("  Rewritten. Apply the one test: does the shipped page still make the same claim?\n"
               "  If yes, the copy table takes these strings as written. If no, a committed "
               "decision is in\n  play and it is argued in a `strategy` session against "
-              "`strategy.md` section 3's fold\n  constraints, not settled here.\n")
+          "the constraints in\n  `strategy.md`'s Messaging section,\n  not settled here.\n")
         for e in report["rewritten"]:
             print(f"  - {e}")
         print()

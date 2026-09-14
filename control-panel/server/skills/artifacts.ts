@@ -144,8 +144,6 @@ interface SpecHealthJson {
   strategy?: {
     prose_word_count: number;
     word_budget: number;
-    decision_log_rows: number;
-    decision_log_window: number;
   } | null;
 }
 
@@ -180,7 +178,6 @@ export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean 
   if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
   if (h.strategy) {
     put("strategy.word_count", h.strategy.prose_word_count, "words");
-    put("strategy.decision_log_rows", h.strategy.decision_log_rows, "count");
   }
 
   return { keys, skipped: false };

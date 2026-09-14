@@ -98,7 +98,7 @@ citation form and the file's whole shape:
   founder or the team is internal, carries no `audience` key, and keeps inline `[S#]` tags. If the
   answer is not obvious, ask. Getting this wrong is the failure named at the top of this file.
 - Which pillar does the piece serve, and which persona hears it?
-- Which buyer query does it answer (spec §4, or `strategy.md` §4 GEO/SEO targets)?
+- Which buyer query does it answer (spec §4, or the GEO/SEO targets in `strategy.md`'s Website Direction)?
 - What answers that query today? Read the rows whose `query_text` matches it in
   `research/<slug>/geo-audit/citation-report.json` (their `extracted_urls` and `answer_excerpt`
   cost nothing to read), then run one web search for the query. Name the format that wins (a
@@ -108,7 +108,8 @@ citation form and the file's whole shape:
 - What is the one claim or decision the piece moves the reader toward?
 - Five-sentence scaffold (`desire-mechanism.md`) before the outline is approved: painful reality,
   desired future, cost of staying, mechanism, proof. The cost-of-staying sentence carries its
-  tag and falsifier now, not at draft time.
+  tag now, not at draft time, and the session that writes it says what evidence would retire it,
+  since `strategy.md` no longer records a falsifier per decision.
 - What does the reader do differently after reading it, without buying anything from us? An
   external piece that gives the reader nothing they can run themselves is an advertisement.
 - Can the evidence honestly support the piece at all? Never force a piece the evidence cannot back;
@@ -146,7 +147,7 @@ a piece that wins on every axis gets laughed out of the room.
 
 ## Phase 4 — Draft
 
-Draft in the company voice per `writing-style.md`: `strategy.md` §3 decides what we say,
+Draft in the company voice per `writing-style.md`: `strategy.md`'s Messaging section decides what we say,
 `brand-kit.json`'s voice descriptors decide how it sounds, its `voice.lexicon` decides which words,
 the craft rules decide how clean the prose is. Load `desire-mechanism.md` for the draft: grunt test
 on the title and summary, mechanism block per section (never the promise alone), concede-first on
@@ -188,7 +189,7 @@ Every external piece ends with one, headed so nobody can miss it:
 ```
 
 Its first line instructs the reader to cut it before the piece ships. It holds the reference-number
-to ledger-ID mapping, the proof position, the proof gaps in a table, the falsifiers and kill
+to ledger-ID mapping, the proof position, the proof gaps in a table, the kill
 criteria, and what was cut or softened for lack of evidence. Internal tags are correct here and
 resolve against the spec's ledger as usual.
 
@@ -264,7 +265,7 @@ status: draft               # draft | review | shipped
 version: 1
 persona: <ICP segment>
 pillar: <message-house pillar it serves>
-target_query: <buyer query from §4 or strategy.md §4>
+target_query: <buyer query from §4 or from strategy.md's Website Direction>
 derived_from: company_specification.md @ <spec last_reviewed>
 internal_record: <slug>.proof.md
 ---
@@ -290,7 +291,7 @@ internal_record: <slug>.proof.md
 
 **Cut this section before the paper leaves the building.**
 
-...mapping, proof position, proof gaps, falsifiers, what was cut...
+...mapping, proof position, proof gaps, kill criteria, what was cut...
 ```
 
 ## Phase 6 — Handoff

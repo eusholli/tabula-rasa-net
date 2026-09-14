@@ -77,7 +77,7 @@ narrate the absence. If the company's positioning genuinely calls for showing an
 publicly (radical-honesty branding), that must be a decision made in `strategy.md` and named
 explicitly as such — check for one before authoring caveat prose, never author it as a local,
 undocumented judgment call in Phase 6. Running in Public is this site's one deliberate exception,
-by strategy.md §4's own design ("our proof substitute until design partners exist") — that page's
+by the design recorded in strategy.md's Website Direction ("our proof substitute until design partners exist") — that page's
 entire premise is showing unfinished internal state, so it does not trigger this rule; a caveat
 sentence dropped into an unrelated page (Engagement, a solutions page, anywhere else) does.
 
@@ -90,7 +90,7 @@ text, never in a small uppercase annotation strip.
 
 **All rendered copy follows `.cline/shared/references/writing-style.md`.** Site copy is public
 prose: Orwell base rules, no em-dash splices, no AI-tell vocabulary, written in the company
-voice (`strategy.md` §3 decides what we say, brand-kit `voice.descriptors` decides how it
+voice (`strategy.md`'s Messaging section decides what we say, brand-kit `voice.descriptors` decides how it
 sounds, its `voice.lexicon` decides which words). Load the reference before drafting any copy in Phase 6.
 
 **Two `gtm.py` gates run against the site, and nothing else does.** `site-audit` reads what moved
@@ -143,7 +143,7 @@ yet.
 constraints a rendering has to satisfy. It does not state strings, routes, slugs, page titles or
 navigation items, and a copy of one found in there is drift rather than a decision. Every string on
 every page comes from `site-design.md`'s copy tables, every route and the nav from its §1 and §1.1.
-Where `strategy.md` §3 names what the fold must do, that is a checklist to hold the shipped hero
+Where `strategy.md`'s Messaging section names what the fold must do, that is a checklist to hold the shipped hero
 against, not copy to paste into a heading.
 
 **Locate the two specifications: `research/<slug>/brand-kit/brand-kit.md` and
@@ -192,7 +192,7 @@ Check for `website/` at repo root.
   **claims**. The compared surface is claims, not renderings: the category and roof, which pillars
   the site argues and what each concedes, the terms §3 says we own and refuse, the evidence gates
   §4 put on each argument, and §4's conversion-path decisions. Where the strategy has moved past
-  the site on one of those, the drift items — together with `strategy.md` §4's Fix-first list and
+  the site on one of those, the drift items — together with the Fix-first list in `strategy.md`'s Website Direction and
   any §5 measurement findings that demand copy changes — become the highest-priority work of this
   run, ahead of any new-page scaffolding. Report drift found (or "no drift") in Reporting back.
 
@@ -200,8 +200,8 @@ Check for `website/` at repo root.
   precedence rule 3 the site is right about those and `site-design.md` is the document that gets
   corrected, which Phase 2.5 already does. Counting a rewritten headline as strategy drift is what
   used to send the user back to a `strategy` session for a wording change, and it is wrong: the
-  shipped line is the decision on wording. Hold it against `strategy.md` §3's "what the fold must
-  do" constraints instead, and escalate only when it fails one of those.
+  shipped line is the decision on wording. Hold it against the "what the fold must
+  do" constraints in `strategy.md`'s Messaging section instead, and escalate only when it fails one of those.
 
 ### GEO/SEO baseline audit (iterate path)
 
@@ -297,31 +297,25 @@ unverified rather than unchanged, and say so in Reporting back. A warning is not
 `brand-kit import <live URL>` to create them. Do not fabricate a specification from the site as a
 side effect of a build run: that is `brand-kit`'s interview, and it needs the user in the room.
 
-### Reopening a strategy decision from this room — bounded, four conditions
+### A claim contradiction: a reconcile row, not a rewrite here
 
 Almost everything this phase finds is a rendering, and a rendering is settled here: the site is
 right, `site-design.md` gets corrected, nobody is sent anywhere. Occasionally a page contradicts a
-**claim** `strategy.md` committed, and that cannot be absorbed by patching a copy table. It also
-must not become "go and re-run `strategy`", which is the dead end this skill used to produce.
-`brand-kit` already has the mechanism and this skill takes the same one, for the same reason:
-rendering a decision is the first thing that can show the decision was wrong.
+**claim** `strategy.md` committed, and that cannot be absorbed by patching a copy table.
 
-A committed strategy decision may be **reopened** from a build session when its own falsifier has
-fired, or when the render exposes a defect the strategy session could not have seen — a claim that
-cannot be said in the space the page has, a concession that reads as an apology once set in type, a
-term we own that no heading can carry. Reopened, not overruled. Four conditions, all of them:
+Until 2026-09-14 this skill could reopen a committed strategy decision from the build room. That
+mechanism is gone, and it went for the reason the brand kit's twin went: a build session has no
+authority to change what the company claims, and a reopen clause is that authority wearing a
+procedure. What happens instead:
 
-1. **Say it out loud before the user chooses**, naming which committed decision is in play, which
-   §3 constraint or §4 gate the page fails, and what fired. Not after they have picked.
-2. **The user decides.** This skill argues; it does not carry a strategy decision on its own.
-3. **If the decision changes, write the correction into `strategy.md` and its Decision Log in the
-   same session**, with the falsifier for the replacement. A site quietly holding a position
-   `strategy.md` still contradicts is the exact drift the precedence chain exists to prevent, and
-   writing only the site produces it. `strategy.md` is the one document outside `website/` and the
-   two brand specs this skill may write, and only here, only under these four conditions.
-4. **Anything not corrected in-session becomes a row in `research/<slug>/reconcile.md`**
-   (`.cline/shared/references/reconcile-queue.md`), naming `strategy.md` as the document owing the
-   edit. Not a sentence in the session summary.
+1. **Leave the page as it is.** Do not rewrite it to match a claim the strategy may be about to
+   change, and do not soften it either.
+2. **Write a row in `research/<slug>/reconcile.md`**, naming `strategy.md` as the document owing the
+   edit: the page, the claim it contradicts, and what the contradiction is
+   (`.cline/shared/references/reconcile-queue.md`). Not a sentence in the session summary.
+3. **Say it out loud in Reporting back**, so the user knows one page is waiting and why.
+4. **Name a `strategy` session as the next step** if the page is on the critical path. The user
+   decides whether the claim or the page is wrong, in a room that has authority over the claim.
 
 The test for which side of the line something sits on is one question: does the shipped page still
 make the same claim? If yes, it is a rendering, and nothing above applies.
@@ -339,7 +333,8 @@ Without `site-design.md`, build a concrete page/block plan from the mapping tabl
 "Spec/brand-kit → website mapping" below,
 plus brand-kit's voice descriptors and `voice.lexicon` (the company voice layer, required for
 drafting per `writing-style.md`; never stored fields).
-Cross-reference §4's "Exists? No" rows (or `strategy.md` §4's priority-page ↔ query-map list,
+Cross-reference the spec's §4 "Exists? No" rows (or the priority-page ↔ query-map list in
+`strategy.md`'s Website Direction,
 which supersedes when present) and any `citation_success:false` geo-audit misses into a concrete
 list of pages/`AnswerSnippetBlock`s to create.
 
@@ -348,7 +343,7 @@ list of pages/`AnswerSnippetBlock`s to create.
 restructures, four questions and one rejection:
 
 1. Who opens this page, in what moment, to decide what. Sourced from `company_specification.md` §3
-   and `strategy.md` §4, so it costs the user nothing to answer.
+   and `strategy.md`'s Website Direction, so it costs the user nothing to answer.
 2. The strongest answer this company can support, in one sentence.
 3. The evidence that earns it. The artifact, not the adjective.
 4. The caveat that changes it: who should conclude something else, and why.
@@ -589,9 +584,9 @@ it before writing `keystatic.config.ts`: the block schemas there are what each
 
 | Source | Artifact | Note |
 |---|---|---|
-| `site-design.md` §2.4 copy table | Homepage `Hero` headline/subhead | Exact strings, verbatim. `strategy.md` §2–§3 is the check, never the source: the hero has to satisfy §3's "what the fold must do" constraints and may not contradict the positioning statement. Never paste §2 prose into an H1 |
-| `strategy.md` §3 message-house pillars (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into the proof ledger, never omitted — never rendered |
-| `strategy.md` §4 arguments + gates, query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | §4 says which argument earns a page and what evidence gates it; the route and title come from `site-design.md` §1. Do not build a page whose gate has not landed. Prefer real engine-tested `query_text` phrasing where available |
+| `site-design.md` §2.4 copy table | Homepage `Hero` headline/subhead | Exact strings, verbatim. `strategy.md`'s Positioning and Messaging sections are the check, never the source: the hero has to satisfy Messaging's "what the fold must do" constraints and may not contradict the positioning statement. Never paste Positioning prose into an H1 |
+| The message-house pillars in `strategy.md`'s Messaging section (spec §6 pillars when no strategy yet) | `Pillars` block | Proof-gaps carried into the proof ledger, never omitted — never rendered |
+| `strategy.md`'s Website Direction: arguments + gates, query map **and Fix-first list** (spec §4 "Exists? No" rows when no strategy yet) + geo-audit misses | New pages + `AnswerSnippetBlock` seeds; fix-first repairs ahead of new builds | Website Direction says which argument earns a page and what evidence gates it; the route and title come from `site-design.md` §1. Do not build a page whose gate has not landed. Prefer real engine-tested `query_text` phrasing where available |
 | §7 comparison matrix | `/compare`, `ComparisonTable` | Row order preserved (losing axis first) |
 | §9 objections | `FAQ` block | Honest answers public; proof-gap text carried into the proof ledger |
 | §3 Anti-ICP / decline script | **Not** a public page | Sales-conversation language — fold the qualifying truth into segment-page copy + one FAQ entry instead |
@@ -642,7 +637,7 @@ it stays in the agent's own authoring rather than a script.
 **Then write the proof ledger: `research/<slug>/website/proof-points.md`.** Every claim the site
 publishes maps to a row: page/section → the claim → the proof point or artifact behind it →
 `[S#]` source or `[Inferred]`/`[Assumption]` tag → evidence tier → status (**backed** or **gap**,
-with the fix named for each gap). Proof-gap/caveat language from `strategy.md` §3's pillars and
+with the fix named for each gap). Proof-gap/caveat language from the pillars in `strategy.md`'s Messaging section and
 the spec's §6/§9 is carried into this ledger, never quietly dropped — and never rendered on the
 site. Citations resolve against `company_specification.md`'s Source Ledger (the standard
 fallback), so append any new source there before citing it. Refresh the ledger in place every

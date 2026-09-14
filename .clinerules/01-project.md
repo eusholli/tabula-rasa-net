@@ -16,9 +16,11 @@ output lands.
 
 - **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
   debated with the user session over session and never regenerated from scratch.
-- **`strategy`** turns the spec's evidence into `strategy.md` — the committed market strategy
-  (category, positioning, message house, website direction) that `cmo` plans against and
-  `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against.
+- **`strategy`** turns the spec's evidence into `strategy.md`, nine decision sections built on the
+  Play Bigger category framework (the disease, the false cures, the category, the cure, positioning,
+  messaging, the stakes, website direction, validation) that `cmo` plans against and
+  `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
+  decisions only, never their history; a later session re-opens only what the user names.
 - **`content-radar`** sweeps press, earned media and competitor and own-site changes against
   the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
   each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts

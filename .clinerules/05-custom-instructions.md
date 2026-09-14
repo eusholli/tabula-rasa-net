@@ -109,8 +109,9 @@ the entry points (`AGENTS.md`, `CLAUDE.md`), `README.md`, `model-selection.md`,
 
 **Company scope — never read the memory bank.** A session that runs the skills against this
 company: `company_specification.md`, `strategy.md`, `research/`, `website/`. Company
-continuity lives in the artifacts — the spec's Review History, strategy.md's Decision Log,
-the dated research outputs and the wiki — so a company session loses nothing by skipping
+continuity lives in the artifacts — the spec's Review History, strategy.md's decision sections and
+its dated interview archive, the dated research outputs and the wiki — so a company session loses
+nothing by skipping
 the bank, and the bank stays engine memory. Corollary: company sessions do not log to the
 bank; their state is their artifacts.
 
@@ -125,7 +126,7 @@ The bank is read whole in every engine session, so it is size-budgeted like the 
   decisions, next steps. It is never appended to. Entries that close move to `progress.md`.
 - `progress.md` is the rolling log of completed work. When it overflows, the oldest
   entries roll to `memory-bank/archive/<date>.md` — archive, never delete, the same
-  doctrine as strategy.md's Decision Log.
+  doctrine as the spec's Review History windowing.
 - Budgets: any core file ≤ 8,000 bytes; the six core files total ≤ 30,000 bytes;
   `archive/` is exempt. Check with `wc -c memory-bank/*.md` at the end of every update.
 - An engine session that opens an over-budget file trims it as part of that session's

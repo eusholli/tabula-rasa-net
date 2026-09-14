@@ -13,8 +13,8 @@ In order. Sections with nothing in them are dropped, never padded.
    If nothing happened, that is the sentence.
 3. **Why it matters:** — one or two sentences on the consequence for the client's decisions. Not a
    restatement of the lede.
-4. **What changed since `<date>`:** — three to five bullets, one idea each. Status changes and
-   Decision Log resolutions first; renewals after; unchanged counts as a single closing line.
+4. **What changed since `<date>`:** — three to five bullets, one idea each. Assumption Ledger status
+   changes and the spec's Decision Log resolutions first; renewals after; unchanged counts as a single closing line.
    A market shift from the signal report earns a bullet here only when it moves one of these
    rows, and the bullet leads with the row, not with the market. "Buyers now expect X, which
    contradicts what we assumed about Y" is a bullet; "the category is talking about X" is a

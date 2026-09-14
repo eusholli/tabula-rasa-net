@@ -51,7 +51,7 @@ with `strategy.md`, `strategy.md` wins and this one gets corrected.
 
 # 1. Positioning and messaging
 
-<!-- Distilled from strategy.md §3, never invented here. If you find yourself writing a position
+<!-- Distilled from strategy.md's Messaging section, never invented here. If you find yourself writing a position
      the strategy does not hold, stop: either the strategy is wrong and gets argued in a strategy
      session, or this section is. -->
 
@@ -86,7 +86,7 @@ Named competitors: <list>.
 3. <headline> — <same>
 
 **The pick and why it beat the other two:** <one or two sentences. Then the constraints it has to
-keep satisfying, taken from strategy.md section 3: the category named, the grunt test passed, the
+keep satisfying, taken from strategy.md's Messaging section: the category named, the grunt test passed, the
 concession made, no unsourced figure. A later rewrite is free to change the words and is held to
 these.>
 
@@ -134,8 +134,8 @@ optional. This section adds what is specific to this company.
      eight named roles; before this table, language was the only axis with nothing behind the
      prose. -->
 
-**The owned terms are carried down from `strategy.md` §3 "Terms we own", never invented here.** A
-term is a positioning decision, argued against evidence in a `strategy` session and logged there.
+**The owned terms are carried down from `strategy.md`'s Messaging section "Terms we own", never invented here.** A
+term is a positioning decision, argued against evidence in a `strategy` session and recorded there.
 If a term seems to be missing, the fix is a strategy session, not a row added here. Copy the term,
 the meaning and the variants verbatim; this section adds only the last column, which is about copy
 rather than position.
@@ -144,8 +144,9 @@ rather than position.
 |---|---|---|---|
 | <the canonical string, exactly as it should appear> | <one sentence> | <the near-synonyms that must not stand in for it> | <the page, the section, the first-viewport claim> |
 
-**Refused terms**, likewise carried down from `strategy.md` §3 "What we stopped saying", filtered to
-the rows that are terms rather than claims:
+**Refused terms are decided here.** Until 2026-09-14 they were carried down from the strategy's
+"What we stopped saying" table; the strategy now records only what we say, so the retired vocabulary
+belongs to this document, filtered to the rows that are terms rather than claims:
 
 | Refused | Why | Say instead | Scope | Exempt |
 |---|---|---|---|---|

@@ -62,11 +62,11 @@ section below answers to it, and a section that does not answer to it gets cut.>
      pages: an excellent home page beats six mediocre ones, and every page added is a page that
      goes stale.
 
-     This table is the only place a route or a slug is written down. strategy.md section 4 decides
+     This table is the only place a route or a slug is written down. strategy.md's Website Direction decides
      which arguments earn a public surface and what evidence gates each one; it names arguments, not
      routes, so renaming a slug here never obliges an edit there. If a route appears in strategy.md,
-     that is drift to remove in a strategy session. Every row should trace to an argument section 4
-     admitted, and a row that traces to nothing is a page nobody decided to build. -->
+     that is drift to remove in a strategy session. Every row should trace to an argument the Website
+     Direction section admitted, and a row that traces to nothing is a page nobody decided to build. -->
 
 **Not building, and why:** <the pages a company like this usually has and this one is refusing.
 Name them. A blog nobody will write is worse than no blog.>
@@ -90,7 +90,7 @@ Name them. A blog nobody will write is worse than no blog.>
      question. design-craft.md 1 and 3 have the method; four lines are enough. -->
 
 **Who opens this, in what moment, to decide what:** <one sentence, from the spec's §3 and
-`strategy.md` §4.>
+`strategy.md`'s Website Direction.>
 **The strongest answer we can support:** <one sentence.>
 **The evidence that earns it:** <the artifact, not the adjective.>
 **The caveat that changes it:** <who should conclude something else, and why.>
@@ -147,11 +147,11 @@ labelled for a numbered section, or for a figure, are left to a human reader. Be
 every other page nothing is gated, which is the reason this table is written with that much care.
 
 This table is the string of record. Nothing else in the repo holds these strings: brand-kit.md
-section 1.2 argues the headline and points here, and strategy.md holds no copy. What strategy.md
-section 3 does hold is what the fold must do: the category named, the grunt test passed, the
+section 1.2 argues the headline and points here, and strategy.md holds no copy. What strategy.md's
+Messaging section does hold is what the fold must do: the category named, the grunt test passed, the
 concession made, no unsourced figure. Every string below is free to change so long as it still
 satisfies that. A rewrite that breaks one of those constraints is the one case that goes back to a
-strategy session.>
+strategy session, and it goes back as a reconcile row rather than an edit made here.>
 
 | Element | String |
 |---|---|

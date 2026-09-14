@@ -61,10 +61,10 @@ review's findings feed the next round of sensing and debate. The triggers:
 | Trigger | What runs, in order |
 |---|---|
 | Weekly, while the category is young | `wiki` sweep and a fresh signal report; `update-check`; a `company-spec` revisit of one debated section |
-| The signal report argues the market changed direction | `company-spec` adopts or declines its ledger proposals; `strategy` if a decision's falsifier fired; then `cmo` Plan mode if the plan's pin went stale |
+| The signal report argues the market changed direction | `company-spec` adopts or declines its ledger proposals; `strategy` if a test's kill criterion has been met or the report contradicts a committed decision; then `cmo` Plan mode if the plan's pin went stale |
 | `gtm.py diff` shows competitor pages changed | `company-spec` §7 touch-up; `strategy` if an assumption broke; `content-radar` turns the change into gaps and briefs; `content-writer` takes the brief the plan ranks first |
 | A harvest or sweep reports pages it could not fetch | `gtm.py blocked` shows the queue grouped by host. Incumbents that refuse every scraper are expected and get sourced from trade press; say so in the document rather than leaving the gap silent |
-| `strategy.md` revised | `cmo` Plan mode, because the plan's `derived_from` pin is now stale; then the execution skills run the amended plan. If §4 query targets changed, geo-audit's spine changes too and trend continuity restarts |
+| `strategy.md` revised | `cmo` Plan mode, because the plan's `derived_from` pin is now stale; then the execution skills run the amended plan. If the GEO/SEO targets in Website Direction changed, geo-audit's spine changes too and trend continuity restarts |
 | An amendment trigger in the operating plan fires | `cmo` Plan mode, on your agreement |
 | New site ships or a redesign lands | `geo-audit` to measure citation movement. The brand documents stay current through `website-builder`'s own reconciliation, so no `brand-kit` re-run is needed unless the brand itself changed |
 | Someone edited the site by hand | nothing: the next `website-builder` run reads the drift with `gtm.py site-audit` and reconciles the documents to it |

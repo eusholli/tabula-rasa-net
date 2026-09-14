@@ -98,7 +98,7 @@ decided. Both exit non-zero and neither is routed around.
    rendered pages for gap-admission phrasing: "we have no", "we do not yet have", "not yet",
    "still being set", "still validating", "we are validating", "will not publish until",
    "coming soon", "check back", "0 customers"/"zero customers". A hit is a leak *unless* the
-   page is Running in Public (strategy.md §4's one named exception — the whole page's premise
+   page is Running in Public (the one named exception in strategy.md's Website Direction — the whole page's premise
    is showing unfinished internal state). Anywhere else, the fix is to delete the section, not
    to keep the sentence and only restyle it — a well-designed callout box still renders the
    forbidden claim, it just renders it more prominently.

@@ -24,7 +24,8 @@ The deferral is also where the system leaked. Until this file existed, "repairin
 is a `company-spec` session's job" was a sentence in a chat log that died when the
 session ended. Nothing carried it forward, nothing counted it, and nobody could ask how
 much of it was outstanding. Every other kind of state in this repo lives in an
-artifact: decisions in the Decision Log, beliefs in the Assumption Ledger, research in
+artifact: decisions in `strategy.md`'s sections and the spec's Decision Log, beliefs in the
+Assumption Ledger, research in
 the wiki, drift in `site-design.md`'s audit log. Cross-document edit debt was the one
 kind still kept in conversation.
 
@@ -105,4 +106,5 @@ prioritisation exercise. Five or six open rows is a signal that a `company-spec`
 `strategy` session is overdue.
 
 Not a place for decisions. A row records that an edit is owed and what it is. Why the
-decision was taken belongs in the Decision Log of whichever document took it.
+decision was taken belongs in the Decision Log of whichever document took it, or, for
+`strategy.md`, in the dated session archive that recorded the debate.

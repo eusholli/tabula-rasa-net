@@ -48,8 +48,8 @@ company-overview fact, a friction point), pull it explicitly: `gtm.py spec --sec
 the findings, not a reason to widen the read every session.
 
 If `strategy.md` exists at repo root, read it first: it is the committed category POV,
-positioning and message house every gap is judged against. Judge gaps against its §1 category
-decision and §3 message house, and treat its §4 GEO/SEO targets as the query list that matters.
+positioning and message house every gap is judged against. Judge gaps against its Category and
+Messaging sections, and treat the GEO/SEO targets in Website Direction as the query list that matters.
 The spec remains the evidence base for citations and proof. If it doesn't exist yet, say in the
 findings that gaps were judged against the spec's uncommitted §6 derivation.
 

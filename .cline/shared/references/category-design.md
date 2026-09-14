@@ -132,7 +132,7 @@ present it, then challenge the user's reaction — never arrive with a blank for
   different, why the difference produces the result, what the customer must do.
 - What artifact proves each pillar today? Which pillar is running on a proof gap?
 - Grunt test (`desire-mechanism.md`) on the roof and each pillar headline. A cost-of-inaction
-  claim needs its tag, its falsifier, and its voice check.
+  claim needs its tag, its kill criterion where it is a test, and its voice check.
 - How does each pillar render for the economic buyer, the technical buyer, and the justifying
   champion?
 - What do we stop saying, starting today — and where is the old claim still published?
@@ -157,8 +157,11 @@ This is what separates the interview from a questionnaire.
    survive a friendly argument, it won't survive a buyer.
 3. **The concede-first rule.** Every pillar, every frame choice, names where the alternative
    genuinely wins. A strategy that concedes nothing convinces no one.
-4. **The falsifier.** Every committed decision records "what would change our mind" — the evidence
-   that would kill it. A decision nothing could falsify is a preference, not a strategy.
+4. **The kill criterion.** Every test the strategy commits states the result that would stop it, and
+   every decision that rests on a test says so. A decision nothing could stop is a preference, not a
+   strategy. Since 2026-09-14 the criterion lives in the strategy document's Validation section and
+   the reasoning behind it lives in the session archive, rather than a falsifier being recorded per
+   decision.
 5. **The proof-gap audit.** For every claim in the draft: what artifact backs it? The gaps get
    written down as gaps — shipping the claim without the artifact is a decision the user makes
    with eyes open, not one the assistant sneaks through.

@@ -80,7 +80,7 @@ Combine the four extracted dimensions into natural-language questions, e.g.:
 Fold in any verbatim spec-authored queries found in Phase 1 alongside the synthesized ones.
 
 Tag every query with its role via an optional `"kind"` field. The **trend spine** is the fixed set
-of verbatim tracked queries (strategy.md §4 GEO/SEO targets plus the spec's own tracked-metric
+of verbatim tracked queries (the GEO/SEO targets in strategy.md's Website Direction plus the spec's own tracked-metric
 questions) that runs identically every sweep and is the only legitimate basis for trend claims.
 The **exploration set** (the synthesized persona × stage × region matrix) may rotate freely.
 Entries without `"kind"` default to `"exploration"`. This split exists because single-run citation

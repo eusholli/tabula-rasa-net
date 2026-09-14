@@ -1,6 +1,6 @@
 ---
 name: client-update
-description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Use when the user asks for a client report, an executive summary, a status update for the client, an assumptions update, or to see the last report that went out. Built from the spec's Assumption Ledger, the Decision Log rows since the last report, the website work shipped, and the wiki's signal report, so a belief the market has contradicted is flagged contested, not renewed. Writes a verify-gated dated record plus a paste-ready plain-text email copy under research/<slug>/client-update/. Takes free-text instructions for one run, reads a past report back in chat, and rebuilds today's in place. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
+description: "Write a client-facing executive summary of where the engagement's assumptions stand and what changed since the last one, in Axios Smart Brevity form. Use when the user asks for a client report, an executive summary, a status update for the client, an assumptions update, or to see the last report that went out. Built from the spec's Assumption Ledger, the spec's Decision Log rows since the last report, the website work shipped, and the wiki's signal report, so a belief the market has contradicted is flagged contested, not renewed. Writes a verify-gated dated record plus a paste-ready plain-text email copy under research/<slug>/client-update/. Takes free-text instructions for one run, reads a past report back in chat, and rebuilds today's in place. DO NOT USE FOR: internal next-actions briefings and priority debates (cmo), maintaining the assumptions themselves (company-spec), reviewing or committing pending changes (content-review), or writing a publication-ready content piece (content-writer)."
 compatibility: "Requires uv (Python 3.11+) and git. Reads local repo artifacts only — no network or API keys needed."
 metadata:
   author: eusholli
@@ -173,6 +173,11 @@ something" evidence the report has.
 
 For the appendix, collect `strategy.md`'s bare `[Assumption]` lines and mark each one `[new]` if it
 appears in the `git diff` for the window.
+
+`strategy.md` keeps no decision log since 2026-09-14, so a change to it reaches this report one of
+two ways: the `git diff` above, when a committed decision moved and a client should hear it from
+you rather than from the site, or the Assumption Ledger, when the decision rests on a belief the
+report already tracks. Never reconstruct a strategy decision from memory of a session.
 
 ## Phase 3 — Draft and debate
 

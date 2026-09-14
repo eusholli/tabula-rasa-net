@@ -2,14 +2,14 @@ import { db, schema } from "./client";
 import { readTargetsFile } from "../state/targetsFile";
 
 // Mirrors gtm.py's day-1000 retention-gate constants (SPEC_WORD_BUDGET,
-// STRATEGY_WORD_BUDGET, STRATEGY_DECISION_LOG_WINDOW, LAST_REVIEWED_STALE_DAYS,
-// REVIEW_HISTORY_WINDOW) so a fresh template's seeded targets match the
-// thresholds the gate itself enforces. kpi-targets.json overrides these once
-// one exists. Word budgets count prose only (tables, URLs, citation tags
-// excluded), matching gtm.py's prose_words.
+// STRATEGY_WORD_BUDGET, LAST_REVIEWED_STALE_DAYS, REVIEW_HISTORY_WINDOW) so a
+// fresh template's seeded targets match the thresholds the gate itself enforces.
+// kpi-targets.json overrides these once one exists. Word budgets count prose
+// only (tables, URLs, citation tags excluded), matching gtm.py's prose_words.
+// STRATEGY_WORD_BUDGET is advisory in `verify` since 2026-09-14 (a warning, not a
+// failure) and the strategy Decision Log target was retired with the log itself.
 const SPEC_WORD_BUDGET = 6000;
-const STRATEGY_WORD_BUDGET = 6000;
-const STRATEGY_DECISION_LOG_WINDOW = 24;
+const STRATEGY_WORD_BUDGET = 4000;
 const LAST_REVIEWED_STALE_DAYS = 120;
 const REVIEW_HISTORY_WINDOW = 12;
 
@@ -28,7 +28,6 @@ const FALLBACK_TARGETS: { key: string; label: string; target: number; direction:
   { key: "spec.stale_ledger_rows", label: "Spec stale cited sources", target: 0, direction: "lte" },
   { key: "spec.assumptions_due_renewal", label: "Assumptions due renewal", target: 0, direction: "lte" },
   { key: "strategy.word_count", label: "Strategy prose word count", target: STRATEGY_WORD_BUDGET, direction: "lte" },
-  { key: "strategy.decision_log_rows", label: "Strategy Decision Log rows", target: STRATEGY_DECISION_LOG_WINDOW, direction: "lte" },
   {
     key: "spec.review_history_rows",
     label: "Review History rows",

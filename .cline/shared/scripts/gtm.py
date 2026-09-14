@@ -6224,6 +6224,13 @@ def _dc_run(site: Path, arbitrary_budget: int,
                 animated.setdefault(rel, m.group(0))
             for m in DC_TOKEN_USE_RE.finditer(raw):
                 name = m.group(1)
+                # ring-offset-<n> and outline-offset-<n> put a modifier between the utility and its
+                # value, the way a directional suffix does. The name to resolve is what follows it:
+                # a length, which no token answers to, or a colour, which --color-<name> does.
+                # Reading "offset-2" as the name reports a stock Tailwind utility as a token that
+                # resolves to nothing.
+                if name.startswith("offset-"):
+                    name = name[len("offset-"):]
                 if name in DC_TEXT_KEYWORDS or name.split("-")[0] in DC_DEFAULT_RAMPS:
                     continue
                 if name in DC_UTILITY_KEYWORDS:

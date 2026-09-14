@@ -4,7 +4,7 @@ description: "Build and iterate on the company's marketing website in website/ (
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # website-builder

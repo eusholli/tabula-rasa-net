@@ -16,8 +16,8 @@ export interface StatProps {
 export function Stat({ label, value, detail, className }: StatProps) {
   return (
     <div className={cn('flex flex-col gap-within', className)}>
-      <dt className="text-eyebrow text-ink-muted font-mono uppercase">{label}</dt>
-      <dd className="text-metric text-ink-primary font-mono tabular-nums">{value}</dd>
+      <dt className="text-eyebrow text-ink-muted font-mono uppercase tracking-label">{label}</dt>
+      <dd className="text-metric text-ink-primary font-metric tabular-nums">{value}</dd>
       <dd className="text-caption text-ink-muted">{detail}</dd>
     </div>
   )

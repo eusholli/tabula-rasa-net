@@ -475,8 +475,14 @@ Keep this company's own colour names. The contract is an alias layer over them, 
 | `--radius-panel` | |
 | `--radius-control` | |
 | `--radius-chip` | |
+| `--font-eyebrow` | |
+| `--font-metric` | |
 
-The type roles are already a contract in §4.2 and are not repeated here.
+The type roles are already a contract in §4.2 and are not repeated here. The two role-family tokens
+are, because a family is not derivable from a size: every brand states which family renders its
+eyebrow and its metric, and `var(--font-sans)` or `var(--font-display)` is the normal answer rather
+than an evasion. Before these existed the primitives decided both, so a brand whose eyebrow is its
+display face had no way to say so.
 
 **Advised, and each one either filled or explicitly declined:** `--color-surface-contrast-raised`,
 `--color-action-secondary-ink`, `--color-action-on-contrast`, `--color-data-1` and siblings,

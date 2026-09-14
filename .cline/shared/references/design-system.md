@@ -160,6 +160,15 @@ Families use Tailwind's own `--font-*` namespace: `--font-sans`, `--font-mono`, 
 `--font-display` where the design has a third. Two families is the floor from `v0-method.md` §6; a
 third is a brand-kit decision.
 
+Two role-family tokens sit in the same namespace, because two roles carry a family that is a
+decision rather than an inherited default: `--font-eyebrow` and `--font-metric`, which the `Text`
+primitive and the `Stat` value read. A brand whose eyebrow is its display face and whose metric is
+its body face states that in two lines; a brand whose metric is monospace, or whose eyebrow is,
+states that instead. `var(--font-sans)` is the normal answer for a brand with one family, and both
+tokens are required, on the same grounds as the size roles they qualify: a blank row is a decision
+not taken, and this one used to be taken by the primitives on the brand's behalf while the
+specification said something else.
+
 ## 1.9 Radius and elevation
 
 `--radius-panel` · `--radius-control` · `--radius-chip` · `--radius-flush` (usually `0`)
@@ -247,6 +256,10 @@ The alias map, and then the contract layer it produces:
   --text-display--font-weight: 600;
   --text-display--letter-spacing: -0.03em;
   /* title, heading, lede, body, caption, eyebrow, metric follow */
+
+  /* Both role families are the body face here, so both lines say so. */
+  --font-eyebrow: var(--font-sans);
+  --font-metric: var(--font-sans);
 
   --radius-panel: 12px;
   --radius-control: 8px;
@@ -403,7 +416,9 @@ an `h2` at heading size and the alternative is a heading level chosen for its lo
 ```
 
 `role` defaults from `level` where it is not given. `tone="inherit"` is how type inside a contrast
-Section picks up the on-contrast ink.
+Section picks up the on-contrast ink. The `eyebrow` and `metric` roles take their family from
+`--font-eyebrow` and `--font-metric` rather than from the primitive, so a brand decides it and the
+component does not.
 
 Both components add `text-balance` (headings) and `text-pretty` (text), which change where lines
 break. That is the right default for new work and it is why an existing site cannot adopt these two

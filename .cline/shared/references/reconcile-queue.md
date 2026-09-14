@@ -26,7 +26,9 @@ session ended. Nothing carried it forward, nothing counted it, and nobody could 
 much of it was outstanding. Every other kind of state in this repo lives in an
 artifact: decisions in `strategy.md`'s sections and the spec's Decision Log, beliefs in the
 Assumption Ledger, research in
-the wiki, drift in `site-design.md`'s audit log. Cross-document edit debt was the one
+the wiki, the argument behind a decision in the dated session archives under
+`research/<slug>/strategy/interviews/` and `research/<slug>/brand-kit/interviews/`, drift in
+`site-design.md`. Cross-document edit debt was the one
 kind still kept in conversation.
 
 `research/<slug>/reconcile.md` is where it goes instead.
@@ -106,5 +108,7 @@ prioritisation exercise. Five or six open rows is a signal that a `company-spec`
 `strategy` session is overdue.
 
 Not a place for decisions. A row records that an edit is owed and what it is. Why the
-decision was taken belongs in the Decision Log of whichever document took it, or, for
-`strategy.md`, in the dated session archive that recorded the debate.
+decision was taken belongs in the Decision Log of whichever document took it, or,
+since 2026-09-14, in the dated session archive that argued it:
+`research/<slug>/strategy/interviews/<date>.md` for a claim, and
+`research/<slug>/brand-kit/interviews/<date>.md` for how it sounds, looks or lands on a page.

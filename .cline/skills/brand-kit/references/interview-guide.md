@@ -19,10 +19,11 @@ which is the one failure mode that makes the whole exercise worthless.
 ## The rules of the room
 
 **The user decides. You argue first.** Every recommendation gets one real challenge before it is
-accepted. Once the user has heard the argument and chosen, the choice is settled and goes in the
-decision log, including when it goes against you. Record it as: what was recommended, what was
-chosen, and the reason given. A log full of "recommended X, chose X" means the interview was too
-soft.
+accepted. Once the user has heard the argument and chosen, the choice is settled and goes in this
+session's record, including when it goes against you. Write it to
+`research/<slug>/brand-kit/interviews/<date>.md` as the interview runs: what was recommended, what
+was chosen, and the reason given. A record full of "recommended X, chose X" means the interview was
+too soft.
 
 **Pre-fill everything you can.** Never ask a question the repo answers. Read
 `company_specification.md`, `strategy.md`, the `research/<slug>/wiki/` interest lens if it exists,
@@ -156,7 +157,7 @@ Feeds brand kit §4.
    height, weight, letter spacing and where it is used, and each carries its contract token name,
    because a scale written as prose is a scale somebody has to transcribe by hand later and does
    not. Body line height between 1.4 and 1.6. State the base size and the ratio. A ninth role is a
-   decision, logged in §8, not a convenience. **On an import** the extracted sizes are
+   decision taken in this room, not a convenience. **On an import** the extracted sizes are
    observations, not a scale: count the distinct values, and more than eight means the build
    fragmented a ramp or never had one. Map every observed value onto one of the eight roles and
    name the values that get dropped. Ratifying the observed list is not a decision.
@@ -326,7 +327,7 @@ the cost of each option, never a silently invented answer.
    `research/<slug>/reconcile.md`: logged date, what changed and where, the document owing the
    edit, what the edit is, status `open`. Clear or decline the rows Phase 0 read in, with dates.
 
-7. Show the user the decision log and the open-decisions list first, before the full documents.
-   Those two lists are where the disagreements live, and they are what the user actually needs to
-   check. Report the divergence check with them: which committed decisions were reopened, what
-   changed in `strategy.md` as a result, and which reconcile rows are open.
+7. Show the user this session's interview record and the open-decisions list first, before the full
+   documents. Those two are where the disagreements live, and they are what the user actually needs
+   to check. Report the divergence check with them: which committed claims the room found it could
+   not render, which pins were re-pinned, and which reconcile rows are open.

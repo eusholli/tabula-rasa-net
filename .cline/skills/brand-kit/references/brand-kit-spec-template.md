@@ -501,15 +501,13 @@ public use.
 
 ---
 
-# 8. Decision log
+# 8. Open decisions
 
-<!-- One row per argued decision, including the ones where the recommendation lost. A log with no
-     losses means the interview was too soft. -->
-
-| Date | Decision | Recommended | Chosen | Reason |
-|---|---|---|---|---|
-
-## Open decisions
+<!-- What is still undecided, with the cost of each option. This document holds decisions and open
+     decisions and nothing else: the values are in the sections above, and the argument that produced
+     them is in research/<slug>/brand-kit/interviews/<date>.md, one file per session, written as the
+     interview runs. A decision already taken is never repeated here: it lives in the section that
+     carries its value. -->
 
 | ID | Question | Recommendation | Cost of each option | Blocking? |
 |---|---|---|---|---|
@@ -542,13 +540,13 @@ with an invention.>
 
 ---
 
-# 10. Change log
+# 10. Owed upstream
 
-## v0.1 (<date>)
+<!-- Work these specifications need from the engine rather than from the company: a defect in a
+     template or a primitive, a check with a known false positive, anything that needs a session in
+     the template repository. Open work, which is why it stays in the document. Resolved history does
+     not belong here and does not belong in this document at all. One home for two documents: an item
+     both specifications owe sits in one of them, and the other points at it. -->
 
-<What this version decided.>
-
-### What did not change
-
-<On later versions, the list that matters most: it tells a reader which parts of the build are
-still valid.>
+Nothing is owed from this document. The engine defects these two specifications raised are in
+`site-design.md` §9, with their proposed fixes.

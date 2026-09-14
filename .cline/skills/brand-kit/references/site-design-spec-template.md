@@ -228,8 +228,8 @@ What goes here is the delta, and only the delta:
 ## 5.4 Planned, not built
 
 <!-- Where an import's intent markers land. One row per marker that names a component nobody has
-     built yet. A marker whose decision was later reversed does not belong here: it is an audit log
-     finding, because leaving it here reads it back in as a requirement. -->
+     built yet. A marker whose decision was later reversed does not belong here: it is a finding for
+     `research/<slug>/reconcile.md`, because leaving it here reads it back in as a requirement. -->
 
 | Component | Marker location | Decision |
 |---|---|---|
@@ -322,16 +322,24 @@ owns the gap, and it owns it on one side.
 
 ---
 
-# 9. Audit log
+# 9. Open decisions
 
-<!-- Written by website-builder's reconciliation pass, not by hand. The site wins over this
-     document: an entry records what the site did and what this document then said about it. -->
+<!-- Written by hand, never by a build. This document holds decisions and open decisions and nothing
+     else. What a build finds has two live destinations, and neither is a log section: a
+     contradiction with a committed claim is a row in research/<slug>/reconcile.md, and drift between
+     this document and the shipped site is reconciled here in the build session that found it. Every
+     resolved audit finding and the whole version-by-version history live in site-design-archive.md
+     beside this file, frozen and unmaintained. -->
 
-| Date | Priority | Finding | Resolution |
-|---|---|---|---|
+| ID | Question | Recommendation | Cost of each option | Blocking? |
+|---|---|---|---|---|
 
-## Change log
+## Owed upstream
 
-### v0.1 (<date>)
+<!-- Work these specifications need from the engine rather than from the company: a defect in a
+     primitive, a check with a known false positive, anything that needs a session in the template
+     repository. Open work, which is why it stays in the document. One home for two documents: an
+     item both specifications owe sits in one of them, and the other points at it. -->
 
-<What this version decided.>
+| Raised | The template defect | Proposed fix |
+|---|---|---|

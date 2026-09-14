@@ -4,7 +4,7 @@ description: "Own the company's brand and site-design specifications. Use when t
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
-  version: "2.0.1"
+  version: "2.1.0"
 ---
 
 # brand-kit
@@ -25,6 +25,16 @@ sounds and it is load-bearing: a string in two documents gets revised in one of 
 sits at the top of the precedence chain. If an interview in this room finds page copy sitting in
 `strategy.md`, that is drift to be removed in a `strategy` session, not a decision to distil. The
 reasoning is `.cline/shared/references/reconcile-queue.md` and `.clinerules/02-website.md` rule 3.
+
+**What the two documents hold, and what they do not.** Decisions and open decisions, and nothing
+else. A value lives in the section that carries it. A question nobody has answered yet lives in §8 of
+`brand-kit.md` or §9 of `site-design.md` with the cost of each option, and work owed to the engine
+lives in the owed-upstream table in the same place. The argument behind a decision never lives in
+either document: each session writes its own record to
+`research/<slug>/brand-kit/interviews/<date>.md`, which is where what was recommended, what was
+chosen and why is kept, and it is the only place the interview's adversarialism is visible. The
+record up to 2026-09-14 is frozen verbatim in `decision-log-archive.md` and
+`site-design-archive.md` beside the specifications: unmaintained, and read by nothing.
 
 `website-builder` reads both and builds what they say. v0's own guidance is that a generated design
 brief must be followed rather than reinterpreted, so these two documents are that brief, authored
@@ -69,8 +79,8 @@ verbatim, once:
 > `/effort high`). On a smaller model I will agree with you too easily, and an interview I agree
 > with produces a brand indistinguishable from every other AI-designed site.
 
-Then wait for their go-ahead. If they decline, proceed anyway and record in the decision log which
-model ran the interview, so a later reader knows how hard the arguments were pushed.
+Then wait for their go-ahead. If they decline, proceed anyway and record in this session's interview
+record which model ran the interview, so a later reader knows how hard the arguments were pushed.
 
 **3. Read the evidence.**
 
@@ -214,15 +224,16 @@ section covers only what surrounds it.
    `research/<slug>/brand-kit/` under their final names.
 
 **During:** the interview is adversarial by design and the user decides. Argue first, concede when
-they hold. Every decision lands in `brand-kit.md` §8 with what was recommended, what was chosen and
-why. A decision log where every recommendation was accepted means the interview was too soft, and
-saying so at the end is part of the job.
+they hold. Every decision lands in this session's record at
+`research/<slug>/brand-kit/interviews/<date>.md` with what was recommended, what was chosen and why,
+and the value it produced lands in the section that carries it. A record where every recommendation
+was accepted means the interview was too soft, and saying so at the end is part of the job.
 
 **After:** the closing sequence in the guide. Write both documents in full, delete every remaining
 `<!-- guidance -->` comment, run `contrast.py --strict` and paste its output into §3, **check the
 token contract is complete**, **check the lexicon is complete**, **run the divergence check**,
-generate `brand-kit.json` from the finished specifications, and show the user the decision log and
-the open-decisions list before anything else.
+generate `brand-kit.json` from the finished specifications, and show the user this session's
+interview record and the open-decisions list before anything else.
 
 The divergence check is the interview's third closing gate, beside the contrast run and the two
 contract checks, and it is the one this skill went longest without. Both specifications pin the
@@ -337,8 +348,9 @@ URL path does, with three additions the code makes possible: token names and rol
 `app/globals.css`'s `@theme` block rather than being inferred from rendered values, component
 provenance comes from `components.json` and the dependency set, and the inventory's **intent
 markers** carry the only rationale a build has. A marker naming a component belongs in
-`site-design.md` §5.4 as planned-not-built. A marker that contradicts either specification is an
-audit-log finding, never a fact to adopt: the code records what someone intended at the time, the
+`site-design.md` §5.4 as planned-not-built. A marker that contradicts either specification is a
+finding for `research/<slug>/reconcile.md`, never a fact to adopt: the code records what someone
+intended at the time, the
 specification records what was decided since, and a marker left from a reversed decision will
 otherwise be read back in as a requirement. Record the stack as it is, then
 compare it against `v0-method.md` §3 and name every divergence as an open decision rather than
@@ -478,7 +490,7 @@ For `reference`: the three list lengths, then the carry rows that have no contra
 on, because those are the ones that will get renamed into the CSS if nobody catches them. Say
 plainly that `website/` was not touched and no source ledger row was added.
 
-For `init` and `import`: the decision log first, with the count of decisions where the
+For `init` and `import`: this session's interview record first, with the count of decisions where the
 recommendation lost, then the open decisions and which of them block a build, then the proof gaps
 written to `research/<slug>/website/proof-points.md`, then the file paths. Close with the one thing
 that most needs a human: usually a logo that needs a designer and a trademark search, or a claim

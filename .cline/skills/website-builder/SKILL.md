@@ -4,7 +4,7 @@ description: "Build and iterate on the company's marketing website in website/ (
 compatibility: "Requires Node.js 20+, pnpm or npm, outbound network access for installs, and a verified Playwright browser lane for the visual audit items: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'; enforced at item 0 of references/verification.md."
 metadata:
   author: eusholli
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # website-builder
@@ -51,8 +51,10 @@ waived by a brief.
    about all of it, and the document that gets corrected is `site-design.md`. A claim is what the
    page asserts — the category, the roof, which pillars, what each concedes, the terms we own and
    refuse, whether the ask is a conversation or a trial. There the strategy is right, and a page
-   contradicting one is not drift to absorb but a decision to reopen, under the bounded clause
-   below. This is the rule whose absence made every hero iteration a positioning question.
+   contradicting one is not drift to absorb at all: it goes back as a row in
+   `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the edit, and Phase
+   2.5's claim-contradiction route covers exactly this case. This is the rule whose absence made
+   every hero iteration a positioning question.
 4. `brand-kit.md` and `site-design.md` win over this document's own defaults on anything they
    decide: colour, type, layout, the section list, the motion budget.
 5. This document's defaults fill what the specs leave silent, and every silence filled that way gets
@@ -272,7 +274,7 @@ buckets, and you act on each differently:
 | **Material** | The specifications are now wrong about something structural: a route, a design token, a font, a component, a section list or its order, a site setting, or a spec-quoted string that was genuinely rewritten | Bring each one to the user. Argue whether the site or the spec is right. Usually the site is, and the spec gets updated to match |
 | **Editorial** | A spec-quoted string changed by about a typo's worth (90% or more similar) | Patch the specification verbatim. No debate, no user question, no rewrite of the surrounding sentence |
 | **Cosmetic** | Everything else that got touched | Nothing. The output says "Do not read these files" and it means it |
-| **Fold** | Not a delta at all: the home page's headline, subheadline and asks, read out of the component that renders them and compared against `site-design.md` §2.4. A typo's worth prints as editorial; anything larger prints as a rewrite, and a string shipping with no row, or a row shipping nowhere, prints as its own item | Patch §2.4 for an editorial difference. For a rewrite, apply one test: does the page still make the same claim? If yes, §2.4 takes the shipped strings. If no, a committed decision is in play, and it goes to the bounded reopen clause in Phase 2.5 rather than into a copy table |
+| **Fold** | Not a delta at all: the home page's headline, subheadline and asks, read out of the component that renders them and compared against `site-design.md` §2.4. A typo's worth prints as editorial; anything larger prints as a rewrite, and a string shipping with no row, or a row shipping nowhere, prints as its own item | Patch §2.4 for an editorial difference. For a rewrite, apply one test: does the page still make the same claim? If yes, §2.4 takes the shipped strings. If no, a committed decision is in play, and it goes to Phase 2.5's claim-contradiction route rather than into a copy table |
 
 A clean run prints six lines and a `Fold (0)` line, and ends. That is the common case and it should
 stay cheap. The fold section is the only part of this report that compares the site against a
@@ -283,10 +285,14 @@ a hero contradicting three documents passed every gate for a day (`site-design.m
 **Handle material items one at a time, and get approval per item.** For each: say what the site now
 does, say what the specification currently claims, and recommend which one is right. A section
 removed from a page might be a deliberate cut or an accident during an edit, and only the user
-knows which. Record every resolution in `site-design.md`'s audit log with a date and a priority.
+knows which. A rendering is settled here and needs no row: the site is right, and `site-design.md`
+is rewritten to say what shipped. A **claim** the page contradicts is the other case, and it is a row
+in `research/<slug>/reconcile.md` naming `strategy.md`, never an edit here.
 
-**Then rewrite the specifications to match**, bump their `version` and `last_reviewed`, and add a
-change-log entry naming what the site taught them. Re-record the baseline with `--write` only after
+**Then rewrite the specifications to match** and bump their `version` and `last_reviewed`. Neither
+document carries a change log since 2026-09-14, so there is nothing to append: the history of these
+specifications is in `decision-log-archive.md` and `site-design-archive.md`, and neither a build nor
+a brand session adds to it. Re-record the baseline with `--write` only after
 the specifications actually match, because the baseline's whole job is to mean "the specs describe
 this".
 
@@ -694,8 +700,8 @@ specific question possible:
 - Name what you would change first if it were your site, and why. A proposal gets a real answer;
   an open question gets a shrug.
 - Check the things the specifications flagged and the build could not resolve: every
-  `[OPEN DECISION]` still open, every claim in `proof-points.md` with status **gap**, every item in
-  `site-design.md`'s audit log left unresolved.
+  `[OPEN DECISION]` still open, every claim in `proof-points.md` with status **gap**, and every item
+  `site-design.md` §9 records as owed upstream.
 - Where the user asks for something the specifications rule out (a sixth hue, a third animated
   component, a section with no proof behind it), say which rule it breaks and what it costs, then
   do what they decide. They own the brand. Log the departure.
@@ -709,21 +715,20 @@ gets skipped, and skipping it is what makes a specification stale enough to be i
 eventually makes it worthless:
 
 1. Update `site-design.md`: section lists, wireframes, copy tables with the exact new strings, the
-   motion table, the audit log.
+   motion table, and §9's owed-upstream table if the build raised an engine item.
 2. Update `brand-kit.md` for anything that touched colour, type, component styles or voice. New
    colour pairings mean re-running `contrast.py --strict` and pasting the new output into §3, never
    editing a ratio by hand.
-3. Bump `version` and `last_reviewed` in both, and add a change-log entry saying what changed and
-   why. Name what did **not** change too: a reader six months out needs to know which parts of the
-   build are still described correctly.
+3. Bump `version` and `last_reviewed` in both. There is no change log to append to, and the reason
+   is worth knowing before one gets reinvented: neither specification records its own history since
+   2026-09-14.
 4. Regenerate `brand-kit.json` from the updated `brand-kit.md` if the brand kit moved.
 5. Re-record the site baseline: `gtm.py site-audit --site website --write`. Do this last, after the
    specifications match, because the baseline means "the specs describe this site" and recording it
    early makes that a lie.
 6. **Open a reconcile row for anything the site taught `strategy.md`.** Steps 1 to 4 cover the two
    brand documents, and for a wording or route change that is the whole debt — `strategy.md` holds
-   no strings, so it owes nothing. But where this run moved a **claim** and Phase 2.5's reopen
-   clause did not settle it in-session, the edit `strategy.md` owes goes into
+   no strings, so it owes nothing. But where this run moved a **claim**, the edit `strategy.md` owes goes into
    `research/<slug>/reconcile.md` now, in the same breath as telling the user: logged date, what
    shipped and where, `strategy.md` as the document owing the edit, what the edit is, status `open`.
    This skill opened no rows at all before, which is why a build session that improved the argument

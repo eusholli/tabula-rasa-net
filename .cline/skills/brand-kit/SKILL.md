@@ -4,7 +4,7 @@ description: "Own the company's brand and site-design specifications. Use when t
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # brand-kit
@@ -228,10 +228,19 @@ The divergence check is the interview's third closing gate, beside the contrast 
 contract checks, and it is the one this skill went longest without. Both specifications pin the
 documents they were derived from in their frontmatter (`strategy_ref`, `spec_ref`,
 `brand_kit_ref`), and `gtm.py verify` warns when a pin no longer matches. So: re-pin every ref
-this session moved past, name every committed `strategy.md` decision this session reopened and
-confirm the correction landed there too, and open a `research/<slug>/reconcile.md` row for every
-edit left owing. A brand kit that is internally perfect and two versions behind the strategy is
+this session moved past, open a `research/<slug>/reconcile.md` row for every edit left owing, and
+name a `strategy` session as the next step for any committed claim this room found it cannot
+render. A brand kit that is internally perfect and two versions behind the strategy is
 the failure mode, and until this gate existed nothing could see it.
+
+**This room does not reopen a strategy decision, and the divergence check is where that is
+enforced.** Since 2026-09-14 a brand session has no authority over what the company claims: it
+cannot amend `strategy.md`, and its own falsifiers firing does not license an exception. A
+render that exposes a contradiction between a committed claim and what a page can honestly say is
+a finding, and findings become rows, not edits. What the check produces, in order: the re-pins,
+then the rows, then the name of the session that owns each claim. Anything else written here about
+how a decision changed is history, and history belongs in `research/<slug>/brand-kit/`, not in the
+specifications a build reads.
 
 The contract check is the interview's second closing gate and sits beside the contrast run. Every
 required row of `brand-kit.md` §6.10 and `site-design.md` §7 carries a value, every advised row is

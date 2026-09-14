@@ -5974,7 +5974,8 @@ class DCFinding:
 def _dc_class_attrs(text: str) -> list[tuple[int, str]]:
     """Every className/class attribute value, with its line. Scanning attributes rather than the
     whole file keeps a banned string inside a comment or a documentation block from reading as a
-    violation -- naming a pattern is not using it, the same carve-out `verify` makes for prose."""
+    violation -- naming a pattern is not using it, the same carve-out `verify` makes for prose.
+    This is half the reader; `_dc_class_strings` below adds the value-position half."""
     out: list[tuple[int, str]] = []
     for m in re.finditer(r"\bclass(?:Name)?\s*=\s*", text):
         i = m.end()
@@ -5997,6 +5998,110 @@ def _dc_class_attrs(text: str) -> list[tuple[int, str]]:
                         break
                 j += 1
             out.append((line, text[i + 1:j]))
+    return out
+
+
+# Where a class list is read from, which is wider than the attribute scan above. A cva-style
+# component -- the shape shadcn scaffolds every control in, and the shape this company's own
+# controls took -- keeps its base and its variant classes in module-level consts and object values.
+# A `className={cn(base, variantClass[variant])}` holds no literal, so an attribute-only scan reads
+# none of it. A string written in a *value* position is therefore read as a class list too. These
+# are the characters a value follows: assignment, an object value, a call argument, an array
+# element, a ternary branch, a concatenation.
+DC_CLASS_ANCHORS = frozenset("=:([,?+")
+
+
+def _dc_value_strings(text: str) -> list[tuple[int, str]]:
+    """Every string literal written in a value position, with its offset.
+
+    A quote that does not follow an anchor is stepped over rather than read. An apostrophe in JSX
+    text, or a quote inside a regex, would otherwise open a scan that swallowed the rest of the
+    file. Comments are skipped, the same carve-out `_dc_class_attrs` makes: naming a pattern is not
+    using it.
+    """
+    out: list[tuple[int, str]] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j + 1
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        c = text[i]
+        if c not in "\"'`":
+            i += 1
+            continue
+        k = i - 1
+        while k >= 0 and text[k] in " \t\r\n":
+            k -= 1
+        if (text[k] if k >= 0 else "") not in DC_CLASS_ANCHORS:
+            i += 1
+            continue
+        quote, j = c, i + 1
+        while j < n:
+            if text[j] == "\\":
+                j += 2
+                continue
+            if text[j] == quote:
+                break
+            if quote != "`" and text[j] == "\n":
+                break
+            j += 1
+        if j >= n:
+            break
+        out.append((i, text[i + 1:j]))
+        i = j + 1
+    return out
+
+
+# Not every value string is a class list. `"border-box"` and `"text-align"` are CSS values, and
+# `"from-scratch"` is an English compound whose first half is a gradient stop's prefix; the string
+# rules would fail a build on all three. A class list gives itself away structurally, though, so the
+# test is structural rather than a vocabulary to keep in step with Tailwind: lower case throughout,
+# no punctuation a class never carries, and either several space-separated tokens or one token
+# carrying a digit, an arbitrary value, a variant, or one of the two bare colour names the ramp rule
+# exists to catch. That also separates a tailwind-merge config's class-group names, which are
+# lower-case compounds with no digit in them.
+DC_CLASS_CHARS_RE = re.compile(r"[^a-z0-9_:\-/ \t\n\r]")
+DC_CLASS_SOLO_RE = re.compile(r"[\d\[:]")
+
+
+def _dc_looks_like_classes(raw: str) -> bool:
+    s = raw.strip()
+    if not s or re.search(r"[A-Z]", s):
+        return False
+    # An arbitrary value carries punctuation of its own (w-[calc(100%-2rem)]), so it is set aside
+    # before the character test rather than exempted from it.
+    if DC_CLASS_CHARS_RE.search(re.sub(r"\[[^\]]*\]", "", s)):
+        return False
+    tokens = s.split()
+    if len(tokens) != 1:
+        return len(tokens) > 1
+    token = tokens[0].rstrip(":")
+    return bool(DC_CLASS_SOLO_RE.search(token)) or token.rsplit("-", 1)[-1] in ("white", "black")
+
+
+def _dc_class_strings(text: str) -> list[tuple[int, str]]:
+    """Every class list in a file, with its line: the class/className attribute values, and the
+    value strings that read as class lists. Ordered by line, so a finding's position matches the
+    file, and de-duplicated, because one literal can be both."""
+    seen: set[tuple[int, str]] = set()
+    out: list[tuple[int, str]] = []
+    for line, raw in _dc_class_attrs(text):
+        if (line, raw) not in seen:
+            seen.add((line, raw))
+            out.append((line, raw))
+    for offset, raw in _dc_value_strings(text):
+        if not _dc_looks_like_classes(raw):
+            continue
+        line = _sa_line_of(text, offset)
+        if (line, raw) not in seen:
+            seen.add((line, raw))
+            out.append((line, raw))
+    out.sort(key=lambda item: item[0])
     return out
 
 
@@ -6204,7 +6309,7 @@ def _dc_run(site: Path, arbitrary_budget: int,
         files += 1
         outline_none = None
 
-        for line, raw in _dc_class_attrs(text):
+        for line, raw in _dc_class_strings(text):
             for m in DC_RAMP_RE.finditer(raw):
                 out.append(DCFinding("FAIL", "default-ramp", rel, line,
                                      f"{m.group(0)}: a framework default ramp where the brand has "

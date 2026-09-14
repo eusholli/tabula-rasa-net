@@ -535,6 +535,12 @@ container width is how a site arrives back at thirteen.
 and reports what it cannot check. It is a gate in `website-builder`'s verification list, not a
 lint, and it exits non-zero.
 
+It reads a class list wherever a scanned file writes one: in a `className`, and in the consts and
+variant maps a cva-style component keeps its base and its variants in, which is how shadcn
+scaffolds every control. A component assembled as `className={cn(base, variantClass[variant])}`
+is held to the same rules as one written inline. What it reads is source, so a class that a
+merging helper drops at runtime stays invisible to it.
+
 What it cannot check is judgment: whether the composition was the right one, whether the headings
 are claims, whether the caption says what the chart does not establish. Those stay in
 `design-craft.md` and in the squint test, which is the honest division. A check catches a failure

@@ -112,13 +112,15 @@ Inventing urgency is clickbait. The line between them is evidence, enforced by
 
 - Every cost-of-staying claim carries `[S#]`, `[Inferred]` with the chain
   shown, or `[Assumption]` with the cheap validation stated. No tag, no claim.
-- Every fear-led headline or hero records its falsifier alongside it: the
-  evidence that would retire that headline. A fear claim nothing could falsify
-  is a preference for alarming copy, not a strategy.
+- Every fear-led headline or hero names, in the session that wrote it, the
+  evidence that would retire it. A fear claim nothing could retire is a preference
+  for alarming copy, not a strategy. Since 2026-09-14 this stays in the session
+  archive rather than in `strategy.md`, which records decisions and not their
+  falsifiers.
 - Concede-first still applies. A cost-of-inaction paragraph in a piece that
   concedes nothing about the alternative reads as pressure. The same paragraph
   beside an honest concession reads as candour.
-- Voice and lexicon win. `strategy.md` section 3 and the brand kit
+- Voice and lexicon win. `strategy.md`'s Messaging section and the brand kit
   `voice.lexicon` decide register per company. A fear frame that violates voice
   fails for that company even when the evidence holds.
 

@@ -109,7 +109,7 @@ the user cut, reorder or rewrite. Three things to hold to while arguing:
 
 - An objective moves a number or a named manual measure, with a baseline, a target and a date.
   "Raise awareness" is not an objective until it names what would be counted.
-- A channel earns its row by reaching the buyer `strategy.md` §2 names, with evidence. Record the
+- A channel earns its row by reaching the buyer `strategy.md`'s The Stakes section names, with evidence. Record the
   channels considered and refused; a plan that says yes to everything decides nothing.
 - A workstream the evidence cannot support at this company's size is cut, not softened. Three
   workstreams done beat seven started.
@@ -166,8 +166,9 @@ Then read, in this order (all cheap):
 3. `strategy.md`: what we committed to. The briefing recommends *within* it or explicitly
    proposes revisiting it (that is the strategy skill's job, not this one's).
 4. The belief registers, for Phase 3: `company_specification.md`'s `## Assumption Ledger`,
-   `## Open Questions` and `## Decision Log`; `strategy.md` §6's decision log and open questions;
-   and the verdict section of the newest dated research under `research/<slug>/` that grades
+   `## Open Questions` and `## Decision Log`. `strategy.md` keeps no such registers since
+   2026-09-14: it records decisions, and its open unknowns are the tests in its Validation &
+   Measurement section. Then the verdict section of the newest dated research under `research/<slug>/` that grades
    those registers (a `strategy` synthesis, a `wiki` page in `questions/` marked answered). Read
    the verdict section only, never the whole report.
 5. What is in flight right now: `uv run .cline/shared/scripts/gtm.py changes` (the bounded
@@ -265,18 +266,19 @@ is the finding that one of those sessions needs to run.
 Group by evidence strength rather than by document:
 
 - *Well evidenced*: rows carrying `[S#]` citations or a research verdict that renewed them, and
-  decisions in either decision log that a later document has not disturbed.
+  decisions in the spec's Decision Log or in `strategy.md` that a later document has not disturbed.
 - *Believed on evidence, recently corrected*: anything a research document changed since the last
   briefing. Say what it used to say, because a reader who acted on the old version needs to know.
 - *Believed and unproven*: every claim whose proof today is `[Assumption]` with no artifact. A
   claim goes here however confidently `strategy.md` states it. This group is usually the largest
   one early in an engagement, and saying so out loud is the honest read of where the company is.
 
-**2. Open questions.** Merge `company_specification.md`'s `## Open Questions` with `strategy.md`
-§6's list, drop the duplicates, and group by *what would close each one* instead of by which
-document holds it. Buyer questions close with buyer calls; competitor questions close with
-research; pricing questions close with a pricing test. The regrouping is the value: it turns two
-overlapping lists into a short list of things to go and do, and those things feed Phase 4.
+**2. Open questions.** Take `company_specification.md`'s `## Open Questions` together with the tests
+in `strategy.md`'s Validation & Measurement section, whose kill criteria have not been reached and
+which are therefore open questions with a name attached. Group by *what would close each one*
+instead of by which document holds it. Buyer questions close with buyer calls; competitor questions
+close with research; pricing questions close with a pricing test. The regrouping is the value: it
+turns two overlapping lists into a short list of things to go and do, and those things feed Phase 4.
 
 **3. Standing concerns.** The register nothing else in this repo keeps, which is why this skill
 derives it every time rather than reading it from a file. Build each concern from recorded
@@ -284,9 +286,10 @@ evidence and name what would retire it. The places to look:
 
 - Proof gaps: every `strategy.md` pillar whose proof artifact is still `[Assumption]`, and every
   claim in `research/<slug>/website/proof-points.md` with no artifact behind it.
-- Falsifiers that have fired or are close. Every decision log row records one; check each against
-  what the artifacts now say. A fired falsifier nobody has acted on is the sharpest concern
-  available, because the strategy itself already agreed it would matter.
+- Tests whose kill criterion has been met or is close. Every test in `strategy.md`'s Validation &
+  Measurement section carries one; check each against what the artifacts now say. A kill criterion
+  the company itself set, met, and nobody acted on is the sharpest concern available, because the
+  strategy already agreed it would matter.
 - Competitors named in a decision document with no Source Ledger row. A position argued against a
   rival nobody has researched is an intention, not a plan.
 - Channels that came back empty, and metrics flagged `alert` or `no_target`.
@@ -374,7 +377,7 @@ Every standing concern from Phase 3 gets one of two things in the action list: a
 retires it, or an explicit note that it stays open and why. A concern raised and then dropped
 silently is worse than one never raised, because the briefing implies it was handled. Where a
 concern is retired by a session rather than a task (a contradicted ledger row needs
-`company-spec`, a fired falsifier needs `strategy`), the session is the action.
+`company-spec`, a met kill criterion needs `strategy`), the session is the action.
 
 Debate the list with the user: challenge priorities against the plan and `strategy.md`, concede
 uncertainty, and let the user cut or reorder. Do not write anything yet.

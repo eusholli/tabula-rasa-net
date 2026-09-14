@@ -27,7 +27,7 @@ regenerable staging.
 Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) is judged
 against the focus company's interest lens, derived from `company_specification.md`
 (§1 category, §4 ICP queries, §5 communities and media, §7 competitors, §8 vectors) and
-`strategy.md` §1/§3 when present. Machine form: `work/lens.json`. Human form: the
+`strategy.md`'s Category and Messaging sections when present. Machine form: `work/lens.json`. Human form: the
 `## Interest lens` section of `overview.md`.
 
 **The lens is stale when the spec's `last_reviewed` is newer than the lens's
@@ -411,7 +411,8 @@ evidence bar. An expert run always writes this section, even if the answer is "n
 A manual run writes it when something was borderline.
 
 ## What this means for us
-Implications for `strategy.md` §1/§3 and the spec's Assumption Ledger, phrased as proposed
+Implications for `strategy.md`'s Category and Messaging sections and the spec's Assumption Ledger,
+phrased as proposed
 changes with the ledger IDs they touch. This report proposes. `strategy` and
 `company-spec` dispose, in their own sessions, argued with the user. Nothing here edits
 either document.

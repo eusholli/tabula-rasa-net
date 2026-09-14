@@ -38,8 +38,11 @@ a document, not just that `verify` runs.
   watches for upstream drift)
 - a **refused term** from this company's lexicon, and a **warning** on a near-synonym standing in
   for a term it owns. The register lives in `research/<slug>/brand-kit/brand-kit.json` under
-  `voice.lexicon`, decided in `strategy.md` §3 "Terms we own" and "What we stopped saying" and
-  distilled in `brand-kit.md` §2.3. It is per-company and opt-in by file existence, exactly like
+  `voice.lexicon`, owned by `brand-kit.md` §2.3: the owned terms are carried down from
+  `strategy.md`'s Messaging section, while the refused list is a voice decision made in
+  `brand-kit` and recorded there rather than in the strategy (changed 2026-09-14, when the
+  strategy stopped narrating its retired vocabulary). It is per-company and opt-in by file
+  existence, exactly like
   `design-check`'s reads: no brand kit, or a `status` that is not `specified`, means none of it
   runs. A row may carry `scope: external`, which fires only against a document declaring
   `audience: external`, and an `exempt` list of case-sensitive proper nouns, which exists because
@@ -52,9 +55,9 @@ a document, not just that `verify` runs.
   `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
   operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, and `brand_kit_ref` plus
   `strategy_ref` on `site-design.md`. `site-design.md` pins the strategy as well as the brand kit
-  from 2026-09-12, because it now holds every page string and `strategy.md` §3 holds the
-  constraints those strings have to satisfy: a strategy that moves past this document is a
-  divergence in the document that owns the words, and nothing saw it before. `verify`
+  from 2026-09-12, because it now holds every page string and `strategy.md`'s Messaging section
+  holds the constraints those strings have to satisfy: a strategy that moves past this document is
+  a divergence in the document that owns the words, and nothing saw it before. `verify`
   resolves each one and compares the pinned date and version against what that file now says. A
   warning rather than a failure, deliberately: a document left pinned to an older decision is a
   session's judgment call, and failing here would force every strategy session to touch four
@@ -110,10 +113,16 @@ user**, `company_specification.md` and `strategy.md` (a one-off draft under `res
 has no Review History and no budget to enforce). Against the spec: the document is over its
 6,000-word **prose** budget; `last_reviewed` is more than 120 days old; a live assumption has
 gone more than 180 days without renewal; or a still-cited source was retrieved more than 365
-days ago. Against `strategy.md`: the same 6,000-word prose budget, a Decision Log past 24 rows
-(`gtm.py migrate --apply` archives the overflow to
-`research/<slug>/strategy/decision-log-archive.md`; archive, never delete, because a superseded
-row is the record of what evidence moved a decision). The `derived_from` staleness warning that
+days ago. Against `strategy.md`, one gate, and it **warns rather than fails**: the document is
+over a 4,000-word prose budget. That asymmetry is deliberate (2026-09-14). The spec is the
+evidence twin, so an over-budget spec means unread evidence and the check has to bite; the
+strategy is a decision sheet a human reads, so an overage is a readability signal, and failing a
+commit over it pushes a session into shaving prose to pass, which is the failure the spec's own
+budget message warns against. `strategy.decision_log_rows` and the 24-row Decision Log window
+that used to be checked here were retired in the same change: `strategy.md` records decisions,
+never its own history, and the old rows are frozen in
+`research/<slug>/strategy/decision-log-archive.md` with nothing reading them. The `derived_from`
+staleness warning that
 used to live here is gone, replaced by the cross-document pin check above, which reads the same
 field on every document that carries one instead of only on `strategy.md` and only in one
 direction.

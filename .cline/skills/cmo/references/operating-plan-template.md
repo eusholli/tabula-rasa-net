@@ -54,7 +54,7 @@ it by hand, naming where the number came from.
 
 ## Channels
 
-Where we will be present, and why each one reaches the buyer `strategy.md` §2 names.
+Where we will be present, and why each one reaches the buyer `strategy.md`'s The Stakes section names.
 
 | Channel | Role | Why it reaches the buyer |
 |---|---|---|

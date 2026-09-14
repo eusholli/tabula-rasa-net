@@ -84,20 +84,16 @@ model ran the interview, so a later reader knows how hard the arguments were pus
   stop and run `strategy` first. If the user chooses to continue, every messaging decision carries
   `[Assumption]` and lands in the open-decisions table.
 - Where `brand-kit.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
-  corrected. Never the reverse, with one bounded exception, because rendering a decision is the
-  first thing that can show the decision was wrong: a committed strategy decision may be
-  **reopened** from this room when its own falsifier has fired, or when the render exposes a
-  defect the strategy session could not have seen. Reopened, not overruled. Four conditions, all
-  of them:
-  1. Say it out loud before the user chooses, naming which committed decision is in play and
-     what fired. Not after they have picked.
-  2. The user decides. This skill argues; it does not carry the decision on its own.
-  3. If the decision changes, write the correction into `strategy.md` and its Decision Log **in
-     the same session**, with the falsifier for the replacement. A brand kit that quietly holds
-     a position `strategy.md` still contradicts is the exact drift the precedence rule exists to
-     prevent, and writing only the brand documents produces it.
-  4. Anything not corrected in-session becomes a row in `research/<slug>/reconcile.md`
-     (`.cline/shared/references/reconcile-queue.md`).
+  corrected. Never the reverse. Until 2026-09-14 this room could reopen a committed strategy
+  decision when its own falsifier had fired; that mechanism is gone, because a brand session has no
+  authority over what the company claims and a reopen clause is that authority wearing a procedure.
+  When a render exposes a contradiction between a committed claim and what the page can actually
+  say, do not change the claim and do not patch the page:
+  1. Say it out loud before the user chooses, naming the claim and what the render showed.
+  2. Leave the page as it is, so nothing ships on a decision the strategy may be about to change.
+  3. Write a row in `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the
+     edit (`.cline/shared/references/reconcile-queue.md`), and name a `strategy` session as the next
+     step. The user decides in a room that has authority over the claim.
 - **Read the reconcile queue** before the interview starts, if `research/<slug>/reconcile.md`
   exists. A row naming `brand-kit.md` or `site-design.md` in its "owing" column is an edit these
   documents owe because the strategy or the spec moved. Clear or decline each one with its date
@@ -245,10 +241,12 @@ will otherwise take by hand, per file, differently each time, which is the failu
 exists to close. `design-check` fails the build on an undefined contract token, so a hole found
 here costs a question and a hole found later costs a rebuild.
 
-The lexicon check is the same gate applied to language. §2.3 carries every term `strategy.md` §3
-"Terms we own" decided, with its variants column filled, and every retired row that is a term
-rather than a claim; §2.4 carries the reader's nouns or says in writing that there are none. Both
-tables project into `brand-kit.json` `voice.lexicon`, which is what `gtm.py verify` reads: a term
+The lexicon check is the same gate applied to language. §2.3 carries every term `strategy.md`'s
+Messaging section "Terms we own" decided, with its variants column filled, and every retired row that is a term
+rather than a claim; §2.4 carries the reader's nouns or says in writing that there are none. The
+owned terms are carried down from the strategy; **the refused list is decided here**, because
+`strategy.md` records what we say and no longer narrates the vocabulary it retired (2026-09-14).
+Both tables project into `brand-kit.json` `voice.lexicon`, which is what `gtm.py verify` reads: a term
 missing here is a term nothing can enforce, and the failure that follows is not a build error but
 four paraphrases of the same idea shipping across four pieces over six months. Colour and type have
 had a contract for a while. This is language's.

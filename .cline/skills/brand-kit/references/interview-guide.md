@@ -88,12 +88,12 @@ brand kit gets corrected, not the other way round.
 
 One thing does travel back up, and this phase is where it surfaces: writing a headline is the
 first time a committed position gets rendered at the size a stranger reads it, and that is the
-first moment the position can be shown to fail. A committed `strategy.md` line whose own
-falsifier has fired can be **reopened** here, under the four conditions in `SKILL.md` Phase 0
-step 3. Say it before the user chooses, let the user decide, write the correction into
-`strategy.md` in this session, and queue what is left. Reopening is not overruling, and a brand
-kit holding a position the strategy still contradicts is the drift the precedence rule exists to
-stop.
+first moment the position can be shown to fail. That no longer reopens anything: a brand session
+has no authority over a claim. Name the contradiction before the user chooses, leave the page as
+it is, write a row in `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the
+edit, and name a `strategy` session as the next step. Reopening from this room was retired on
+2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
+precedence rule exists to stop.
 
 1. Positioning statement, in the classic form: for [buyer], where [situation], [company] is the
    [category] that [does what]. Unlike [alternative], [company] [difference].
@@ -107,12 +107,15 @@ stop.
    competitor copy in the harvest cache, so the bans are concrete rather than abstract. The prose
    rules in `.clinerules/03-writing.md` apply on top and are not up for discussion.
 6. Lexicon, feeding brand kit §2.3. Item 5 captures *moves*; this captures *strings*, and the two
-   are not the same thing. Pre-fill both tables from `strategy.md` §3 "Terms we own" and "What we
-   stopped saying" before asking anything: those are decided, and re-litigating them here is how a
-   company ends up with two positions. What the interview adds is the copy column — where each term
-   does the most work — and the confirmation that the variants column names the paraphrases this
-   company actually produces. If `strategy.md` has no such tables, that is a strategy session, not
-   a question for this one: say so and leave §2.3 marked open.
+   are not the same thing. Pre-fill the owned terms from `strategy.md`'s Messaging section "Terms we
+   own" before asking anything: those are decided, and re-litigating them here is how a company ends
+   up with two positions. **The refused list is decided in this interview, not carried down.** Until
+   2026-09-14 it came from the strategy's "What we stopped saying" table; the strategy now records
+   only what we say, so the retired vocabulary is this document's to decide and to justify against
+   real competitor copy. What the interview adds to the owned table is the copy column — where each
+   term does the most work — and the confirmation that the variants column names the paraphrases
+   this company actually produces. If `strategy.md` has no owned-terms table, that is a strategy
+   session, not a question for this one: say so and leave §2.3's owned half marked open.
 7. The reader's nouns, feeding brand kit §2.4. Ask for the words a buyer used in a real call, and
    push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the
    harvest cache and the research wiki are the evidence; a noun with no source is a guess. **This
@@ -313,10 +316,11 @@ the cost of each option, never a silently invented answer.
    and `site-design.md`'s `brand_kit_ref` to what those documents now say. `gtm.py verify` warns
    on a stale pin, so leaving one is a warning somebody else has to chase.
 
-   *Did this room change something `strategy.md` had committed?* Name each one. The correction
-   belongs in `strategy.md` and its Decision Log, with a falsifier, written this session and not
-   left for a later one. Precedence has not moved: this skill reopened a decision the user then
-   took, and both documents have to say the same thing when the room empties.
+   *Did this room change something `strategy.md` had committed?* Name each one. That no longer
+   happens from here: this document cannot change a claim, so a contradiction becomes a row in
+   `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the edit, and a
+   `strategy` session is the next step. Precedence has not moved: when the room empties, this
+   document and the strategy may not disagree about what the company claims.
 
    *What is still owing?* Every edit another document needs and did not get becomes a row in
    `research/<slug>/reconcile.md`: logged date, what changed and where, the document owing the

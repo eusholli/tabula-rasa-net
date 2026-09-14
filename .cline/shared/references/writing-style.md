@@ -35,8 +35,10 @@ and refused both times. It is the controlled language aerospace uses for mainten
 roughly nine hundred approved words, one meaning and one part of speech each, around sixty
 rules. The deliverables here are arguments, not procedures, and their load-bearing moves are
 the ones a controlled dictionary has no register for: conceding where a competitor is better,
-grading confidence, naming a falsifier, recording that we disagreed internally. It also works
-directly against the keep-list in rule 9, and `strategy.md` §3 is quoted into public copy, so
+grading confidence, recording what evidence would retire a claim, recording that we disagreed
+internally. It also works
+directly against the keep-list in rule 9, and `strategy.md`'s Messaging section is quoted into
+public copy, so
 flattened prose there reaches a buyer. Orwell's rules 2 to 5 already deliver the short words,
 the cut words, the active voice and the everyday English. The one rule worth having, one term
 with one meaning, is already shipped better aimed as `voice.lexicon`, which is hard-gated
@@ -97,7 +99,8 @@ Banned constructions:
 the patterns that mark text as machine-written even when every claim in it is true.
 
 Relevance beats creativity, but it does not license urgency invention. A plain
-fear-grounded headline still needs its evidence tag, its falsifier, and its voice check per
+fear-grounded headline still needs its evidence tag, what evidence would retire it named in the
+session that wrote it, and its voice check per
 `desire-mechanism.md`. If the fear cannot be evidenced, the clever jargon headline is not the
 alternative; a weaker, honest headline is.
 
@@ -262,7 +265,7 @@ content-writer drafts that end on a link to related material.
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company
 voice before drafting, in this order:
 
-1. `strategy.md` §3 message house: what we say. The decision of record.
+1. `strategy.md`'s Messaging section: what we say. The decision of record.
 2. `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors`: how it sounds. Each
    descriptor is backed by a verbatim quote from the live site. Match the register; do not
    copy the quotes.
@@ -299,7 +302,8 @@ The voice layer's third item is gated too, and it is the one place where a vocab
 list earns a hard failure rather than a prompt. The lists above are universal and
 inherited, so a false positive is always possible and the tier is set accordingly. A
 lexicon is the opposite: this company wrote it, against this category's real competitor
-copy, and logged the argument in `strategy.md`. So a refused term fails the document and
+copy, and logged the argument in `strategy.md`'s Messaging section for the terms it owns
+and in `brand-kit.md` §2.3 for the terms it refuses. So a refused term fails the document and
 names its replacement, while a variant of an owned term warns and names the canonical
 form. Both read the same prose-only surface as the slop check, which is what lets a brand
 kit write down the words it bans. Absence is never checked: no warning is ever raised

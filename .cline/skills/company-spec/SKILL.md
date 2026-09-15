@@ -23,11 +23,9 @@ not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 `strategy.md` (owned by the `strategy` skill) is the *decision document* — what the company says
 and does, derived from this evidence. Keep §6's analysis honest and current, but positioning and
 messaging *decisions* are committed there, not here. When a strategy session contradicts §6 or §8,
-note the divergence and let the strategy skill's reconcile step propose the edit with the user.
-That deferral has a destination: `research/<slug>/reconcile.md`, the cross-document edit queue
-(`.cline/shared/references/reconcile-queue.md`). Rows naming this document are cleared here, in
-Revisit step 2a, and rows this session opens against `strategy.md` or a brand document are
-written here before the session summary.
+note the divergence and let the strategy skill propose the edit with the user. That deferral has no
+queue behind it: a session that finds an edit a neighbouring document owes says so in one line in its
+report, naming the document and the edit, and the user decides whether to open that session.
 
 **How to cite the strategy, which changed shape on 2026-09-14.** `strategy.md` is nine numbered
 sections on the Play Bigger framework: The Disease, The False Cures, The Category, The Cure,
@@ -117,18 +115,7 @@ Then:
 2. **Ask the user what's being investigated this session** — a new competitor, a positioning
    debate, a quarterly refresh, a single customer win, a new objection sales is hearing. Never
    silently pick a scope.
-2a. **Read the reconcile queue.** `research/<slug>/reconcile.md`, if it exists, holds the edits
-   earlier sessions deferred to this one. A row naming `company_specification.md` in its "owing"
-   column is an edit this document owes because `strategy.md` or a brand document moved, and it
-   is usually a small factual correction rather than a debate: a retired label still stated in
-   the present tense, an ICP floor the strategy revised, a claim the message house dropped. Put
-   the open rows in front of the user with this session's scope, act on the ones the scope
-   covers, and mark each `cleared <date>` or `declined <date>` at step 8. A row the scope does
-   not cover stays open. Clearing is not automatic assent: a row proposes an edit and this
-   session decides, per the one rule above. If a row's edit is what the user actually wants to
-   spend the session on, that is a legitimate answer to step 2.
-
-   **Two housekeeping checks belong in this step, and both are cheap.** Read `strategy.md`'s `##`
+2a. **Two housekeeping checks, and both are cheap.** Read `strategy.md`'s `##`
    heading list, which costs a line per section rather than the document, and confirm that every
    `strategy.md` reference in `company_specification.md` names a section on it, that no cell cites
    a strategy Decision Log or a strategy Open Question, and that no strategy claim quoted here in
@@ -154,10 +141,9 @@ Then:
     writing: edit, name up to three remaining tells, revise once (rule 10 and the
     Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
-   (`Date | Investigated | Sections Touched | Notes`). Then settle the reconcile queue: mark the
-   rows step 2a acted on `cleared <date>` or `declined <date>` with the reason, and open a row
-   for anything this session changed that `strategy.md` or a brand document repeats. Moving
-   `last_reviewed` is itself a trigger, because `gtm.py verify` warns on every document whose
+   (`Date | Investigated | Sections Touched | Notes`). Name in the report anything this session
+   changed that `strategy.md` or a brand document repeats, so the user can decide whether that
+   document's session is worth opening. Moving `last_reviewed` is itself a trigger, because `gtm.py verify` warns on every document whose
    `derived_from` or `spec_ref` still pins the old date.
 9. **Retire** (day-1000 retention policy, step 6): before running `verify`, resolve anything the
    retention gate would fail on rather than letting it surprise you at the gate. For each
@@ -180,17 +166,6 @@ Then:
    once it passes 12 rows; `gtm.py migrate` (when run) archives the older rows, this step doesn't
    need to do that by hand. Rule 2 above applies to every row you move: the Evidence cell names a
    strategy section or a dated session archive, never a strategy decision log.
-10. **Rot canary** (day-1000 plan step 9, human process, not a gate): if
-    `research/<slug>/canary/questions.md` exists and this Revisit's cadence lines up with the last
-    canary run (see `.cline/shared/references/rot-canary.md`), run it now, right after this
-    session's edits land — a fresh session, no prior context, answers the fixed questions from
-    `company_specification.md` and `strategy.md` alone, and the verdicts (held / drifted /
-    improved) get logged to `research/<slug>/canary/log.md`. This is never scripted and never part
-    of `verify`: judging whether an answer's meaning eroded is a human call, not a diff. No
-    `questions.md` yet means the canary hasn't been set up for this company yet: worth doing once the
-    spec has stabilized enough that the anti-ICP, concessions and kill criteria aren't still
-    actively being rewritten every session.
-
 ## Generate / Update
 
 Always a direct in-place edit to the single file. There is no `work/sections/*.md` + assemble
@@ -234,6 +209,6 @@ better- or worse-evidenced, any new open questions. Then end every session, verb
 ## Reporting back
 
 Tell the user, concretely: what changed and why, any new `[Assumption]`s that need validating and
-how cheaply, which reconcile-queue rows were cleared, declined or opened, whether `verify` passed
+how cheaply, which neighbouring documents now owe an edit, whether `verify` passed
 (naming any cross-document freshness warning it raised and which document owes the edit), and the
 measured token saving from the harvest stderr if a harvest ran — not an estimate.

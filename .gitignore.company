@@ -23,8 +23,8 @@ research/*/deep-research/*/raw/
 # Obsidian local UI state (open tabs, panes) — churns every session, not project content
 research/*/wiki/.obsidian/workspace.json
 
-# website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
-# NOTE: website/.env.example must stay tracked — it documents the Keystatic keys
+# website-builder regenerable/local-only state. The site's copy is its own source: it lives in
+# website/src/ and is tracked, so there is no CMS directory and no CMS key file to except.
 website/node_modules/
 website/.next/
 website/.env

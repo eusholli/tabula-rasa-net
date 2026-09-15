@@ -27,16 +27,15 @@ in.
   definition of ~40–60 words (the unit AI answer engines lift). Write every heading as a direct
   topic or a buyer's question — never a vague fragment ("The service outline", "Overview") — and
   prefer geo-audit's engine-tested `query_text` phrasing for FAQ questions where it exists.
-- `website/scripts/generate-llms-txt.ts` — standalone script using Keystatic's reader (`createReader` or
-  equivalent — verify exact API at implementation time) directly against the filesystem, wired as
-  `"prebuild"` in `package.json`; reads all `pages` entries, writes `public/llms.txt` (ToC) +
-  `public/llms-full.txt` (concatenated). No database means no "unreachable at build time" failure
-  mode to guard against — a plain, reliable filesystem read. If Keystatic is not installed, ship
-  static `public/llms.txt`/`llms-full.txt` by hand instead (see the baseline audit's no-CMS
-  fallback) — never omit them.
+- `public/llms.txt` (the table of contents) and `public/llms-full.txt` (the pages in full) are
+  **generated, never hand-edited**: `uv run .cline/shared/scripts/gtm.py site-read --site website
+  --write-llms` reads the `live` routes out of `src/lib/routes.ts`, extracts each page's headings,
+  copy and calls to action from the components themselves, and rewrites both files. Each keeps its
+  hand-written opening block, down to the first `## ` heading. Run it after any copy, heading, route
+  or CTA change; `seo-check` polices both files against the routes, so a stale one fails the gate.
 - `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
   explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
-  both read the same Keystatic reader, or the static route manifest on a no-CMS site.
+  both read `src/lib/routes.ts`, which is the only list of routes on the site.
 - `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
   auto-derived description if SEO fields are empty.
 - **Full social/canonical metadata on every page.** Beyond title/description:
@@ -47,6 +46,13 @@ in.
   override it). Build this through one shared helper so no route ships a bare title.
 - **Keep llms.txt aligned.** Any run that adds or removes a route updates
   `llms.txt`/`llms-full.txt` in the same diff.
+- **llms.txt carries live pages and nothing else.** No "planned" block, no roadmap dates, no sentence
+  about the company being pre-product, pre-revenue or early. An engine reading a roadmap learns that
+  this company's pages are not worth fetching, and the file exists to be fetched. The shape that works
+  is a one-line answer naming the category and the mechanism, then a link per live page with the
+  claim that page argues. `gtm.py seo-check` fails a `Planned` heading in the file and any `wip`
+  route it names, and a file shorter than a title with nothing under it warns, because a table of
+  contents that lists nothing gives an answer engine nothing to cite.
 
 ## Analytics & measurement
 

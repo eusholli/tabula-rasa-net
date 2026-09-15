@@ -19,9 +19,10 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
-  site-audit  extract website/ facts into a manifest; classify drift as material/editorial/cosmetic,
-              and check the home page fold against site-design.md's copy table
+  site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
+  seo-check   enforce the publish contract: live pages indexed, work in progress hidden,
+              nothing rendered that reports on us; exits 1 (--serve <url> adds the rendered rules)
   deep-research dispatch a brief to an external research agent, then verify every URL and
                quote it returns against our own fetch (--go required to spend)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
@@ -1887,9 +1888,8 @@ def _looks_like_caption(line: str) -> bool:
 def load_lexicon(paths: Paths) -> dict:
     """Read voice.lexicon out of this company's brand-kit.json, or return empty.
 
-    Globbed rather than resolved through the slug, exactly as `design-check`
-    reads site-design.md: a clone whose company_specification.md is half-filled
-    still gets the check. Absent file, absent key, unparseable JSON or a status
+    Globbed rather than resolved through the slug: a clone whose
+    company_specification.md is half-filled still gets the check. Absent file, absent key, unparseable JSON or a status
     that is not "specified" all mean no lexicon rules run at all -- a template
     clone with no brand kit sees no behaviour change.
     """
@@ -1923,19 +1923,19 @@ def load_lexicon(paths: Paths) -> dict:
 
 
 # The frontmatter fields a document uses to pin the document it was derived from:
-# strategy.md pins the spec with `derived_from`, brand-kit.md pins both strategy and
-# the spec, site-design.md pins brand-kit and (from 2026-09-12, now that it holds every
-# page string) strategy, cmo's operating plan pins strategy and each launch or campaign
-# plan pins the operating plan. Mapped below to the skill that owns
-# each referenced document, because the useful half of a staleness warning is which
-# session has to run to clear it.
+# strategy.md pins the spec with `derived_from`, brand-contract.md pins both strategy and
+# the spec, cmo's operating plan pins strategy and each launch or campaign plan pins the
+# operating plan. Mapped below to the skill that owns each referenced document, because the
+# useful half of a staleness warning is which session has to run to clear it.
+#
+# No document pins the site. The site is the statement of record and answers to nothing, so
+# what these fields track is one chain of documents behind it, not a loop.
 REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
 
 DOC_OWNERS = {
     "company_specification.md": "company-spec",
     "strategy.md": "strategy",
-    "brand-kit.md": "brand-kit",
-    "site-design.md": "brand-kit",
+    "brand-contract.md": "brand-kit",
     "operating-plan.md": "cmo",
 }
 
@@ -1944,7 +1944,7 @@ def parse_ref_field(value) -> "tuple[str, date | None, str | None]":
     """Split a ref field into (filename, pinned date, pinned version).
 
     Handles every shape the templates write: `company_specification.md @ 2026-09-08`,
-    `strategy.md 2026-09-09 (v4)`, `brand-kit.md v0.3`. Either half may be absent, and
+    `strategy.md 2026-09-09 (v4)`, `brand-contract.md v0.3`. Either half may be absent, and
     a ref pinning only a version is checked only on version.
     """
     text = str(value or "").strip()
@@ -2050,7 +2050,7 @@ def cmd_verify(args, paths: Paths) -> None:
     # `design-check` already fails the site on an uncaptioned table and on more
     # than one <h1>, because a reader cannot judge a number whose scope nobody
     # stated. A whitepaper handed to the same buyer is the same obligation in a
-    # different medium, and `design-craft.md` 6 is written to generalise. What
+    # different medium, and `design-floor.md` 6 is written to generalise. What
     # does not travel is everything below it: the token contract is bound to
     # Tailwind's namespaces and the primitives are React components, so neither
     # has anything to bind to in Markdown. These three rules are the part that
@@ -2280,13 +2280,13 @@ def cmd_verify(args, paths: Paths) -> None:
         for m in re.finditer(pat, prose):
             problems.append(f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
 
-    # 4c. The company's own lexicon (brand-kit.md 2.3, via brand-kit.json
+    # 4c. The company's own lexicon (brand-contract.md 2.3, via brand-kit.json
     # voice.lexicon). Scans the same `prose` string as 4 and 4b, which is the
     # whole reason this can be a hard gate: the stripping above already exempts
     # fenced code, table rows, blockquotes, URL-bearing lines, quoted spans and
     # emphasised spans. So the spec quoting four competitors who say "software
     # factory" passes, the Source Ledger row citing an article with the phrase in
-    # its title passes, and brand-kit.md 2.3 writing its own bans down passes,
+    # its title passes, and brand-contract.md 2.3 writing its own bans down passes,
     # while the positioning statement using the retired term fails. Naming a term
     # is not using it -- the same carve-out the slop tiers already make.
     def _lex_hit(kind: str, m: "re.Match[str]", tail: str) -> str:
@@ -2446,20 +2446,18 @@ def cmd_verify(args, paths: Paths) -> None:
         owner = DOC_OWNERS.get(target.name)
         where = (f"{target.name} in a {owner} session" if owner
                  else f"{target.name} in the session that owns it")
-        queue = f"research/{paths.slug}/reconcile.md"
         cur_date = parse_iso_date(str(ref_fm.get("last_reviewed", "")))
         cur_ver = str(ref_fm.get("version", "")).strip()
         if pinned_date and cur_date and pinned_date != cur_date:
             moved = "the decision moved" if cur_date > pinned_date else "the pin is ahead of the file"
             warnings.append(
                 f"{field} pins {name} at {pinned_date.isoformat()} but {name} was last "
-                f"reviewed {cur_date.isoformat()} -- {moved}; reconcile {where} "
-                f"and log the row in {queue}"
+                f"reviewed {cur_date.isoformat()} -- {moved}; reconcile {where}"
             )
         if pinned_ver and cur_ver and pinned_ver.lstrip("v") != cur_ver.lstrip("v"):
             warnings.append(
                 f"{field} pins {name} at v{pinned_ver} but {name} is v{cur_ver} -- "
-                f"reconcile {where} and log the row in {queue}"
+                f"reconcile {where}"
             )
 
     # 7. Link liveness (opt-in; it's a network call per source).
@@ -4865,32 +4863,11 @@ def cmd_wiki_find(args, paths: Paths) -> None:
         print(f"[{cat}] score {score}  {line}")
 
 
-# ---------------------------------------------------------------- site-audit (website <-> specs)
+# ---------------------------------------------------------------- site files: shared helpers
 #
-# The reconciliation problem website-builder has to solve: the website is the truth about what
-# exists, the two specification documents are the truth about what was intended, and the user
-# edits the website directly. Running a model over the whole tree to find out what moved is
-# exactly the kind of bulk reading this file exists to prevent.
-#
-# So the comparison is mechanical. This command extracts the facts the specs actually assert --
-# routes, design tokens, fonts, per-page section order, the strings the specs quote, and a hash
-# per file -- into research/<slug>/website/site-manifest.json, and classifies every delta since
-# the last run into four buckets:
-#
-#   material   the specs are now wrong about something structural. Argue it with the user.
-#   editorial  a spec-quoted string changed by about a typo's worth. Patch the spec verbatim.
-#   intent     a comment marker moved. Never visitor-visible, and never adopted without argument.
-#   cosmetic   everything else. The model never reads it.
-#
-# A run where the user fixed six typos and reworded a paragraph therefore costs no model reading
-# at all, which is the whole point.
-#
-# One section of the report is not a delta at all. The fold -- the headline, subheadline and asks
-# a visitor reads first -- is compared against the copy table in site-design.md that claims to be
-# the string of record for them. Everything else here asks what moved since the last baseline,
-# which says nothing about whether the document describing it was ever right, and the copy inside
-# a component was never extracted at all. So the first sentence on the site contradicted three
-# specification documents for a day with every gate green. See `the fold` below.
+# design-check, seo-check and site-read all walk the same tree. These are the parts they share:
+# where to stop walking, how to read a file, how to name it in a finding, how to pull the token
+# values out of CSS, and how to turn a JSX fragment into the text a visitor actually sees.
 
 SA_SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", ".turbo", ".vercel", "coverage"}
 SA_HASH_EXT = {
@@ -4898,27 +4875,7 @@ SA_HASH_EXT = {
     ".mdoc", ".md", ".mdx", ".yaml", ".yml", ".json", ".svg",
 }
 SA_HASH_ALWAYS = {"package.json", "next.config.mjs", "next.config.ts", "next.config.js",
-                  "postcss.config.mjs", "keystatic.config.ts", "components.json", "tsconfig.json"}
-# Attribute names a site design specification quotes verbatim. Everything else in a block is
-# still captured, but these are the ones whose drift makes the spec factually wrong.
-SA_SPEC_BOUND = {
-    "title", "titleaccent", "intro", "definition", "question", "text", "heading",
-    "label", "name", "description", "ctalabel", "ctahref", "href", "note", "eyebrow",
-    "subtitle", "subhead", "kicker", "quote", "attribution",
-}
-SA_EDITORIAL_RATIO = 0.90  # difflib similarity above which a string change is a typo, not a rewrite
-
-# Intent markers. A build records what was chosen and nothing about why, except here: a mount
-# point, a TODO or a NOTE is the only channel through which code carries rationale. Tool
-# pragmas share the syntax and carry none, so they are filtered rather than reported.
-SA_INTENT_TAGS = ("TODO", "FIXME", "NOTE", "HACK", "XXX")
-SA_INTENT_NOISE = re.compile(
-    r"^(eslint|prettier|stylelint|biome|oxlint|ts-|@ts-|jsx-a11y|c8 |istanbul |"
-    r"webpackChunkName|#__PURE__|@jsxImportSource|noinspection)", re.I)
-SA_INTENT_CAP = 40  # beyond this the repo is commenting in volume; report the count, not the list
-SA_INTENT_BLOCK = re.compile(r"\{\s*/\*(.*?)\*/\s*\}", re.S)
-SA_INTENT_LINE = re.compile(
-    r"//\s*(" + "|".join(SA_INTENT_TAGS) + r")\b[:\s]*(.*)", re.I)
+                  "postcss.config.mjs", "components.json", "tsconfig.json"}
 
 
 def _sa_rel(site: Path, p: Path) -> str:
@@ -4933,10 +4890,6 @@ def _sa_iter_files(site: Path) -> Iterable[Path]:
             continue
         if p.name in SA_HASH_ALWAYS or p.suffix in SA_HASH_EXT:
             yield p
-
-
-def _sa_hash(p: Path) -> str:
-    return hashlib.sha1(p.read_bytes()).hexdigest()[:12]
 
 
 def _sa_line_of(text: str, offset: int) -> int:
@@ -4962,161 +4915,17 @@ def _sa_css_tokens(text: str, rel: str) -> tuple[dict, dict]:
     return values, aliases
 
 
-def _sa_fonts(site: Path) -> list[dict]:
-    fonts: list[dict] = []
-    for p in sorted(site.rglob("*.ts*")):
-        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
-            continue
-        text = _sa_read(p)
-        if "next/font" not in text and "@font-face" not in text:
-            continue
-        rel = _sa_rel(site, p)
-        for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*[\"']next/font/(\w+)[\"']", text):
-            for fam in m.group(1).split(","):
-                fam = fam.strip().split(" as ")[0].strip()
-                if fam:
-                    fonts.append({"family": fam, "source": f"next/font/{m.group(2)}",
-                                  "file": rel, "line": _sa_line_of(text, m.start())})
-    for p in sorted(site.rglob("*.css")):
-        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
-            continue
-        text = _sa_read(p)
-        for m in re.finditer(r"@font-face\s*\{[^}]*?font-family\s*:\s*[\"']?([^;\"']+)", text, re.S):
-            fonts.append({"family": m.group(1).strip(), "source": "@font-face",
-                          "file": _sa_rel(site, p), "line": _sa_line_of(text, m.start())})
-    seen, out = set(), []
-    for f in fonts:
-        key = (f["family"], f["source"])
-        if key not in seen:
-            seen.add(key)
-            out.append(f)
-    return out
+def _sa_site_label(root: Path, site: Path) -> str:
+    """The site directory as a reader would name it.
 
-
-def _sa_attr_strings(raw: str, prefix: str, rel: str, base_line: int, block_text: str) -> list[dict]:
-    """String attributes out of a Markdoc block's attribute text. Handles key="value" and the
-    inline object arrays these blocks use for lists, keyed by index so a reordered list reads as
-    a reorder rather than as every item changing."""
-    out: list[dict] = []
-    for m in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*"((?:[^"\\]|\\.)*)"', raw):
-        key, val = m.group(1), m.group(2).replace('\\"', '"')
-        out.append({"key": f"{prefix}.{key}", "value": val, "file": rel,
-                    "line": base_line + _sa_line_of(raw, m.start()) - 1,
-                    "spec_bound": key.lower() in SA_SPEC_BOUND})
-    for am in re.finditer(r'([A-Za-z_][\w]*)\s*=\s*\[(.*?)\]\s*(?=\n\s*[A-Za-z_]+\s*=|\n?\s*/%\})',
-                          raw, re.S):
-        list_key, body = am.group(1), am.group(2)
-        for idx, om in enumerate(re.finditer(r"\{(.*?)\}", body, re.S)):
-            for pm in re.finditer(r'([A-Za-z_][\w]*)\s*:\s*"((?:[^"\\]|\\.)*)"', om.group(1)):
-                key, val = pm.group(1), pm.group(2).replace('\\"', '"')
-                out.append({
-                    "key": f"{prefix}.{list_key}[{idx}].{key}", "value": val, "file": rel,
-                    "line": base_line + _sa_line_of(raw, am.start() + om.start()) - 1,
-                    "spec_bound": key.lower() in SA_SPEC_BOUND,
-                })
-    return out
-
-
-def _sa_parse_mdoc(text: str, rel: str) -> tuple[dict, list[dict], list[dict]]:
-    """Frontmatter, ordered block tags, and the strings inside them."""
-    fm: dict = {}
-    fm_m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    body_offset = 0
-    if fm_m:
-        try:
-            fm = yaml.safe_load(fm_m.group(1)) or {}
-        except yaml.YAMLError:
-            fm = {}
-        body_offset = fm_m.end()
-    sections: list[dict] = []
-    strings: list[dict] = []
-    counts: dict[str, int] = {}
-    body = text[body_offset:]
-
-    # Blocks and prose headings both structure a page, so they are collected in document order.
-    # A page whose narrative sits in Markdoc prose between two blocks has that prose as part of
-    # its section list; reading only the tags would report the page as half its actual length.
-    found: list[tuple[int, str, str, str]] = []  # (offset, kind, name, attrs)
-    for m in re.finditer(r"\{%\s*(/?)\s*([A-Za-z][\w]*)\b(.*?)(/?)%\}", body, re.S):
-        if m.group(1) == "/":
-            continue  # closing half of a paired tag; the opening half already counted
-        found.append((m.start(), "block", m.group(2), m.group(3)))
-    for m in re.finditer(r"^(#{2,3})\s+(.+?)\s*$", body, re.M):
-        found.append((m.start(), "prose", m.group(2).strip(), ""))
-    found.sort(key=lambda t: t[0])
-
-    for start_off, kind, name, raw in found:
-        start = body_offset + start_off
-        line = _sa_line_of(text, start)
-        label = name if kind == "block" else f"prose:{name}"
-        counts[label] = counts.get(label, 0) + 1
-        occurrence = f"{label}#{counts[label]}" if counts[label] > 1 else label
-        sections.append({"block": name, "kind": kind, "occurrence": occurrence, "line": line})
-        if kind == "block":
-            strings.extend(_sa_attr_strings(raw, occurrence, rel, line, text))
-        else:
-            strings.append({"key": f"{occurrence}.heading", "value": name, "file": rel,
-                            "line": line, "spec_bound": True})
-    for key in ("title",):
-        if isinstance(fm.get(key), str):
-            strings.append({"key": f"frontmatter.{key}", "value": fm[key], "file": rel,
-                            "line": 1, "spec_bound": True})
-    seo = fm.get("seo") if isinstance(fm.get("seo"), dict) else {}
-    for key in ("title", "description"):
-        if isinstance(seo.get(key), str):
-            strings.append({"key": f"seo.{key}", "value": seo[key], "file": rel,
-                            "line": 1, "spec_bound": True})
-    return fm, sections, strings
-
-
-def _sa_parse_jsx_page(text: str, rel: str) -> tuple[list[dict], list[dict]]:
-    """A plain scaffold has no content layer: section order is the order of the capitalised JSX
-    elements in the page, and the quoted strings are the heading and the calls to action."""
-    sections: list[dict] = []
-    strings: list[dict] = []
-    counts: dict[str, int] = {}
-    local = {m.group(1) for m in re.finditer(r"^\s*(?:export\s+)?function\s+([A-Z]\w*)", text, re.M)}
-    for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text):
-        name = m.group(1)
-        if name in local:
-            continue
-        counts[name] = counts.get(name, 0) + 1
-        occurrence = f"{name}#{counts[name]}" if counts[name] > 1 else name
-        sections.append({"block": name, "occurrence": occurrence,
-                         "line": _sa_line_of(text, m.start())})
-    for tag, key in (("h1", "h1"), ("h2", "h2")):
-        for m in re.finditer(rf"<{tag}\b[^>]*>(.*?)</{tag}>", text, re.S):
-            inner = re.sub(r"<[^>]+>", " ", m.group(1))
-            inner = re.sub(r"\{[^{}]*\}", " ", inner)
-            inner = " ".join(inner.split())
-            if inner:
-                strings.append({"key": key, "value": inner, "file": rel,
-                                "line": _sa_line_of(text, m.start()), "spec_bound": key == "h1"})
-    for m in re.finditer(r"(?:title|description)\s*:\s*[\"'](.+?)[\"']", text):
-        strings.append({"key": "metadata", "value": m.group(1), "file": rel,
-                        "line": _sa_line_of(text, m.start()), "spec_bound": True})
-    return sections, strings
-
-
-# ---------------------------------------------------------------- the fold
-#
-# Everything above reads a route's own file. On a page that is nine `<Section>` wrappers around
-# nine imported components, that file holds no sentence a visitor reads: the first one lives two
-# files away. That is how this site shipped a hero contradicting three specification documents
-# for a day with every gate green (site-design.md section 9, the 2026-09-11 High row). The strings
-# a reader meets first are the ones most worth gating, so the home route is followed into the
-# component holding its `<h1>` and those strings are extracted by name, then compared against the
-# copy table that owns them.
-#
-# Two bounds keep this from becoming a bundler. Imports are followed from the route's own file and
-# one level past it, and no more than SA_FOLD_FOLLOW_CAP files are opened: a fold that cannot be
-# reached in two hops is reported as unreachable rather than chased.
-
-SA_SUBHEAD_ROLES = ("lede", "subhead", "subheadline", "standfirst", "deck")
-SA_CTA_TAG = re.compile(r"^(?:a|[A-Za-z]*(?:Button|Cta|CTA|Link))$")
-SA_CTA_KINDS = {"primary": "primary cta", "quiet": "quiet cta", "secondary": "quiet cta",
-                "ghost": "quiet cta"}
-SA_FOLD_FOLLOW_CAP = 24
+    Usually a path inside the repo. Not always: `brand-kit reference` audits a shallow clone in a
+    temporary directory, deliberately outside the working tree, so relative_to is unavailable and
+    the absolute path is the honest answer rather than an error.
+    """
+    try:
+        return site.relative_to(root).as_posix()
+    except ValueError:
+        return site.as_posix()
 
 
 def _sa_jsx_visible(raw: str) -> str:
@@ -5154,698 +4963,16 @@ def _sa_find_h1(text: str) -> "tuple[str, int] | None":
     return None
 
 
-def _sa_fold_from_component(text: str, rel: str) -> list[dict]:
-    """The fold's strings from the component that holds the `<h1>`: the headline by line, the
-    subheadline by type role, and each call to action with its target. Keyed in the vocabulary a
-    copy table uses, so the two sides can be matched by name rather than by position."""
-    found = _sa_find_h1(text)
-    if not found:
-        return []
-    inner, line = found
-    out: list[dict] = []
-    spans = [_sa_jsx_visible(s) for s in re.findall(r"<span\b[^>]*>(.*?)</span>", inner, re.S)]
-    lines = [s for s in spans if s] or [x for x in (_sa_jsx_visible(inner),) if x]
-    if len(lines) == 1:
-        out.append({"key": "h1", "value": lines[0], "line": line})
-    else:
-        for i, text_line in enumerate(lines, 1):
-            out.append({"key": f"h1 line {i}", "value": text_line, "line": line})
-    roles = "|".join(SA_SUBHEAD_ROLES)
-    m = re.search(rf"<([A-Za-z][\w.]*)\b[^>]*\brole=[\"'](?:{roles})[\"'][^>]*>(.*?)</\1>",
-                  text, re.S)
-    if m:
-        sub = _sa_jsx_visible(m.group(2))
-        if sub:
-            out.append({"key": "subheadline", "value": sub, "line": _sa_line_of(text, m.start())})
-    seen: dict[str, int] = {}
-    for m in re.finditer(r"<([A-Za-z][\w.]*)\b([^>]*\bhref=[^>]*?)>(.*?)</\1>", text, re.S):
-        tag, attrs, body = m.group(1), m.group(2), m.group(3)
-        if not SA_CTA_TAG.match(tag):
-            continue
-        label = _sa_jsx_visible(body)
-        if not label:
-            continue
-        var = re.search(r"\bvariant=[\"'](\w+)[\"']", attrs)
-        key = SA_CTA_KINDS.get(var.group(1).lower() if var else "", "cta")
-        seen[key] = seen.get(key, 0) + 1
-        if seen[key] > 1:
-            key = f"{key} {seen[key]}"
-        href = re.search(r"\bhref=(?:[\"']([^\"']*)[\"']|\{([^}]*)\})", attrs)
-        out.append({"key": key, "value": label, "line": _sa_line_of(text, m.start())})
-        if href:
-            target = href.group(1) if href.group(1) is not None else f"{{{href.group(2).strip()}}}"
-            out.append({"key": f"{key} target", "value": target,
-                        "line": _sa_line_of(text, m.start())})
-    for item in out:
-        item["file"] = rel
-    return out
-
-
-def _sa_fold(site: Path, src: Path, route_source: Path) -> tuple[list[dict], list[str]]:
-    """Follow the home route into its own components until the `<h1>` turns up. Returns the fold's
-    strings and any warning about not finding them, because an unreadable fold has to be louder
-    than an unchanged one."""
-    queue: list[tuple[Path, int]] = [(route_source, 0)]
-    opened: set[Path] = set()
-    while queue and len(opened) < SA_FOLD_FOLLOW_CAP:
-        current, depth = queue.pop(0)
-        if current in opened or not current.is_file():
-            continue
-        opened.add(current)
-        text = _sa_read(current)
-        if current != route_source:
-            strings = _sa_fold_from_component(text, _sa_rel(site, current))
-            if strings:
-                return strings, []
-        if depth >= 2:
-            continue
-        order = {m.group(1): m.start() for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text)}
-        imports: list[tuple[int, Path]] = []
-        for m in re.finditer(r"""import\s+([^;]*?)\s*from\s*["']([^"']+)["']""", text, re.S):
-            target = _sa_resolve_import(m.group(2), current, src)
-            if target is None:
-                continue
-            names = re.findall(r"[A-Z]\w*", m.group(1))
-            rank = min((order[n] for n in names if n in order), default=10 ** 6)
-            imports.append((rank, target))
-        for _, target in sorted(imports, key=lambda t: t[0]):
-            queue.append((target, depth + 1))
-    return [], ["the home route's fold could not be read: no <h1> within two imports of the "
-                "route's own file, so the strings a visitor reads first are unverified"]
-
-
-def _sa_spec_fold_key(label: str) -> "str | None":
-    """Map a copy table's Element label onto a fold key. A label naming a numbered section or the
-    page's figure is deliberately out of scope: this compares the fold, not the page."""
-    text = _sa_norm(label)
-    if re.match(r"^s\d", text) or "figure" in text:
-        return None
-    m = re.match(r"^h1\b\D*(\d+)?\s*$", text)
-    if m:
-        return f"h1 line {m.group(1)}" if m.group(1) else "h1"
-    if re.match(r"^(?:sub\w*|lede|standfirst|deck)\b", text):
-        return "subheadline"
-    if "cta" in text or "button" in text or "ask" in text:
-        if "primary" in text:
-            return "primary cta"
-        if "quiet" in text or "secondary" in text:
-            return "quiet cta"
-    return None
-
-
-def _sa_spec_fold_rows(doc: str) -> tuple[dict, str]:
-    """The home page's copy table, as {fold key: string}, plus the label to cite it by. The
-    document's own structure finds it: the numbered page section whose route is `/`, then that
-    section's `.4 Copy` subsection."""
-    m = re.search(r"^#\s+(\d+)\.\s+[^\n]*\(`/`\)", doc, re.M)
-    if not m:
-        return {}, ""
-    n = m.group(1)
-    sub = re.search(rf"^##\s+{n}\.4\b[^\n]*\n(.*?)(?=^#{{1,2}}\s|\Z)", doc, re.S | re.M)
-    if not sub:
-        return {}, ""
-    rows: dict[str, str] = {}
-    _, _, data = parse_table(sub.group(1))
-    for row in data:
-        cells = [c.strip() for c in row.strip().strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        key = _sa_spec_fold_key(cells[0])
-        if key and key not in rows:
-            rows[key] = cells[1].strip().strip("`").strip()
-    return rows, f"section {n}.4"
-
-def _sa_route_for_content(slug: str) -> str:
-    return "/" if slug in ("home", "index") else f"/{slug}"
-
-
-def _sa_route_for_app(p: Path, app_root: Path) -> str | None:
-    parts = []
-    for part in p.relative_to(app_root).parent.parts:
-        if part.startswith("(") and part.endswith(")"):
-            continue
-        if part.startswith("[") or part.startswith("@"):
-            return None  # dynamic or parallel: it renders the content layer, not a fixed route
-        parts.append(part)
-    return "/" + "/".join(parts) if parts else "/"
-
-
-def _sa_settings(site: Path) -> dict:
-    """Site-wide values the specs assert: nav and footer labels, and the brand colours a content
-    layer exposes for editing. These change without any code changing, so hashes never see them."""
-    out: dict = {}
-    for cand in sorted(site.rglob("siteSettings/*.yaml")):
-        if any(part in SA_SKIP_DIRS for part in cand.relative_to(site).parts):
-            continue
-        try:
-            data = yaml.safe_load(_sa_read(cand)) or {}
-        except yaml.YAMLError:
-            continue
-        rel = _sa_rel(site, cand)
-        if isinstance(data.get("brand"), dict):
-            out["brand"] = {k: v for k, v in data["brand"].items() if isinstance(v, (str, int))}
-        header = data.get("header") if isinstance(data.get("header"), dict) else {}
-        if isinstance(header.get("nav"), list):
-            out["nav"] = [f"{i.get('label')} -> {i.get('href')}" for i in header["nav"]
-                          if isinstance(i, dict)]
-        for k in ("ctaLabel", "ctaHref"):
-            if isinstance(header.get(k), str):
-                out[f"header.{k}"] = header[k]
-        footer = data.get("footer") if isinstance(data.get("footer"), dict) else {}
-        cols = footer.get("columns") if isinstance(footer.get("columns"), list) else []
-        labels: list[str] = []
-        for col in cols:
-            if not isinstance(col, dict):
-                continue
-            for link in col.get("links") or []:
-                if isinstance(link, dict):
-                    labels.append(f"{col.get('heading')}/{link.get('label')} -> {link.get('href')}")
-        if labels:
-            out["footer"] = labels
-        out["_file"] = rel
-    return out
-
-
-def _sa_intent(site: Path) -> tuple[list[dict], int]:
-    """JSX block comments and tagged line comments, which are the only place a build carries
-    intent. A marker naming a component is a plan; a marker contradicting a specification is a
-    finding, not a fact to adopt. Returns the markers and how many were dropped by the cap."""
-    found: list[dict] = []
-    for p in _sa_iter_files(site):
-        if p.suffix not in (".tsx", ".jsx"):
-            continue
-        text, rel = _sa_read(p), _sa_rel(site, p)
-        hits: list[tuple[int, str]] = []
-        for m in SA_INTENT_BLOCK.finditer(text):
-            hits.append((_sa_line_of(text, m.start()), m.group(1)))
-        for m in SA_INTENT_LINE.finditer(text):
-            hits.append((_sa_line_of(text, m.start()), f"{m.group(1).upper()}: {m.group(2)}"))
-        for line, raw in hits:
-            body = " ".join(raw.split())
-            if not body or SA_INTENT_NOISE.match(body):
-                continue
-            found.append({"file": rel, "line": line, "text": body[:160]})
-    found.sort(key=lambda x: (x["file"], x["line"]))
-    return found[:SA_INTENT_CAP], max(0, len(found) - SA_INTENT_CAP)
-
-
-def _sa_deps(site: Path) -> dict:
-    pkg = site / "package.json"
-    if not pkg.exists():
-        return {}
-    try:
-        data = json.loads(_sa_read(pkg))
-    except json.JSONDecodeError:
-        return {}
-    deps = {}
-    for key in ("dependencies", "devDependencies"):
-        deps.update(data.get(key) or {})
-    return deps
-
-
-def _sa_site_label(root: Path, site: Path) -> str:
-    """The site directory as a reader would name it.
-
-    Usually a path inside the repo. Not always: `brand-kit reference` audits a shallow clone in a
-    temporary directory, deliberately outside the working tree, so relative_to is unavailable and
-    the absolute path is the honest answer rather than an error.
-    """
-    try:
-        return site.relative_to(root).as_posix()
-    except ValueError:
-        return site.as_posix()
-
-
-def _sa_build_manifest(root: Path, site: Path) -> dict:
-    warnings: list[str] = []
-    src = site / "src" if (site / "src").is_dir() else site
-
-    tokens: dict[str, dict] = {}
-    aliases: dict[str, dict] = {}
-    for css in sorted(src.rglob("*.css")):
-        if any(part in SA_SKIP_DIRS for part in css.relative_to(site).parts):
-            continue
-        if css.name.endswith(".module.css"):
-            continue
-        v, a = _sa_css_tokens(_sa_read(css), _sa_rel(site, css))
-        tokens.update(v)
-        aliases.update(a)
-    if not tokens:
-        warnings.append("no CSS custom properties found: the spec's colour section cannot be "
-                        "reconciled mechanically")
-
-    routes: list[dict] = []
-    sections: dict[str, list] = {}
-    strings: dict[str, list] = {}
-
-    content_pages = sorted((site / "content" / "pages").glob("*/index.mdoc"))
-    mode = "content" if content_pages else "jsx"
-    for page in content_pages:
-        slug = page.parent.name
-        route = _sa_route_for_content(slug)
-        rel = _sa_rel(site, page)
-        _, secs, strs = _sa_parse_mdoc(_sa_read(page), rel)
-        routes.append({"route": route, "source": rel, "kind": "content"})
-        sections[route] = secs
-        strings[route] = strs
-        if not secs:
-            warnings.append(f"{rel}: no blocks parsed; section order unknown for {route}")
-
-    app_root = next((c for c in (src / "app", site / "app") if c.is_dir()), None)
-    if app_root:
-        for page in sorted(app_root.rglob("page.tsx")) + sorted(app_root.rglob("page.jsx")):
-            if any(part in SA_SKIP_DIRS for part in page.relative_to(site).parts):
-                continue
-            route = _sa_route_for_app(page, app_root)
-            if route is None or route.startswith("/keystatic"):
-                continue
-            rel = _sa_rel(site, page)
-            if any(r["route"] == route for r in routes):
-                continue
-            routes.append({"route": route, "source": rel, "kind": "app"})
-            if mode == "jsx" or route not in sections:
-                secs, strs = _sa_parse_jsx_page(_sa_read(page), rel)
-                sections[route] = secs
-                strings[route] = strs
-    else:
-        warnings.append("no app/ directory found: routes may be incomplete")
-
-    # The home route's fold, followed into the components that hold it. Recorded in the same
-    # per-route string map as everything else, prefixed so the keys cannot collide with the
-    # route file's own, and spec-bound because a copy table quotes every one of them verbatim.
-    fold: list[dict] = []
-    home = next((r for r in routes if r["route"] == "/"), None)
-    if home:
-        fold, fold_warnings = _sa_fold(site, src, site.parent / home["source"])
-        warnings.extend(fold_warnings)
-        strings.setdefault("/", []).extend(
-            {"key": f"fold {s['key']}", "value": s["value"], "file": s["file"],
-             "line": s["line"], "spec_bound": not s["key"].endswith("target")}
-            for s in fold)
-
-    blocks: list[dict] = []
-    for holder in ("blocks", "components"):
-        base = src / holder
-        if not base.is_dir():
-            continue
-        for p in sorted(base.rglob("*.tsx")):
-            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
-                continue
-            name = p.parent.name if p.stem in ("index", "Index") else p.stem
-            blocks.append({"name": name, "file": _sa_rel(site, p), "kind": holder})
-
-    hashes = {_sa_rel(site, p): _sa_hash(p) for p in _sa_iter_files(site)}
-    deps = _sa_deps(site)
-    intent, intent_over = _sa_intent(site)
-    if intent_over:
-        warnings.append(f"{intent_over} intent markers beyond the first {SA_INTENT_CAP} were not "
-                        "recorded: read them in the source rather than from this manifest")
-
-    return {
-        "generated": today(),
-        "site_root": _sa_site_label(root, site),
-        "mode": mode,
-        "framework": {k: deps.get(k) for k in
-                      ("next", "react", "tailwindcss", "@keystatic/next", "shadcn", "motion")
-                      if deps.get(k)},
-        "routes": sorted(routes, key=lambda r: r["route"]),
-        "tokens": tokens,
-        "token_aliases": aliases,
-        "fonts": _sa_fonts(site),
-        "blocks": blocks,
-        "sections": sections,
-        "strings": strings,
-        "fold": fold,
-        "settings": _sa_settings(site),
-        "intent": intent,
-        "hashes": hashes,
-        "warnings": warnings,
-    }
-
-
-def _sa_norm(s: str) -> str:
-    return " ".join(s.lower().replace("’", "'").split())
-
-
-def _sa_similar(a: str, b: str) -> float:
-    import difflib
-    return difflib.SequenceMatcher(None, _sa_norm(a), _sa_norm(b)).ratio()
-
-
-def _sa_classify(prev: dict, cur: dict) -> dict:
-    material: list[str] = []
-    editorial: list[str] = []
-    intent_changes: list[str] = []
-
-    def _diff_map(name: str, pm: dict, cm: dict, fmt) -> None:
-        for k in sorted(set(cm) - set(pm)):
-            material.append(f"{name} added: {fmt(k, cm[k])}")
-        for k in sorted(set(pm) - set(cm)):
-            material.append(f"{name} removed: {fmt(k, pm[k])}")
-        for k in sorted(set(pm) & set(cm)):
-            a, b = pm[k], cm[k]
-            av = a.get("value") if isinstance(a, dict) else a
-            bv = b.get("value") if isinstance(b, dict) else b
-            if av != bv:
-                material.append(f"{name} changed: {k}  {av}  ->  {bv}")
-
-    _diff_map("token", prev.get("tokens", {}), cur.get("tokens", {}),
-              lambda k, v: f"{k} = {v.get('value')}")
-    _diff_map("token alias", prev.get("token_aliases", {}), cur.get("token_aliases", {}),
-              lambda k, v: f"{k} = {v.get('value')}")
-
-    pr = {r["route"]: r for r in prev.get("routes", [])}
-    cr = {r["route"]: r for r in cur.get("routes", [])}
-    for r in sorted(set(cr) - set(pr)):
-        material.append(f"route added: {r}  ({cr[r]['source']})")
-    for r in sorted(set(pr) - set(cr)):
-        material.append(f"route removed: {r}")
-
-    pf = {(f["family"], f["source"]) for f in prev.get("fonts", [])}
-    cf = {(f["family"], f["source"]) for f in cur.get("fonts", [])}
-    for f in sorted(cf - pf):
-        material.append(f"font added: {f[0]} ({f[1]})")
-    for f in sorted(pf - cf):
-        material.append(f"font removed: {f[0]} ({f[1]})")
-
-    pb = {b["name"] for b in prev.get("blocks", [])}
-    cb = {b["name"] for b in cur.get("blocks", [])}
-    for b in sorted(cb - pb):
-        material.append(f"component added: {b}")
-    for b in sorted(pb - cb):
-        material.append(f"component removed: {b}")
-
-    pi = {i["text"] for i in prev.get("intent", [])}
-    ci = {i["text"] for i in cur.get("intent", [])}
-    cloc = {i["text"]: f"{i['file']}:{i['line']}" for i in cur.get("intent", [])}
-    for t in sorted(ci - pi):
-        intent_changes.append(f"added   {cloc[t]}  {t}")
-    for t in sorted(pi - ci):
-        intent_changes.append(f"gone    {t}")
-
-    ps, cs = prev.get("sections", {}), cur.get("sections", {})
-    for route in sorted(set(ps) & set(cs)):
-        a = [s["occurrence"] for s in ps[route]]
-        b = [s["occurrence"] for s in cs[route]]
-        if a != b:
-            added, removed = [x for x in b if x not in a], [x for x in a if x not in b]
-            if added or removed:
-                material.append(f"section list changed on {route}: "
-                                f"+{added or 'none'} -{removed or 'none'}")
-            else:
-                material.append(f"section order changed on {route}: {a} -> {b}")
-
-    pset, cset = prev.get("settings", {}), cur.get("settings", {})
-    for key in sorted(set(pset) | set(cset)):
-        if key.startswith("_"):
-            continue
-        if pset.get(key) != cset.get(key):
-            material.append(f"site setting changed: {key}  {pset.get(key)}  ->  {cset.get(key)}")
-
-    pst, cst = prev.get("strings", {}), cur.get("strings", {})
-    # A baseline recorded before this command could follow a route into its components has no
-    # fold keys at all. Those strings are newly *read*, not newly shipped, and reporting them as
-    # material would tell every site with an older baseline that its specifications are wrong
-    # about a fold they describe correctly.
-    fold_unread = "fold" not in prev
-    for route in sorted(set(pst) | set(cst)):
-        pm = {s["key"]: s for s in pst.get(route, [])}
-        cm = {s["key"]: s for s in cst.get(route, [])}
-        for k in sorted(set(cm) - set(pm)):
-            if fold_unread and k.startswith("fold "):
-                continue
-            if cm[k].get("spec_bound"):
-                material.append(f"new spec-bound string on {route}: {k} = \"{cm[k]['value']}\"")
-        for k in sorted(set(pm) - set(cm)):
-            if pm[k].get("spec_bound"):
-                material.append(f"spec-bound string gone from {route}: {k} "
-                                f"(was \"{pm[k]['value']}\")")
-        for k in sorted(set(pm) & set(cm)):
-            if pm[k]["value"] == cm[k]["value"]:
-                continue
-            entry = (f"{route} {k} ({cm[k]['file']}:{cm[k]['line']})\n"
-                     f"      was: {pm[k]['value']}\n      now: {cm[k]['value']}")
-            if not cm[k].get("spec_bound"):
-                continue
-            if _sa_similar(pm[k]["value"], cm[k]["value"]) >= SA_EDITORIAL_RATIO:
-                editorial.append(entry)
-            else:
-                material.append("copy rewritten: " + entry)
-
-    ph, ch = prev.get("hashes", {}), cur.get("hashes", {})
-    touched = sorted({f for f in set(ph) | set(ch) if ph.get(f) != ch.get(f)})
-    return {"material": material, "editorial": editorial,
-            "intent": intent_changes, "touched_files": touched}
-
-
-def _sa_fold_vs_spec(fold: list[dict], spec_path: Path) -> dict:
-    """The one site-to-specification comparison in this command. Everything else here diffs the
-    site against its own last baseline, which says what moved and nothing about whether the
-    document describing it was ever right. The fold is compared against the copy table instead,
-    because the table claims to be the string of record and nothing checked that claim.
-
-    Both directions are reported, and neither is a verdict. `.clinerules/02-website.md` rule 1
-    gives a wording to the site, so a difference is normally the table's edit to make; a
-    difference large enough to change what the page asserts is a claim question and goes to a
-    `strategy` session. The ratio separates the two mechanically and the reader decides."""
-    out = {"label": "", "spec": spec_path.name, "editorial": [], "rewritten": [],
-           "missing": [], "orphan": [], "warnings": []}
-    if not fold:
-        out["warnings"].append("no fold strings were read from the site, so the copy table is "
-                               "unverified: see the extraction warnings for why")
-        return out
-    if not spec_path.is_file():
-        out["warnings"].append(f"{spec_path.name} not found: the fold is unverified against any "
-                               "copy table")
-        return out
-    rows, label = _sa_spec_fold_rows(spec_path.read_text())
-    out["label"] = label
-    if not rows:
-        out["warnings"].append(f"{spec_path.name} has no copy table for the `/` page, or none "
-                               "whose Element column names a headline: the fold is unverified")
-        return out
-    site = {s["key"]: s for s in fold if not s["key"].endswith("target")}
-    # One headline written as two lines in one place and one string in the other is the same
-    # headline, not two findings. Join the split side before comparing.
-    h1_lines = sorted(k for k in site if k.startswith("h1 line"))
-    if "h1" in rows and h1_lines:
-        site = {k: v for k, v in site.items() if not k.startswith("h1 line")} | {
-            "h1": {"value": " ".join(site[k]["value"] for k in h1_lines),
-                   "file": site[h1_lines[0]]["file"], "line": site[h1_lines[0]]["line"]}}
-    spec_lines = sorted(k for k in rows if k.startswith("h1 line"))
-    if "h1" in site and spec_lines:
-        rows = {k: v for k, v in rows.items() if not k.startswith("h1 line")} | {
-            "h1": " ".join(rows[k] for k in spec_lines)}
-    for key in sorted(set(site) | set(rows)):
-        if key not in rows:
-            out["missing"].append(f"{key} ({site[key]['file']}:{site[key]['line']})\n"
-                                  f"      ships: {site[key]['value']}\n"
-                                  f"      {label or 'the copy table'}: no row")
-            continue
-        if key not in site:
-            out["orphan"].append(f"{key}\n      {label or 'the copy table'}: {rows[key]}\n"
-                                 f"      ships: nothing this command could read")
-            continue
-        if _sa_norm(site[key]["value"]) == _sa_norm(rows[key]):
-            continue
-        entry = (f"{key} ({site[key]['file']}:{site[key]['line']})\n"
-                 f"      ships: {site[key]['value']}\n"
-                 f"      {label or 'the copy table'}: {rows[key]}")
-        if _sa_similar(rows[key], site[key]["value"]) >= SA_EDITORIAL_RATIO:
-            out["editorial"].append(entry)
-        else:
-            out["rewritten"].append(entry)
-    return out
-
-
-def _sa_print_fold(report: dict) -> int:
-    """Prints the fold comparison and returns how much of it a `--check` run should fail on."""
-    hard = len(report["rewritten"]) + len(report["missing"]) + len(report["orphan"])
-    total = hard + len(report["editorial"])
-    spec = report["spec"]
-    where = f"{spec} {report['label']}" if report["label"] else spec
-    if report["warnings"]:
-        print("## Fold — unverified\n")
-        for w in report["warnings"]:
-            print(f"  ! {w}")
-        print()
-        return 0
-    if not total:
-        print(f"## Fold (0)\n\n  The headline, subheadline and both asks on `/` are exactly what "
-              f"{where} says\n  they are. This is the only check that reads the copy inside a "
-              f"component.\n")
-        return 0
-    print(f"## Fold ({total}) — what a visitor reads first, against {where}\n")
-    if report["editorial"]:
-        print("  Editorial, a typo's worth. The site is right under `.clinerules/02-website.md` "
-              "rule 1:\n  patch the copy table verbatim.\n")
-        for e in report["editorial"]:
-            print(f"  - {e}")
-        print()
-    if report["rewritten"]:
-        print("  Rewritten. Apply the one test: does the shipped page still make the same claim?\n"
-              "  If yes, the copy table takes these strings as written. If no, a committed "
-              "decision is in\n  play and it is argued in a `strategy` session against "
-          "the constraints in\n  `strategy.md`'s Messaging section,\n  not settled here.\n")
-        for e in report["rewritten"]:
-            print(f"  - {e}")
-        print()
-    if report["missing"]:
-        print("  Shipping with no row. The copy table is the string of record, so a string with "
-              "no row\n  is a string nobody decided: add the row, or change the page.\n")
-        for e in report["missing"]:
-            print(f"  - {e}")
-        print()
-    if report["orphan"]:
-        print("  Specified and not shipping. Either the page dropped it, or it sits in a "
-              "component this\n  command could not follow. Check the page before editing "
-              "either side.\n")
-        for e in report["orphan"]:
-            print(f"  - {e}")
-        print()
-    return hard
-
-def _sa_print_list(title: str, items: list[str], cap: int = 40) -> None:
-    print(f"## {title} ({len(items)})\n")
-    for i in items[:cap]:
-        print(f"  - {i}")
-    if len(items) > cap:
-        print(f"  ... and {len(items) - cap} more")
-    print()
-
-
-def cmd_site_audit(args, paths: Paths) -> None:
-    f = parse_spec_md(paths.spec_md)
-    paths.slug = f.slug
-    site = paths.root / (args.site or "website")
-    if not site.is_dir():
-        die(f"no site at {_sa_site_label(paths.root, site)} — nothing to audit")
-
-    out_dir = paths.out / "website"
-    manifest_path = Path(args.manifest) if args.manifest else out_dir / "site-manifest.json"
-
-    cur = _sa_build_manifest(paths.root, site)
-    fold_report = _sa_fold_vs_spec(cur.get("fold") or [],
-                                   paths.out / "brand-kit" / "site-design.md")
-    delta: dict | None = None
-
-    if args.inventory or not manifest_path.exists():
-        print(f"# Site inventory — {f.company} — {cur['generated']}\n")
-        print(f"Mode: {cur['mode']}  ·  root: {cur['site_root']}")
-        if cur["framework"]:
-            print("Framework: " + ", ".join(f"{k} {v}" for k, v in cur["framework"].items()))
-        print(f"\nRoutes ({len(cur['routes'])}): "
-              + ", ".join(r["route"] for r in cur["routes"]))
-        print(f"Tokens: {len(cur['tokens'])} values, {len(cur['token_aliases'])} aliases")
-        print("Fonts: " + (", ".join(x["family"] for x in cur["fonts"]) or "none found"))
-        print(f"Components: {len(cur['blocks'])}")
-        if cur.get("intent"):
-            print(f"\nIntent markers ({len(cur['intent'])}) — what the code says about itself. "
-                  "A marker naming a component is a plan; one that contradicts a specification is "
-                  "a finding, not a fact to adopt:")
-            for i in cur["intent"]:
-                print(f"  {i['file']}:{i['line']}  {i['text']}")
-        print(f"Files hashed: {len(cur['hashes'])}")
-        for route in cur["routes"]:
-            secs = cur["sections"].get(route["route"]) or []
-            if secs:
-                print(f"\n{route['route']}: " + " -> ".join(s["occurrence"] for s in secs))
-        if cur["warnings"]:
-            print("\nWarnings:")
-            for w in cur["warnings"]:
-                print(f"  ! {w}")
-        if not manifest_path.exists():
-            print("\nNo baseline manifest yet. Run again with --write to record one; every later "
-                  "run then reports only what moved.")
-
-    if manifest_path.exists():
-        try:
-            prev = json.loads(manifest_path.read_text())
-        except json.JSONDecodeError:
-            die(f"{manifest_path} is not readable JSON; delete it and re-record a baseline")
-        delta = _sa_classify(prev, cur)
-        print(f"# Site audit — {f.company} — {cur['generated']}\n")
-        print(f"Baseline recorded {prev.get('generated', 'unknown')}. "
-              f"{len(delta['touched_files'])} file(s) changed since.\n")
-
-        if delta["material"]:
-            _sa_print_list("Material — the specifications are now wrong about these", delta["material"])
-        else:
-            print("## Material (0)\n\n  Nothing structural moved. The specifications still "
-                  "describe this site correctly.\n")
-
-        if delta["editorial"]:
-            print(f"## Editorial ({len(delta['editorial'])}) — a spec-quoted string changed by "
-                  f"about a typo's worth\n")
-            for e in delta["editorial"][:40]:
-                print(f"  - {e}")
-            if len(delta["editorial"]) > 40:
-                print(f"  ... and {len(delta['editorial']) - 40} more")
-            print("\n  Copy the new text into the specification verbatim. No debate needed.\n")
-
-        if delta["intent"]:
-            print(f"## Intent ({len(delta['intent'])}) — what the code now says about itself\n")
-            for e in delta["intent"][:40]:
-                print(f"  - {e}")
-            if len(delta["intent"]) > 40:
-                print(f"  ... and {len(delta['intent']) - 40} more")
-            print("\n  Not visitor-visible, and not a fact to adopt. A marker naming a component "
-                  "belongs\n  in site-design.md as planned-not-built. A marker that contradicts "
-                  "either specification\n  is a finding for research/<slug>/reconcile.md: the code "
-                  "records what someone\n  intended at the time, the specification records what was "
-                  "decided since.\n")
-
-        cosmetic = [t for t in delta["touched_files"]]
-        if cosmetic and not (delta["material"] or delta["editorial"] or delta["intent"]):
-            print(f"## Cosmetic ({len(cosmetic)} file(s))\n")
-            for t in cosmetic[:40]:
-                print(f"  ~ {t}")
-            if len(cosmetic) > 40:
-                print(f"  ... and {len(cosmetic) - 40} more")
-            print("\n  Nothing here reaches the specifications. Do not read these files.\n")
-        elif cosmetic:
-            print(f"## Files touched ({len(cosmetic)})\n")
-            for t in cosmetic[:40]:
-                print(f"  ~ {t}")
-            if len(cosmetic) > 40:
-                print(f"  ... and {len(cosmetic) - 40} more")
-            print()
-
-        if cur["warnings"]:
-            print("## Extraction warnings\n")
-            for w in cur["warnings"]:
-                print(f"  ! {w}")
-            print("\n  A warning means part of the site could not be read mechanically. Treat that "
-                  "area as unverified rather than unchanged.\n")
-
-    fold_unreflected = _sa_print_fold(fold_report)
-
-    if args.check:
-        material = len(delta["material"]) if delta else 0
-        if material or fold_unreflected:
-            parts = []
-            if material:
-                parts.append(f"{material} material change(s)")
-            if fold_unreflected:
-                parts.append(f"{fold_unreflected} fold string(s)")
-            die(" and ".join(parts) + " not yet reflected in the specifications")
-
-    if args.write:
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(json.dumps(cur, indent=2, sort_keys=False) + "\n")
-        print(f"Baseline written: {manifest_path.relative_to(paths.root)}")
-    elif manifest_path.exists():
-        print("Baseline unchanged. Re-run with --write once the specifications match the site.")
-
-
 # ---------------------------------------------------------------- design-check (bounded vocabulary)
-# site-audit asks whether the site still matches its specifications. This asks a different
-# question: whether the site was built from the vocabulary the specifications define, or from
-# values re-derived per file. Both read the same tree with the same helpers.
+# Three commands read the site tree and each asks one question. This one asks whether the site was
+# built from the vocabulary the token contract defines, or from values re-derived per file, and
+# whether the file layout is the one site-architecture.md describes. seo-check asks what the site
+# publishes, and whether a page that is not finished can be reached. site-read asks what the site
+# says. All three share the helpers above.
 #
-# Every rule here traces to a line already written in .cline/shared/references/design-system.md
-# or design-craft.md. Nothing new is decided at check time -- a check only makes an existing rule
-# enforceable, which is the whole reason it exists.
+# Every rule here traces to a line already written in .cline/shared/references/design-system.md,
+# design-floor.md or site-architecture.md. Nothing new is decided at check time -- a check only
+# makes an existing rule enforceable, which is the whole reason it exists.
 
 DC_REQUIRED_TOKENS = [
     "--color-surface-canvas", "--color-surface-raised", "--color-surface-sunken",
@@ -5904,7 +5031,7 @@ DC_CHROME_META_RE = re.compile(r"\b(?:themeColor|msapplication|theme-color)\b")
 DC_TABLE_RE = re.compile(r"<table\b")
 DC_CAPTION_RE = re.compile(r"<caption\b")
 DC_H1_RE = re.compile(r"<h1[\s>]")
-# Focus, brand-kit.md 6.3. outline-none is legitimate when something visible replaces the
+# Focus, brand-contract.md 6.3. outline-none is legitimate when something visible replaces the
 # outline, and a defect when nothing does -- a keyboard user then has no way to know where they
 # are. The check is per file rather than per class list because the replacement is often written
 # on a sibling line or a variant map, and reads focus-visible: alongside the older focus: forms
@@ -6221,8 +5348,95 @@ def _dc_collect_tokens(site: Path) -> tuple[dict, dict, set[str]]:
     return values, aliases, classes
 
 
-def _dc_run(site: Path, arbitrary_budget: int,
-            design_doc: str = "") -> tuple[list[DCFinding], dict]:
+DC_PAGE_MARKUP_RE = re.compile(
+    r"<(section|article|aside|main|nav|header|footer|div|h[1-6]|p|ul|ol|table|form|img|figure"
+    r"|blockquote)[\s>]")
+DC_OVERSIZE_LINES = 120
+
+
+def _dc_architecture(site: Path) -> list[DCFinding]:
+    """The four structural rules of site-architecture.md, which no token check can see.
+
+    The site is the company's statement of record and it is edited continuously, so the thing that
+    has to survive is its shape. These are the parts of that shape a machine can read: a page that
+    composes rather than draws, sections that stay siblings, one route manifest, and a file that
+    has grown past the size where anyone reads it whole. Everything else about the structure is a
+    judgment and stays in prose.
+    """
+    out: list[DCFinding] = []
+    src = site / "src" if (site / "src").is_dir() else site
+    app = _sc_app_root(site)
+
+    # 1. A page file lists the sections on the page. Markup describing a section belongs in a
+    #    section component, even the first time it is written. `<script>` is exempt: structured
+    #    data is page-level by definition and has nowhere else to live.
+    if app is not None:
+        for page in sorted(app.rglob("page.tsx")):
+            if any(part in SA_SKIP_DIRS for part in page.relative_to(site).parts):
+                continue
+            text = _sc_strip_comments(_sa_read(page))
+            tags = {m.group(1) for m in DC_PAGE_MARKUP_RE.finditer(text)}
+            if tags:
+                out.append(DCFinding("FAIL", "page-raw-markup", _sa_rel(site, page), 0,
+                                     f"draws its own markup ({', '.join(sorted(tags))}). A route "
+                                     f"file composes section components; move the markup into "
+                                     f"components/sections/."))
+
+    # 2. Sections are siblings. A shape two of them share becomes a primitive or a
+    #    components/site/ component, never an import between them. A file directly under
+    #    sections/ is a shared part rather than a section, and importing one is how sharing is
+    #    meant to happen.
+    sections = src / "components" / "sections"
+    if sections.is_dir():
+        own = {p for p in sections.rglob("*.tsx") if p.parent != sections}
+        for p in sorted(own):
+            text = _sc_strip_comments(_sa_read(p))
+            for m in SC_IMPORT_RE.finditer(text):
+                target = _sa_resolve_import(m.group(1), p, src)
+                if target is not None and target in own and target != p:
+                    out.append(DCFinding("FAIL", "section-imports-section", _sa_rel(site, p),
+                                         _sa_line_of(text, m.start()),
+                                         f"imports {_sa_rel(site, target)}. Sections are "
+                                         f"siblings: lift the shared shape into a primitive or "
+                                         f"components/site/."))
+
+    # 3. One manifest. A nav, a sitemap, a robots file or an llms source that builds its own list
+    #    of paths is a second manifest, and the two drift the first time a route moves.
+    for p in sorted(src.rglob("*.ts*")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        if not re.search(r"(header|footer|nav|menu|sitemap|robots|llms)", p.name, re.I):
+            continue
+        text = _sc_strip_comments(_sa_read(p))
+        if re.search(r"""from\s+["'][^"']*lib/routes["']""", text):
+            continue
+        paths_named = {m.group(1) for m in SC_PATH_LITERAL_RE.finditer(text)
+                       if m.group(1) != "/" and not m.group(1).startswith("//")}
+        if len(paths_named) >= 2:
+            named = ", ".join(sorted(paths_named)[:5])
+            out.append(DCFinding("FAIL", "route-list-duplicated", _sa_rel(site, p), 0,
+                                 f"names {len(paths_named)} routes ({named}) and does not read "
+                                 f"lib/routes.ts. The manifest is the only list of routes."))
+
+    # 4. Size, as a warning. Past this a file is usually two sections, or markup that wanted to be
+    #    a primitive. Neither is wrong on its own, which is why it reports rather than fails.
+    for root in (src / "components", app):
+        if root is None or not root.is_dir():
+            continue
+        for p in sorted(root.rglob("*.tsx")):
+            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+                continue
+            if "/primitives/" in "/" + _sa_rel(site, p):
+                continue
+            n = _sa_read(p).count("\n") + 1
+            if n > DC_OVERSIZE_LINES:
+                out.append(DCFinding("WARN", "component-oversize", _sa_rel(site, p), n,
+                                     f"{n} lines, over {DC_OVERSIZE_LINES}. Usually two things in "
+                                     f"one file. Split it or say why it stays."))
+    return out
+
+
+def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
     out: list[DCFinding] = []
     stats: dict = {}
     values, aliases, css_classes = _dc_collect_tokens(site)
@@ -6352,10 +5566,10 @@ def _dc_run(site: Path, arbitrary_budget: int,
         if outline_none is not None and not DC_FOCUS_RING_RE.search(text):
             out.append(DCFinding("WARN", "focus-ring", rel, outline_none,
                                  "outline-none with nothing visible replacing it in this file. "
-                                 "Give it the focus ring brand-kit.md 6.3 specified, or keep the "
+                                 "Give it the focus ring brand-contract.md 6.3 specified, or keep the "
                                  "outline."))
 
-        # Gap ownership, design-craft.md 5. The defect is a margin on a direct child of a
+        # Gap ownership, design-floor.md 5. The defect is a margin on a direct child of a
         # gap-owning parent, where two rules set one space. A gap and a margin on the *same*
         # element are two different spaces with one owner each, which is why this walks the tree
         # rather than matching one className.
@@ -6437,18 +5651,7 @@ def _dc_run(site: Path, arbitrary_budget: int,
                              f"forms, budget {arbitrary_budget}. Every one is a decision the "
                              f"specification already took."))
 
-    # The budget is the specification's, so the check reads it rather than guessing. A component
-    # named anywhere in site-design.md is a motion decision on the record; one that is not is a
-    # component that started animating without anybody deciding it should. The reason travels with
-    # the finding, because the author writing the row has to say what the motion is.
-    unbudgeted = sorted(f for f in animated if not design_doc or f not in design_doc)
-    if unbudgeted:
-        named = ", ".join(f"{f} ({animated[f]})" for f in unbudgeted[:6])
-        out.append(DCFinding("WARN", "motion-budget", "", 0,
-                             f"{len(unbudgeted)} files animate and are named nowhere in "
-                             f"site-design.md: {named}"
-                             f"{' …' if len(unbudgeted) > 6 else ''}. A component that animates "
-                             f"without being named there is over budget."))
+    out.extend(_dc_architecture(site))
 
     prim = site / "components" / "primitives"
     if not prim.is_dir():
@@ -6466,14 +5669,7 @@ def cmd_design_check(args, paths: Paths) -> None:
     if not site.is_dir():
         die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
 
-    # The site specification carries the motion budget. Found by glob rather than through the
-    # spec's slug, so design-check keeps working on a clone whose company_specification.md is
-    # missing or half-filled -- a design check is exactly what such a clone needs most.
-    design_doc = ""
-    for doc in sorted(paths.research.glob("*/brand-kit/site-design.md")):
-        design_doc += doc.read_text(encoding="utf-8", errors="replace")
-
-    findings, stats = _dc_run(site, args.max_arbitrary, design_doc)
+    findings, stats = _dc_run(site, args.max_arbitrary)
     fails = [f for f in findings if f.level == "FAIL"]
     warns = [f for f in findings if f.level == "WARN"]
 
@@ -6506,13 +5702,1023 @@ def cmd_design_check(args, paths: Paths) -> None:
     print(f"\n{len(fails)} failures, {len(warns)} warnings.")
     if not fails:
         print("The site is built from its own vocabulary. Judgment is still a review question: "
-              "design-craft.md 9 has the squint test, which no check replaces.")
+              "design-floor.md 9 has the squint test, which no check replaces.")
     sys.exit(1 if fails else 0)
 
 
+# ---------------------------------------------------------------- seo-check (publish contract)
+# design-check asks whether the site was built from the vocabulary the token contract defines.
+# This asks the second question: what the site publishes, and whether a page that is not finished
+# yet can be reached at all. Both read the same tree with the same helpers.
+#
+# Every rule below traces to a line already written in .clinerules/02-website.md or in the
+# skill's references. Nothing new is decided at check time. In particular nothing here rules on
+# what a page says or how many sections it carries: the site is the statement of record, so there
+# is no document to hold it to.
+#
+#   - A live route is reachable, and is named in the sitemap and in llms.txt.
+#   - A work-in-progress route is unreachable in a production build, absent from the nav, the
+#     sitemap and llms.txt, and carries its band wherever it is visible.
+#   - No rendered sentence, in any surface, describes the company's own evidence, testing or
+#     release status. The doctrine is positive ("assert what we decided"), and this reads the
+#     other thing and reports it as a warning. It does not fail: the copy belongs to the founder,
+#     and a concern that blocks a commit is a concern that overrules the person it serves.
+#
+# Two modes. The static pass always runs and reads the tree. `--serve <url>` adds what only a
+# running build can answer: the status code per route, the live/wip boundary, the H1 count, the
+# answer nugget, the section count against the specification, and the same phrase scan over real
+# HTML. A rule that cannot be read from the tree prints as a warning in static mode, naming the
+# command that settles it, rather than as a pass.
+
+SC_BAND_NAMES = ("work-in-progress", "workinprogress", "wip", "planned-page", "plannedpage",
+                 "coming-soon", "not-built")
+
+# Phrases that narrate our own status. Narrow on purpose: a wide list fails legitimate copy
+# ("we do not sell to banks"), and a check that cries wolf is a check that gets routed around,
+# which is worse than not running one. Every phrase here is one a reader meets only when a company
+# describes itself from the inside.
+SC_STATUS_PHRASES = (
+    "pre-product", "pre-revenue", "not yet built", "not yet live", "not yet measured",
+    "not yet tested", "not yet published", "not yet reviewed", "coming soon",
+    "work in progress", "under construction", "to be determined",
+    "no customer yet", "no customers yet", "we have no customer", "we do not have a customer",
+    "still validating", "not available yet", "no production customer", "no third-party review",
+    "remains unmeasured", "is unmeasured", "not built yet", "no measurements yet",
+    "not measured yet", "not a measured result", "has not run", "has not published",
+    "no completed third-party", "does not exist yet",
+)
+# Softer tells. Each is a word that can be ordinary English, so it warns rather than fails: on a
+# marketing page it usually signals a status note, and usually is not always.
+SC_STATUS_WORDS = (r"\bplanned\b(?![-_])", r"\bTBD\b", r"\bplaceholder\b(?![-_])",
+                   r"\bnot implemented\b")
+
+SC_IMPORT_RE = re.compile(r"""(?:^|\n)\s*import\s[^\n]*?from\s+["']([^"']+)["']""")
+SC_LINK_RE = re.compile(r"""(?:href|path|to)\s*[:=]\s*["'](/[^"'#]*)["']""")
+SC_PATH_LITERAL_RE = re.compile(r"""["'](/[^"'\s]*)["']""")
+# A path named in a prose or markdown file, where it appears as a bare token or inside a URL
+# rather than as a quoted string: llms.txt names its routes that way, and a quoted-literal scan
+# reads none of them.
+SC_LLMS_PATH_RE = re.compile(r"https?://[^\s)\]\"]+|(?<![\w/.:-])/[a-z0-9][\w./-]*", re.I)
+SC_LLMS_PLANNED_RE = re.compile(r"(?im)^#{1,6}[ \t]*planned\b")
+SC_TAG_RE = re.compile(r"<[^>]+>")
+SC_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.S | re.I)
+SC_STYLE_RE = re.compile(r"<style\b[^>]*>.*?</style>", re.S | re.I)
+SC_H1_RE = re.compile(r"<h1[\s>]", re.I)
+SC_HEADING_END_RE = re.compile(r"</h1>", re.I)
+SC_PARA_RE = re.compile(r"<p[\s>][^>]*>(.*?)</p>", re.S | re.I)
+SC_JSONLD_RE = re.compile(r'type=["\']application/ld\+json["\']', re.I)
+SC_CANONICAL_RE = re.compile(r'rel=["\']canonical["\']', re.I)
+SC_OG_RE = re.compile(r'property=["\']og:(?:title|description|image)["\']', re.I)
+SC_HREF_RE = re.compile(r"""href=["'](/[^"'#?]*)["']""", re.I)
+
+
+@dataclasses.dataclass
+class SCFinding:
+    level: str          # FAIL | WARN
+    rule: str
+    file: str
+    line: int
+    message: str
+
+
+def _sc_strip_comments(text: str) -> str:
+    """Comment text removed, line numbering preserved.
+
+    A phrase scan that reads comments fails on the note explaining why a sentence was deleted,
+    which is the most common way a check like this gets routed around. Newlines survive the
+    removal, so a finding still points at the line a reader can open.
+    """
+    out: list[str] = []
+    i, n, quote = 0, len(text), ""
+    while i < n:
+        ch = text[i]
+        if quote:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in "\"'`":
+            quote = ch
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        elif text.startswith("/*", i):
+            j = text.find("*/", i)
+            chunk = text[i:] if j < 0 else text[i:j]
+            out.append("\n" * chunk.count("\n"))
+            i = n if j < 0 else j + 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _sc_route_blocks(text: str) -> list[str]:
+    """Every `{ ... }` object literal inside the route array, brace-balanced.
+
+    A regex over a TS object breaks on the first nested brace or a `}` inside a string, and a
+    dropped field reads as a route status nobody can trust. Strings, template literals and
+    comments are tracked so a brace inside one does not move the depth.
+
+    The array is located through its assignment rather than through the first `[` after the word
+    `routes`, because a type annotation (`SiteRoute[]`) puts a bracket there and the scan would
+    then end at the line it started on.
+    """
+    m = re.search(r"\broutes\b[^=\n]*=\s*\[", text)
+    start = m.end() - 1 if m else -1
+    if start < 0:
+        return []
+    blocks: list[str] = []
+    buf: list[str] = []
+    depth, i, n, quote = 0, start, len(text), ""
+    while i < n:
+        ch = text[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                buf.append(text[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+        elif ch in "\"'`":
+            quote = ch
+            if depth > 0:
+                buf.append(ch)
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        elif ch == "{":
+            depth += 1
+            buf.append(ch)
+        elif ch == "}":
+            depth -= 1
+            if depth <= 0:
+                blocks.append("".join(buf))
+                buf, depth = [], 0
+            else:
+                buf.append(ch)
+        elif ch == "]" and depth == 0:
+            break
+        elif depth > 0:
+            buf.append(ch)
+        i += 1
+    return blocks
+
+
+def _sc_field(block: str, name: str) -> str:
+    m = re.search(
+        rf"""(?<![\w-]){name}\s*:\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`|([\w.@/-]+))""", block)
+    if not m:
+        return ""
+    return next((g for g in m.groups() if g is not None), "")
+
+
+def _sc_norm(route: str) -> str:
+    route = route.strip()
+    return route.rstrip("/") or "/"
+
+
+def _sc_app_root(site: Path) -> Path | None:
+    for cand in (site / "src" / "app", site / "app"):
+        if cand.is_dir():
+            return cand
+    return None
+
+
+def _sc_app_route(site: Path, page: Path) -> str:
+    """The URL a `page.tsx` serves. Route groups and dynamic segments are dropped: neither is a
+    route a manifest names, and a dynamic segment has no single URL to check."""
+    app = _sc_app_root(site)
+    if app is None:
+        return ""
+    parts = [p for p in page.relative_to(app).parts[:-1]
+             if not p.startswith("(") and not p.startswith("[")]
+    return _sc_norm("/" + "/".join(parts))
+
+
+def _sc_page_file(site: Path, route: str) -> Path | None:
+    rel = [p for p in _sc_norm(route).strip("/").split("/") if p]
+    for app in ((site / "src" / "app"), (site / "app")):
+        cand = app / Path(*rel) / "page.tsx"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
+    """(routes, manifest path, warnings). Status is `live` or `wip`, whatever the manifest calls it.
+
+    Reads the TS route manifest when the site has one, and falls back to the app directory so the
+    check still works on a site with no manifest. A route reading live that is not is the
+    one mistake this file cannot afford, so an unreadable status falls back to the legacy `built`
+    flag and then to `wip`, never to live.
+    """
+    warnings: list[str] = []
+    preferred = site / "src" / "lib" / "routes.ts"
+    cands = [preferred] + [p for p in sorted((site / "src").rglob("routes.ts*")) if p != preferred]
+    manifest: Path | None = None
+    for cand in cands:
+        if not cand.is_file():
+            continue
+        if any(part in SA_SKIP_DIRS for part in cand.relative_to(site).parts):
+            continue
+        manifest = cand
+        break
+
+    routes: list[dict] = []
+    if manifest is not None:
+        legacy = 0
+        for block in _sc_route_blocks(_sc_strip_comments(_sa_read(manifest))):
+            path = _sc_field(block, "path")
+            if not path.startswith("/"):
+                continue
+            raw = _sc_field(block, "status").lower()
+            if raw in ("live", "wip"):
+                status = raw
+            else:
+                status = "live" if _sc_field(block, "built").lower() == "true" else "wip"
+                legacy += 1
+            routes.append({"path": _sc_norm(path), "label": _sc_field(block, "label"),
+                           "status": status})
+        if legacy:
+            warnings.append(
+                f"{legacy} route(s) still carry the `built` flag rather than status "
+                f"\"live\"|\"wip\" — migrate them, so the manifest states the publish decision "
+                f"in one word")
+    if not routes:
+        app = _sc_app_root(site)
+        if app is not None:
+            for page in sorted(app.rglob("page.tsx")):
+                routes.append({"path": _sc_app_route(site, page), "label": "", "status": "live"})
+            routes = [r for r in routes if r["path"]]
+        if routes:
+            warnings.append(
+                "no route manifest found; every app route reads as live, so the "
+                "work-in-progress rules are inert on this site")
+    return routes, manifest, warnings
+
+
+def _sc_band_files(site: Path) -> list[Path]:
+    """The component a site uses to mark a page that is not finished.
+
+    Found by name rather than by import so the rule survives a rename: this is the one file whose
+    absence from a live page is the point, and a check that knows one filename stops working the
+    day the file is renamed.
+    """
+    out: list[Path] = []
+    for root in (site / "src", site / "app", site / "components"):
+        if not root.is_dir():
+            continue
+        for p in sorted(root.rglob("*.tsx")):
+            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+                continue
+            stem = p.stem.lower().replace("_", "-")
+            if any(name in stem for name in SC_BAND_NAMES):
+                out.append(p)
+    return out
+
+
+def _sc_collect_links(site: Path) -> list[tuple[str, str, int]]:
+    """(file, path, line) for every internal link in a header, nav, menu or footer module."""
+    out: list[tuple[str, str, int]] = []
+    src = site / "src" if (site / "src").is_dir() else site
+    for p in sorted(src.rglob("*.tsx")):
+        if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
+            continue
+        if not re.search(r"(header|nav|footer|menu)", p.name, re.I):
+            continue
+        text = _sc_strip_comments(_sa_read(p))
+        for m in SC_LINK_RE.finditer(text):
+            out.append((_sa_rel(site, p), m.group(1), _sa_line_of(text, m.start())))
+    return out
+
+
+
+def _sc_sitemap_paths(site: Path) -> tuple[list[str], Path | None]:
+    for cand in (site / "src" / "app" / "sitemap.ts", site / "app" / "sitemap.ts"):
+        if cand.is_file():
+            text = _sc_strip_comments(_sa_read(cand))
+            return [m.group(1) for m in SC_PATH_LITERAL_RE.finditer(text)], cand
+    return [], None
+
+
+def _sc_llms_files(site: Path) -> list[Path]:
+    out: list[Path] = []
+    for name in ("llms.txt", "llms-full.txt"):
+        for cand in (site / "public" / name, site / name):
+            if cand.is_file():
+                out.append(cand)
+    return out
+
+
+def _sc_module_tree(site: Path, entry: Path) -> list[Path]:
+    """The entry module and every relative import beneath it, so a section rendered by a child
+    component still counts as a section of the page."""
+    seen: set[Path] = set()
+    stack = [entry]
+    files: list[Path] = []
+    while stack:
+        p = stack.pop()
+        if p in seen or not p.is_file():
+            continue
+        seen.add(p)
+        files.append(p)
+        for m in SC_IMPORT_RE.finditer(_sc_strip_comments(_sa_read(p))):
+            spec = m.group(1)
+            if spec.startswith("@/"):
+                base = site / "src" / spec[2:]
+            elif spec.startswith("~/"):
+                base = site / spec[2:]
+            elif spec.startswith("."):
+                base = p.parent / spec
+            else:
+                continue
+            for cand in (base.with_suffix(".tsx"), base.with_suffix(".ts"),
+                         base / "index.tsx", base / "index.ts"):
+                if cand.is_file():
+                    stack.append(cand)
+                    break
+    return files
+
+
+def _sc_visible_text(html_text: str) -> str:
+    text = SC_SCRIPT_RE.sub(" ", html_text)
+    text = SC_STYLE_RE.sub(" ", text)
+    text = SC_TAG_RE.sub(" ", text)
+    return html.unescape(re.sub(r"\s+", " ", text))
+
+
+def _sc_internal_hrefs(html_text: str) -> list[str]:
+    """Every internal link a rendered page carries, deduped and in order.
+
+    Read from real HTML rather than from source because this is the one nav rule a conditional can
+    hide from a static scan: a header that renders an item only in a preview build looks identical
+    to one that always renders it until the page is served.
+    """
+    out: list[str] = []
+    for m in SC_HREF_RE.finditer(html_text):
+        path = _sc_norm(m.group(1))
+        if path.startswith("/_next") or path in out:
+            continue
+        out.append(path)
+    return out
+
+
+
+def _sc_scan_phrases(text: str, rel: str, out: list[SCFinding]) -> None:
+    """Flag every sentence that reports the company's own status, and the softer tells with it.
+
+    A warning rather than a failure since 2026-09-14. The doctrine has not changed: the site
+    asserts what we decided, and a sentence about our own evidence, testing or release status is
+    usually a note left over from an internal document. What changed is who decides. The founder
+    owns the copy, so a check that refuses a commit over a sentence is a check that overrules the
+    person it exists to serve. It reports the concern and stands aside.
+    """
+    low = text.lower()
+    for phrase in SC_STATUS_PHRASES:
+        start = 0
+        while True:
+            idx = low.find(phrase, start)
+            if idx < 0:
+                break
+            out.append(SCFinding(
+                "WARN", "status-sentence", rel, _sa_line_of(text, idx),
+                f'"{phrase}" narrates our own status. The site asserts what we decided, so check '
+                f"whether a reader needs this sentence, then keep it or cut it as you see fit"))
+            start = idx + len(phrase)
+    for pattern in SC_STATUS_WORDS:
+        m = re.search(pattern, text)
+        if m:
+            out.append(SCFinding(
+                "WARN", "status-word", rel, _sa_line_of(text, m.start()),
+                f'"{m.group(0)}" reads as a status note to a buyer. Keep it only where a reader '
+                f"would take it as copy rather than as a report"))
+
+
+def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
+    out: list[SCFinding] = []
+    routes, manifest, manifest_warnings = _sc_read_routes(site)
+    live = [r for r in routes if r["status"] == "live"]
+    wip = [r for r in routes if r["status"] == "wip"]
+    band = _sc_band_files(site)
+    band_rels = {_sa_rel(site, p) for p in band}
+
+    for w in manifest_warnings:
+        out.append(SCFinding("WARN", "route-manifest", _sa_rel(site, manifest) if manifest else "",
+                             0, w))
+
+    by_path = {r["path"]: r for r in routes}
+    for rel, path, line in _sc_collect_links(site):
+        target = by_path.get(_sc_norm(path))
+        if target is not None and target["status"] == "wip":
+            out.append(SCFinding(
+                "FAIL", "nav-target-wip", rel, line,
+                f"{path} is linked from the navigation and is not live. Either the manifest decides "
+                f"the nav (so a route's status decides whether a buyer can reach it) or the build "
+                f"is stage-gated; only --serve settles which, and a link into a 404 is the defect "
+                f"either way"))
+        elif target is None and _sc_page_file(site, path) is None:
+            out.append(SCFinding("WARN", "nav-target-unknown", rel, line,
+                                 f"{path} is linked but no route or page implements it"))
+
+    sitemap_paths, sitemap_file = _sc_sitemap_paths(site)
+    if sitemap_file is None:
+        out.append(SCFinding("WARN", "sitemap-missing", "", 0,
+                             "no app/sitemap.ts: the site ships no sitemap, which is GEO baseline "
+                             "debt rather than a publish defect"))
+    else:
+        rel = _sa_rel(site, sitemap_file)
+        for path in sitemap_paths:
+            target = by_path.get(_sc_norm(path))
+            if target is not None and target["status"] == "wip":
+                out.append(SCFinding("FAIL", "sitemap-wip", rel, 0,
+                                     f"{path} is work in progress and is listed in the sitemap, "
+                                     f"which asks a crawler into a page that has not shipped"))
+            elif target is None and _sc_page_file(site, path) is None:
+                out.append(SCFinding("WARN", "sitemap-unknown", rel, 0,
+                                     f"{path} is listed in the sitemap and no page implements it"))
+
+    llms = _sc_llms_files(site)
+    if not llms:
+        out.append(SCFinding("WARN", "llms-missing", "", 0,
+                             "no public/llms.txt: the answer engines get no table of contents"))
+    for p in llms:
+        rel = _sa_rel(site, p)
+        text = _sa_read(p)
+        _sc_scan_phrases(text, rel, out)
+        if SC_LLMS_PLANNED_RE.search(text):
+            out.append(SCFinding("FAIL", "llms-status", rel, 0,
+                                 f"{p.name} carries a section that lists pages by when they "
+                                 f"ship. An engine reads that as the company describing its own "
+                                 f"roadmap; list the pages that are live and nothing else"))
+        for m in SC_LLMS_PATH_RE.finditer(text):
+            path = _sc_norm(urlparse(m.group(0)).path)
+            if not path.startswith("/"):
+                continue
+            target = by_path.get(path)
+            if target is not None and target["status"] == "wip":
+                out.append(SCFinding("FAIL", "llms-wip", rel, _sa_line_of(text, m.start()),
+                                     f"{path} is work in progress and is named in {p.name}"))
+            elif target is None and _sc_page_file(site, path) is None:
+                out.append(SCFinding("WARN", "llms-unknown", rel, _sa_line_of(text, m.start()),
+                                     f"{path} is named in {p.name} and no page implements it"))
+
+    stats = {"routes": len(routes), "live": len(live), "wip": len(wip),
+             "manifest": _sa_rel(site, manifest) if manifest else "none",
+             "band": ", ".join(sorted(band_rels)) or "none found",
+             }
+    _sc_scan_pages(site, routes, band, band_rels, out, stats)
+    return out, stats
+
+
+
+def _sc_scan_pages(site: Path, routes: list[dict], band: list[Path], band_rels: set[str],
+                   out: list[SCFinding], stats: dict) -> None:
+    """Per-route source scan: the band boundary and the status sentences.
+
+    Driven by the app directory rather than by the manifest, so a page the manifest never names
+    (the legal pages are the usual ones) is still held to the phrase rule. A page with no manifest
+    row reads as live, which is the stricter direction: it is reachable, so it is published.
+
+    A live route is held to the full rule. A work-in-progress route carries a band and is exempt
+    from the phrase scan, because its copy is a placeholder the build is about to replace and
+    failing it would punish the state the manifest already declares.
+    """
+    by_path = {r["path"]: r for r in routes}
+    for route in routes:
+        if _sc_page_file(site, route["path"]) is not None:
+            continue
+        if route["status"] == "live":
+            out.append(SCFinding("FAIL", "live-page-absent", "", 0,
+                                 f"{route['path']} is live and no page.tsx implements it"))
+        else:
+            out.append(SCFinding("WARN", "wip-page-absent", "", 0,
+                                 f"{route['path']} is work in progress with no page file, so "
+                                 f"nothing but a 404 answers it"))
+    app = _sc_app_root(site)
+    for page in sorted(app.rglob("page.tsx")) if app else []:
+        route = by_path.get(_sc_app_route(site, page))
+        status = route["status"] if route else "live"
+        rel = _sa_rel(site, page)
+        tree = _sc_module_tree(site, page)
+        uses_band = any(_sa_rel(site, p) in band_rels for p in tree)
+        if status == "wip":
+            if band and not uses_band:
+                out.append(SCFinding("WARN", "band-absent", rel, 0,
+                                     "a work-in-progress page shows no band, so a reader who "
+                                     "reaches it in a preview has only the URL to go on"))
+            continue
+        if uses_band:
+            out.append(SCFinding("FAIL", "band-on-live", rel, 0,
+                                 "a live page renders the work-in-progress band"))
+        for p in [x for x in tree if _sa_rel(site, x) not in band_rels]:
+            _sc_scan_phrases(_sc_strip_comments(_sa_read(p)), _sa_rel(site, p), out)
+
+
+
+def _sc_run_serve(base: str, routes: list[dict], out: list[SCFinding]) -> dict:
+    """What only a running build answers.
+
+    The wip boundary is the load-bearing rule here: a work-in-progress route answering 200 in the
+    build under test means an unfinished page is reachable, which is the failure this whole
+    mechanism exists to prevent. Everything else here is the GEO baseline read from real HTML
+    rather than from intent.
+    """
+    base = base.rstrip("/")
+    stats = {"served": 0, "wip_checked": 0, "live_ok": 0, "links_probed": 0}
+    probed: dict[str, int] = {}
+    with httpx.Client(timeout=20, follow_redirects=True,
+                      headers={"user-agent": "gtm.py seo-check"}) as c:
+        for route in routes:
+            url = base + route["path"]
+            try:
+                r = c.get(url)
+            except Exception as e:  # noqa: BLE001 — a dead server is a finding, not a crash
+                out.append(SCFinding("FAIL", "serve-unreachable", "", 0, f"{url}: {e}"))
+                continue
+            stats["served"] += 1
+            if route["status"] == "wip":
+                stats["wip_checked"] += 1
+                if r.status_code != 404:
+                    out.append(SCFinding(
+                        "FAIL", "wip-reachable", "", 0,
+                        f"{route['path']} is work in progress and answered {r.status_code}. It "
+                        f"must 404 in a production build and render only where the site stage is "
+                        f"not production"))
+                continue
+            if r.status_code != 200:
+                out.append(SCFinding("FAIL", "live-not-200", "", 0,
+                                     f"{route['path']} is live and answered {r.status_code}"))
+                continue
+            stats["live_ok"] += 1
+            _sc_scan_served(route, url, r.text, out)
+            for href in _sc_internal_hrefs(r.text):
+                if href not in probed:
+                    try:
+                        probed[href] = c.get(base + href).status_code
+                    except Exception:  # noqa: BLE001
+                        probed[href] = 0
+                    stats["links_probed"] += 1
+                if probed[href] == 404:
+                    out.append(SCFinding("FAIL", "nav-link-404", url, 0,
+                                         f"a link on this page points at {href}, which 404s in "
+                                         f"this build"))
+    return stats
+
+
+def _sc_scan_served(route: dict, url: str, html_text: str, out: list[SCFinding]) -> None:
+    _sc_scan_phrases(_sc_visible_text(html_text), url, out)
+    heads = SC_H1_RE.findall(html_text)
+    if len(heads) != 1:
+        out.append(SCFinding("FAIL", "h1-count", "", 0,
+                             f"{route['path']} renders {len(heads)} h1 elements; a page answers "
+                             f"one question"))
+    end = SC_HEADING_END_RE.search(html_text)
+    if not end:
+        return
+    para = SC_PARA_RE.search(html_text, end.end())
+    if not para:
+        out.append(SCFinding("WARN", "answer-nugget", "", 0,
+                             f"{route['path']}: no paragraph follows the H1, so an answer engine "
+                             f"has nothing to lift"))
+    else:
+        words = len(_sc_visible_text(para.group(1)).split())
+        if words < 25 or words > 120:
+            out.append(SCFinding("WARN", "answer-nugget", "", 0,
+                                 f"{route['path']}: the paragraph after the H1 is {words} words. "
+                                 f"The quotable answer is roughly 40-60"))
+    for rule, pattern, msg in (
+            ("jsonld", SC_JSONLD_RE, "no application/ld+json"),
+            ("canonical", SC_CANONICAL_RE, "no rel=canonical link"),
+            ("opengraph", SC_OG_RE, "no OpenGraph title/description/image")):
+        if not pattern.search(html_text):
+            out.append(SCFinding("WARN", rule, url, 0, f"{route['path']}: {msg}"))
+
+
+
+def _sc_serve_index(site: Path, base: str, routes: list[dict], out: list[SCFinding]) -> None:
+    """The three index surfaces, fetched rather than read from source."""
+    manifest_paths = {r["path"] for r in routes}
+    with httpx.Client(timeout=20, follow_redirects=True,
+                      headers={"user-agent": "gtm.py seo-check"}) as c:
+        for path, label in (("/sitemap.xml", "sitemap"), ("/llms.txt", "llms.txt"),
+                            ("/robots.txt", "robots.txt")):
+            try:
+                r = c.get(base + path)
+            except Exception as e:  # noqa: BLE001
+                out.append(SCFinding("WARN", f"{label}-unreachable", "", 0, f"{path}: {e}"))
+                continue
+            if r.status_code != 200:
+                out.append(SCFinding("WARN", f"{label}-unreachable", "", 0,
+                                     f"{path} answered {r.status_code}"))
+                continue
+            if label == "sitemap":
+                listed = {_sc_norm(urlparse(u).path) for u in
+                          re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)}
+                for route in routes:
+                    if route["status"] == "wip" and route["path"] in listed:
+                        out.append(SCFinding("FAIL", "sitemap-wip", "/sitemap.xml", 0,
+                                             f"{route['path']} is work in progress and is served in "
+                                             f"the sitemap"))
+                    if route["status"] == "live" and route["path"] not in listed:
+                        out.append(SCFinding("FAIL", "sitemap-missing-route", "/sitemap.xml", 0,
+                                             f"{route['path']} is live and absent from the served "
+                                             f"sitemap"))
+                for extra in sorted(listed - manifest_paths):
+                    if extra.startswith("/_next") or extra in ("/robots.txt", "/sitemap.xml"):
+                        continue
+                    if _sc_page_file(site, extra) is not None:
+                        continue
+                    out.append(SCFinding("WARN", "sitemap-unknown", "/sitemap.xml", 0,
+                                         f"{extra} is served in the sitemap and is not a route the "
+                                         f"manifest names"))
+            if label == "llms.txt":
+                _sc_scan_phrases(_sc_visible_text(r.text), "/llms.txt", out)
+
+
+
+def cmd_seo_check(args, paths: Paths) -> None:
+    site = paths.root / (args.site or "website")
+    if not site.is_dir():
+        die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
+
+    findings, stats = _sc_run_static(site)
+    served = None
+    if args.serve:
+        routes, _, _ = _sc_read_routes(site)
+        served = _sc_run_serve(args.serve, routes, findings)
+        _sc_serve_index(site, args.serve.rstrip("/"), routes, findings)
+
+    fails = [f for f in findings if f.level == "FAIL"]
+    warns = [f for f in findings if f.level == "WARN"]
+
+    if args.json:
+        print(json.dumps({"stats": stats, "served": served,
+                          "findings": [dataclasses.asdict(f) for f in findings]}, indent=2))
+        sys.exit(1 if fails else 0)
+
+    print(f"# SEO check — {site.name}\n")
+    print(f"Routes: {stats['live']} live, {stats['wip']} work in progress  ·  "
+          f"manifest: {stats['manifest']}")
+    print(f"Band: {stats['band']}")
+    if served:
+        print(f"Served: {served['served']} routes fetched  ·  {served['live_ok']} live answered "
+              f"200  ·  {served['wip_checked']} work-in-progress routes probed for 404  ·  "
+              f"{served['links_probed']} internal links probed")
+    else:
+        print("Rendered rules not checked (no --serve): the status code per route, the live/wip "
+              "boundary, H1 counts, the answer nugget, the served sitemap, and the phrase scan "
+              "over real HTML.\n  Add --serve http://localhost:3000 against a running build.")
+
+    by_rule: dict[str, list[SCFinding]] = {}
+    for f in findings:
+        by_rule.setdefault(f.rule, []).append(f)
+    for rule in sorted(by_rule, key=lambda r: (by_rule[r][0].level != "FAIL", r)):
+        items = by_rule[rule]
+        print(f"\n{items[0].level}  {rule}  ({len(items)})")
+        for f in items[:12]:
+            where = f"{f.file}:{f.line}" if f.file and f.line else (f.file or "-")
+            print(f"  {where}  {f.message}")
+        if len(items) > 12:
+            print(f"  ... and {len(items) - 12} more")
+
+    print(f"\n{len(fails)} failures, {len(warns)} warnings.")
+    if not fails:
+        print("The publish contract holds: every live route carries its index entries, nothing "
+              "unfinished is reachable, and no rendered sentence reports on us.")
+    sys.exit(1 if fails else 0)
+
+# ---------------------------------------------------------------- site-read (the site as an input)
+#
+# The site is the company's statement of record: it is what every human and every bot understands
+# about the company. So every skill downstream of it reads the site rather than a document
+# describing the site, and the expensive half of that reading happens here, at zero model-token
+# cost, exactly as harvest does it for a competitor's pages.
+#
+# What comes out is the text a visitor meets, per live route, in the order the page states it: the
+# metadata, the headline, each section heading, the copy under it, and the asks. About 3KB for the
+# site as it stands, which is the whole input a strategy, geo-audit, content-radar or cmo session
+# needs in order to say how strong or weak the site is against what we intend to say.
+#
+# Two bounds keep it from turning into a bundler. It reads the route's own file and the section
+# components that file composes, and no further: a page names its sections, and a figure a section
+# uses to show something carries labels on an artifact rather than the page's statement. And it
+# opens at most SR_FOLLOW_CAP files per route.
+
+SR_FOLLOW_CAP = 24
+SR_MIN_BODY = 24            # shorter than this in a data array is a key, a class name or a href
+SR_SKIP_FIELDS = {"href", "className", "class", "key", "id", "icon", "variant", "tone",
+                  "role", "path", "navLabel", "wave", "status", "type", "name"}
+SR_HEADING_RE = re.compile(
+    r"<h([1-6])\b[^>]*>(.*?)</h\1>"
+    r"|<(Heading)\b[^>]*\blevel=\{(\d)\}[^>]*>(.*?)</Heading>", re.S)
+SR_BODY_RE = re.compile(r"<(?:p|Text|Prose)\b[^>]*>(.*?)</(?:p|Text|Prose)>", re.S)
+SR_CTA_RE = re.compile(
+    r"<(?:a|[A-Za-z]*(?:Button|Cta|CTA|Link))\b([^>]*)>(.*?)"
+    r"</(?:a|[A-Za-z]*(?:Button|Cta|CTA|Link))>", re.S)
+SR_COND_RE = re.compile(r"(?:&&|\?)\s*\(?\s*$")
+SR_HREF_RE = re.compile(r"""href=["'](/[^"'\s]*|mailto:[^"'\s]*|https?://[^"'\s]*)["']""")
+SR_STR_RE = re.compile(
+    r"""(\w+)\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`)""")
+SR_FN_RE = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s", re.M)
+SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
+
+
+def _sr_base_url(site: Path) -> str:
+    """The site's own origin, read from wherever it declares it rather than assumed.
+
+    `layout.tsx` and `sitemap.ts` both hold it as a constant, so the first absolute origin either
+    one declares is the answer. A site that declares none gets an empty prefix and relative paths,
+    which is wrong in llms.txt but is at least not another company's domain.
+    """
+    for rel in ("src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
+        p = site / rel
+        if not p.is_file():
+            continue
+        m = SR_BASE_RE.search(_sa_read(p))
+        if m:
+            return m.group(1).rstrip("/")
+    return ""
+
+
+def _sr_page_file(site: Path, route: str) -> "Path | None":
+    app = _sc_app_root(site)
+    if app is None:
+        return None
+    rel = route.strip("/")
+    base = app / rel if rel else app
+    for cand in (base / "page.tsx", base / "page.ts", base / "page.jsx"):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _sr_section_files(page: Path, site: Path) -> list[Path]:
+    """The section components the page composes, in the order it renders them.
+
+    Usage order rather than import order, because a page file lists its sections in the order the
+    reader meets them and that order is part of what the page says. A primitive is skipped: it is
+    a wrapper, and it holds no copy of its own.
+    """
+    src = site / "src" if (site / "src").is_dir() else site
+    text = _sa_read(page)
+    imports: dict[str, Path] = {}
+    for m in re.finditer(r"import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+[\"']([^\"']+)[\"']", text):
+        target = _sa_resolve_import(m.group(2).strip(), page, src)
+        if target is None or "primitives" in target.as_posix():
+            continue
+        for raw in m.group(1).split(","):
+            name = raw.strip().split(" as ")[-1].strip()
+            if name and name[0].isupper():
+                imports.setdefault(name, target)
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for m in re.finditer(r"<([A-Z]\w*)[\s/>]", text):
+        target = imports.get(m.group(1))
+        if target is None or target in seen:
+            continue
+        seen.add(target)
+        out.append(target)
+        if len(out) >= SR_FOLLOW_CAP:
+            break
+    return out
+
+
+def _sr_headings(text: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    for m in SR_HEADING_RE.finditer(text):
+        level, inner = (int(m.group(1)), m.group(2)) if m.group(1) \
+            else (int(m.group(4)), m.group(5))
+        value = _sa_jsx_visible(inner)
+        if value:
+            out.append((level, value))
+    return out
+
+
+def _sr_data_items(text: str) -> list[str]:
+    """Copy held in a data array rather than in the markup.
+
+    A section that renders three cards from a `const cards = [...]` puts every word the reader
+    sees in that array, so reading its JSX alone reads an empty page. Each object becomes one
+    entry, its string fields joined in the order they are written. Only the module's declarations
+    are scanned, never the component body, so a className or an href inside the JSX is never
+    mistaken for copy.
+    """
+    m = SR_FN_RE.search(text)
+    head = text[:m.start()] if m else text
+    items: list[str] = []
+    for obj in re.finditer(r"\{([^{}]*)\}", head):
+        parts: list[str] = []
+        for f in SR_STR_RE.finditer(obj.group(1)):
+            if f.group(1) in SR_SKIP_FIELDS:
+                continue
+            val = (f.group(2) or f.group(3) or f.group(4) or "").strip()
+            val = val.replace('\\"', '"').replace("\\'", "'")
+            if len(val) < 3 or val.startswith(("/", "#", "http", "mailto:")):
+                continue
+            parts.append(" ".join(val.split()))
+        if not parts or len("".join(parts)) < SR_MIN_BODY:
+            continue
+        joined = parts[0]
+        for extra in parts[1:]:
+            joined += (" " if joined.endswith((".", "!", "?", ":")) else ". ") + extra
+        items.append(joined)
+    return items
+
+
+def _sr_ctas(text: str) -> list[dict]:
+    """The asks, with the ones that do not render left out.
+
+    A conditional ask (`{href && (<CtaButton …>)}`) is a link the page carries only when the page
+    it points at exists. Naming it here would put a call to action in llms.txt that no visitor can
+    take, so the condition is read and the ask is dropped.
+    """
+    out: list[dict] = []
+    for m in SR_CTA_RE.finditer(text):
+        if SR_COND_RE.search(text[max(0, m.start() - 80):m.start()]):
+            continue
+        label = _sa_jsx_visible(m.group(2))
+        if not label or len(label) > 60:
+            continue
+        href = SR_HREF_RE.search(m.group(1))
+        out.append({"label": label, "href": href.group(1) if href else ""})
+    return out
+
+
+def _sr_component(path: Path, site: Path, *, is_page: bool) -> dict:
+    text = _sa_read(path)
+    heads = _sr_headings(text)
+    lead = next((v for lvl, v in heads if lvl <= 2), "")
+    # A route file composes sections and holds no copy, so its declarations are configuration --
+    # the structured-data graph and the metadata object -- rather than anything a reader meets.
+    items = [] if is_page else _sr_data_items(text)
+    seen = {lead, *items}
+    body: list[str] = []
+    for m in SR_BODY_RE.finditer(text):
+        value = _sa_jsx_visible(m.group(1))
+        if len(value) >= SR_MIN_BODY and value not in seen:
+            seen.add(value)
+            body.append(value)
+    if not items:
+        for lvl, value in heads:
+            if lvl >= 3 and value not in seen:
+                seen.add(value)
+                items.append(value)
+    return {"file": _sa_rel(site, path), "heading": lead,
+            "items": items, "body": body, "ctas": _sr_ctas(text)}
+
+
+def _sr_metadata(page: Path, site: Path) -> dict:
+    """The title and description an engine reads, from the page when it sets them and from the
+    root layout when it does not, which is how Next.js resolves them at render time."""
+    out = {"title": "", "description": ""}
+    app = _sc_app_root(site)
+    texts = [_sa_read(page)]
+    layout = (app / "layout.tsx") if app is not None else None
+    if layout is not None and layout.is_file() and layout != page:
+        texts.append(_sa_read(layout))
+    for text in texts:
+        for key in ("title", "description"):
+            if out[key]:
+                continue
+            m = re.search(rf"\b{key}\s*:\s*\n?\s*[\"']([^\"']+)[\"']", text)
+            if m:
+                out[key] = " ".join(m.group(1).split())
+        if not out["title"]:
+            m = re.search(r"\bdefault\s*:\s*[\"']([^\"']+)[\"']", text)
+            if m:
+                out["title"] = " ".join(m.group(1).split())
+    return out
+
+
+def _sr_read_site(site: Path, root: Path) -> dict:
+    routes, manifest, warnings = _sc_read_routes(site)
+    pages = []
+    for route in routes:
+        if route["status"] != "live":
+            continue
+        page = _sr_page_file(site, route["path"])
+        if page is None:
+            warnings.append(f"{route['path']} reads live and has no page file")
+            continue
+        blocks = [_sr_component(page, site, is_page=True)]
+        blocks += [_sr_component(p, site, is_page=False)
+                   for p in _sr_section_files(page, site)]
+        blocks = [b for b in blocks if b["heading"] or b["items"] or b["body"] or b["ctas"]]
+        pages.append({"path": route["path"], "label": route["label"],
+                      "metadata": _sr_metadata(page, site), "sections": blocks})
+    return {"site": _sa_site_label(root, site),
+            "base_url": _sr_base_url(site),
+            "read_at": date.today().isoformat(),
+            "routes_live": len(pages),
+            "routes_total": len(routes),
+            "manifest": _sa_rel(site, manifest) if manifest else "none",
+            "pages": pages,
+            "warnings": warnings}
+
+
+def _sr_digest(data: dict) -> str:
+    out = [f"# What the site says in public — {data['site']}", "",
+           f"{data['routes_live']} live route(s) of {data['routes_total']}, "
+           f"read {data['read_at']} from {data['manifest']}.", ""]
+    for page in data["pages"]:
+        out.append(f"## {page['path']}  ·  {page['label']}".rstrip(" ·"))
+        meta = page["metadata"]
+        if meta["title"]:
+            out.append(f"title: {meta['title']}")
+        if meta["description"]:
+            out.append(f"description: {meta['description']}")
+        out.append("")
+        for sec in page["sections"]:
+            if sec["heading"]:
+                out.append(f"### {sec['heading']}")
+            for item in sec["items"]:
+                out.append(f"- {item}")
+            out.extend(sec["body"])
+            for cta in sec["ctas"]:
+                out.append(f"[ {cta['label']} ] -> {cta['href']}" if cta["href"]
+                           else f"[ {cta['label']} ]")
+            out.append("")
+    for w in data["warnings"]:
+        out.append(f"warning: {w}")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def _sr_wrap(text: str, indent: str = "") -> str:
+    """Hard-wrapped to a width a person can read in a terminal. The published files are read by
+    machines and maintained by nobody, but they are reviewed in a diff, and a one-line paragraph
+    turns every wording change into a whole-paragraph diff."""
+    return textwrap.fill(text, width=95, subsequent_indent=indent,
+                         break_long_words=False, break_on_hyphens=False)
+
+
+def _sr_llms(site: Path, data: dict) -> list[Path]:
+    """Regenerate public/llms.txt and public/llms-full.txt from the pages themselves.
+
+    Each file keeps whatever a human wrote above its first `##` heading, which is the company's
+    one-paragraph statement of what it is, and everything below that line is generated. The split
+    is the point: the positioning paragraph is a decision, and the inventory under it is a fact
+    that was being transcribed by hand and drifting every time a page moved.
+    """
+    public = site / "public"
+    if not public.is_dir():
+        return []
+    base = data["base_url"]
+    written: list[Path] = []
+
+    rows = []
+    for page in data["pages"]:
+        heads = [s["heading"] for s in page["sections"] if s["heading"]]
+        summary = ", ".join(heads[1:]) or page["metadata"]["description"]
+        label = page["label"] or page["path"]
+        rows.append(_sr_wrap(f"- [{label}]({base}{page['path']}): {summary.rstrip('.')}.",
+                             indent="  "))
+    short = public / "llms.txt"
+    head = _sa_read(short).split("\n## ")[0].rstrip() if short.is_file() else "# Site"
+    short.write_text(f"{head}\n\n## Pages\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    written.append(short)
+
+    body: list[str] = []
+    for page in data["pages"]:
+        body.append(f"## {page['label'] or page['path']} ({base}{page['path']})")
+        for sec in page["sections"]:
+            if sec["heading"]:
+                body.append(f"\n### {_sr_wrap(sec['heading'])}")
+            for para in [*sec["items"], *sec["body"]]:
+                body.append(f"\n{_sr_wrap(para)}")
+            for cta in sec["ctas"]:
+                body.append(f"\n[ {cta['label']} ]")
+    full = public / "llms-full.txt"
+    fhead = _sa_read(full).split("\n## ")[0].rstrip() if full.is_file() else "# Site"
+    full.write_text(f"{fhead}\n\n" + "\n".join(body).strip() + "\n", encoding="utf-8")
+    written.append(full)
+    return written
+
+
+def cmd_site_read(args, paths: Paths) -> None:
+    site = paths.root / (args.site or "website")
+    if not site.is_dir():
+        die(f"no site at {_sa_site_label(paths.root, site)} — nothing to read")
+
+    data = _sr_read_site(site, paths.root)
+    if args.write_llms:
+        for p in _sr_llms(site, data):
+            print(f"wrote {_sa_rel(site, p)}")
+    if args.json:
+        print(json.dumps(data, indent=2))
+    elif not args.write_llms:
+        print(_sr_digest(data))
+
+
 # ---------------------------------------------------------------- deep research
-
-
 # Tier D per .cline/shared/references/evidence-rules.md: the SEO market-research mills that
 # fabricate market sizes and "recent developments". A finding pointing at one of
 # these is dropped before it costs a fetch, because there is no version of it we
@@ -7321,21 +7527,15 @@ def main() -> None:
                    help="only paths under these prefixes, e.g. website, research, company_specification.md")
     p.set_defaults(fn=cmd_changes)
 
-    p = sub.add_parser("site-audit",
-                       help="reconcile website/ against the brand-kit and site-design specs")
+    p = sub.add_parser("site-read",
+                       help="print what the live site says in public, as a compact digest")
     p.add_argument("--site", default=None,
                    help="site directory relative to the repo root (default: website)")
-    p.add_argument("--manifest", default=None,
-                   help="manifest path (default: research/<slug>/website/site-manifest.json)")
-    p.add_argument("--write", action="store_true",
-                   help="record the current site as the new baseline; do this only once the "
-                        "specifications match it")
-    p.add_argument("--inventory", action="store_true",
-                   help="print the full extracted inventory as well as the delta")
-    p.add_argument("--check", action="store_true",
-                   help="exit 1 if any material change, or any fold string beyond a typo's "
-                        "worth, is unreflected in the specifications")
-    p.set_defaults(fn=cmd_site_audit)
+    p.add_argument("--json", action="store_true", help="machine-readable digest")
+    p.add_argument("--write-llms", action="store_true",
+                   help="regenerate public/llms.txt and public/llms-full.txt from the pages, so "
+                        "neither is hand-maintained and neither can drift from what shipped")
+    p.set_defaults(fn=cmd_site_read)
 
     p = sub.add_parser("design-check",
                        help="enforce the token contract and the primitive vocabulary; exits 1")
@@ -7346,6 +7546,19 @@ def main() -> None:
                         "only to stage a migration, never to settle an argument")
     p.add_argument("--json", action="store_true", help="machine-readable findings")
     p.set_defaults(fn=cmd_design_check)
+
+    p = sub.add_parser("seo-check",
+                       help="enforce the publish contract: live pages indexed, work in progress "
+                            "hidden; exits 1")
+    p.add_argument("--site", default=None,
+                   help="site directory relative to the repo root (default: website)")
+    p.add_argument("--serve", default=None, metavar="URL",
+                   help="base URL of a running build; adds the rendered rules (404 for a "
+                        "work-in-progress route, H1 count, answer nugget, and the "
+                        "status-sentence scan over real HTML). Without it those rules report as "
+                        "unchecked rather than as passing")
+    p.add_argument("--json", action="store_true", help="machine-readable findings")
+    p.set_defaults(fn=cmd_seo_check)
 
     p = sub.add_parser("deep-research",
                        help="dispatch a brief to an external research agent, then verify "

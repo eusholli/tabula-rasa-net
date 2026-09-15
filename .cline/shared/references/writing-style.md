@@ -1,7 +1,7 @@
 # Writing style — read this before writing deliverable prose
 
 This file governs every prose deliverable in this repo: `company_specification.md`,
-`strategy.md`, research documents, content-radar findings, website copy, proof ledgers,
+`strategy.md`, research documents, content-radar findings, website copy, claim registers,
 brand-kit notes. It does not govern chat replies, code, shell commands, file paths, or
 technical vocabulary. Swap in everyday words only where precision survives: never rename a
 3GPP term, a protocol, a product name, or a competitor's feature to satisfy a rule below.
@@ -253,7 +253,7 @@ the rest of the page, without needing to name the destination page as its own su
 - Bad: "The Workforce page names the ten roles and the quality gate that keeps every claim
   honest." Good: "Ten named roles keep every claim honest under one quality gate. See how
   they work."
-- Bad: "Running in Public shows the specification, the decision archive and the gate's own
+- Bad: "Software ownership shows the specification, the decision archive and the gate's own
   output on this company's marketing." Good: "We run our own dashboard in public: the
   specification, the decision archive and every flag the gate has caught."
 
@@ -303,9 +303,22 @@ list earns a hard failure rather than a prompt. The lists above are universal an
 inherited, so a false positive is always possible and the tier is set accordingly. A
 lexicon is the opposite: this company wrote it, against this category's real competitor
 copy, and logged the argument in `strategy.md`'s Messaging section for the terms it owns
-and in `brand-kit.md` §2.3 for the terms it refuses. So a refused term fails the document and
+and in `brand-contract.md` §2.3 for the terms it refuses. So a refused term fails the document and
 names its replacement, while a variant of an owned term warns and names the canonical
 form. Both read the same prose-only surface as the slop check, which is what lets a brand
 kit write down the words it bans. Absence is never checked: no warning is ever raised
 because a document did not use a term. A company with no `voice.lexicon` marked
 `specified` sees none of this.
+
+## The four that get skipped
+
+These are not prose rules, they are document rules, and an eager writer skips all four because
+each one costs something to write. `.clinerules/01-project.md` points here for them.
+
+- **Concede.** Name where each competitor is genuinely better. A battlecard or comparison page
+  that wins on every axis gets the rep — or the reader — laughed out of the room.
+- **Proof gaps.** For every claim the company makes, what artifact backs it? The ones with nothing
+  behind them are usually the most valuable finding in the document.
+- **Anti-ICP.** Who to *refuse*, and what to say when they arrive inbound.
+- **Kill criteria.** Every experiment states the result that would make you stop. `gtm.py verify`
+  fails an Execution Plan that has none.

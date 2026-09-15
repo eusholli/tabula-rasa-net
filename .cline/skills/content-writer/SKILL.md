@@ -301,10 +301,9 @@ where it ships: the company blog, a website pillar page via `website-builder`, L
 channel the spec's §5 arms. Flag anything the user should review before publishing.
 
 State explicitly that the appendix is cut at publication. The gated file keeps it; the published
-copy does not. If the piece becomes a marketing site page, hand its tracked claims to
-`website-builder`'s `research/<slug>/website/proof-points.md` ledger on the next site run, and note
-that `.clinerules/02-website.md` rule 2 governs from that point: nothing under `website/` changes
-without item-by-item approval.
+copy does not. If the piece becomes a marketing site page, name its tracked claims to the build
+session, and note that `.clinerules/02-website.md` governs from that point: the site is the master,
+and a request from the user is the approval.
 
 ---
 

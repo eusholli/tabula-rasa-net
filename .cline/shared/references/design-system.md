@@ -1,7 +1,7 @@
 # Design system — the token contract and the primitive API
 
-This file is the bounded vocabulary. `design-craft.md` decides how a page is composed; this file
-decides what the builder is allowed to compose it from.
+This file is the bounded vocabulary. `design-floor.md` and `design-composition.md` decide how a
+page is composed; this file decides what the builder is allowed to compose it from.
 
 Two halves, and they are one mechanism:
 
@@ -103,7 +103,7 @@ only permitted content widths.** A fourth is a specification decision.
 
 ## 1.7 Spacing (`--spacing-*`)
 
-The four relational bands from `design-craft.md` §5.2, plus the page gutter and section rhythm.
+The relational bands from `design-floor.md` §5.2, plus the page gutter and section rhythm.
 
 | Token | Means |
 |---|---|
@@ -183,9 +183,10 @@ recording explicitly.
 
 # 2. How a company fills the contract
 
-The alias map lives in `brand-kit.md` §6.10. It is a two-column table: contract token on the left,
-the brand's own token or literal value on the right. `website-builder` transcribes it into
-`globals.css` without interpretation.
+The alias map lives in `globals.css` itself, which is the contract. It is an alias layer: the
+contract token on the left, the brand's own token or literal value on the right. `brand-kit`
+writes it there, with a provenance comment naming the `brand-contract.md` section it came from,
+and nothing transcribes it anywhere else.
 
 Keep the brand's own vocabulary. The company still names its colours the way its designers name
 them; the contract sits on top as an alias layer, which is exactly the pattern shadcn already uses
@@ -193,8 +194,8 @@ in the same file.
 
 ## 2.1 Worked example
 
-A brand kit decides these in its own words, in `brand-kit.md` §4.2 and §6.8 and
-`site-design.md` §7. One company's values, carried through end to end so the mechanics are
+A brand kit decides these in its own words, in `brand-contract.md` §5 and in the values it writes
+into `globals.css`. One company's values, carried through end to end so the mechanics are
 visible rather than described:
 Deep `#0A1833` for the console surface, Mist `#F2F6FC` for tinted bands, an eight-level type scale
 topped by H1 at 60/1.03/600/−0.03em, a spacing scale of 4·8·12·16·24·32·48·64·96·120·160, section
@@ -329,13 +330,13 @@ gives the correct alternative a name.
 4. **No content width outside the three containers**, and no page gutter set anywhere except
    `Container`.
 5. **No `space-*` utilities, and no margin mixed with gap on the same element.** Gap ownership from
-   `design-craft.md` §5.1, carried over from `v0-method.md` §6.
+   `design-floor.md` §5.1, carried over from `v0-method.md` §6.
 6. **No brand token named after a type role, and no `--container-prose`.** Both are silent
    namespace collisions; §2.2 has the mechanism.
 7. **No repeated layout literal.** The same container or section-padding string appearing in more
    than one file means the primitive was bypassed.
 8. **No `outline-none` without a visible replacement** (warns rather than fails). The focus
-   indicator `brand-kit.md` §6.3 specified is the replacement; a `focus-visible:` ring, outline,
+   indicator `globals.css` defines is the replacement; a `focus-visible:` ring, outline,
    border or surface change anywhere in the same file satisfies it. This one warns because only a
    person can see whether the ring that remains reads against the surface behind it, which is why
    `verification.md` walks the page by keyboard as well.
@@ -479,7 +480,7 @@ scrolling the table rather than by compressing its columns.
 ```
 
 Peers share role, size, weight and numeric treatment by construction. `detail` is where the unit,
-period and population from `design-craft.md` §6.3 go, and it is a required prop so a bare round
+period and population from `design-floor.md` §6.3 go, and it is a required prop so a bare round
 number cannot be shipped without one.
 
 ### `BarComparison` and `Bar`
@@ -543,5 +544,5 @@ merging helper drops at runtime stays invisible to it.
 
 What it cannot check is judgment: whether the composition was the right one, whether the headings
 are claims, whether the caption says what the chart does not establish. Those stay in
-`design-craft.md` and in the squint test, which is the honest division. A check catches a failure
+`design-floor.md` and in the squint test, which is the honest division. A check catches a failure
 that has already been named. Naming new ones is what the review pass is for.

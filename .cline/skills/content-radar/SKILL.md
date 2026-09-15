@@ -53,6 +53,18 @@ Messaging sections, and treat the GEO/SEO targets in Website Direction as the qu
 The spec remains the evidence base for citations and proof. If it doesn't exist yet, say in the
 findings that gaps were judged against the spec's uncommitted §6 derivation.
 
+Then read what the site says, which is the company's statement of record and the only thing a
+reader or an engine actually sees:
+
+```bash
+uv run .cline/shared/scripts/gtm.py site-read --site website     # ~3KB
+```
+
+A gap is a gap against the site, not against the strategy: an argument `strategy.md` commits to
+and the site never makes is a real hole, and an argument the site makes that no content supports
+is the other kind. Where the two disagree, the site is right and `strategy.md` is what owes the
+edit, which is a line in the findings rather than a change made here.
+
 If `research/<slug>/cmo/operating-plan.md` exists with `status: approved`, read its Objectives and
 Execution Plan. A gap is ranked by the objective it would move, and one that moves none is still
 reported, marked outside the plan.

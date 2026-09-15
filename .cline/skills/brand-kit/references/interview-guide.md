@@ -1,8 +1,9 @@
 # The brand interview — how to run it
 
-Loaded by `brand-kit init` and by the gap-filling phase of `brand-kit import`. It produces two
-documents and nothing else: `brand-kit.md` and `site-design.md`, both under
-`research/<slug>/brand-kit/`.
+Loaded by `brand-kit init` and by the gap-filling phase of `brand-kit import`. It produces one
+document and one file of code and nothing else: `research/<slug>/brand-kit/brand-contract.md`,
+and the token contract in `website/src/app/globals.css`. It decides nothing about a page: what
+goes on a page, in what order, in what words, is the site's decision and is made in the site.
 
 Adapted from a beginner's guide to brand design with v0, which assumed a founder starting from
 nothing and pasting prompts into a chat window. Two things change here. The company already has a
@@ -49,10 +50,9 @@ surfaces the real differentiator.
 site. When the user wants a sixth hue, the answer is not no, it is: which of the five does it
 replace, or what role does it own that no existing hue owns. See `v0-method.md` §6 and §8.
 
-**Every claim needs an artifact.** When the user proposes a section that asserts something (a
-number, a customer outcome, a certification), ask what backs it. Claims with nothing behind them go
-to `proof-points.md` as gaps, and a section built entirely on a claim with no artifact does not get
-into the section list.
+**Every claim needs an artifact.** When the user proposes wording that asserts something (a
+number, a customer outcome, a certification), ask what backs it. A claim with nothing behind it is
+a proof gap, and it is named as one in the session report rather than written down as settled.
 
 ---
 
@@ -81,7 +81,7 @@ Pre-filled from the spec and strategy. Confirm or overturn, do not re-derive.
 
 ## Phase B. Positioning, messaging and voice
 
-Feeds brand kit §1 and §2.
+Feeds `brand-contract.md` §2. Positioning itself is `strategy.md`'s and is not rewritten here.
 
 `strategy.md` is the source of truth for what the company says. This phase distils it for the
 site and never invents a second position. Where the two disagree, `strategy.md` wins and the
@@ -90,9 +90,8 @@ brand kit gets corrected, not the other way round.
 One thing does travel back up, and this phase is where it surfaces: writing a headline is the
 first time a committed position gets rendered at the size a stranger reads it, and that is the
 first moment the position can be shown to fail. That no longer reopens anything: a brand session
-has no authority over a claim. Name the contradiction before the user chooses, leave the page as
-it is, write a row in `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the
-edit, and name a `strategy` session as the next step. Reopening from this room was retired on
+has no authority over a claim. Name the contradiction before the user chooses, leave the wording
+as it is, report it as an edit `strategy.md` owes, and name a `strategy` session as the next step. Reopening from this room was retired on
 2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
 precedence rule exists to stop.
 
@@ -107,7 +106,7 @@ precedence rule exists to stop.
 5. Voice: five things this company does say, five it does not. Pull the "does not" list from real
    competitor copy in the harvest cache, so the bans are concrete rather than abstract. The prose
    rules in `.clinerules/03-writing.md` apply on top and are not up for discussion.
-6. Lexicon, feeding brand kit §2.3. Item 5 captures *moves*; this captures *strings*, and the two
+6. Lexicon, feeding `brand-contract.md` §2.3. Item 5 captures *moves*; this captures *strings*, and the two
    are not the same thing. Pre-fill the owned terms from `strategy.md`'s Messaging section "Terms we
    own" before asking anything: those are decided, and re-litigating them here is how a company ends
    up with two positions. **The refused list is decided in this interview, not carried down.** Until
@@ -117,7 +116,7 @@ precedence rule exists to stop.
    term does the most work — and the confirmation that the variants column names the paraphrases
    this company actually produces. If `strategy.md` has no owned-terms table, that is a strategy
    session, not a question for this one: say so and leave §2.3's owned half marked open.
-7. The reader's nouns, feeding brand kit §2.4. Ask for the words a buyer used in a real call, and
+7. The reader's nouns, feeding `brand-contract.md` §2.4. Ask for the words a buyer used in a real call, and
    push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the
    harvest cache and the research wiki are the evidence; a noun with no source is a guess. **This
    is the question the founder most often answers with marketing language**, so ask it as "what did
@@ -125,7 +124,7 @@ precedence rule exists to stop.
 
 ## Phase C. Colour
 
-Feeds brand kit §3. **Every ratio in this section is produced by `contrast.py`. Never state one
+Feeds the colour tokens in `globals.css`, written in Phase I. **Every ratio in this section is produced by `contrast.py`. Never state one
 from memory.**
 
 1. Organizing logic first, hues second. What do colours mean on this site? A palette that reads as
@@ -146,7 +145,7 @@ from memory.**
 
 ## Phase D. Type
 
-Feeds brand kit §4.
+Feeds the type tokens in `globals.css`, written in Phase I.
 
 1. Two families, maximum: display and body, plus mono only if the product shows code or
    identifiers. **The challenge:** if the user wants three, which one carries no weight the other
@@ -162,8 +161,8 @@ Feeds brand kit §4.
    fragmented a ramp or never had one. Map every observed value onto one of the eight roles and
    name the values that get dropped. Ratifying the observed list is not a decision.
 4. Rules: minimum sizes, what is never set in the display face, measure limits.
-5. Implementation: `next/font` or self-hosted `@font-face`, and the CSS variables the site design
-   spec will reference. Licensing is checked here, not at build time. **The challenge:** who
+5. Implementation: `next/font` or self-hosted `@font-face`, and the CSS variables `globals.css`
+   will define. Licensing is checked here, not at build time. **The challenge:** who
    reviews this site's third-party requests? If the answer is a bank, an insurer or anyone running
    a security review, a font CDN call is a finding in that review and self-hosting is the answer.
    Decide it here and record the reason, because the built code carries the method and never the
@@ -171,7 +170,7 @@ Feeds brand kit §4.
 
 ## Phase E. Visual direction
 
-Feeds brand kit §5.
+Feeds `brand-contract.md` §5.
 
 1. The governing idea, in one sentence. The thing every visual decision answers to.
 2. The aesthetic, stated as a pair of opposites the brand sits between, so it excludes something.
@@ -188,15 +187,15 @@ Feeds brand kit §5.
 
 ## Phase F. Component styles
 
-Feeds brand kit §6. Buttons, cards, inputs, tables, chips, code, charts, section rhythm, and the
-credibility band. Each gets exact values: fill, text, border, height, radius, and both light and
+Feeds the component tokens in `globals.css`, written in Phase I. Buttons, cards, inputs, tables,
+chips, code, charts, section rhythm, and the credibility band. Each gets exact values: fill, text, border, height, radius, and both light and
 dark variants where a dark surface exists. This is the section the build reads most often, so
 vagueness here costs the most later.
 
 ## Phase F2. Evidence primitives
 
-Feeds brand kit §6.4 and §6.7, and it is a separate phase because these two get skipped. They are
-the headings a brand kit most often leaves bare, and they are where a company selling on evidence
+Feeds the table and chart tokens in `globals.css`, and it is a separate phase because these two
+get skipped. They are what a brand kit most often leaves bare, and they are where a company selling on evidence
 is judged first.
 
 1. **Does this company's site carry tables, charts or displayed statistics?** Almost always yes,
@@ -219,115 +218,90 @@ is judged first.
 
 ## Phase G. Logo
 
-Feeds brand kit §7. Four to six directions described in words: wordmark, symbol plus wordmark,
+Feeds a dated logo brief under `research/<slug>/brand-kit/`, not the contract. Four to six
+directions described in words: wordmark, symbol plus wordmark,
 monogram. Descriptions only. An AI-generated logo is not a final asset, it needs human design work
 and a trademark check, and saying so is part of the deliverable.
 
-## Phase H. Sitemap and sections
+## Phase H. Reflexes this company refuses
 
-Feeds site design §1 and the per-page sections.
+`design-floor.md` §8 already names twenty-five reflexes every page rejects, and that list applies
+without being re-agreed. What this phase collects is the delta, and it goes in `brand-contract.md`
+§5. **Additions:** a reflex this company refuses that the shared list does not name, usually one a
+competitor's site is built from. **Waivers:** a shared ban this company overrides, with the reason
+the material earns it. A waiver with no reason is a preference and does not survive the next
+review.
 
-1. The sitemap, as a tree, with a one-line purpose for each route. **The challenge:** which of
-   these pages could you delete and lose nothing? Ship fewer, better pages.
-2. Per page, a section list as a table: number, name, surface, contents. Start with the home page
-   and finish it before touching any other page.
-3. **The challenge for every section:** what does this section do that its neighbours do not, and
-   what evidence backs it? Two adjacent sections making the same argument in different words is
-   the most common structural defect, and it is invisible until the list is written out.
+Motion belongs here too, at the level a contract can hold: what motion is for on this brand, the
+standard duration and easing, and the reduced-motion behaviour. Which section gets which animation
+is a page decision, made in the page.
 
-## Phase I. Wireframes
+Nothing in this room decides a sitemap, a section order or a line of copy. Those live in
+`website/src/lib/routes.ts`, in the section components, and on the page, and the site is the
+statement of record for all three (`.clinerules/02-website.md` rule 2).
 
-**First, the composition, per page, before a box is drawn.** Feeds site design §2.0.
-`design-craft.md` §1 and §3 have the method; in the room it is four questions and one rejection:
-who opens this page, in what moment, to decide what; the strongest answer we can support; the
-evidence that earns it; the caveat that changes it. Then name the layout this page category
-suggests by default, and reject it unless the material earns it. **The challenge:** describe two
-compositions that differ in topology, density and where the evidence sits, never in palette, and
-say which one the reader's job selects. A page whose opening is a masthead followed by setup has
-not answered the first question, whatever it looks like.
+## Phase I. The token contract
 
-Then the wireframes. Text wireframes, drawn as boxes, with the surface, the padding
-and the column span noted on each. The fold matters: state what a laptop viewport shows before any
-scroll, and where the first product artifact lands in pixels. A hero that pushes the product below
-the fold is a real defect and is easy to catch here and expensive to catch later.
-
-## Phase J. Motion mapping and bans
-
-Feeds site design's motion and banned-components sections.
-
-1. Map each of the budgeted animations to its section, with the reason it belongs there.
-2. Standard motion everywhere else: durations, easing, and the reduced-motion behaviour.
-3. The banned list, which starts from `design-craft.md` §8's twenty-five named reflexes rather
-   than from a blank page. That list already applies; what this phase collects is the delta.
-   **Additions:** a reflex this company refuses that the shared list does not name, usually one a
-   competitor's site is built from. **Waivers:** a shared ban this company overrides, with the
-   reason the material earns it. A waiver with no reason is a preference and does not survive the
-   next review.
-
-## Phase K. Design system notes and the token contract
-
-Feeds site design §7 and brand kit §6.10, and **its output is a contract, not prose.** Every value
-this phase collects gets a token name from `design-system.md` §1 written beside it: radius scale,
-elevation, container widths, page gutter, the four spacing bands, section rhythm. The colour half
-of the same map is brand kit §6.10, filled here because it is the last thing decided and every
-value it aliases is already settled above.
+**Its output is a contract, not prose**, and it is written into `website/src/app/globals.css`,
+which is the contract. Every value this phase collects gets a token name from `design-system.md`
+§1 written beside it: colour, the eight type roles, radius, elevation, container widths, page
+gutter, the spacing bands, section rhythm. Each one carries a provenance comment naming the
+`brand-contract.md` section it came from, which is what keeps the decision traceable without a
+second copy of the value.
 
 Contract names are identical in every company; the values are not. That is what lets one primitive
 library serve every site, and it is the whole reason for the naming discipline.
 
-1. Walk site design §7 row by row and fill both columns. A row with a value and no token is a value
-   somebody re-derives by hand in every file that needs it.
-2. Walk brand kit §6.10 the same way. Keep the company's own colour names: the contract is an alias
-   layer over them, never a replacement.
-3. Every advised token is either filled or explicitly declined. "This brand has no shadows" is a
-   decision worth writing down; a blank row is not.
-4. Close with "the rules that get broken first", which are the ones that creep back in through
+1. Walk `design-system.md` §1 row by row and fill each one. Keep the company's own colour names:
+   the contract is an alias layer over them, never a replacement.
+2. Every advised token is either filled or explicitly declined. "This brand has no shadows" is a
+   decision worth writing down; a blank is not.
+3. Close with "the rules that get broken first", which are the ones that creep back in through
    component-library defaults rather than through anyone deciding to add them.
 
 `uv run .cline/shared/scripts/gtm.py design-check --site website` fails on a contract token that
 reaches the build undefined, so a hole here surfaces before a page is built rather than during it.
 
-## Phase L. Checklist and open decisions
+## Phase J. Checklist and open decisions
 
-Feeds the build checklist. What is resolved, what is open and blocking, what is open and can ship
-without. Anything the user could not answer becomes an `[OPEN DECISION]` with a recommendation and
-the cost of each option, never a silently invented answer.
+What is resolved, what is open and blocking, what is open and can ship without. Anything the user
+could not answer becomes an `[OPEN DECISION]` with a recommendation and the cost of each option,
+never a silently invented answer.
 
 ---
 
 ## Closing the interview
 
-1. Write both documents in full. No placeholders that a reader would mistake for decisions.
+1. Write `brand-contract.md` in full. No placeholders that a reader would mistake for decisions.
 2. Delete every `<!-- guidance -->` comment from the sections you completed. A remaining comment
-   means an unfinished section, which is how the templates stay self-checking.
-3. Generate `brand-kit.json` from the finished brand kit spec. It is a projection, never authored
-   by hand: the control panel reads it, and a hand-edited copy drifts from the document it claims
-   to summarise.
-4. Run `contrast.py --palette palette.json --strict` one final time and paste the output into §3.
-   Then check the token contract is complete: every required row of brand kit §6.10 and site design
-   §7 has a value, every advised row is filled or declined in writing, and §4.2 carries all eight
-   type roles. An incomplete contract is an unfinished interview, not a build problem to discover
-   later.
-5. Fill `brand-kit.md` §9 from `extraction.md` and `live-site-manifest.json` if either exists.
-   The appendix is provenance: it separates what was observed on a real site from what was decided
-   in this room, and six months from now that distinction is the first thing a reader wants.
-6. **Run the divergence check.** Three questions, in order.
+   means an unfinished section, which is how the template stays self-checking.
+3. Generate `brand-kit.json` from the finished contract. It is a projection, never authored by
+   hand: `gtm.py verify` reads its `voice.lexicon` and the control panel reads the rest, and a
+   hand-edited copy drifts from the document it claims to summarise.
+4. Run `contrast.py --palette palette.json --strict` one final time and record the result. Then
+   check the token contract is complete: every required token in `globals.css` has a value, every
+   advised one is filled or declined in writing, and all eight type roles are present.
+   `design-check` proves it. An incomplete contract is an unfinished interview, not a build
+   problem to discover later.
+5. **Run the divergence check.** Three questions, in order.
 
-   *Did anything upstream move under us?* Re-pin `brand-kit.md`'s `strategy_ref` and `spec_ref`
-   and `site-design.md`'s `brand_kit_ref` to what those documents now say. `gtm.py verify` warns
-   on a stale pin, so leaving one is a warning somebody else has to chase.
+   *Did anything upstream move under us?* Re-pin `brand-contract.md`'s `strategy_ref` and
+   `spec_ref` to what those documents now say. `gtm.py verify` warns on a stale pin, so leaving
+   one is a warning somebody else has to chase.
 
    *Did this room change something `strategy.md` had committed?* Name each one. That no longer
-   happens from here: this document cannot change a claim, so a contradiction becomes a row in
-   `research/<slug>/reconcile.md` naming `strategy.md` as the document owing the edit, and a
-   `strategy` session is the next step. Precedence has not moved: when the room empties, this
-   document and the strategy may not disagree about what the company claims.
+   happens from here: this document cannot change a claim, so a contradiction is reported as an
+   edit `strategy.md` owes, and a `strategy` session is the next step. Precedence has not moved:
+   when the room empties, this document and the strategy may not disagree about what the company
+   claims.
 
-   *What is still owing?* Every edit another document needs and did not get becomes a row in
-   `research/<slug>/reconcile.md`: logged date, what changed and where, the document owing the
-   edit, what the edit is, status `open`. Clear or decline the rows Phase 0 read in, with dates.
+   *Does the room disagree with the site?* Run `uv run .cline/shared/scripts/gtm.py site-read
+   --site website` and read the ~3KB digest. Where the contract and the shipped site disagree
+   about voice or vocabulary, the site is the statement of record and the contract is what gets
+   corrected. Where the disagreement is one the user wants resolved the other way, that is a
+   website change, made in a website session.
 
-7. Show the user this session's interview record and the open-decisions list first, before the full
-   documents. Those two are where the disagreements live, and they are what the user actually needs
+6. Show the user this session's interview record and the open-decisions list first, before the full
+   document. Those two are where the disagreements live, and they are what the user actually needs
    to check. Report the divergence check with them: which committed claims the room found it could
-   not render, which pins were re-pinned, and which reconcile rows are open.
+   not render, which pins were re-pinned, and what each neighbouring document now owes.

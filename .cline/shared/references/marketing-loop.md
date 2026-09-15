@@ -10,24 +10,29 @@ mode and in Review mode Phase 1b; any session that needs to know what runs next 
 | Stage | Owner | Artifact of record | Fresh when |
 |---|---|---|---|
 | Sense | `wiki` | `research/<slug>/wiki/signal-report.md` | promoted 14 days ago or less, and no `signals/<date>.md` page is newer than it |
-| Adjudicate | `company-spec` | `company_specification.md` | `last_reviewed` inside the `freshDays` bands in `kpi-targets.json`, no open `reconcile.md` row owed by the spec, and no signal-report proposal left unapplied |
-| Decide | `strategy` | `strategy.md` | `verify` reports no stale `derived_from` pin, and no open `reconcile.md` row is owed by `strategy.md` |
+| Adjudicate | `company-spec` | `company_specification.md` | `last_reviewed` inside the `freshDays` bands in `kpi-targets.json`, and no signal-report proposal left unapplied |
+| Decide | `strategy` | `strategy.md` | `verify` reports no stale `derived_from` pin, and `strategy.md` does not contradict what `gtm.py site-read` prints |
 | Plan | `cmo` | `research/<slug>/cmo/operating-plan.md`; launch and campaign plans under `cmo/plans/` | `status: approved`, today inside its `horizon`, and its `derived_from` pin on `strategy.md` current |
-| Express | `brand-kit` | `brand-kit.md`, `site-design.md` | `verify` reports no stale `spec_ref`, `strategy_ref` or `brand_kit_ref` pin |
-| Execute | `website-builder`; `content-radar` (gaps and briefs); `content-writer` (pieces) | `website/`; `research/content/<date>/` | `gtm.py site-audit` reports no material drift, and every Calendar row in the plan dated before today has shipped |
+| Express | `brand-kit` | `brand-contract.md`, `website/src/app/globals.css` | `verify` reports no stale `spec_ref` or `strategy_ref` pin, and `design-check` exits 0 |
+| Execute | `website-builder`; `content-radar` (gaps and briefs); `content-writer` (pieces) | `website/`; `research/content/<date>/` | `design-check` and `seo-check` exit 0, and every Calendar row in the plan dated before today has shipped |
 | Measure | `geo-audit`; the control panel | `research/<slug>/geo-audit/citation-report.json`; `kpi-targets.json` | a spine run inside the plan's review cadence |
 | Review | `cmo` | `cmo/<date>.md` briefings; the `cmo/actions.md` ledger | a briefing inside the plan's review cadence |
 
-`gtm.py verify` already reports every stale pin in this table as a warning and names the
-session that owes the reconcile. The freshness column adds no new check. It lists what `cmo`
-reads, so a stage nobody has run lately shows up in the next briefing instead of in hindsight.
+`gtm.py verify` already reports every stale pin in this table as a warning and names the session
+that owes the edit. The freshness column adds no new check. It lists what `cmo` reads, so a stage
+nobody has run lately shows up in the next briefing instead of in hindsight.
 
-Precedence does not change: `company_specification.md`, then `strategy.md`, then `brand-kit.md`,
-then `site-design.md`, each winning over the next. The operating plan sits below `strategy.md`,
-beside the brand documents. It chooses what we do in the next ninety days inside the committed
+Precedence among the documents does not change: `company_specification.md`, then `strategy.md`,
+then `brand-contract.md`, each winning over the next. The operating plan sits below `strategy.md`,
+beside the brand contract. It chooses what we do in the next ninety days inside the committed
 strategy and never revises it. When the plan needs a decision `strategy.md` does not hold, or
-contradicts one it does, `cmo` writes a row in `research/<slug>/reconcile.md` against
-`strategy.md` and that part of the plan waits for the strategy session.
+contradicts one it does, `cmo` says so in the briefing and that part of the plan waits for the
+strategy session.
+
+The site sits above all of them. `website/` is the statement of record, so a document that
+disagrees with what shipped is the document that gets corrected, in the session that finds the
+disagreement (`.clinerules/02-website.md` rule 2). Nothing transcribes the site: what it says is
+read out of it with `gtm.py site-read --site website`, which costs about 3KB.
 
 ## First run on a fresh instance
 
@@ -66,8 +71,8 @@ review's findings feed the next round of sensing and debate. The triggers:
 | A harvest or sweep reports pages it could not fetch | `gtm.py blocked` shows the queue grouped by host. Incumbents that refuse every scraper are expected and get sourced from trade press; say so in the document rather than leaving the gap silent |
 | `strategy.md` revised | `cmo` Plan mode, because the plan's `derived_from` pin is now stale; then the execution skills run the amended plan. If the GEO/SEO targets in Website Direction changed, geo-audit's spine changes too and trend continuity restarts |
 | An amendment trigger in the operating plan fires | `cmo` Plan mode, on your agreement |
-| New site ships or a redesign lands | `geo-audit` to measure citation movement. The brand documents stay current through `website-builder`'s own reconciliation, so no `brand-kit` re-run is needed unless the brand itself changed |
-| Someone edited the site by hand | nothing: the next `website-builder` run reads the drift with `gtm.py site-audit` and reconciles the documents to it |
+| New site ships or a redesign lands | `geo-audit` to measure citation movement, and `gtm.py site-read --site website --write-llms` to regenerate the answer-engine files. No `brand-kit` re-run is needed unless the brand itself changed |
+| Someone edited the site by hand | nothing: the site is the record. The next session that needs to know what it says runs `gtm.py site-read --site website` |
 | The plan's review cadence (monthly by default) | `geo-audit` spine sweep, then `cmo` Review mode |
 | Occasionally, and never in the trend spine | `geo-audit` calibration: `--calibrate-sheet` writes a capture sheet, you ask the chat products by hand, `--calibrate-score <date>` scores the answers against the newest API rows |
 | On your client-reporting cadence | `client-update` |
@@ -80,7 +85,7 @@ have fired, and Phase 6 writes them into the briefing's Next sessions queue in d
 
 ## What may run without you: three classes, all inside a session
 
-Nothing in this loop runs on a timer. The no-cron doctrine in `.clinerules/01-project.md` stands,
+Nothing in this loop runs on a timer. The no-cron doctrine in `.cline/skills/README.md` stands,
 and so does the 2026-08-08 decision against scheduled report generation. The two scheduled jobs
 that exist, the wiki's 07:00 `wiki-scan` and the console's hourly transcript collector, are
 deterministic preprocessing and never a skill run. The classes below govern what `cmo` may do

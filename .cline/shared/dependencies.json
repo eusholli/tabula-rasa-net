@@ -71,14 +71,6 @@
       "on_drift": "Report only; bump with a website build."
     },
     {
-      "name": "keystatic",
-      "type": "npm",
-      "current": null,
-      "note": "Not yet installed (website-builder target). Start checking once it lands in website/package.json.",
-      "check": "GET https://registry.npmjs.org/@keystatic%2fcore/latest",
-      "on_drift": "Report only until installed."
-    },
-    {
       "name": "python-dotenv",
       "type": "pypi",
       "current": ">=1.0 (PEP 723 floors in gtm.py / run_audit.py)",

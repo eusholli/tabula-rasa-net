@@ -101,9 +101,8 @@ Amend in Plan mode, on agreement, when any of these holds:
 ## The action ledger
 
 `research/<slug>/cmo/actions.md`. Every action a briefing recommended and the user approved, one
-row each: opened at Review mode Phase 5, closed at a later Phase 0 on evidence. Like
-`reconcile.md`, it is a human process with an artifact: no subcommand, no `verify` gate, no
-`[S#]` apparatus. A row is a commitment, not a claim.
+row each: opened at Review mode Phase 5, closed at a later Phase 0 on evidence. It is a human
+process with an artifact: no subcommand, no `verify` gate, no `[S#]` apparatus. A row is a commitment, not a claim.
 
 ```markdown
 # <Company> action ledger

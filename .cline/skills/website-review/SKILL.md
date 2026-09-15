@@ -1,19 +1,18 @@
 ---
 name: website-review
-description: "Explain the uncommitted changes in the website/ directory in plain language a non-developer can understand, get approval, and optionally commit them. Groups the site's pending edits (new or changed pages, layout and styling, site copy and content) into visitor-visible themes, explains each simply and why it happened, flags anything to double-check, then asks the user to approve or go back and change something before offering to commit. Use when the user asks to review, double-check, or approve the pending website changes before committing them. DO NOT USE FOR: building or iterating the site (website-builder), or reviewing the spec/strategy/research content (content-review)."
+description: "Explain the pending changes in website/ in plain language a non-developer can understand, then commit them on request. Groups the site's pending edits (new or changed pages, layout and styling, copy) into visitor-visible themes, says what each one changes for the person on the site, flags anything worth a second look, and offers to commit. Use when the user asks to review, summarise, or commit the pending website changes. DO NOT USE FOR: building or iterating the site (website-builder), or reviewing the spec/strategy/research content (content-review)."
 compatibility: "Requires git and a company instance working tree with uncommitted changes under website/; no API keys."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # Website review
 
 Explains the pending changes to the marketing website in plain language a non-developer can
-understand, gets approval, and commits them only on request. It is the sister to `website-builder`,
-the skill that builds and iterates the site. After a session changes the site, run this skill before
-committing: it tells you, in everyday terms, what a visitor would now see and do differently, why
-each change happened, and anything worth a second look.
+understand, then commits them on request. It is the sister to `website-builder`, and it is a
+reporting skill rather than a gate: `.clinerules/02-website.md` rule 1 says a request from the user
+is the approval, so nothing here asks for approval that was already given.
 
 Run the engine command with `uv run` (deps auto-install):
 
@@ -30,12 +29,6 @@ untracked files there. Everything else is out of scope: the engine files (`.clin
 `strategy.md`, `research/`, which belong to `content-review`). If there are no uncommitted site
 changes, say so and stop.
 
-Pull the bounded digest:
-
-```bash
-uv run $G changes --path website
-```
-
 The digest lists each changed file and whether it is new, modified, or staged, with a rough size.
 Read the digest first, then pull the actual diff hunks only for the files that matter. Never paste a
 full diff into the review.
@@ -46,39 +39,34 @@ Turn the file list into a handful of things a person would notice, not a list of
 changed page's copy, a layout or styling change, a pricing or navigation change, a content-schema
 addition. Name each theme, then list which files and which part of the site it concerns.
 
-## Phase 2 — Explain each theme in plain language
+## Phase 2 — Say what changed for the visitor
 
 For each theme, say, without jargon:
 
 - What a site visitor would now see, read, or do differently.
-- Why the change happened, tied to the `website-builder` session or strategy decision behind it.
-- Anything to double-check: a claim that needs evidence, a page that still references the old copy,
-  a proof point that must stay tracked in `research/<slug>/website/proof-points.md`.
+- Which request or session it came from.
+- Anything worth a second look: a claim now contradicting `strategy.md`, a page that still references
+  old copy, a link into a route that does not exist, two routes that now say the same thing.
 
-Write in `writing-style.md` prose: short sentences, concrete detail, no em dashes, no marketing
-filler. Do not report file names or component names as the point; the point is what changed for the
-person on the site.
+That last bullet is the flag, and it is a flag. Name it in one line and move on. Do not ask the user
+to settle it before the commit, and do not hold the commit on it. Write in `writing-style.md` prose:
+short sentences, concrete detail, no em dashes, no marketing filler. The point is what changed for the
+person on the site, not which component changed.
 
-## Phase 3 — Approve or change
+## Phase 3 — Commit on request
 
-Present the review and ask plainly: approve these changes, or go back and change something? If the
-user wants changes, pause the review, let them edit, refresh the digest, and re-review. Repeat until
-the user approves or abandons.
-
-## Phase 4 — Commit only on request
-
-On approval, ask: do you want me to commit these website changes? Only commit if the answer is yes.
-Stage exactly the reviewed paths under `website/`, never `git add -A` and never the engine files:
+Ask plainly whether to commit. Stage exactly the reviewed paths under `website/`, never `git add -A`
+and never the engine files:
 
 ```bash
 git add website
 git commit -m "<a clear, one-line message describing the visitor-facing change>"
 ```
 
-Propose a commit message in your own words and show it before committing, then report the commit
-hash.
+Propose the message in your own words and show it before committing, then report the commit hash.
 
 ## Reporting back
 
-Summarize how many themes changed, the one or two most visible, whether anything needed a second
-look, and whether the changes were committed (with the message). If nothing was committed, say why.
+Summarize how many themes changed, the one or two most visible, whatever needed a second look, and
+whether the changes were committed, with the message. If nothing was committed, say why.
+

@@ -127,10 +127,10 @@ git log --since=<since> --oneline -- website/  # what shipped
 
 For the website section, narrow to what a visitor would notice — `website/content/**` pages and
 copy, `website/src/**` layout and components. A dependency bump or a config change is not a shipped
-page and must not read to a client as one. Then read
-`research/<slug>/website/proof-points.md` for the claims those pages now make and which still have
-no artifact behind them. That file is internal and never rendered on the site, but its proof gaps
-are exactly what a client should be told about.
+page and must not read to a client as one. Then run
+`uv run .cline/shared/scripts/gtm.py site-read --site website` for the claims those pages now make,
+and check each against `strategy.md`'s pillars for the ones with no artifact behind them yet. Those
+proof gaps are exactly what a client should be told about.
 
 Read `research/<slug>/kpi-targets.json` only for `spec.assumptions_due_renewal` and
 `spec.last_reviewed_days`. The rest of that file belongs to `cmo`.

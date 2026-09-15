@@ -52,6 +52,12 @@ exact headings — a spec revision or a different company's spec will phrase thi
   questions are hand-authored, higher-signal than anything synthesized, and should be pulled in as-is
   in Phase 2 rather than only used as a seed). If neither exists, derive candidate terms from the
   company's stated product category and core differentiation claims.
+- **What the site actually says.** Run `uv run .cline/shared/scripts/gtm.py site-read --site
+  website` and read the digest, about 3KB. The site is the company's statement of record, so its
+  headings and claims are what an engine has to work from, and a query the site gives an engine
+  nothing to answer is a finding in its own right. Where `strategy.md`'s targets and the site
+  disagree about what we claim, the site is right and the strategy is what owes an edit: note it
+  for the digest rather than fixing it here.
 - **Brand aliases.** The name variants a model might use in prose (e.g. "Acme-Corp", "Acme Corp",
   "AcmeCorp"). They drive mention scoring in Phase 4; if absent, the matrix defaults to the target
   domain.

@@ -38,7 +38,7 @@ a document, not just that `verify` runs.
   watches for upstream drift)
 - a **refused term** from this company's lexicon, and a **warning** on a near-synonym standing in
   for a term it owns. The register lives in `research/<slug>/brand-kit/brand-kit.json` under
-  `voice.lexicon`, owned by `brand-kit.md` §2.3: the owned terms are carried down from
+  `voice.lexicon`, owned by `brand-contract.md` §2.3: the owned terms are carried down from
   `strategy.md`'s Messaging section, while the refused list is a voice decision made in
   `brand-kit` and recorded there rather than in the strategy (changed 2026-09-14, when the
   strategy stopped narrating its retired vocabulary). It is per-company and opt-in by file
@@ -53,11 +53,11 @@ a document, not just that `verify` runs.
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
   it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
   `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
-  operating plan), `spec_ref` and `strategy_ref` on `brand-kit.md`, and `brand_kit_ref` plus
-  `strategy_ref` on `site-design.md`. `site-design.md` pins the strategy as well as the brand kit
-  from 2026-09-12, because it now holds every page string and `strategy.md`'s Messaging section
-  holds the constraints those strings have to satisfy: a strategy that moves past this document is
-  a divergence in the document that owns the words, and nothing saw it before. `verify`
+  operating plan), and `spec_ref` plus `strategy_ref` on `brand-contract.md`. No document pins
+  the site: the site is the statement of record and answers to nothing, so what these fields track
+  is the chain of documents behind it, not a loop. A stale pin is the cheap mechanical signal that
+  a downstream document was decided against a version of an upstream one that has since moved, and
+  the session that owns the pinning document is the one that has to clear it. `verify`
   resolves each one and compares the pinned date and version against what that file now says. A
   warning rather than a failure, deliberately: a document left pinned to an older decision is a
   session's judgment call, and failing here would force every strategy session to touch four
@@ -89,7 +89,7 @@ table with integer ids, and three checks change:
   `website/`, stated in Markdown's terms: more than one top-level `#` heading fails; an
   uncaptioned table and an image with empty alt text warn. They warn rather than fail because no
   external piece exists yet to calibrate against. The reasoning, and the line between what crosses
-  the medium boundary and what does not, is `.cline/shared/references/design-craft.md` §10
+  the medium boundary and what does not, is `.cline/shared/references/design-floor.md` §6
 
 Nothing above changes for a document with no `audience` key, which is every document in the repo
 except a `content-writer` piece written for publication. The gate exists because the prose rule it

@@ -14,11 +14,11 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **content-review** — the same plain-language, approve-then-commit review over your uncommitted
   spec/strategy/research/content changes, with verify + proof-gap flags, before you commit
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
-- **brand-kit** — owns the brand and site-design specifications a website gets built from, by
+- **brand-kit** — owns the brand contract and the token contract a website gets built from, by
   adversarial interview (`init`), from an existing site or repo (`import`), or by scraping the live
   site for evidence (`extract`)
-- **website-builder** — builds/iterates the real Next.js marketing site from those two
-  specifications
+- **website-builder** — builds and iterates the real Next.js marketing site, which is the
+  company's statement of record: what the company says in public is what the site says
 - **website-review** — explains the uncommitted changes under `website/` in plain, non-developer
   language, gets your approval, and commits them only on request (the greenlight step before you
   commit site work)
@@ -129,8 +129,7 @@ Notes:
 ### Verify the agent browser (every client)
 
 A few workflows need a real browser, not just fetch tools: website-builder's visual audit items
-(screenshots, responsive breakpoints, and the live Keystatic edit on the clones that opted into that
-CMS layer) and the control-panel smoke pass.
+(screenshots and responsive breakpoints) and the control-panel smoke pass.
 Everything else verifies with `curl` and scripts. The browser is always Playwright driving
 Chrome/Chromium, but how it arrives depends on the client:
 
@@ -177,13 +176,13 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 |---|---|---|
 | company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger |
 | strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
-| brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/`: `brand-kit.md` + `site-design.md` (the specs), `brand-kit.json`, extraction evidence |
-| website-builder | **both specs from brand-kit** on a new site (stops without them), **`company_specification.md`**, `strategy.md` when present (direction of record) | `website/`, `research/<slug>/website/proof-points.md`, `research/<slug>/website/site-manifest.json` |
+| brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual direction), the token contract in `website/src/app/globals.css`, `brand-kit.json`, extraction evidence |
+| website-builder | the `.tsx` files it is changing, `brand-contract.md`, `design-floor.md`, `site-architecture.md`; anything further only when the change demands it | `website/`, the company's statement of record; `public/llms.txt` and `llms-full.txt`, regenerated from it |
 | content-radar | **`company_specification.md`**, `strategy.md` first when present, the wiki's `signal-report.md` when present | a dated `findings.md` under `research/content/<date>/`: ranked gaps, each a content-writer brief or an earned-media action |
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the GEO/SEO targets in `strategy.md`'s Website Direction when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
-| client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `proof-points.md` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
+| client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | deep-research | the brief you write with it, `company_specification.md` sections it needs for context; requires `MANUS_API_KEY` | dated `findings.json` + `findings.md` under `research/<slug>/deep-research/`, each finding marked `ok`, `unquoted` or `unreachable` |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
@@ -364,7 +363,7 @@ historical trace.
 | Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
 | Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native). Both files are pointers only, both are tracked, and both get updated in the same commit as any change to the shape of the rules or skills |
 | The fourteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
-| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `rot-canary.md`) |
+| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |

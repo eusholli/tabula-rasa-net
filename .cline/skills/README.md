@@ -1,0 +1,88 @@
+# The skills — what each one owns, and where its output lands
+
+`mkt-agents` is a host for fourteen skills that share one engine. Each skill's `SKILL.md`
+(`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
+This file is only the map — what each skill owns and where its output lands. Read it when you
+need to know which skill to reach for; a session already inside a skill does not need it.
+
+- **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
+  debated with the user session over session and never regenerated from scratch.
+- **`strategy`** turns the spec's evidence into `strategy.md`, nine decision sections built on the
+  Play Bigger category framework (the disease, the false cures, the category, the cure, positioning,
+  messaging, the stakes, website direction, validation) that `cmo` plans against and
+  `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
+  decisions only, never their history; a later session re-opens only what the user names.
+- **`content-radar`** sweeps press, earned media and competitor and own-site changes against
+  the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
+  each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts
+  nothing, and leaves community and X listening to the `wiki`.
+- **`content-writer`** writes one publication-ready piece from a chosen topic, in
+  `strategy.md`'s voice and evidenced against the spec's Source Ledger, to
+  `research/content/<date>/`.
+- **`content-review`** explains uncommitted changes to the spec, strategy and research content
+  in plain language, gets approval, and commits on request — the pre-commit gate for the
+  writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
+  `brand-kit`, `geo-audit`, `cmo`).
+- **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
+  against provider search APIs, scores citations and brand/competitor mentions, and logs to
+  `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
+  referral pull, a trend summarizer, and a manual calibration mode.
+- **`brand-kit`** owns `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual
+  direction) and the token contract in `website/src/app/globals.css`, via `extract` (scrape
+  evidence), `init` (adversarial interview), `import` (start from an existing site or repo) and
+  `reference` (read a site we admire and do not own, and write what to carry across and what to
+  change) modes. It decides nothing about a page.
+- **`website-builder`** builds and iterates the real marketing site in `website/` (Next.js App
+  Router, Tailwind 4, shadcn/ui). The user decides: a request is the approval, and a session flags
+  concerns rather than gating them. The site is the statement of record, so a document that
+  disagrees with it is the thing that gets corrected (`.clinerules/02-website.md`).
+- **`website-review`** explains uncommitted `website/` changes in plain language and commits on
+  request — the sister review skill to `website-builder`.
+- **`update-check`** checks every external dependency (vendored writing rules, npm packages,
+  PEP 723 floors, the template upstream remote) for drift and reports proposals, never
+  auto-upgrading.
+- **`cmo`** owns the marketing operating plan and every launch or campaign plan, each agreed
+  with the user section by section before it is written to `research/<slug>/cmo/`. It then runs
+  the loop against the plan: reviews GEO metrics, spec/strategy freshness, content/brand
+  artifacts and competitor changes, writes a dated, verify-gated briefing, keeps an action
+  ledger it closes on evidence, and queues the sessions to run next. Its site audit mode writes
+  one dated `research/<slug>/website/<date>-site-audit.md` measuring the site against what we
+  intend and what competitors say. The loop doctrine is
+  `.cline/shared/references/marketing-loop.md`.
+- **`client-update`** writes the client-facing executive summary of assumption and decision
+  status, in Axios Smart Brevity form, to `research/<slug>/client-update/<date>.{md,txt}`.
+  **Internal to the engine — never promoted on a managed company's public website.**
+- **`wiki`** maintains the research knowledge base: an Obsidian vault at
+  `research/<slug>/wiki/` ingesting curated sources into interlinked pages, and producing the
+  one verify-gated output, `research/<slug>/wiki/signal-report.md` — what the market is
+  saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy`,
+  `company-spec` and `content-radar`. The wiki is the loop's one sensing stage and owns the
+  community and X channels.
+- **`deep-research`** commissions one research brief from an external agent (Manus,
+  key-gated) and verifies everything it returns — every claim's URL is fetched and its quote
+  checked before it can be cited; the agent is never a Source Ledger row. Two gates sit in
+  front of the cost (hundreds of credits, 15-90 minutes): no key means a free fallback, and no
+  `--go` means a dry-run prompt preview. See `.cline/shared/references/deep-research.md`.
+
+## Nothing here runs on a schedule
+
+All fourteen are **manually invoked**. There is no cron automation, because review cadence is a
+judgment call that shifts as the company and category mature, and a scripted run cannot hold the
+"we debate, we update" conversation `company-spec` depends on. Two scheduled jobs exist, and
+neither is a skill run:
+
+- `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
+  `gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
+  + extract into the ingest queue; zero API calls, zero page writes) — the wiki synthesis itself
+  still happens interactively in a `wiki` session.
+- the console's transcript collector (`control-panel/agent/collect-chats.ts`) runs hourly on the
+  host serving `/chat`. It collapses the per-conversation git refs the console writes into one
+  commit and pushes it to a `new-chat` branch only it writes. It qualifies on the same grounds:
+  deterministic, zero API calls, zero model calls, no judgment. The reading of those transcripts
+  happens interactively, in `strategy` Phase 0. See `.clinerules/04-control-panel.md`.
+
+## Adding a skill
+
+Create it under `.cline/skills/<name>/` with a `SKILL.md`, then symlink that directory into both
+registries, `.claude/skills/` and `.agents/skills/`. The entry-point maps point at the skills
+directory rather than at each skill, so a skill that follows the pattern needs no map edit.

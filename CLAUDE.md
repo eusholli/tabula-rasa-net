@@ -23,8 +23,9 @@ only that app, and paying their context cost in every session buys nothing.
 |---|---|
 | `.clinerules/*.md` | the five rule files — three imported above, two scoped to their directories — and the source of truth for all of them |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
-| `.cline/shared/references/*.md` | reference documents the skills load on demand, including the two design references (`design-craft.md`, `design-system.md`) both website skills read |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/skills/README.md` | the roster: what each of the fourteen skills owns and where its output lands |
+| `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-one subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.claude/skills/` | symlinks into `.cline/skills/`, so Claude Code sees the same skill files |
 | `.agents/skills/` | the same symlinks again, for agents.md clients |

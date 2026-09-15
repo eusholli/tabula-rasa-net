@@ -5,59 +5,82 @@ paths:
 
 # Website work (Next.js) — read before editing `website/`
 
-This is NOT the Next.js you know. The version pinned in `website/` has breaking changes — APIs,
-conventions, and file structure may all differ from your training data. Read the relevant guide in
-`website/node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+This is NOT the Next.js you know. The version pinned in `website/` has breaking changes against
+most training data. When you use an App Router API you are not certain of, read its guide in
+`website/node_modules/next/dist/docs/` before writing it, and heed deprecation notices. That is
+per-API, not per-session: reading the docs for an API you already know is a tax on every change.
 
 Migrated from `website/AGENTS.md` (which Cline also reads natively). The `website-builder` skill's
-`SKILL.md` holds the full scaffold/iterate/build/verify loop for the site.
+`SKILL.md` holds the build and verify loop for the site.
 
-## The site is the master
+## The site is the source of truth, and the user is the author
 
-`website/` is the only artifact in this repo a buyer ever sees. Everything else — the spec,
-`strategy.md`, the brand kit, the site design, the research vault — is internal reasoning about
-what the site should say. That asymmetry sets three rules, and they bind every client, not just
-`website-builder`.
+`website/` is the only artifact in this repo a buyer ever sees, and it is the company's statement of
+record: what every human and every bot understands about us. The spec, `strategy.md`, the brand
+contract and the research vault describe it. They do not govern it. Five rules, and they bind every
+client, not just `website-builder`.
 
-**1. Where the site and a specification disagree, the site is right.** Someone shipped that page
-for a reason, and the reason is not in the specification or it would not have been overridden.
-Reconcile the document to what shipped; never quietly rewrite the page to match a document. This
-is `website-builder`'s existing Phase 2.5 rule, stated here so it applies outside that skill too.
+**1. The user decides, and a request is the approval.** If the user asks for a change to the site,
+make it. Do not run an approval step first, do not re-ask for what was already asked for, and do not
+hold one item pending the next. Say what you did in the same pass, in plain language, so the user can
+see it and change it. Iteration on a page is how this site improves, not an exception to be governed.
 
-**2. Nothing under `website/` changes without explicit approval, item by item.** Not a heading, not
-a colour token, not a typo. Describe what the site says now, what it would say instead, and why,
-then wait. Approval for one item is not approval for the next. This is stricter than the rest of
-the repo on purpose: a wrong sentence in `company_specification.md` costs a correction, a wrong
-sentence on the site is already in front of a buyer and already in a model's index.
+**2. The site is the truth.** Where the site and a document disagree, the site is right. The document
+is corrected, in the session that owns it, without an approval cycle. Never quietly rewrite a page to
+match a document. No document transcribes the site: what the site says is read out of the site, with
+`uv run $G site-read --site website`, which costs about 3KB and cannot go stale.
 
-**3. Inconsistencies get resolved through the skills, never by hand on either side.** Run
-`gtm.py site-audit --site website` to read the drift mechanically, take it through
-`website-builder` Phase 2.5, and settle a **claim** question in a `strategy` session where it is
-argued against the evidence and logged. Approved site changes then route through `website-review`
-before they are committed.
+**3. Concerns are flagged, never enforced.** A session that notices something, whether a claim
+drifting from `strategy.md`, a page whose argument no longer lands, a link into a 404, a sentence a
+security reviewer would stop on, or two routes that duplicate each other, says so in one line, beside
+the work it did, and lets the user decide. A concern never becomes a gate, a blocked commit, or a
+question asked before the work. The one exception is rule 4.
 
-**A wording question is not a claim question, and treating it as one is how this rule used to
-misfire.** A claim is what the page asserts: the category, the umbrella claim, which pillars, what
-each concedes, the terms we own and refuse, whether the ask is a conversation or a self-serve trial.
-Those belong to `strategy.md` and a site that contradicts one goes to a `strategy` session. The
-words, the routes, the slugs, the navigation and the section order are not claims. They belong to
-`site-design.md`, the site is right about them under rule 1, and the fix is a `site-design.md` edit
-under rule 2's item-by-item approval — not a strategy session, and not a re-run of anything. One
-test: does the shipped page still make the same claim? If yes, nothing strategic is in play.
-`strategy.md` holds no page strings, routes or nav items by design, so there is nothing there for a
-wording change to contradict; a string found in it is drift to be removed, not a decision to obey.
+**4. The floor.** No invented third party (a customer, a logo, a testimonial, a case study, a
+partner), no measurement presented as run when it was not, and the legal pages literally true. A
+request that would break the floor gets the sentence it would claim, in one line, and a decline. This
+is the only place a session refuses, and there is nothing to negotiate.
 
-**The primitives are the site's vocabulary, and a new one is a specification decision.**
-`website/components/primitives/` is copied from `.cline/skills/website-builder/primitives/` and
-bound to this company's token contract. It is template-owned: a later run re-copies it, so a
-hand-edit made in place disappears. A primitive that looks wrong here is a token value, changed in
-`globals.css`. A component the library has no name for goes through `brand-kit` and lands in the
-specifications, exactly as a ninth type role would, because a component invented in a build session
-is a decision with no record of why. `gtm.py design-check --site website` is the gate, and rule 2
-above applies to its output like any other site change: a defect it reports is described and
-approved before it is fixed, item by item.
+**5. A page that is not finished does not ship.** The route manifest carries `status: "live" | "wip"`
+per route, and the header, the footer, `sitemap.ts`, `robots.ts` and `llms.txt` read that word rather
+than keeping lists of their own. A `wip` route returns `notFound()` in a production build, so an
+unfinished page cannot be fetched by anyone, human or crawler, whatever link points at it;
+development and the preview deployment render it with one "Work in progress" band, which never
+reaches a production build.
 
-A consequence worth stating, because it is where this rule actually bites: copy written *for* the
-site — page metadata, `llms.txt`, structured data, alt text — is drawn from the shipped pages and
-the brand kit, not from `strategy.md`. If those two sources disagree, rule 1 decides, and rule 3
-says the disagreement is a strategy session, not an edit.
+## The documents, and what each one is for
+
+| Document | What it is |
+|---|---|
+| `strategy.md` | the decisions: category, positioning, messaging, website direction. Read it for what the company decided, never for copy |
+| `company_specification.md` | the evidence: ICP, competitors, objections, the Source Ledger |
+| `research/<slug>/brand-kit/brand-contract.md` | how it sounds and what it looks like: voice, lexicon, visual direction |
+| `website/src/app/globals.css` | the colour, type and spacing contract. Not a transcription of anything: the values live here |
+| `website/src/lib/routes.ts` | the routes, their status and one sentence of purpose each. The only list of routes on the site |
+| `.cline/shared/references/site-architecture.md` | how the tree is laid out, and which rules `design-check` enforces |
+
+Copy written *for* the site, meaning page metadata, `llms.txt`, structured data and alt text, is
+drawn from the shipped pages and the brand contract rather than from `strategy.md`. `strategy.md` holds no
+page strings, routes or nav items, so a string found in it is drift to be removed rather than a
+decision to obey.
+
+## The gates
+
+Three mechanical checks read the tree and report. They exist to catch a build that has broken
+something, not to rule on what the site says:
+
+```bash
+npm run build && npm run lint                     # in website/
+uv run $G design-check --site website             # the token contract, the vocabulary, the architecture
+uv run $G seo-check --site website                # the publish contract
+```
+
+Both gates exit non-zero on a failure, and a failure is the site disagreeing with a decision this
+company already took, so it gets fixed rather than routed around. A warning is a concern under rule
+3. Nothing here blocks a change the user asked for.
+
+`website/src/components/primitives/` is copied from `.cline/skills/website-builder/primitives/` and bound
+to this company's token contract. It is template-owned, so a later run re-copies it and a hand-edit
+made in place disappears. A primitive that looks wrong here is a token value, changed in
+`globals.css`. A component the library has no name for is worth one line of comment saying why it
+exists.

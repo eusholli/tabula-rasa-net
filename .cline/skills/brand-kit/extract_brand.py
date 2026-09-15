@@ -433,8 +433,7 @@ def extract_fonts(css_texts: list[str]) -> list[str]:
 # Only runs with --structure. The palette/logo/font passes above answer "what does it look like";
 # this one answers "what is on it": every route, and per route the heading outline, the exact
 # strings in headings and calls to action, and the landmark shape. `brand-kit import <website-url>`
-# needs that to write site-design.md's sitemap, section lists and copy tables without a model ever
-# reading a page of HTML. Same bulk-I/O discipline as the rest of this script: full manifest to
+# needs that to scaffold a site's routes and sections without a model ever reading a page of HTML. Same bulk-I/O discipline as the rest of this script: full manifest to
 # disk, bounded digest to stdout.
 
 SKIP_ROUTE_EXT = {".pdf", ".zip", ".xml", ".json", ".jpg", ".jpeg", ".png", ".svg", ".webp",
@@ -823,7 +822,7 @@ def main() -> int:
             "descriptors": {},
             "verbatim_samples": [],
             # The lexicon is `gtm.py verify`'s per-company vocabulary hook, filled from
-            # brand-kit.md 2.3/2.4 in the model phase. Emitted here as an empty, correctly
+            # brand-contract.md 2.3/2.4 in the model phase. Emitted here as an empty, correctly
             # shaped stub rather than omitted, so a consumer can tell "no lexicon decided
             # yet" from "this projection predates the field" -- the second is a silently
             # disabled gate. `own` rows warn when a variant stands in for the term; `refuse`

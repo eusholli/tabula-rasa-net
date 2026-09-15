@@ -3,10 +3,12 @@ import { cn } from '@/lib/utils'
 
 export interface FigureProps {
   /**
-   * What to notice, and what this does not establish. The second half is where
-   * the credibility is, which is why the prop is required.
+   * A line worth saying about the figure, where there is one. Optional on
+   * purpose: a caption that reports on this company's own evidence, testing or
+   * release status is not a caption, and a figure with none reads better than
+   * one apologising for itself.
    */
-  caption: string
+  caption?: string
   className?: string
   children: ReactNode
 }
@@ -16,7 +18,9 @@ export function Figure({ caption, className, children }: FigureProps) {
   return (
     <figure className={cn('w-full', className)}>
       {children}
-      <figcaption className="text-caption text-ink-muted mt-between">{caption}</figcaption>
+      {caption ? (
+        <figcaption className="text-caption text-ink-muted mt-between">{caption}</figcaption>
+      ) : null}
     </figure>
   )
 }

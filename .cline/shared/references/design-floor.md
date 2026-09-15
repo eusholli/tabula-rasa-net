@@ -1,70 +1,20 @@
-# Design craft — read this before composing or building a page
+# Design floor — the craft rules that hold on every page
 
-This file governs how a page is composed: what the reader is there to do, which arrangement
-carries the argument, how evidence is shaped, and which defaults get refused. It is
-company-agnostic and permanent. It decides **craft**, never **values**.
+Carried on every website session. It decides **craft**, never **values**: what a good arrangement
+looks like, and what a bad one looks like even when every token is correct. It is company-agnostic
+and permanent.
 
-`brand-kit.md` and `site-design.md` decide the values: the palette, the type scale, the spacing
-scale, the copy, the sitemap. `design-system.md` holds the token contract and the primitive API
-those values reach the build through. This file decides what a good arrangement of them looks
-like, and what a bad one looks like even when every token is correct.
+The values live elsewhere and always win over this file. `website/src/app/globals.css` is the token
+contract: palette, type scale, spacing scale, containers. `research/<slug>/brand-kit/brand-contract.md`
+decides voice and visual direction. `.cline/shared/references/design-system.md` holds the primitive
+API those values reach the build through, and `gtm.py design-check` enforces it mechanically. This
+file is a floor under all of them, and a brief does not waive it: a brief can say "no charts on this
+page", which is a value; it cannot say "put the header alignment somewhere other than over its own
+numbers", which is a defect.
 
-Loaded by `brand-kit` (which has to ask the questions that fill it) and by `website-builder`
-(which has to build against it).
-
-## Precedence
-
-`v0-method.md` §1 already sets three layers for the build. This file slots into them as a floor:
-
-1. **`brand-kit.md` and `site-design.md` win on every value.** A stated hex, size, string,
-   section list or ban is the decision. This file never overrides one.
-2. **This file is a floor on craft, and a brief does not waive it.** A brief can say "no charts on
-   this page". It cannot say "put the header alignment on the numeric column somewhere other than
-   over its own numbers". The first is a value, the second is a defect.
-3. **v0 defaults fill what neither speaks to**, as they already do.
-
-Where this file and `v0-method.md` §6 appear to disagree, this file wins: §6 is a pointer here.
-
-## Why this exists
-
-Left alone, a generative model produces a page that is competent, symmetrical, and says nothing.
-It reaches for the layout its training data associates with the page's category, fills every
-region, gives each idea a card, and centres the result. Nothing in that page is wrong. Nothing in
-it is a decision either, and a reader who is deciding whether to trust a company can feel the
-difference in about four seconds.
-
-Two things fix it, and only two. Naming the reflexes explicitly, so they can be recognised and
-refused (§8). And moving the mechanics into components and checks, so the model spends its
-judgment on the argument rather than on re-deriving a container width (`design-system.md`).
-
----
-
-# 1. Frame the reader's job
-
-Before any composition, answer four questions for the page. One paragraph, written into
-`site-design.md` beside the page's section list, where a later audit can read it.
-
-1. **Who opens this, in what moment, to decide what.** Not a persona label. A moment: "a network
-   architect, midway through a vendor shortlist, deciding whether to spend an hour on a demo."
-   `company_specification.md` §3 and `strategy.md`'s The Stakes and Website Direction sections
-   already carry the ICP and the buying
-   committee, so this costs the session nothing beyond reading them.
-2. **The strongest answer the evidence supports.** One sentence, in the company's own words. If it
-   cannot be written in one sentence, the page has more than one job and should be more than one
-   page.
-3. **The evidence that earns it.** Named artifacts, not adjectives. A benchmark, a customer
-   sentence, a screenshot of the thing running, a number with a method behind it.
-4. **The caveat that would change the answer.** What this page does not claim, and who should stop
-   reading. A page that qualifies nothing is read as a page that knows nothing.
-
-The four answers decide the composition. A page whose evidence is one strong number wants a
-different arrangement from a page whose evidence is a comparison across six vendors, and the
-arrangement is chosen after the evidence is known, never before.
-
-**Every claim rendered on the page needs an artifact behind it.** That rule already lives in
-`site-design.md`'s proof table and in `research/<slug>/website/proof-points.md`. It belongs here
-too, because the composition pass is where an unbacked claim gets designed a home before anyone
-notices it has no basis.
+Its sibling, `.cline/shared/references/design-composition.md`, holds §1 and §3 and is loaded only
+when a page is being created or restructured. The two files share one numbering, so §3 being absent
+here is not a gap.
 
 ---
 
@@ -95,61 +45,6 @@ have never once pulled in opposite directions.
 sequence is not an argument, fix the headings before touching anything visual.
 
 ---
-
-# 3. Choose the composition
-
-## 3.1 Name the obvious layout, then reject it unless it is earned
-
-Every page category has a layout its training data reaches for. A product page becomes a hero, a
-three-column feature grid, a logo strip, a testimonial, a call to action. A comparison page becomes
-a table with the company's column shaded. A pricing page becomes three cards with the middle one
-scaled up.
-
-Write down the obvious one. Then use it only if you can say what about **this** material makes it
-right. Sometimes it is right: a genuine three-way choice really does want three columns. Most of
-the time it is a shape the material is being cut to fit.
-
-## 3.2 Compare two hypotheses before building one
-
-Sketch two arrangements that differ in **topology, density and evidence placement**. Not in
-palette, not in corner radius, not in which of two headline strings is better. The difference has
-to be structural or the comparison is theatre.
-
-Useful axes to differ on:
-
-- **Where the evidence sits.** Leading the page, or supporting a claim that leads it.
-- **One column or two.** A single column reads as a document. Two read as an interface.
-- **Density.** Everything on one page at speed, or spread across generous vertical rhythm.
-- **What the first viewport contains.** A claim, a comparison, an artifact, or a tool.
-
-**Render both, and let the user pick.** Two arrangements described in prose read as two reasonable
-paragraphs; a user who cannot picture either agrees with both, and an agreed-with pair was never a
-comparison. `.cline/skills/website-builder/references/composition-wireframe.html` is the skeleton:
-greyscale, so it renders before any token contract exists and so the choice is about shape rather
-than finish. Fill it into `research/<slug>/brand-kit/compositions/<page>-<date>.html` and open it.
-
-Then record in `site-design.md` which one was rejected and why. The record matters more than it
-looks: it is what stops the next session quietly rebuilding the rejected version.
-
-## 3.3 Match the opening to the job
-
-The first viewport is the argument, not a masthead followed by throat-clearing.
-
-| The reader's job | Opening that fits |
-|---|---|
-| Decide whether this category applies to them | **Claim-led.** The claim, the qualifier, and one number |
-| Choose between named alternatives | **Comparison-led.** The comparison itself, above the fold, not teased |
-| Judge whether the thing is real | **Evidence-led.** The artifact, running, with a caption |
-| Work out what it would cost or do for them | **Tool-led.** The input, already interactive |
-
-A hero that states the category and then explains what the category is has spent the reader's four
-seconds on setup.
-
-## 3.4 Section count is a decision, not an accumulation
-
-Every section answers to the page's stated goal. A section that does not is cut, not shrunk. Six
-sections that each move the reader beat eleven that fill a scroll, and a page assembled from every
-section type the category permits is the accumulation failure rather than a composition.
 
 ---
 
@@ -205,7 +100,7 @@ means splitting one `gap` into `gap-x` and `gap-y` so the two axes can differ.
 ## 5.2 Three bands, expressed in the company's own scale
 
 Space is relational. What matters is the ratio between the bands, not the absolute values, so
-these are stated as positions on whatever spacing scale `site-design.md` sets rather than as
+these are stated as positions on whatever spacing scale `globals.css` sets rather than as
 pixels.
 
 | Band | Means | Typical |
@@ -239,7 +134,7 @@ turns. The unit of judgment is the whole transition from one block to the next.
 
 ## 5.5 Reading measure
 
-Continuous prose is capped at a comfortable measure. `site-design.md` sets the value; the primitive
+Continuous prose is capped at a comfortable measure. `globals.css` sets the value in `--container-reading`; the primitive
 enforces it. Wide prose is not a stylistic preference, it is a line the eye loses.
 
 The cap applies to prose. It does not apply to tables, which take the evidence width they need
@@ -306,7 +201,7 @@ Numbers in the body of a page follow the same evidence rules as the rest of the 
 
 **One continuous canvas.** The page has a surface. A second surface is a decision, and it means
 "this is a different kind of thing", not "this is the next section". Where a company's design
-permits a contrasting region, `site-design.md` states how many are allowed per page and that
+permits a contrasting region, `brand-contract.md` §5 states how many are allowed per page and that
 ceiling is real.
 
 **Borders and fills are earned.** A bordered card says "this is a discrete object, and a container
@@ -323,7 +218,7 @@ now also reads as timid.
 label, a shape or a position too. Roles for an accent colour are enumerated in the brand kit and
 counted before a new one is added.
 
-**Stillness is the default.** Motion is a budget in `site-design.md` and the budget is small.
+**Stillness is the default.** Motion is a budget in `brand-contract.md` §5.6 and the budget is small.
 Something that moves without being asked is a cost paid on every visit.
 
 ---
@@ -331,7 +226,7 @@ Something that moves without being asked is a cost paid on every visit.
 # 8. Named reflexes to reject
 
 The consolidated deny-list. An interview starts from this list rather than reinventing it, and
-`site-design.md` §5.3 adds the company-specific entries on top.
+`brand-contract.md` §2.2 and §5 add the company-specific entries on top.
 
 Each of these is a default a generative build reaches for unprompted.
 
@@ -405,33 +300,3 @@ each defect found and fixed. Report what shipped and what remains genuinely open
 
 ---
 
-# 10. Scope, and what comes next
-
-Today this file serves `brand-kit` (which asks the questions that fill the values) and
-`website-builder` (which composes and builds against them). Those are the two skills whose output
-a buyer sees rendered.
-
-**Next extension, once this is proven on the website: `content-writer`'s external pieces.** A piece
-that declares `audience: external` is handed to a buyer, is already held to a reader's terms by
-`gtm.py verify`, and is subject to every rule in §6 the moment it carries a table, a chart or a
-statistic. What it does not have yet is a rendering target: those pieces are Markdown under
-`research/content/<date>/`, so §1 through §5 and §7 apply to their structure while the token
-contract and the primitive API have nothing to bind to. Extending this file to them means deciding
-that rendering question first. Do not wire it up before the website loop has been run enough times
-to know which rules earn their place.
-
-**Partly taken, 2026-09-07, and the split is the point.** The rendering question is still open, so
-the token contract and the primitive API stay on the website, where a Tailwind theme and a React
-component exist to bind them to. What did carry across is the slice that needs no renderer: the
-evidence-presentation rules. A document declaring `audience: external` is now checked by
-`gtm.py verify` for an uncaptioned table, an image with empty alt text, and more than one top-level
-heading, which are `design-check`'s `table-caption`, its `Figure` caption requirement and its
-`multiple-h1` rule stated in Markdown's terms. The first two warn rather than fail, because no
-external piece exists yet to calibrate against and a check that cries wolf is a check writers learn
-to skip; promote them once the first `content-writer` piece has run through.
-
-The line between the two halves is worth holding. §6's rules about how evidence is presented are
-claims about a reader, and a reader is the same person whichever file format reaches them. §1's
-token contract and the primitive vocabulary are claims about a rendering system. Carrying the first
-across costs nothing and closes a real gap. Carrying the second across before a renderer exists
-would mean inventing one, which is a decision this file has no standing to take on its own.

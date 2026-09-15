@@ -17,9 +17,10 @@ re-verification checklist is at the end, and `update-check` watches the sources.
 
 Three layers, and they do not compete:
 
-1. **The design brief wins on design.** `research/<slug>/brand-kit/brand-kit.md` and
-   `site-design.md` decide colour, type, motion, structure and what is banned. Where the brief
-   speaks, it is the answer, and v0's generic defaults are irrelevant.
+1. **The brand contract wins on design.** `research/<slug>/brand-kit/brand-contract.md` decides
+   voice, colour direction, type, motion and what is banned, and `website/src/app/globals.css` holds
+   the values it decided. Where either speaks, it is the answer, and v0's generic defaults are
+   irrelevant.
 2. **The floors in §5 and §6 always apply.** Mobile-first, the Tailwind spacing scale, semantic
    tokens, semantic HTML, alt text, split components. These are quality floors, not taste. A brief
    cannot waive them, and their absence is a defect.
@@ -115,11 +116,11 @@ an unspecified surface gets invented rather than left out.
 
 ## 6. Design floors
 
-Moved. The craft floors live in `.cline/shared/references/design-craft.md`, one home shared by
+Moved. The craft floors live in `.cline/shared/references/design-floor.md`, one home shared by
 `brand-kit` and `website-builder`, and its §8 carries the named reflex list this section used to
-hold in prose. The token contract and the primitive vocabulary are in
-`.cline/shared/references/design-system.md`. Load both; §1's precedence is unchanged, except that
-`design-craft.md` is now what layer 2 means.
+hold in prose. Composing a new page is `design-composition.md`; the token contract and the primitive
+vocabulary are `design-system.md`; the file layout is `site-architecture.md`. §1's precedence is
+unchanged, except that `design-floor.md` is now what layer 2 means.
 
 Four rules stay here, because they are v0-specific rather than craft, and `design-check` enforces
 each one:
@@ -171,7 +172,9 @@ inventing evidence, and a fabricated product screenshot, customer logo or dashbo
 evidence in the most damaging possible form. Generated imagery is permitted only where the brief
 explicitly allows decorative or abstract art, and never as a depiction of the product, a customer, a
 person or a result. Where the brief calls for product output and none exists, the section does not
-ship. This subsumes v0's own ban on decorative filler shapes.
+ship. This subsumes v0's own ban on decorative filler shapes, and it is the floor `SKILL.md` states
+beside the claim doctrine: the site asserts what the company decided, and the third party and the
+measurement are the two things it never invents while doing so.
 
 **Backend integrations.** Covered in §3. No database, no auth, no Supabase.
 

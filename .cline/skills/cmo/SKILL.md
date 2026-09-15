@@ -1,10 +1,10 @@
 ---
 name: cmo
-description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the plan with the user section by section (objectives, channels, workstreams with owners and kill criteria, calendar, amendment triggers), and every launch or campaign plan the same way, until the user approves it; it is amended only through the same debate. Review mode, the default once a plan is approved, measures the current status across all skills and tools against that plan: GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, the committed strategy, and a state-of-belief read (what we believe, what is open, what the standing concerns are) that catches a belief contradicted by evidence nobody has applied yet. It refreshes stale loop stages in-session, produces a prioritized, evidence-tagged next-actions briefing traced to plan workstreams, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, or to prioritize marketing work. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
+description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the plan with the user section by section (objectives, channels, workstreams with owners and kill criteria, calendar, amendment triggers), and every launch or campaign plan the same way, until the user approves it; it is amended only through the same debate. Review mode, the default once a plan is approved, measures the current status across all skills and tools against that plan: GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, the committed strategy, and a state-of-belief read (what we believe, what is open, what the standing concerns are) that catches a belief contradicted by evidence nobody has applied yet. Site audit mode writes one dated report measuring the website, the company's statement of record, against what we intend and what competitors say on the same ground. It refreshes stale loop stages in-session, produces a prioritized, evidence-tagged next-actions briefing traced to plan workstreams, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, to prioritize marketing work, or how strong or weak the website is. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
 compatibility: "Requires uv (Python 3.11+). Plan and review read local repo artifacts only and need no network or API keys; the refresh steps it offers to run inherit each command's own requirements."
 metadata:
   author: eusholli
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # cmo
@@ -28,9 +28,8 @@ Ground rules:
 
 - `strategy.md` is the decision of record; `company_specification.md` is the evidence twin. The
   operating plan executes the strategy inside those two and never revises either. When the plan
-  needs a decision `strategy.md` does not hold, or contradicts one it does, write a row in
-  `research/<slug>/reconcile.md` against `strategy.md` and leave that part of the plan waiting for
-  the strategy session.
+  needs a decision `strategy.md` does not hold, or contradicts one it does, say so in one line in
+  the report and leave that part of the plan waiting for the strategy session.
 - Never invent numbers. If a metric is missing, say so and name the run that would produce it.
 - Trend claims about GEO citation rates need at least 3 runs of the frozen verbatim query
   spine. A single-run shift is sampling noise; say so.
@@ -44,9 +43,8 @@ Ground rules:
 - Every belief reported traces to a register row, a decision log entry or a research verdict,
   with the file named. This skill reports the state of what we believe; it never edits the
   registers that hold it.
-- This skill writes only under `research/<slug>/cmo/`, to `research/<slug>/kpi-targets.json` on
-  the user's approval, and new rows in `research/<slug>/reconcile.md`. Nothing is written before
-  the user approves it.
+- This skill writes only under `research/<slug>/cmo/` and, on the user's approval, to
+  `research/<slug>/kpi-targets.json`. Nothing is written before the user approves it.
 
 The company slug comes from the `slug:` frontmatter in `company_specification.md`; artifact
 paths below use `<slug>`.
@@ -58,6 +56,9 @@ Read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if it exists, a
 - **Plan mode** when no approved operating plan exists, when its `horizon` has ended, when the
   user asks for a plan or a launch or campaign plan, or when a review's proposed amendment has
   been agreed. Go to Plan mode below.
+- **Site audit mode** when the user asks how strong or weak the site is: how it reads against
+  what we intend, and against what competitors say on the same ground. Go to Site audit mode
+  below. It is a one-off report, not a maintained file.
 - **Review mode** otherwise, and whenever the user asks for a status briefing. Continue with the
   rest of this phase and Phases 1 to 6.
 
@@ -96,8 +97,7 @@ later review is measured against.
    research/<slug>/geo-audit/citation-report.json --summarize` for the baselines. With no report
    yet, the GEO objectives carry the baseline "none yet" and the plan's first workstream includes
    the baseline run.
-5. `research/<slug>/kpi-targets.json`, the `open` rows of `research/<slug>/reconcile.md`, the
-   existing plan and its Amendment Log when amending, and every plan under
+5. `research/<slug>/kpi-targets.json`, the existing plan and its Amendment Log when amending, and every plan under
    `research/<slug>/cmo/plans/`. A planning document written before this skill owned plans (a
    launch plan under some other `research/<slug>/` directory) is an input too. Propose moving it
    under `cmo/plans/` with the sub-plan frontmatter, and move it only on the user's agreement.
@@ -146,6 +146,38 @@ template to `research/<slug>/cmo/plans/<date>-<name>.md`, with `serves:` naming 
 and `derived_from` pinned to the operating plan. It needs an approved operating plan to serve.
 When none exists, agree the operating plan first; the launch is then one of its workstreams.
 
+## Site audit mode
+
+The site is the company's statement of record, so this is the one report that measures it. It is
+dated, written once, and never kept in step with anything: a later audit is a new file, and the
+old one stays as the record of what the site said then.
+
+1. **Read the site.** `uv run .cline/shared/scripts/gtm.py site-read --site website`, about 3KB.
+   That is the claim list: every heading, every body claim, every call to action, per live route.
+2. **Read what we intend.** `strategy.md` §5 Positioning, §6 Messaging and §8 Website Direction.
+   §8 is a recommendation, not a blueprint: where the site has gone another way, the site is the
+   decision and §8 is what owes the edit.
+3. **Read what the ground looks like.** The spec's competitive section, and the harvest cache for
+   what competitors say on the same claims. `uv run .cline/shared/scripts/gtm.py diff` names the
+   competitor pages that moved since the last harvest; grep the cache rather than re-fetching.
+4. **Write `research/<slug>/website/<date>-site-audit.md`**, four sections and nothing else:
+
+   - **What the site claims.** One row per claim, with the route it is made on.
+   - **What backs each claim.** The artifact, or `[Assumption]` when there is none. A claim with
+     no artifact is the most valuable row in the table and is never softened into a maybe.
+   - **What competitors say on the same ground.** Where they are genuinely better, say so. A
+     comparison we win on every axis is not an audit.
+   - **Where we are weak against what we intend.** An argument `strategy.md` commits to that the
+     site never makes; an argument the site makes that the strategy does not support; a claim an
+     answer engine cannot repeat because nothing on the page states it plainly.
+
+5. **Gate it.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/website/<date>-site-audit.md`.
+6. **Report the weaknesses first**, then the claim table. Each weakness names the session that
+   would fix it: a website session for the page, a `strategy` session for §8, a `content-writer`
+   session for the proof that does not exist yet.
+
+Nothing in this mode edits the site, `strategy.md` or any other document. It measures.
+
 ## Phase 1: Load the status (script-first, zero API cost)
 
 Run the bounded digests instead of loading raw artifacts into context. In order:
@@ -177,8 +209,8 @@ Then read, in this order (all cheap):
    under the loading-scope rule in `.clinerules/05-custom-instructions.md`, not company
    state, and this skill reads company state only.
 6. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
-   belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`,
-   `research/<slug>/website/proof-points.md`, dated content (`research/content/<date>/` with the
+   belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`, the newest
+   `research/<slug>/website/<date>-site-audit.md` if one exists, dated content (`research/content/<date>/` with the
    `latest` symlink: `content-radar` findings and `content-writer` pieces), and the research wiki
    (`research/<slug>/wiki/index.md` plus the tail of `wiki/log.md`: research freshness and what
    got ingested lately, including any X-derived sources from the user's curated X Lists, a
@@ -285,7 +317,8 @@ derives it every time rather than reading it from a file. Build each concern fro
 evidence and name what would retire it. The places to look:
 
 - Proof gaps: every `strategy.md` pillar whose proof artifact is still `[Assumption]`, and every
-  claim in `research/<slug>/website/proof-points.md` with no artifact behind it.
+  claim the site makes with no artifact behind it. `uv run .cline/shared/scripts/gtm.py site-read
+  --site website` prints what the site claims, in about 3KB, which is the list to check against.
 - Tests whose kill criterion has been met or is close. Every test in `strategy.md`'s Validation &
   Measurement section carries one; check each against what the artifacts now say. A kill criterion
   the company itself set, met, and nobody acted on is the sharpest concern available, because the
@@ -323,11 +356,8 @@ Report a disagreement between `strategy.md` and `company_specification.md` the s
 strategy is the decision of record and the spec is the evidence twin; a contradiction between them
 tells you which session needs to run and is not something to settle here.
 
-Two places record such a disagreement rather than leaving it to be rediscovered, and both are
-cheap to read. `research/<slug>/reconcile.md` holds the cross-document edits earlier sessions
-deferred: every `open` row is a document owing an edit and names the session that clears it, so
-a queue of five or six rows is itself the finding that a `company-spec` or `strategy` session is
-overdue. And `gtm.py verify` warns when a document's `derived_from`, `spec_ref`, `strategy_ref`
+One mechanism records such a disagreement rather than leaving it to be rediscovered, and it is
+cheap to read. `gtm.py verify` warns when a document's `derived_from`, `spec_ref`, `strategy_ref`
 or `brand_kit_ref` no longer matches what those files say, which catches the disagreement nobody
 wrote a row for. Run it across every document that carries a pin, the operating plan and its
 sub-plans included, and report what it says: an unqueued stale pin is worse than a queued one,

@@ -43,6 +43,6 @@ the bug.
 
 ## Adding one
 
-A new primitive is a specification decision, argued in a `brand-kit` session and written into
-`brand-kit.md` before it is implemented here. `design-system.md` §5 has the reasoning. A vocabulary
+A new primitive is a brand decision, argued in a `brand-kit` session and written into
+`brand-contract.md` before it is implemented here. `design-system.md` §5 has the reasoning. A vocabulary
 that grows during a build is not a vocabulary.

@@ -54,7 +54,7 @@ works and so a cross-document reference can name either the number or the sectio
 | 5 | Positioning | the positioning statement, the one-liner, the market frame and what it costs | Dunford 5 |
 | 6 | Messaging | roof, bridge, pillars with proof artifact and proof gap, persona renders, terms we own, the fold constraints, the elevator pitch | Play Bigger messaging |
 | 7 | The Stakes | the economics, what it replaces, the four ICP layers, triggers, anti-ICP, the value ladder | phase 5 |
-| 8 | Website Direction | the arguments and their evidence gates, the buyer-query map, GEO/SEO targets, conversion decisions, the fix-first list | handoff contract |
+| 8 | Website Direction | the arguments and when each publishes, the buyer-query map, GEO/SEO targets, conversion decisions, the fix-first list | handoff contract |
 | 9 | Validation & Measurement | every test on one line with owner and kill criterion, plus the review cadence | measurement loop |
 
 Dunford's positioning half feeds sections 5 and 7 and is not repeated: the alternatives in 2 are the
@@ -100,10 +100,30 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> ...`, append anything that becomes
    cited evidence to the spec's ledger, set each file to `status: ingested` with the date, and carry
    the list into the handoff.
-5. **Read the reconcile queue.** `research/<slug>/reconcile.md` holds the cross-document edits
-   earlier sessions deferred to this one. A row naming `strategy.md` in its owing column is an edit
-   this document owes because the spec or a brand document moved. Carry the rows the scope covers
-   into that scope, and close each one at the end as `cleared` or `declined` with the reason.
+5. **Read what the site says, because the site is the source of truth.** The shipped pages in
+   `website/` are what this company says in public, and they win over every document that describes
+   them (`.clinerules/02-website.md`). Read them before the re-open list, against the decisions this
+   document holds:
+
+   ```bash
+   uv run .cline/shared/scripts/gtm.py site-read --site website      # what the site says, ~3KB
+   uv run .cline/shared/scripts/gtm.py seo-check --site website      # what the site publishes
+   ```
+
+   `site-read` walks the live routes and prints the headings, the copy and the calls to action as
+   one readable block. It is the site's own words, not a document describing them, which is the
+   whole reason it is the input here.
+
+   Where the site and `strategy.md` diverge, **`strategy.md` is what gets corrected**, in this
+   session, without an approval cycle. That is rule 2 of `.clinerules/02-website.md`, and it is the
+   reverse of how this document used to be treated. Where the site says something this document has
+   never decided, that is a decision to record rather than a page to change. A strategy session reads
+   the site and writes documents; it does not edit the site.
+
+   Anything the site raises that is not this session's to settle (a claim drifting on a page, a
+   link into a 404, a page whose argument no longer lands) is a concern: one line in the report,
+   beside the work, and the user decides. Concerns never become gates, and nothing in this step
+   blocks the session.
 6. **Branch, and this is the whole shape of the run.**
    - **No `strategy.md`: bootstrap.** Walk sections 1 to 9 in order, interviewing as you go.
    - **`strategy.md` exists: revisit.** Print the re-open list and stop. Nothing is debated until
@@ -195,30 +215,36 @@ the category decision means competing on price inside someone else's frame.
    block and the grunt test.
 
    **Claims and constraints, never strings.** No H1, no subheadline, no button label, no route, no
-   navigation item belongs in this document or any other section of it. Those live in
-   `site-design.md`, which `brand-kit` owns and `website-builder` builds from. A string written here
-   sits at the top of the precedence chain, so every later wording change becomes a positioning
-   question by construction. What section 6 commits is the constraint the rendering has to satisfy,
-   which survives a rewrite.
+   navigation item belongs in this document or any other section of it. Those live in the site, which
+   is the statement of record and the only place a string is decided. A string written here would sit
+   above the page that renders it, so every later wording change would become a positioning question
+   by construction. What section 6 commits is the constraint the rendering has to satisfy, which
+   survives a rewrite.
 
    **Terms we own** is a table of term, meaning and the near-synonyms that stand in for it, because
    that third column is what `brand-kit.json`'s `voice.lexicon` reads and what `verify` warns on. It
    carries no pointer to a section or a date inside itself. Terms we refuse are not decided here:
-   `brand-kit.md` §2.3 owns the refused list, which keeps this document to what we are saying.
+   `brand-contract.md` §2.3 owns the refused list, which keeps this document to what we are saying.
 8. **Section 7, The Stakes.** Why the economic buyer cares now: the money frame, what the product
    replaces, the value ladder run three "so what" steps deep until it touches a P&L line, the four
    ICP layers, the trigger events, the anti-ICP with the answer to give an inbound one, and what the
    chosen frame costs us.
-9. **Section 8, Website Direction.** The handoff contract, and it decides what the public surface
-   must *do*, never how it reads. Which arguments earn a page and the evidence gate on each; the
-   query map naming the argument that answers each query; the GEO/SEO targets `geo-audit` measures;
-   the asks per segment as decisions rather than button labels; and the fix-first list, named by what
-   a page claims rather than the string it uses.
+9. **Section 8, Website Direction.** A recommendation, and it says so. The site is the statement of
+   record, so this section holds no strings, no routes and no section orders. It says which arguments
+   we think have earned a public surface, what evidence would support each, the query map naming the
+   argument that answers each query, and the GEO/SEO targets `geo-audit` measures. The site is free to
+   disagree with all of it, and when it does, §8 is what gets corrected.
 
-   **Run `uv run .cline/shared/scripts/gtm.py site-audit --site website` first, and reconcile to
-   what ships.** `.clinerules/02-website.md` rule 1 gives the site the words. A shipped page that
-   kept the claim and found better words is not this document's business; a shipped page that
-   contradicts a claim is, and it arrives here.
+   **Read the site first.** `uv run .cline/shared/scripts/gtm.py site-read --site website` prints what
+   the pages say. Compare the recommendation against it. An argument the site already makes, in better
+   words than this section describes, is the site winning: §8 adopts the shipped version. An argument
+   the site contradicts is a recommendation to re-argue with the user. An argument nowhere on the site
+   is a recommendation still standing, and it stays here as one.
+
+   **Never ask the site to hedge.** An argument whose artifact is not ready yet is still an argument
+   this company holds, so it either holds the floor at a page that makes it or it waits as a `wip`
+   route no reader reaches. `.clinerules/02-website.md` holds that doctrine: a claim published before
+   its artifact exists is published at full strength, and gets stronger when the artifact lands.
 10. **Section 9, Validation & Measurement.** One line per test: what it tests, the owner, and the
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and
     the measurement loop. Then the cadence: how often this document is reviewed, and which event
@@ -226,7 +252,7 @@ the category decision means competing on price inside someone else's frame.
 
 ## Revisit: the named sections only
 
-1. Print the re-open list and wait (Phase 0 step 6).
+1. Print the re-open list and wait (Phase 0 step 5).
 2. For each section the user names, run its bootstrap questions from the list above, with the
    challenge patterns. Present the current answer, the case for changing it, and the case for
    leaving it, then let the user decide. An unchanged decision costs one exchange and is worth
@@ -306,18 +332,16 @@ last_reviewed: <date>
 ## 9. Validation & Measurement
 ```
 
-## Phase H: reconcile and hand off
+## Phase H: settle and hand off
 
 1. **Divergence check.** Diff the decisions this session touched against the spec's §6 and §8.
    Where they moved, propose the spec edit to the user; the spec is the evidence of record and its
    analysis should not contradict a committed decision, but it changes only with the user's assent,
    in a `company-spec` session.
 
-   **A divergence the user does not settle here becomes a row in
-   `research/<slug>/reconcile.md`**, written now rather than left in a chat log. Logged date, what
-   changed and where, the document owing the edit, what the edit is, status `open`. Close out the
-   rows Phase 0 step 5 opened, marking each `cleared <date>` or `declined <date>` with the reason.
-   Bump `derived_from` if the spec moved during the session: `verify` compares it against the spec's
+   **A divergence the user does not settle here is a concern, not a gate**: one line in the report
+   naming the document that owes the edit and what the edit is, and the user decides whether to open
+   that session. Nothing is queued and nothing is blocked. Bump `derived_from` if the spec moved during the session: `verify` compares it against the spec's
    `last_reviewed` and warns when the two disagree, and the same warning fires on the brand
    documents' `strategy_ref` pins, which is how a brand document learns the strategy moved.
 2. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
@@ -340,8 +364,7 @@ last_reviewed: <date>
 
 Tell the user concretely: whether this was a bootstrap or a revisit; which sections were named and
 which stood; the decisions committed, with the evidence tags behind them; which contradictions with
-spec or site surfaced and how they were resolved, naming the reconcile rows opened, cleared and
-declined; which console transcripts were ingested and what became of each; whether `verify` passed
+spec or site surfaced and how they were resolved; which console transcripts were ingested and what became of each; whether `verify` passed
 and whether the advisory budget was exceeded; which review gate runs next (`content-review` before
 committing, `website-review` once `website-builder` has changed the site); and what a next session
 might want to re-open. Never report a section as decided that the user has not agreed to.

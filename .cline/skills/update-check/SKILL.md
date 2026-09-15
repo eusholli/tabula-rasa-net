@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -97,7 +97,7 @@ applies here too — rolling entries to the archive moves text, it deletes nothi
 
 This skill also owns the always-on instruction-file budget `.clinerules/01-project.md`
 states under "Keeping this file small": run `wc -c .clinerules/01-project.md` and report
-the count against its 30,000-byte budget in the digest. Report-only, same as every other
+the count against its 12,000-byte budget in the digest. Report-only, same as every other
 line item here — an overage is a proposal for a later session to extract the offending
 section to a `.cline/shared/references/<name>.md` file, never an automatic edit by this
 skill.

@@ -1,19 +1,18 @@
 ---
 name: content-review
-description: "Explain the uncommitted changes to the company intelligence and research content in plain language a non-developer can understand, get approval, and optionally commit them. Use when the user asks to review, double-check, or approve the pending spec/strategy/research/content changes before committing them. Covers company_specification.md, strategy.md and everything under research/<slug>/ (findings, wiki, brand-kit, geo-audit reports, content pieces): it groups the pending edits by area, explains each and why it happened, flags anything to double-check (including gtm.py verify status), then asks the user to approve or change something before offering to commit. DO NOT USE FOR: website changes (website-review), writing content (content-writer, content-radar), or deciding what to do next (cmo)."
+description: "Explain the pending changes to the company intelligence and research content in plain language a non-developer can understand, then commit them on request. Covers company_specification.md, strategy.md and everything under research/<slug>/ (findings, wiki, brand-kit, geo-audit reports, content pieces): it groups the edits by area, says what each one changes for the reader of those documents, flags anything worth a second look including gtm.py verify status, and offers to commit. Use when the user asks to review, summarise, or commit the pending spec/strategy/research changes. DO NOT USE FOR: website changes (website-review), writing content (content-writer, content-radar), or deciding what to do next (cmo)."
 compatibility: "Requires git and a company instance working tree with uncommitted changes to the company content; no API keys."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # Content review
 
-Explains the uncommitted changes to the company intelligence and research content in plain language
-a non-developer can understand, gets approval, and commits them only on request. It is the final
-check before you commit updates a session made with the writing skills (`company-spec`, `strategy`,
-`content-radar`, `content-writer`, `wiki`, `brand-kit`, `geo-audit`, `cmo`): it reports what each area
-changed, why, and any flags, so you can approve the work or send it back.
+Explains the pending changes to the company intelligence and research content in plain language a
+non-developer can understand, then commits them on request. It reports; it does not gate. The same
+doctrine as `website-review` v2.0.0 and `.clinerules/02-website.md` rule 1: a request from the user
+is the approval, and a session names what it would question rather than stopping on it.
 
 ## Phase 0 — Scope
 
@@ -43,37 +42,31 @@ Group the changed files into the areas a stakeholder thinks in: company intellig
 market strategy, research and knowledge base (findings, wiki, brand-kit, geo-audit), and content
 pieces. For each area, list which files changed.
 
-## Phase 2 — Explain each area in plain language
+## Phase 2 — Say what changed, and what is worth a look
 
 For each area, say, without jargon:
 
-- What changed, in plain terms: a new fact recorded, a claim softened because evidence was missing, a
-  new source added, a page ingested, a finding filed.
-- Why it changed, tied to the skill session that produced it.
-- Flags worth a second look: does `gtm.py verify` pass on the gated documents, is there a proof gap
-  where a claim has nothing behind it, did a new citation resolve against the spec's Source Ledger,
-  any style slip.
+- What changed, in plain terms: a new fact recorded, a source added, a page ingested, a finding
+  filed, a decision committed.
+- Which session produced it.
+- What is worth a second look, in one line each: `gtm.py verify` failing on a gated document, a claim
+  with nothing behind it, a citation that does not resolve against the spec's Source Ledger, any
+  style slip, and any place two documents now disagree.
 
-Write in `writing-style.md` prose. Do not lead with file names; lead with what the knowledge changed.
-
-Check the gate on the documents that carry it:
+Run the gate so the report can name its state rather than guess it:
 
 ```bash
 uv run $G verify --file company_specification.md
 uv run $G verify --file strategy.md
 ```
 
-A failing gate is a flag, not a hard stop: report it plainly and let the user decide.
+A failing gate is a flag under the third bullet, reported plainly and left to the user. It does not
+stop the review and it does not hold the commit. Write in `writing-style.md` prose, and lead with
+what the knowledge changed rather than with file names.
 
-## Phase 3 — Approve or change
+## Phase 3 — Commit on request
 
-Present the review and ask plainly: approve these changes, or go back and change something? If the
-user wants changes, pause the review, let them revise, refresh the digest, and re-review.
-
-## Phase 4 — Commit only on request
-
-On approval, ask: do you want me to commit these content changes? Only commit if the answer is yes.
-Stage exactly the reviewed content paths, never `git add -A`:
+Ask plainly whether to commit. Stage exactly the reviewed content paths, never `git add -A`:
 
 ```bash
 git add company_specification.md strategy.md research
@@ -86,5 +79,6 @@ committing, then report the hash.
 
 ## Reporting back
 
-Summarize which areas changed, the most material change, the flags (including verify status), and
-whether the changes were committed (with the message). If nothing was committed, say why.
+Summarize which areas changed, the most material change, the flags including verify status, and
+whether the changes were committed, with the message. If nothing was committed, say why.
+

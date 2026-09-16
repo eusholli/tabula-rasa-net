@@ -298,7 +298,8 @@ internal_record: <slug>.proof.md
 
 Summarize the piece, its claims-and-proof table, its proof gaps, and whether it passed verify. Name
 where it ships: the company blog, a website pillar page via `website-builder`, LinkedIn, or a
-channel the spec's §5 arms. Flag anything the user should review before publishing.
+channel the spec's Ecosystem & Communities section arms. Flag anything the user should review
+before publishing.
 
 State explicitly that the appendix is cut at publication. The gated file keeps it; the published
 copy does not. If the piece becomes a marketing site page, name its tracked claims to the build

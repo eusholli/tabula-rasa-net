@@ -67,7 +67,9 @@ a document, not just that `verify` runs.
   gate green
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
-  network is not the document's fault
+  network is not the document's fault, and so does a 429: a host that throttles or refuses the
+  checker's user agent has said nothing about whether the page exists. The warning names the URL,
+  and the checker never disguises its user agent to get past one
 
 ## External-audience documents hold to a reader's terms
 

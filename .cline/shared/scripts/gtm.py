@@ -2469,7 +2469,11 @@ def cmd_verify(args, paths: Paths) -> None:
                     r = c.head(u)
                     if r.status_code >= 400:
                         r = c.get(u)  # some hosts refuse HEAD
-                    if r.status_code >= 400:
+                    if r.status_code == 429:
+                        # Throttled or bot-refused, not dead: the page may be fine for a
+                        # reader. Warn like a timeout; never disguise the UA to get past it.
+                        warnings.append(f"source refused the checker (429), not verified live: {u}")
+                    elif r.status_code >= 400:
                         problems.append(f"dead source link ({r.status_code}): {u}")
                 except Exception as e:
                     warnings.append(f"unreachable source ({type(e).__name__}): {u}")

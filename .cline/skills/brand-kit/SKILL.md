@@ -1,10 +1,10 @@
 ---
 name: brand-kit
-description: "Own the company's brand contract: voice, lexicon and visual direction. Use when the user asks for a brand kit, style guide, design system, colour or contrast work, a design they like copied or drawn on, or a brand specification for website-builder to build from. Four modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes brand-contract.md and the token contract it decides. `import` does the same from an existing site, given a git URL (the repo becomes website/) or a website URL (read-only). `reference` reads a site the user admires but does not own. DO NOT USE FOR: building or changing the site itself, including routes, sections and copy (website-builder), or positioning and messaging decisions (strategy)."
+description: "Own the company's brand contract: voice, lexicon and visual direction. Use when the user asks for a brand kit, style guide, design system, colour or contrast work, a design they like copied or drawn on, or a brand specification for website-builder to build from. Four modes. `extract` pulls visual identity (logo, palette, typography, voice, live-site structure) off the company's current website into evidence. `init` runs an adversarial interview and writes brand-contract.md and the token contract it decides; re-running it against an existing contract is a conversation over a short ranked agenda, one issue per turn, never a rebuild. `import` does the same from an existing site, given a git URL (the repo becomes website/) or a website URL (read-only). `reference` reads a site the user admires but does not own. DO NOT USE FOR: building or changing the site itself, including routes, sections and copy (website-builder), or positioning and messaging decisions (strategy)."
 compatibility: "Requires uv (Python 3.11+) and outbound network access to the target website. `init` and `import` are long adversarial interviews: run them on Opus at high effort. `import <git-url>` additionally requires git and a clean website/ working tree."
 metadata:
   author: eusholli
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # brand-kit
@@ -234,9 +234,46 @@ Re-pin every ref this session moved past, and name a `strategy` session as the n
 committed claim this room found it cannot render. A brand kit that is internally perfect and two
 versions behind the strategy is the failure mode.
 
-**Re-running `init` against an existing contract is a revisit, not a rebuild.** Read what is there,
-argue the sections that have gone stale or that new evidence contradicts, and bump the version. The
-same doctrine `company-spec` follows: debated forward, never regenerated.
+**Re-running `init` against an existing contract is a revisit, not a rebuild** — the same doctrine
+`company-spec` follows: debated forward, never regenerated, over a short ranked agenda instead of a
+section-by-section rebuild.
+
+**Build the agenda.** Not every section: two to five live issues, ranked by what it costs to be
+wrong about them, drawn from what actually moved since the contract's `last_reviewed` — a
+`site-read` drift from what the contract claims the voice sounds like, a `strategy.md` Messaging or
+positioning change the lexicon or refused list has not caught up with, an unresolved open-decisions
+row, a `contrast.py --strict` failure, a `design-check` warning against a token this contract
+defines. A section nothing has disturbed does not appear.
+
+One plain-language line each, most expensive to be wrong about first, then open item 1 and stop:
+
+```
+Here is what's live this session, most expensive to be wrong about first:
+
+1. <the issue, in a sentence a stranger would follow>
+2. <...>
+
+Starting with the first unless you want a different order.
+```
+
+**If nothing is live, say so and close**: tell the user the contract still holds and stop, rather
+than manufacturing a debate to justify the session.
+
+**Run the conversation one issue at a time.** Each turn has four parts, then stops and waits:
+
+1. **What's at stake**: what `website-builder` would build to, or what a reader would hear, if this
+   claim stays wrong.
+2. **What the contract currently says**, stated in full, in plain language. Never by section
+   number: "the contract says our tone is confident but never clinical" — never "§2.3 already
+   covers this."
+3. **The strongest case that it is wrong or stale**: a `site-read` drift, a `strategy.md` change,
+   a contrast failure, a competitor's visual move the interview never priced in.
+4. **A recommendation and one question.** Then wait.
+
+No turn opens a second issue, and the session ends when the user says it ends, not when the agenda
+is exhausted. **Before it closes, sweep the agenda**: anything not reached, or raised but not
+settled, becomes or stays an open-decisions row with what would settle it. Bump the version only
+for what the session actually decided.
 
 ---
 

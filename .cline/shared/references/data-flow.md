@@ -16,6 +16,8 @@ strategy.md                  ← strategy skill: committed category/positioning/
 research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
                                harvest-index.json, blocked.jsonl, spec-health.json
 research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
+research/<slug>/battlecards/ ← company-spec: <competitor>.md, one concede-first dossier per
+                               challenger, pinned to the spec with spec_ref and citing its ledger
 research/<slug>/strategy/    ← interviews/<date>.md, the only narrative record of a decision,
                                plus decision-log-archive.md, frozen and read by nothing
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
@@ -41,7 +43,9 @@ control-panel/               ← status dashboard over the artifacts (Next.js, r
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
 `competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
-report pipeline. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
+report pipeline. The per-competitor files under `battlecards/` are not that pattern: each is a
+living document `company-spec` debates and edits in place, split out so a session that reads the
+spec whole does not pay for every dossier. `company-spec` edits `company_specification.md` **in place**; `strategy` edits
 `strategy.md` **in place** the same way, every section debated with the user first; `content-radar`
 writes dated findings and briefs and `content-writer` writes finished, verify-gated pieces to
 `research/content/<date>/`, all citing back into the spec's ledger.
@@ -57,7 +61,9 @@ source mid-session, append it to the relevant Source Ledger before citing it any
 
 ## The second coupling: precedence, and which way it runs
 
-`company_specification.md` holds the evidence. `strategy.md` decides from it.
+`company_specification.md` holds the evidence. `strategy.md` decides from it, and it is the one
+place claims are tracked: what the company claims, where, and each claim's proof status, cited to
+the spec's Assumption or Source Ledger row rather than restated.
 `brand-contract.md` decides how that sounds and looks. Each one wins over the next, and each
 skill writes only the document it owns. That split is what stops a brand session from quietly
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring

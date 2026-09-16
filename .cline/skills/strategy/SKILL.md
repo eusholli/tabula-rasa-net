@@ -1,10 +1,10 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, website direction and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy or direction, or to \"challenge my assumptions\". Bootstrap walks the framework once; every later run is a re-open list where only the decisions the user names are debated and every other decision stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
+description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, website direction and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy or direction, or to \"challenge my assumptions\". Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
 # Strategy: the committed market strategy
@@ -15,10 +15,17 @@ falsifiers, no decision log, no dates inside a section. The argument behind a de
 dated interview archive, git, and `company_specification.md`; the reasons a decision changed are
 there too. What stays here is what everyone else executes against.
 
-The consequence worth stating plainly, because it is what changed on 2026-09-14: **re-opening is
-the exception, not the loop.** A bootstrap interview walks the framework. Every later session asks
-what the user wants to re-open and debates only that. An existing decision is taken as correct
-until the user says otherwise.
+Two consequences, and the second is what changed on 2026-09-15.
+
+**Re-opening is the exception, not the loop.** A bootstrap interview walks the framework. An
+existing decision is taken as correct until the user says otherwise.
+
+**A revisit is a conversation, not a report.** The session is a peer arguing with the user about the
+few things that are actually live, one at a time, in the order that matters. It is not an analysis
+emitted in one turn and it is not a menu of all nine sections. That shape produced output the user
+called unhelpful, and it made repetition structural: when a single turn has to carry the analysis,
+the recommendations and the menu, every finding gets restated once per frame. The fix is the shape,
+not a rule about prose.
 
 ## The evidence/decision split: read before anything else
 
@@ -34,7 +41,12 @@ until the user says otherwise.
 2. **A decision states itself.** One sentence, plus the constraint it puts on someone else's work,
    tagged per `evidence-rules.md` where it rests on evidence. No falsifier, no rationale paragraph,
    no "superseded on `<date>`". Nothing in this document points backwards.
-3. **This document governs execution.** Where it and the spec's §6 or §8 diverge, the strategy wins
+3. **Claims are tracked here and nowhere else.** Which claims the company makes, where, and how well
+   each is proven live in this document, read from `gtm.py site-read` rather than copied from the
+   site. Proof status cites the spec's `[A#]` or `[S#]` row instead of restating the evidence, so the
+   spec stays the single record of whether a claim is true and this document stays the single list
+   of what we claim.
+4. **This document governs execution.** Where it and the spec's §6 or §8 diverge, the strategy wins
    for execution, and the spec edit is proposed to the user in the handoff rather than made here.
 
 **Never regenerate a section the user has not asked to re-open.** Every line exists because it was
@@ -66,7 +78,7 @@ Frameworks are loaded, never re-derived by memory: `category-design.md` for phas
 grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.md` for 8,
 `evidence-rules.md` always, `writing-style.md` always because it governs every line of prose here.
 
-## Phase 0: preconditions, inputs, and the re-open list
+## Phase 0: preconditions, inputs, and the agenda
 
 1. Hard-require `company_specification.md` at the repo root. Missing means stop and point at
    `company-spec`; there is no mock fallback, because a strategy invented without evidence is the
@@ -102,7 +114,7 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    the list into the handoff.
 5. **Read what the site says, because the site is the source of truth.** The shipped pages in
    `website/` are what this company says in public, and they win over every document that describes
-   them (`.clinerules/02-website.md`). Read them before the re-open list, against the decisions this
+   them (`.clinerules/02-website.md`). Read them before building the agenda, against the decisions this
    document holds:
 
    ```bash
@@ -124,28 +136,60 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    link into a 404, a page whose argument no longer lands) is a concern: one line in the report,
    beside the work, and the user decides. Concerns never become gates, and nothing in this step
    blocks the session.
-6. **Branch, and this is the whole shape of the run.**
+6. **Read the open questions.** `research/<slug>/strategy/open-questions.md`, if it exists. It is
+   what the last session stopped in the middle of, and every item on it is a candidate for this
+   session's agenda. A session that skips it re-derives what the user already argued once.
+7. **Branch, and this is the whole shape of the run.**
    - **No `strategy.md`: bootstrap.** Walk sections 1 to 9 in order, interviewing as you go.
-   - **`strategy.md` exists: revisit.** Print the re-open list and stop. Nothing is debated until
-     the user names it.
+   - **`strategy.md` exists: revisit.** Build the agenda, then open the first item.
 
-### The re-open list
+### The agenda
 
-One line per section, the section number, and the current answer in a sentence so the user can see
-what the document says before choosing:
+**Not a list of the nine sections.** Two to five live issues, ranked by what it costs to be wrong
+about them, drawn from what this session's inputs actually raise: the user's own framing, the open
+questions carried forward, a contradiction between the site and the document, a competitor move, a
+test whose result landed. A section nothing has disturbed does not appear, because putting it on
+the agenda invites work that has no reason to happen.
+
+One plain-language line each, no section numbers, and then the first item. Not the whole agenda
+argued in one turn:
 
 ```
-1. The Disease: <the named enemy and the arithmetic, one line>
-2. The False Cures: <the ranked alternatives, one line>
-...
-9. Validation & Measurement: <the tests and cadence, one line>
+Here is what I think is live, most expensive to be wrong about first:
 
-Which of these do you want to re-open? Anything you do not name stands as it is.
+1. <the issue, in a sentence a stranger would follow>
+2. <...>
+3. <...>
+
+Starting with the first unless you want a different order.
 ```
 
-If the user names a section, run only that section's framework questions from the table above,
-plus the challenge patterns below. If they name nothing, the session is verification only: run the
-gate, report, and close. Say so plainly rather than finding work.
+Then open item 1 and stop. The user may reorder, add, or delete.
+
+**If nothing is live, say so and close.** A session with an empty agenda runs the gate, reports, and
+ends. Finding work to justify the session is the failure this rule exists to prevent.
+
+### How each turn runs
+
+One issue per turn. The turn has four parts and then it stops:
+
+1. **What is at stake**, in a sentence: what breaks or costs money if we get this wrong.
+2. **What we decided**, stated in full. Never by address. "We decided the category is named for the
+   buyer's problem and not our mechanism, so the mechanism never leads" — never "§5
+   says the mechanism is not the lead". Section numbers are machine vocabulary for `verify` and for
+   the other skills; in conversation they make the point unreadable.
+3. **The strongest case against it**, argued properly, with the challenge patterns below. This is
+   the whole value of the session. A turn that agrees with the current decision and stops has
+   wasted the user's time; if the decision genuinely still holds, say what would have to change for
+   it not to.
+4. **A recommendation and one question.** Then wait.
+
+**No turn opens a second issue.** Each finding belongs to exactly one agenda item and is argued in
+that item's turn, which is what makes restating it impossible rather than discouraged. Where a
+later item genuinely depends on an earlier one, name the dependency in a clause and move on.
+
+**The session ends when the user says it ends**, not when the agenda is exhausted. Anything still
+open goes to `open-questions.md` per Phase H.
 
 ## The interview archive: archive first
 
@@ -153,10 +197,12 @@ gate, report, and close. Say so plainly rather than finding work.
 day). With no decision log in the document, this archive is the **only** record of why a decision
 changed, which makes the discipline load-bearing rather than tidy:
 
-- **Write the entry before you reply.** Append the user's verbatim input, then a short agent note:
-  which section it touches, what it changed, and which challenge pattern you applied and how they
-  answered. Not at the end of the session, at each substantive input, so a dead session loses
-  nothing.
+- **Append before you reply, and keep it short.** The user's verbatim input, then a few lines:
+  which agenda item it belongs to, what it changed, which challenge pattern you applied and how they
+  answered. At each substantive input rather than at the end, so a dead session loses nothing.
+- **An append, never an essay.** One agenda item's exchange is a handful of lines. The archive
+  records what was said and settled; it does not restate the argument the conversation just had, and
+  a finding argued in the session appears here once.
 - **No decision lands without its entry.** A session that cannot write the archive does not change
   `strategy.md`. A session that decides nothing still writes one line saying so, which is what stops
   an empty session looking like a lost one.
@@ -250,22 +296,24 @@ the category decision means competing on price inside someone else's frame.
     the measurement loop. Then the cadence: how often this document is reviewed, and which event
     overrides the calendar.
 
-## Revisit: the named sections only
+## Revisit: the agenda, one item at a time
 
-1. Print the re-open list and wait (Phase 0 step 5).
-2. For each section the user names, run its bootstrap questions from the list above, with the
-   challenge patterns. Present the current answer, the case for changing it, and the case for
-   leaving it, then let the user decide. An unchanged decision costs one exchange and is worth
-   having, because the alternative is a document nobody has read since it was written.
-3. Sections the user did not name are not opened, not read aloud, and not edited.
-4. Archive every exchange as it happens. A decision that changes is one line in the document and a
-   full entry in the archive.
-5. Then Phase W and the handoff below.
+1. Build the agenda and open item 1 (Phase 0 step 7).
+2. Run each item as its own turn, in the shape "How each turn runs" sets out, pulling that item's
+   framework questions from the bootstrap list above and arguing the strongest case against the
+   standing decision. Then let the user decide.
+3. Anything not on the agenda is not opened, not read aloud and not edited.
+4. Archive each exchange as it happens.
+5. Continue until the user stops the session. Then Phase W and the handoff below.
+
+A decision the user reaffirms is a good outcome and costs one turn. Record it as reaffirmed in the
+archive and move to the next item, rather than treating the turn as wasted and looking for a change
+to justify it.
 
 ## Phase W: write, and run the gate
 
 **Edit in place, and only where the session decided.** Bootstrap scaffolds from the template below;
-revisit makes precision edits to the named sections.
+revisit makes precision edits to the sections the agenda actually settled.
 
 **Before writing, delete rather than accumulate.** This document has no room for its own history,
 so: no sentence explaining what a decision replaced, no `[Inferred]` scaffolding left from an
@@ -355,16 +403,21 @@ last_reviewed: <date>
    is an amendment trigger, so name a `cmo` Plan-mode session as the next step whenever one changed.
    Name the two review gates: `content-review` gates the `strategy.md` and `research/` changes before
    any commit, and `website-review` gates site output later. Repeat any stale-spec flag from Phase 0.
-4. Summarize what changed, then end every session with this question, verbatim:
-
-> "Are you happy to finalize this version, or would you like to continue the interview and research
-> loop to refine it further?"
+4. **Carry the open questions forward.** Write `research/<slug>/strategy/open-questions.md`: every
+   agenda item the session opened and did not settle, every item it never reached, and anything the
+   conversation raised that needs evidence before it can be argued. One or two lines each, in the
+   same plain language the conversation used, with the date it was raised and what would settle it.
+   Delete what this session closed. Phase 0 step 6 reads this file first, which is what makes
+   stopping early safe rather than lossy.
 
 ## Reporting back
 
-Tell the user concretely: whether this was a bootstrap or a revisit; which sections were named and
-which stood; the decisions committed, with the evidence tags behind them; which contradictions with
-spec or site surfaced and how they were resolved; which console transcripts were ingested and what became of each; whether `verify` passed
-and whether the advisory budget was exceeded; which review gate runs next (`content-review` before
-committing, `website-review` once `website-builder` has changed the site); and what a next session
-might want to re-open. Never report a section as decided that the user has not agreed to.
+Short, and mostly already said. The conversation carried the analysis, so the close does not repeat
+it: name what was settled, what stands, and what went to `open-questions.md`, each once. Add only
+the things the conversation had no turn for: whether `verify` passed and whether the advisory word
+budget was exceeded, any divergence a document still owes, what became of each console transcript,
+and which review gate runs next (`content-review` before committing, `website-review` once
+`website-builder` has changed the site).
+
+Never report a decision as settled that the user has not agreed to, and never re-argue in the close
+a point the conversation already settled.

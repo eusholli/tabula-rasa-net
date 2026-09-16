@@ -1,10 +1,10 @@
 ---
 name: company-spec
-description: "Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to \"revisit the spec\", \"update the company spec\", \"review our positioning\", etc. DO NOT USE FOR: committing positioning or messaging decisions (use the strategy skill), status or next-actions briefings (cmo), finding content gaps (content-radar), building the website (website-builder)."
+description: "Bootstrap or revisit company_specification.md, the living strategic digital twin of the focus company. Use when the user wants to create, review, update, or debate the company specification — positioning, ICP, competitive set, messaging — or asks to \"revisit the spec\", \"update the company spec\", \"review our positioning\", etc. Bootstrap interviews the user directly; every later run is a conversation over a short ranked agenda, one issue per turn, built from this session's scope, the spec's open questions, and what changed since the last review. DO NOT USE FOR: committing positioning or messaging decisions (use the strategy skill), status or next-actions briefings (cmo), finding content gaps (content-radar), building the website (website-builder)."
 compatibility: "Requires uv (Python 3.11+), outbound network access for harvest/discover, and a web search/fetch tool for gap-fill; a search API key is optional."
 metadata:
   author: eusholli
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Company specification maintainer
@@ -22,7 +22,11 @@ not sure what changed or why, ask — don't guess, and don't overwrite quietly.
 **Relationship to the `strategy` skill.** This document is the *evidence twin* — what is true.
 `strategy.md` (owned by the `strategy` skill) is the *decision document* — what the company says
 and does, derived from this evidence. Keep §6's analysis honest and current, but positioning and
-messaging *decisions* are committed there, not here. When a strategy session contradicts §6 or §8,
+messaging *decisions* are committed there, not here. **Claims are tracked in one place, and it is
+`strategy.md`:** which claims the company makes, where, and how well each is proven. This document
+keeps no claim inventory, no proof-status table and no summary of the site. It keeps the evidence a
+claim cites, the Assumption Ledger and the Source Ledger, and a claim's proof status is the status
+of the row it cites. When a strategy session contradicts §6 or §8,
 note the divergence and let the strategy skill propose the edit with the user. That deferral has no
 queue behind it: a session that finds an edit a neighbouring document owes says so in one line in its
 report, naming the document and the edit, and the user decides whether to open that session.
@@ -101,6 +105,12 @@ Then:
    field, and the tiers most analyses miss are the ones that win deals (DIY/open source, and the
    status quo of doing nothing). It also carries the concede-first rule — name where each
    competitor is genuinely better — without which a dossier reads as marketing.
+   A challenger that earns a full dossier gets its own file, `research/<slug>/battlecards/<competitor>.md`,
+   and §7 keeps the tiering, the comparison table and a one-paragraph summary linking to it. The
+   card's frontmatter carries `spec_ref: company_specification.md <last_reviewed>`, its `[S#]`
+   citations resolve against the spec's Source Ledger, and it runs through `verify --file` in every
+   session that edits it. The split is what keeps the spec inside its prose budget and keeps the
+   dossiers out of every session that reads the spec whole.
 
 ### Revisit (file exists — every later run)
 
@@ -127,15 +137,53 @@ Then:
    vault exists: the signal report from step 1, or `uv run $G wiki-find "<topic>"`. Re-run
    `voices` only when no vault exists, because the wiki owns that channel and a second sweep of
    it produces a second account nobody reconciles. If the session touches §7,
-   load `.cline/shared/references/competitive-analysis.md` before editing a dossier: it holds the
+   load `.cline/shared/references/competitive-analysis.md` before editing a dossier, and open only
+   the battlecards under `research/<slug>/battlecards/` the session is about: the reference holds the
    tiering, the concede-first rule and the win/loss discipline the section is graded on.
-5. Draft a short "what changed / what's up for debate" briefing scoped to the implicated `##`
-   sections only.
-6. **Hold the conversation live — this is the point of the skill.** Debate, don't dictate. Surface
-   disagreement rather than resolving it silently in the vendor's favor.
-7. Apply **precision edits** confined to the sections actually discussed. If a new source is cited
-   mid-conversation, append it to the Source Ledger **before** citing it anywhere else in the
-   document — an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file.
+5. **Build the agenda.** Not a menu of all nine sections: two to five live issues, ranked by what
+   it costs to be wrong about them, drawn from what steps 1 to 4 actually raised — the user's
+   stated scope (step 2), a signal-report proposal not yet adopted or declined (step 1), an
+   unresolved `## Open Questions` row, a housekeeping failure from step 2a, a harvest, diff or
+   discover finding (steps 3 to 4). A section nothing has disturbed does not appear, because
+   putting it on the agenda invites work that has no reason to happen.
+
+   One plain-language line each, no section numbers, then open item 1 and stop:
+
+   ```
+   Here is what's live this session, most expensive to be wrong about first:
+
+   1. <the issue, in a sentence a stranger would follow>
+   2. <...>
+
+   Starting with the first unless you want a different order.
+   ```
+
+   **If nothing is live, say so and close**: run steps 8 and 9 below and end the session.
+   Manufacturing a debate to justify the session is the failure this rule exists to prevent.
+6. **Run the conversation one issue at a time — this is the point of the skill.** Each turn has
+   four parts, then stops and waits for the user:
+   1. **What's at stake**, in a sentence: what a wrong or stale claim here costs — a mispositioned
+      deal, a wasted test, a strategy session arguing from bad evidence.
+   2. **What the spec currently says**, stated in full, in plain language. Never by section
+      number: "the spec says our ICP is mid-market fintech ops teams, sourced from three win
+      interviews" — never "§3 already covers this". Section numbers stay machine vocabulary for
+      `verify`'s numbering check and for cross-document pins; in conversation they make the point
+      unreadable.
+   3. **The strongest case that it is wrong or stale**: a contradiction against this session's
+      harvest or diff, a signal-report proposal, a competitor move, the evidence gap behind an
+      `## Open Questions` row, or, for a competitor dossier row, the concede-first check in
+      `competitive-analysis.md`. This is the whole value of the session. A turn that agrees with
+      the current claim and stops has wasted the user's time; if the claim genuinely still holds,
+      say what evidence would change it.
+   4. **A recommendation and one question.** Then wait.
+
+   No turn opens a second issue. Each finding belongs to exactly one agenda item and is argued in
+   that item's turn, which is what makes restating it structurally impossible rather than merely
+   discouraged. The session ends when the user says it ends, not when the agenda is exhausted.
+7. Apply **precision edits** as each turn's decision lands, confined to the section that turn
+   discussed. If a new source is cited mid-conversation, append it to the Source Ledger **before**
+   citing it anywhere else in the document — an `[S#]` with no ledger row is a dangling citation
+   and `verify` fails the whole file.
    Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
    or AI-tell vocabulary the style gate would catch. Run the two-pass edit audit before
     writing: edit, name up to three remaining tells, revise once (rule 10 and the
@@ -166,6 +214,11 @@ Then:
    once it passes 12 rows; `gtm.py migrate` (when run) archives the older rows, this step doesn't
    need to do that by hand. Rule 2 above applies to every row you move: the Evidence cell names a
    strategy section or a dated session archive, never a strategy decision log.
+
+   **Before the session closes, sweep the agenda.** Anything not reached and anything a turn
+   raised but did not argue becomes, or stays, an `## Open Questions` row: date raised, what would
+   settle it. Nothing this session surfaced gets silently dropped, and the next revisit's step 5
+   reads `## Open Questions` first when it builds its agenda.
 ## Generate / Update
 
 Always a direct in-place edit to the single file. There is no `work/sections/*.md` + assemble
@@ -208,7 +261,8 @@ better- or worse-evidenced, any new open questions. Then end every session, verb
 
 ## Reporting back
 
-Tell the user, concretely: what changed and why, any new `[Assumption]`s that need validating and
-how cheaply, which neighbouring documents now owe an edit, whether `verify` passed
-(naming any cross-document freshness warning it raised and which document owes the edit), and the
-measured token saving from the harvest stderr if a harvest ran — not an estimate.
+The conversation already carried the per-issue analysis; this summary states outcomes once, not
+the arguments again. Tell the user, concretely: what changed and why, any new `[Assumption]`s that
+need validating and how cheaply, which neighbouring documents now owe an edit, whether `verify`
+passed (naming any cross-document freshness warning it raised and which document owes the edit),
+and the measured token saving from the harvest stderr if a harvest ran — not an estimate.

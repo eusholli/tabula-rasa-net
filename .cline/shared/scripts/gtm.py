@@ -92,6 +92,17 @@ def eprint(*a: Any) -> None:
     print(*a, file=sys.stderr)
 
 
+def skipped_channels() -> set[str]:
+    """Channels the operator switched off in .env: SKIP_CHANNELS=reddit,hn.
+
+    Read by `voices` and `wiki-sweep`. A channel switched off here is not a
+    quiet channel, and both commands say which ones they skipped, so an empty
+    result is never mistaken for the "silence is data" finding.
+    """
+    raw = os.environ.get("SKIP_CHANNELS") or ""
+    return {s.strip().lower() for s in raw.split(",") if s.strip()}
+
+
 # ---------------------------------------------------------------- paths
 
 
@@ -1635,133 +1646,143 @@ def cmd_voices(args, paths: Paths) -> None:
     items: list[dict] = []
     rejected = 0
 
-    # --- Hacker News (Algolia) — public, no key, ever.
-    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
-        for t in terms:
-            try:
-                r = c.get(
-                    "https://hn.algolia.com/api/v1/search",
-                    params={"query": t, "tags": "(story,comment)", "hitsPerPage": 20},
-                )
-                r.raise_for_status()
-                for h in r.json().get("hits", []):
-                    txt = (h.get("comment_text") or h.get("story_text") or h.get("title") or "")
-                    txt = re.sub(r"<[^>]+>", " ", txt)
-                    txt = re.sub(r"\s+", " ", txt).strip()
-                    if len(txt) < 60:
-                        continue
-                    # Relevance gate: the brand alone is not enough.
-                    if dpat and not dpat.search(txt):
-                        rejected += 1
-                        continue
-                    items.append({
-                        "src": "hn", "term": t, "text": txt[:600],
-                        "url": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
-                        "points": h.get("points") or 0,
-                        "date": (h.get("created_at") or "")[:10],
-                    })
-            except Exception as e:
-                eprint(f"  hn '{t}': {type(e).__name__}")
-
-    # --- Reddit: OAuth if creds present, else public JSON.
-    rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
-    token = None
-    if rid and rsec:
-        try:
-            tr = httpx.post(
-                "https://www.reddit.com/api/v1/access_token",
-                data={"grant_type": "client_credentials"},
-                auth=(rid, rsec),
-                headers={"User-Agent": UA},
-                timeout=TIMEOUT,
-            )
-            tr.raise_for_status()
-            token = tr.json().get("access_token")
-        except Exception as e:
-            eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
-
-    base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
-    hdrs = {"User-Agent": UA}
-    if token:
-        hdrs["Authorization"] = f"bearer {token}"
-
-    with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
-        for t in terms:
-            json_ok = False
-            try:
-                r = c.get(
-                    f"{base}/search{'' if token else '.json'}",
-                    params={"q": t, "limit": 15, "sort": "relevance", "t": "year"},
-                    follow_redirects=True,
-                )
-                if r.status_code == 429:
-                    eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
-                    break
-                r.raise_for_status()
-                json_ok = True
-                for ch in r.json().get("data", {}).get("children", []):
-                    d = ch.get("data", {})
-                    txt = re.sub(r"\s+", " ", f"{d.get('title','')} {d.get('selftext','')}").strip()
-                    if len(txt) < 60:
-                        continue
-                    if dpat and not dpat.search(txt):
-                        rejected += 1
-                        continue
-                    items.append({
-                        "src": f"r/{d.get('subreddit','?')}", "term": t, "text": txt[:600],
-                        "url": f"https://reddit.com{d.get('permalink','')}",
-                        "points": d.get("score") or 0,
-                        "date": datetime.fromtimestamp(
-                            d.get("created_utc", 0), timezone.utc
-                        ).strftime("%Y-%m-%d"),
-                    })
-            except Exception as e:
-                eprint(f"  reddit '{t}': {type(e).__name__}")
-
-            # www.reddit.com/search.json 403s for unauthenticated requests
-            # (see _reddit_html_channel's docstring for the history); the RSS
-            # search feed at the same path stays open. Only worth trying when
-            # the JSON call didn't already succeed and there is no OAuth token
-            # — an authenticated call that still failed is a real error, not
-            # evidence of the anonymous-request block, so it's left alone
-            # rather than double-counted here.
-            if not json_ok and not token:
+    skip = skipped_channels()
+    if "hn" in skip:
+        eprint("  hn: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
+    else:
+        # --- Hacker News (Algolia) — public, no key, ever.
+        with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+            for t in terms:
                 try:
-                    rr = c.get(
-                        "https://www.reddit.com/search.rss",
-                        params={"q": t, "sort": "new", "t": "year", "type": "link"},
+                    r = c.get(
+                        "https://hn.algolia.com/api/v1/search",
+                        params={"query": t, "tags": "(story,comment)", "hitsPerPage": 20},
+                    )
+                    r.raise_for_status()
+                    for h in r.json().get("hits", []):
+                        txt = (h.get("comment_text") or h.get("story_text") or h.get("title") or "")
+                        txt = re.sub(r"<[^>]+>", " ", txt)
+                        txt = re.sub(r"\s+", " ", txt).strip()
+                        if len(txt) < 60:
+                            continue
+                        # Relevance gate: the brand alone is not enough.
+                        if dpat and not dpat.search(txt):
+                            rejected += 1
+                            continue
+                        items.append({
+                            "src": "hn", "term": t, "text": txt[:600],
+                            "url": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
+                            "points": h.get("points") or 0,
+                            "date": (h.get("created_at") or "")[:10],
+                        })
+                except Exception as e:
+                    eprint(f"  hn '{t}': {type(e).__name__}")
+
+
+    if "reddit" in skip:
+        eprint("  reddit: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
+    else:
+        # --- Reddit: OAuth if creds present, else public JSON.
+        rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
+        token = None
+        if rid and rsec:
+            try:
+                tr = httpx.post(
+                    "https://www.reddit.com/api/v1/access_token",
+                    data={"grant_type": "client_credentials"},
+                    auth=(rid, rsec),
+                    headers={"User-Agent": UA},
+                    timeout=TIMEOUT,
+                )
+                tr.raise_for_status()
+                token = tr.json().get("access_token")
+            except Exception as e:
+                eprint(f"  reddit oauth failed ({type(e).__name__}); falling back to public JSON")
+
+        base = "https://oauth.reddit.com" if token else "https://www.reddit.com"
+        hdrs = {"User-Agent": UA}
+        if token:
+            hdrs["Authorization"] = f"bearer {token}"
+
+        with httpx.Client(headers=hdrs, timeout=TIMEOUT) as c:
+            for t in terms:
+                json_ok = False
+                try:
+                    r = c.get(
+                        f"{base}/search{'' if token else '.json'}",
+                        params={"q": t, "limit": 15, "sort": "relevance", "t": "year"},
                         follow_redirects=True,
                     )
-                    if rr.status_code in (403, 429):
-                        eprint(f"  reddit rss '{t}': HTTP {rr.status_code}")
-                        continue
-                    rr.raise_for_status()
-                    root = ET.fromstring(rr.content)
-                    ns = {"atom": "http://www.w3.org/2005/Atom"}
-                    for entry in root.findall("atom:entry", ns)[:15]:
-                        title_el = entry.find("atom:title", ns)
-                        link_el = entry.find("atom:link", ns)
-                        updated_el = entry.find("atom:updated", ns)
-                        content_el = entry.find("atom:content", ns)
-                        title = (title_el.text or "").strip() if title_el is not None else ""
-                        url = (link_el.get("href") or "") if link_el is not None else ""
-                        body = ""
-                        if content_el is not None and content_el.text:
-                            body = re.sub(r"<[^>]+>", " ", html.unescape(content_el.text))
-                        txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
-                        if len(txt) < 60 or not url:
+                    if r.status_code == 429:
+                        eprint("  reddit rate-limited; set REDDIT_CLIENT_ID/SECRET to raise the limit")
+                        break
+                    r.raise_for_status()
+                    json_ok = True
+                    for ch in r.json().get("data", {}).get("children", []):
+                        d = ch.get("data", {})
+                        txt = re.sub(r"\s+", " ", f"{d.get('title','')} {d.get('selftext','')}").strip()
+                        if len(txt) < 60:
                             continue
                         if dpat and not dpat.search(txt):
                             rejected += 1
                             continue
-                        sub_m = re.search(r"reddit\.com/r/([^/]+)/", url)
                         items.append({
-                            "src": f"r/{sub_m.group(1)}" if sub_m else "r/?", "term": t,
-                            "text": txt[:600], "url": url, "points": 0,
-                            "date": (updated_el.text or "")[:10] if updated_el is not None else today(),
+                            "src": f"r/{d.get('subreddit','?')}", "term": t, "text": txt[:600],
+                            "url": f"https://reddit.com{d.get('permalink','')}",
+                            "points": d.get("score") or 0,
+                            "date": datetime.fromtimestamp(
+                                d.get("created_utc", 0), timezone.utc
+                            ).strftime("%Y-%m-%d"),
                         })
                 except Exception as e:
-                    eprint(f"  reddit rss '{t}': {type(e).__name__}")
+                    eprint(f"  reddit '{t}': {type(e).__name__}")
+
+                # www.reddit.com/search.json 403s for unauthenticated requests
+                # (see _reddit_html_channel's docstring for the history); the RSS
+                # search feed at the same path stays open. Only worth trying when
+                # the JSON call didn't already succeed and there is no OAuth token
+                # — an authenticated call that still failed is a real error, not
+                # evidence of the anonymous-request block, so it's left alone
+                # rather than double-counted here.
+                if not json_ok and not token:
+                    try:
+                        rr = c.get(
+                            "https://www.reddit.com/search.rss",
+                            params={"q": t, "sort": "new", "t": "year", "type": "link"},
+                            follow_redirects=True,
+                        )
+                        if rr.status_code in (403, 429):
+                            eprint(f"  reddit rss '{t}': HTTP {rr.status_code}")
+                            continue
+                        rr.raise_for_status()
+                        root = ET.fromstring(rr.content)
+                        ns = {"atom": "http://www.w3.org/2005/Atom"}
+                        for entry in root.findall("atom:entry", ns)[:15]:
+                            title_el = entry.find("atom:title", ns)
+                            link_el = entry.find("atom:link", ns)
+                            updated_el = entry.find("atom:updated", ns)
+                            content_el = entry.find("atom:content", ns)
+                            title = (title_el.text or "").strip() if title_el is not None else ""
+                            url = (link_el.get("href") or "") if link_el is not None else ""
+                            body = ""
+                            if content_el is not None and content_el.text:
+                                body = re.sub(r"<[^>]+>", " ", html.unescape(content_el.text))
+                            txt = re.sub(r"\s+", " ", f"{title} {body}").strip()
+                            if len(txt) < 60 or not url:
+                                continue
+                            if dpat and not dpat.search(txt):
+                                rejected += 1
+                                continue
+                            sub_m = re.search(r"reddit\.com/r/([^/]+)/", url)
+                            items.append({
+                                "src": f"r/{sub_m.group(1)}" if sub_m else "r/?", "term": t,
+                                "text": txt[:600], "url": url, "points": 0,
+                                "date": (updated_el.text or "")[:10] if updated_el is not None else today(),
+                            })
+                    except Exception as e:
+                        eprint(f"  reddit rss '{t}': {type(e).__name__}")
 
     # Classify by intent. Crude but deterministic, and it costs nothing.
     PAT = {
@@ -1779,10 +1800,18 @@ def cmd_voices(args, paths: Paths) -> None:
     thin = len(substantive) < args.min_signal
 
     lines = [f"# Voice of customer — {f.company} — {today()}", ""]
+    ran = [c for c in ("HN", "Reddit") if c.lower() not in skip]
     lines.append(
-        f"Searched HN + Reddit for {len(terms)} terms, gated on domain relevance "
-        f"({', '.join(dterms[:6]) or 'none'}). Kept {len(items)}, rejected {rejected} as off-topic."
+        f"Searched {' + '.join(ran) or 'no channel'} for {len(terms)} terms, gated on domain "
+        f"relevance ({', '.join(dterms[:6]) or 'none'}). Kept {len(items)}, rejected {rejected} "
+        "as off-topic."
     )
+    if skip:
+        lines.append("")
+        lines.append(
+            f"Switched off in `.env` via `SKIP_CHANNELS`: {', '.join(sorted(skip))}. "
+            "A channel nobody searched says nothing about the market."
+        )
     lines.append("")
 
     if thin:
@@ -1797,7 +1826,8 @@ def cmd_voices(args, paths: Paths) -> None:
         )
         lines.append("")
         lines.append(
-            "- The buyers in this category **do not discuss purchases on HN or Reddit.** "
+            f"- The buyers in this category **do not discuss purchases on "
+            f"{' or '.join(ran) or 'any channel this run searched'}.** "
             "Do not synthesise 'voice of customer' from what little turned up — it will be "
             "adjacent noise (e.g. a brand name that is also a common word)."
         )
@@ -1836,7 +1866,9 @@ def cmd_voices(args, paths: Paths) -> None:
     eprint(f"--- ~{est_tokens('x'*raw):,} tokens raw -> ~{est_tokens(digest):,} in digest")
     if thin:
         eprint("--- VERDICT: community channel is empty for this market (this is a finding, not an error)")
-    if not (rid and rsec):
+    if "reddit" not in skip and not (
+        os.environ.get("REDDIT_CLIENT_ID") and os.environ.get("REDDIT_CLIENT_SECRET")
+    ):
         eprint("--- tip: REDDIT_CLIENT_ID/SECRET (free script app) lifts the Reddit rate limit")
 
 
@@ -2183,10 +2215,22 @@ def cmd_verify(args, paths: Paths) -> None:
         r"(?i)\brevolutioniz", r"(?i)\bcutting[- ]edge\b", r"(?i)\bin today's fast-paced\b",
     ]
     # SLOP_SOFT stays a warning. Each of these has a real technical sense in this domain
-    # (a feature flag unlocks, a test harness is a harness, a severity or a z-index is
-    # elevated), so promoting them would fail documents that are using the word correctly.
+    # (a feature flag unlocks, a severity or a z-index is elevated), so promoting them
+    # would fail documents that are using the word correctly.
+    #
+    # "harness" is the one that needed a narrower rule rather than a softer one. The
+    # market settled on it as the noun for the layer above the model while this list
+    # still banned it outright, which put a warning on every report that covered the
+    # subject honestly. So the qualified noun passes — "agent harness", "test harness",
+    # "harness engineering" — and the bare word still warns, because bare "harness" in
+    # prose is almost always the AI-tell verb.
     SLOP_SOFT = [
-        r"(?i)\bunlock(?:s|ed|ing)?\b", r"(?i)\bharness(?:es|ed|ing)?\b",
+        r"(?i)\bunlock(?:s|ed|ing)?\b",
+        # Qualified passes, bare warns. A hyphen or a dot on either side means this is a
+        # slug, a wikilink or a code identifier rather than prose, and those are not the
+        # writer's word choice.
+        r"(?i)(?<!agent )(?<!test )(?<!eval )(?<!validation )(?<!evaluation )(?<!-)(?<!\.)"
+        r"\bharness(?:es|ed|ing)?\b(?!-)(?!\.)(?!\s+engineering)",
         r"(?i)\belevat(?:e|es|ed|ing)\b",
     ]
     # Slop in a URL slug or a quoted competitor claim is *their* slop, not ours: a check
@@ -3583,37 +3627,42 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             "reason": reason,
         })
 
-    # --- Hacker News (Algolia), newest first: the "latest discussions" feed.
-    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
-        for t in terms:
-            try:
-                r = c.get(
-                    "https://hn.algolia.com/api/v1/search_by_date",
-                    params={"query": t, "tags": "story", "hitsPerPage": 10},
-                )
-                r.raise_for_status()
-                for h in r.json().get("hits", []):
-                    title = (h.get("title") or "").strip()
-                    url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
-                    txt = re.sub(r"<[^>]+>", " ", f"{title} {h.get('story_text') or ''}")
-                    txt = re.sub(r"\s+", " ", txt).strip()
-                    if url in seen:
-                        continue
-                    if len(txt) < 40 or (dpat and not dpat.search(txt)):
-                        keep_chatter("hn", txt, url, (h.get("created_at") or "")[:10],
-                                     h.get("points") or 0, author=h.get("author") or "")
-                        continue
-                    if url in proposed:
-                        continue
-                    proposed.add(url)
-                    cands.append({
-                        "source": "hn", "term": t, "title": title or txt[:80], "url": url,
-                        "date": (h.get("created_at") or "")[:10], "points": h.get("points") or 0,
-                        "thread": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
-                        "excerpt": txt[:400],
-                    })
-            except Exception as e:
-                eprint(f"  hn '{t}': {type(e).__name__}")
+    skip = skipped_channels()
+    if "hn" in skip:
+        eprint("  hn: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
+    else:
+        # --- Hacker News (Algolia), newest first: the "latest discussions" feed.
+        with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+            for t in terms:
+                try:
+                    r = c.get(
+                        "https://hn.algolia.com/api/v1/search_by_date",
+                        params={"query": t, "tags": "story", "hitsPerPage": 10},
+                    )
+                    r.raise_for_status()
+                    for h in r.json().get("hits", []):
+                        title = (h.get("title") or "").strip()
+                        url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
+                        txt = re.sub(r"<[^>]+>", " ", f"{title} {h.get('story_text') or ''}")
+                        txt = re.sub(r"\s+", " ", txt).strip()
+                        if url in seen:
+                            continue
+                        if len(txt) < 40 or (dpat and not dpat.search(txt)):
+                            keep_chatter("hn", txt, url, (h.get("created_at") or "")[:10],
+                                         h.get("points") or 0, author=h.get("author") or "")
+                            continue
+                        if url in proposed:
+                            continue
+                        proposed.add(url)
+                        cands.append({
+                            "source": "hn", "term": t, "title": title or txt[:80], "url": url,
+                            "date": (h.get("created_at") or "")[:10], "points": h.get("points") or 0,
+                            "thread": f"https://news.ycombinator.com/item?id={h.get('objectID')}",
+                            "excerpt": txt[:400],
+                        })
+                except Exception as e:
+                    eprint(f"  hn '{t}': {type(e).__name__}")
 
     # --- Reddit, newest first. Two transports, in order: the OAuth JSON API if
     # REDDIT_CLIENT_ID/SECRET are set, otherwise the old.reddit.com HTML search
@@ -3622,6 +3671,10 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # route too, this channel goes dark until REDDIT_CLIENT_ID and
     # REDDIT_CLIENT_SECRET are set; there is no third transport.
     rid, rsec = os.environ.get("REDDIT_CLIENT_ID"), os.environ.get("REDDIT_CLIENT_SECRET")
+    if "reddit" in skip:
+        rid = rsec = None
+        eprint("  reddit: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
     token = None
     if rid and rsec:
         try:
@@ -3674,8 +3727,10 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         })
                 except Exception as e:
                     eprint(f"  reddit '{t}': {type(e).__name__}")
-    reddit_fallback = ""  # "" | "rss" | "html", for the summary note below
-    if not reddit_ran_json:
+    reddit_fallback = ""  # "" | "rss" | "html" | "skipped", for the summary note below
+    if "reddit" in skip:
+        reddit_fallback = "skipped"
+    elif not reddit_ran_json:
         eprint("  reddit: no OAuth token; reading the RSS search feed "
                "(set REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET for the full API)")
         rss_added = _reddit_rss_channel(terms, cands=cands, keep_chatter=keep_chatter,
@@ -3693,7 +3748,10 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # channel with a one-line notice and every other channel runs unchanged.
     tok = os.environ.get("X_API_BEARER_TOKEN")
     list_ids = [s.strip() for s in (os.environ.get("X_LIST_IDS") or "").split(",") if s.strip()]
-    if not tok or not list_ids:
+    if "x" in skip:
+        eprint("  x lists: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
+    elif not tok or not list_ids:
         miss = ", ".join(n for n, v in (("X_API_BEARER_TOKEN", tok), ("X_LIST_IDS", list_ids)) if not v)
         eprint(f"  x lists skipped: {miss} not set (see .env.example)")
     else:
@@ -3875,6 +3933,13 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     tail = blocked_tail(paths)
     if tail:
         lines.append(tail)
+        lines.append("")
+    if skip:
+        lines.append(
+            f"Switched off in `.env` via `SKIP_CHANNELS`: {', '.join(sorted(skip))}. "
+            "A channel nobody swept says nothing about the market, so read the counts "
+            "below as covering the remaining channels only."
+        )
         lines.append("")
     if reddit_fallback == "rss":
         lines.append(

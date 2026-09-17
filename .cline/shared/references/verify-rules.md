@@ -29,8 +29,10 @@ a document, not just that `verify` runs.
   ("leverage synergies", "best-in-class", "game-changing", "paradigm shift", "seamlessly
   integrate", "world-class", "revolutionize", "cutting-edge", "in today's fast-paced"). Three more
   warn rather than fail — unlock, harness, elevate — because each has a real technical sense in a
-  software document (a feature flag unlocks, a test harness is a harness, a severity or a z-index
-  is elevated), and a check that cries wolf is a check writers learn to skip
+  software document (a feature flag unlocks, a severity or a z-index is elevated), and a check that
+  cries wolf is a check writers learn to skip. "harness" is matched only when it is unqualified:
+  "agent harness", "test harness" and "harness engineering" pass, and the bare word warns, per
+  `writing-style.md` rule 8
 - **style violations**: an em dash or gated AI-tell vocabulary (delve, "look no further",
   "not just … but", "experts agree", "marks a pivotal moment", …) in prose lines. The full
   system is `.cline/shared/references/writing-style.md`; its rule 9 is vendored from

@@ -73,9 +73,18 @@ Exempt: a dash used as a symbol rather than a splice (a table cell where a dash 
 ## Rule 8 — no recognizable AI patterns
 
 Banned vocabulary in deliverable prose: delve, tapestry, realm, landscape (as metaphor),
-unlock, unleash, harness, elevate, supercharge, empower, utilize, robust, comprehensive,
+unlock, unleash, elevate, supercharge, empower, utilize, robust, comprehensive,
 holistic, pivotal, transformative, seamless(ly), leverage (as a verb meaning "use"),
 cutting-edge, state-of-the-art, ever-evolving.
+
+**"harness" is qualified, not banned.** The word was on the list above until 2026-09-17,
+when the market made it the working noun for the layer above the model and the ban started
+firing on every report that covered the subject honestly. Write **agent harness**, **test
+harness** or **harness engineering**, always with the qualifier, and never the bare noun:
+"the harness" leaves the reader to guess which of the three is meant, and a word that can
+mean three things carries no claim. The bare verb stays banned outright ("harnessing the
+power of"), which is what the original rule was aimed at. `verify` warns on an unqualified
+"harness" and passes the three qualified forms.
 
 Banned constructions:
 

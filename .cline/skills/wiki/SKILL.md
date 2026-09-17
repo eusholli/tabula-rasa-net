@@ -193,6 +193,13 @@ diff state for changed competitor pages, but it IS external traffic, which is wh
 it runs only when the user asks and never on the 0700 job. An empty sweep is a finding,
 not a failure (same doctrine as `voices`): report the quiet channels plainly.
 
+**A switched-off channel is not a quiet one.** `SKIP_CHANNELS` in `.env` (comma-separated:
+`reddit`, `hn`, `x`) drops a channel from both `wiki-sweep` and `voices`. The sweep prints a
+skip notice and names the switched-off channels in the digest, and a report must not count
+one of them as an empty channel or fold it into a channel count. Switch a channel off when
+its results are noise rather than when they are thin: thin is the finding, noise is the
+reason the finding cannot be read.
+
 **The X channel.** Gated twice on `.env`: without `X_API_BEARER_TOKEN` or `X_LIST_IDS`
 it prints a one-line skip notice and the other channels run unchanged. It pulls only
 posts from the last 3 days (older is out of date), per list capped at ~300 posts per

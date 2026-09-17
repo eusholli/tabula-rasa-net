@@ -20,10 +20,12 @@ House rules:
 
 7. No em-dash splices (U+2014 joining clauses). Use two sentences, a colon, or a comma.
    Symbol uses (a dash meaning "none" in a table cell) and verbatim quotes are exempt.
-8. No recognizable AI patterns: delve, tapestry, unlock, unleash, harness, elevate,
+8. No recognizable AI patterns: delve, tapestry, unlock, unleash, elevate,
    supercharge, "not just X, but Y", "whether you're", "look no further", "it's important
    to note", "in conclusion", "ever-evolving", rhetorical-question openers, bolded-lead
-   bullet walls.
+   bullet walls. **"harness" is qualified, never bare:** write *agent harness*, *test
+   harness* or *harness engineering*. The bare noun leaves the reader guessing which one
+   is meant; the bare verb ("harnessing the power of") stays banned.
 9. No AI-slop patterns (vendored from petergyang/no-ai-slop, pinned in
    `.cline/shared/vendor/no-ai-slop/`): no throat-clearing openers, faux-insight
    setups, colon reveals, trailing "-ing" analysis clauses, importance puffery

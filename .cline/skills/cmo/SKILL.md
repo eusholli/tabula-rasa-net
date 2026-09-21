@@ -236,7 +236,7 @@ Then read, in this order (all cheap):
    through would silently point at a different source with the same number. To use a
    signal-report claim here, either add its original source to the spec's Source Ledger in
    a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
-   `research/<slug>/wiki/signal-report.md` on the same physical line.
+   `research/<slug>/wiki/signal-report.md` on the same physical line. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),
 record the emptiness as a finding and move on.

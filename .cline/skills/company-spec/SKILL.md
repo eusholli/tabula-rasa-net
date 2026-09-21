@@ -168,7 +168,8 @@ Then:
       number: "the spec says our ICP is mid-market fintech ops teams, sourced from three win
       interviews" — never "§3 already covers this". Section numbers stay machine vocabulary for
       `verify`'s numbering check and for cross-document pins; in conversation they make the point
-      unreadable.
+      unreadable. The same goes for `[S#]` and `[A#]`: name each source and link it
+      (`gtm.py render-refs [file] --refs S3 S7`), never print the tag.
    3. **The strongest case that it is wrong or stale**: a contradiction against this session's
       harvest or diff, a signal-report proposal, a competitor move, the evidence gap behind an
       `## Open Questions` row, or, for a competitor dossier row, the concede-first check in

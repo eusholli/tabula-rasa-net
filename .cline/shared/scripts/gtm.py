@@ -259,9 +259,9 @@ a second `[A#]` for the same claim is an ID-space collision, not a fresh assumpt
 | A1 | | | | | open |
 
 ## Source Ledger
-| ID | Source | URL | Retrieved |
-|---|---|---|---|
-| S1 | | | |
+| ID | Source | URL | Retrieved | Short |
+|---|---|---|---|---|
+| S1 | | | | |
 
 ## Review History
 | Date | Investigated | Sections Touched | Notes |
@@ -393,7 +393,9 @@ def extract_ledger(body: str) -> list[dict]:
     """
     out: list[dict] = []
     for m in re.finditer(
-        r"^\|\s*(S\d+)\s*\|([^|]*)\|\s*<?(https?://[^\s|>]+?)>?\s*\|([^|]*)\|", body, re.M
+        r"^\|\s*(S\d+)\s*\|([^|]*)\|\s*<?(https?://[^\s|>]+?)>?\s*\|([^|]*)\|(?:([^|\n]*)\|)?",
+        body,
+        re.M,
     ):
         out.append(
             {
@@ -401,6 +403,9 @@ def extract_ledger(body: str) -> list[dict]:
                 "title": m.group(2).strip(),
                 "url": m.group(3).strip(),
                 "retrieved": m.group(4).strip(),
+                # Optional trailing `Short` column: the two-to-four-word name a reader sees
+                # in place of the tag. Trailing so every ledger without it still parses.
+                "short": (m.group(5) or "").strip(),
             }
         )
     return out
@@ -1007,8 +1012,8 @@ def repo_wide_citations(root: Path) -> dict[str, list[str]]:
     spec = (root / "company_specification.md").resolve()
     hits: dict[str, list[str]] = {}
     for path in root.rglob("*.md"):
-        if any(part in SKIP_DIRS for part in path.parts):
-            continue
+        if any(part in SKIP_DIRS for part in path.parts) or path.name.endswith(".reader.md"):
+            continue  # a generated reader copy cites nothing; render-refs consumed the tags
         try:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
@@ -2016,6 +2021,10 @@ def cmd_verify(args, paths: Paths) -> None:
     if not target.exists():
         die(f"{target} not found")
 
+    if target.name.endswith(".reader.md"):
+        print(f"verify: {target} is a generated reader copy; verify its source file instead")
+        return
+
     doc = target.read_text()
 
     # A document declaring `audience: external` is one we hand to a buyer, so it is
@@ -2051,6 +2060,34 @@ def cmd_verify(args, paths: Paths) -> None:
     dangling_a = cited_a - assumption_ledger_ids
     for d in sorted(dangling_a):
         problems.append(f"citation [{d}] does not resolve to any Assumption Ledger entry")
+
+    # 1a. Reader legibility of the tags (internal documents; an external one keeps its
+    #     numbered References). Three tags stacked in a row render as three links crammed
+    #     into one place, and a ledger that has a Short column but leaves a cited row's cell
+    #     blank renders that row as a clumsy trimmed title. Warnings, not failures: no
+    #     document has been calibrated against them yet.
+    if not external:
+        stacked = 0
+        for ln in doc.splitlines():
+            if ln.lstrip().startswith(("|", ">", "#", "```")):
+                continue  # tables and headings are not prose; the ledger itself is a table
+            stacked += len(re.findall(r"(?:\[[SA]\d+\]){3,}", ln))
+        if stacked:
+            warnings.append(
+                f"{stacked} run(s) of three or more stacked tags, e.g. [S1][S2][S3]: a reader "
+                "gets three links in one place. Cite the two that carry the claim, or split it "
+                "(gtm.py render-refs turns tags into named links)"
+            )
+        own_rows = extract_ledger(doc)
+        if own_rows and any(re.search(r"\|\s*Short\s*\|?\s*$", ln, re.I)
+                            for ln in doc.splitlines() if ln.lstrip().startswith("| ID")):
+            blank = sorted(r["id"] for r in own_rows if r["id"] in cited and not r["short"])
+            if blank:
+                warnings.append(
+                    f"{len(blank)} cited ledger row(s) have a blank Short name ({', '.join(blank[:8])}"
+                    f"{', ...' if len(blank) > 8 else ''}): readers see a trimmed title instead. "
+                    "Fill the cell with two to four words a reader recognises"
+                )
 
     # 1b. An external document resolves its own citations. Two failures, and the second
     #     is the one that actually goes wrong: a numbered reference pointing at no row,
@@ -2602,11 +2639,72 @@ def git_blame_date(root: Path, rel_path: Path, line_no: int) -> str:
         return ""
 
 
+def add_short_column(text: str) -> tuple[str, int, list[dict], str]:
+    """Give a Source Ledger a trailing `Short` column. Returns (text, rows_added_to,
+    rows_with_blank_short, skip_reason). Adds the column with empty cells only: a short
+    name is a judgment about what a reader recognises, so migrate scaffolds and lists, and
+    a session fills the cells. Idempotent: a ledger that already has the column is left
+    alone and only its blank cells are reported."""
+    lines = text.split("\n")
+    start = next((i for i, ln in enumerate(lines) if re.match(r"^##\s+Source Ledger\s*$", ln)), None)
+    if start is None:
+        return text, 0, [], "no Source Ledger section"
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    head = next((i for i in range(start + 1, end) if re.match(r"^\|\s*(ID|#)\s*\|", lines[i], re.I)), None)
+    if head is None:
+        return text, 0, [], "no ledger table"
+    cells = [c.strip() for c in lines[head].strip().strip("|").split("|")]
+    added = 0
+    if not any(c.lower() == "short" for c in cells):
+        if len(cells) != 4:
+            return text, 0, [], f"header has {len(cells)} cells, expected 4; left alone"
+        lines[head] = lines[head].rstrip() + " Short |"
+        if head + 1 < end and re.match(r"^\|[\s:|-]+\|?\s*$", lines[head + 1]):
+            lines[head + 1] = lines[head + 1].rstrip() + "---|"
+        for i in range(head + 2, end):
+            if re.match(r"^\|\s*S\d+\s*\|", lines[i]):
+                lines[i] = lines[i].rstrip() + "  |"
+                added += 1
+    new_text = "\n".join(lines)
+    blank = [r for r in extract_ledger(new_text) if not r["short"]]
+    return new_text, added, blank, ""
+
+
+def report_blank_short(blank: list[dict]) -> None:
+    if not blank:
+        return
+    print(f"\n{len(blank)} ledger row(s) need a Short name (2 to 4 words a reader recognises):")
+    for r in blank[:40]:
+        print(f"  {r['id']}: {r['title'][:80]}")
+    if len(blank) > 40:
+        print(f"  ... and {len(blank) - 40} more")
+
+
 def cmd_migrate(args, paths: Paths) -> None:
     """Idempotent, policy_version-stamped housekeeping for an existing spec that
     predates the day-1000 conventions. Never invents ledger content -- it archives,
     scaffolds, and proposes; a human still decides what an assumption candidate
     means or whether a dangling citation should resolve to a new source."""
+    if getattr(args, "file", None):
+        # A document with its own embedded ledger (a signal report, a client update): only
+        # the Short-column step applies to it, not the spec's policy migration.
+        target = Path(args.file)
+        if not target.exists():
+            die(f"{target} not found")
+        text = target.read_text(encoding="utf-8")
+        new_text, added, blank, why = add_short_column(text)
+        print(f"gtm.py migrate --file {target}: " + ("dry-run (pass --apply to write)" if not args.apply else "apply"))
+        if why:
+            print(f"  skipped: {why}")
+        elif added:
+            print(f"  add a trailing Short column to {added} ledger row(s)")
+            if args.apply:
+                target.write_text(new_text, encoding="utf-8")
+                print(f"  wrote {target}")
+        else:
+            print("  Short column already present.")
+        report_blank_short(blank)
+        return
     if not paths.spec_md.exists():
         die(f"{paths.spec_md} not found. Run: gtm.py init")
     f = parse_spec_md(paths.spec_md)
@@ -2670,8 +2768,20 @@ def cmd_migrate(args, paths: Paths) -> None:
                 fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
         break
 
+    # 1c. Trailing Short column on the Source Ledger (readers see a named link, not [S#]).
+    #     Content-detected, so like windowing it runs on a policy-current spec too. Adds empty
+    #     cells and lists the rows to name; it never invents a name.
+    with_short, short_added, short_blank, _why = add_short_column(new_body)
+    if short_added:
+        actions.append(
+            f"add a trailing Short column to {short_added} Source Ledger row(s) (cells left blank "
+            "for a session to fill: migrate does not invent a reader's name for a source)"
+        )
+        new_body = with_short
+    report_blank_short(short_blank)
+
     if already_current:
-        # Only windowing could have produced actions above; the one-time steps
+        # Only windowing and the Short column could have produced actions above; the one-time steps
         # (2-5) are all applied on a policy-current spec.
         if not actions:
             print("already current. Nothing to do.")
@@ -4411,7 +4521,7 @@ def cmd_wiki_signals(args, paths: Paths) -> None:
     skip_dirs = {"raw", "work", ".obsidian"}
     for page in sorted(d["root"].rglob("*.md")):
         rel = str(page.relative_to(d["root"]))
-        if rel.split("/")[0] in skip_dirs:
+        if rel.split("/")[0] in skip_dirs or rel.endswith(".reader.md"):
             continue
         meta = _wiki_page_meta(page)
         ptype = str(meta.get("type", "")).strip() or "(untyped)"
@@ -7529,6 +7639,107 @@ def deep_to_wiki(paths: Paths, f: Facts, rows: list[dict], meta: dict) -> None:
           "which refetches each one.")
 
 
+# ---------------------------------------------------------------- render-refs
+
+_TIER_TAIL = re.compile(r"\s*\((?:tier|Tier)\s+[A-D][^)]*\)\s*$")
+
+
+def short_name(row: dict) -> str:
+    """The name a reader sees for a ledger row: its Short cell, else the first five words
+    of the title with the tier note trimmed. The fallback is readable, not good; a
+    backfilled Short column is what makes the links read well."""
+    if row.get("short"):
+        return row["short"]
+    title = _TIER_TAIL.sub("", row["title"]).strip()
+    words = title.split()
+    return " ".join(words[:5]) + ("..." if len(words) > 5 else "")
+
+
+def render_reader_refs(doc: str, sources: list[dict], assumptions: list[dict]) -> tuple[str, list[str]]:
+    """Return (text with [S#]/[A#] turned into reader forms, ids that resolve to nothing).
+
+    [S1][S2] becomes ([Name1](url1), [Name2](url2)); a lone [S1] becomes [Name](url).
+    [A#] becomes an explicit "unvalidated assumption" marker, never bare claim text, so an
+    assumption cannot read as a fact. [Inferred] and [Assumption] describe themselves and
+    pass through untouched."""
+    by_s = {r["id"]: r for r in sources}
+    by_a = {r["id"]: r for r in assumptions}
+    missing: list[str] = []
+
+    def link(sid: str) -> str:
+        row = by_s.get(sid)
+        if not row:
+            missing.append(sid)
+            return f"[{sid}]"
+        return f"[{short_name(row)}]({row['url']})"
+
+    def run(m: re.Match) -> str:
+        ids = re.findall(r"S\d+", m.group(0))
+        links = [link(i) for i in ids]
+        return links[0] if len(links) == 1 else "(" + ", ".join(links) + ")"
+
+    def assume(m: re.Match) -> str:
+        row = by_a.get(m.group(1))
+        if not row:
+            missing.append(m.group(1))
+            return m.group(0)
+        words = row["assumption"].split()
+        claim = " ".join(words[:14]) + ("..." if len(words) > 14 else "")
+        return f"(unvalidated assumption: {claim})"
+
+    out = re.sub(r"(?:\[S\d+\]){1,}", run, doc)
+    out = re.sub(r"\[(A\d+)\]", assume, out)
+    return out, sorted(set(missing))
+
+
+def cmd_render_refs(args, paths: Paths) -> None:
+    """Write a reader copy of a document, with source tags turned into named links.
+
+    The source file keeps [S#]; `verify` resolves it. The copy, <name>.reader.md, is
+    generated, untracked and never edited. An `audience: external` document keeps its
+    numbered References table and is refused here."""
+    spec = parse_spec_md(paths.spec_md) if paths.spec_md.exists() else None
+    if args.refs:
+        target = Path(args.file) if args.file else None
+        sources = extract_ledger(target.read_text()) if target else []
+        if not sources and spec:
+            sources = spec.sources
+        by_s = {r["id"]: r for r in sources}
+        rc = 0
+        for sid in args.refs:
+            row = by_s.get(sid.upper())
+            if not row:
+                print(f"{sid}: no ledger row")
+                rc = 1
+                continue
+            print(f"{sid}: [{short_name(row)}]({row['url']})  {row['title']}")
+        sys.exit(rc)
+
+    if not args.file:
+        die("give a file to render, or --refs S1 S2 to resolve tags for chat")
+    target = Path(args.file)
+    if not target.exists():
+        die(f"{target} not found")
+    if target.name.endswith(".reader.md"):
+        die("that is already a reader copy; render its source file")
+    doc = target.read_text()
+    fm = re.match(r"^---\n(.*?)\n---", doc, re.S)
+    meta = (yaml.safe_load(fm.group(1)) or {}) if fm else {}
+    if str(meta.get("audience", "")).strip().lower() == "external":
+        die("audience: external documents keep their numbered References table; not rendered here")
+    sources = extract_ledger(doc) or (spec.sources if spec else [])
+    assumptions = extract_assumption_ledger(doc) or (spec.assumptions if spec else [])
+    text, missing = render_reader_refs(doc, sources, assumptions)
+    if missing:
+        die(f"{target}: tags resolve to no ledger row: {', '.join(missing)}")
+    out = target.with_name(target.stem + ".reader.md")
+    out.write_text(text)
+    bare = sum(1 for r in sources if not r.get("short"))
+    print(f"wrote {out}")
+    if bare:
+        print(f"note: {bare} ledger row(s) have no Short name, so their links use a trimmed title")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -7580,7 +7791,14 @@ def main() -> None:
 
     p = sub.add_parser("migrate", help="idempotent housekeeping for a pre-day-1000 spec")
     p.add_argument("--apply", action="store_true", help="write changes (default: dry-run, prints only)")
+    p.add_argument("--file", help="migrate only this document's embedded ledger (Short column), not the spec")
     p.set_defaults(fn=cmd_migrate)
+
+    p = sub.add_parser("render-refs",
+                       help="write a <name>.reader.md with [S#] turned into named links")
+    p.add_argument("file", nargs="?", help="document to render (also the ledger source for --refs)")
+    p.add_argument("--refs", nargs="+", metavar="S#", help="print name and link for these ids, for chat")
+    p.set_defaults(fn=cmd_render_refs)
 
     p = sub.add_parser("diff", help="what changed since last harvest")
     p.set_defaults(fn=cmd_diff)

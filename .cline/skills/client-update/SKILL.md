@@ -145,6 +145,8 @@ spec's. Never carry an `[S#]` across by number. Either re-cite the original sour
 report's own embedded ledger (Phase 4 decides whether there is one), or tag the claim `[Inferred]`
 with the signal-report path named on the same physical line.
 
+In chat, never print `[S#]` or `[A#]`: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`). The client copy is external prose and follows its own citation form.
+
 Note the report's date. One older than the window, or none at all, means there is no outside
 read behind this report and the market check below cannot run. Say so in a line rather than
 implying the category was quiet.
@@ -224,9 +226,9 @@ drafting.
   live in the spec, renumbered locally. Say in one line above the table why it is there. Then run
   `verify --links`, because these rows were not link-checked anywhere else.
 
-The embedded ledger is **four columns, `| ID | Source | URL | Retrieved |`, URL third**. That is
-the row shape `extract_ledger()` parses. An extra column (a tier, a note) makes the whole table
-parse as empty, `verify` falls back to the spec's ledger without a word, and every local `[S#]`
+The embedded ledger is **`| ID | Source | URL | Retrieved |`, URL third**, with an optional
+trailing `Short` cell (see `evidence-rules.md`). That is the row shape `extract_ledger()` parses.
+An extra column *before* the URL (a tier, a note) makes the whole table parse as empty, `verify` falls back to the spec's ledger without a word, and every local `[S#]`
 resolves to a stranger. Tier goes inside the Source cell.
 
 ```bash

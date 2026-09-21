@@ -314,6 +314,11 @@ mechanical, so the report cannot degrade into a whole-vault re-summary. Then, in
 
    `verify`'s repo-wide scan skips `wiki/` by design, so this call is the gate and it is
    not optional. Fix what it reports before filing.
+
+   Give every ledger row a trailing `Short` cell (`| ID | Source | URL | Retrieved | Short |`),
+   two to four words a reader recognises. For `signal-report.md`, finish by running
+   `uv run $G render-refs research/<slug>/wiki/signal-report.md` and send the reader to the
+   `.reader.md` beside it: the tags in the source file mean nothing to them.
 5. **Present the draft before filing** in attended mode. Contradictions get the user's
    direct attention: surface them, never auto-resolve. In expert mode, file it and let
    `## Check these` carry what would otherwise have been asked.

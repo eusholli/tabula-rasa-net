@@ -128,7 +128,7 @@ material event). Grade every source per `evidence-rules.md`; Tier D SEO mills ar
 
 Any source not already in `company_specification.md`'s Source Ledger is appended there **before** it
 is cited. That rule does not change with the audience: the ledger is the company's evidence base and
-every claim still resolves against it.
+every claim still resolves against it. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 For an **external** piece, the ledger stays internal and the piece carries its own reference list:
 

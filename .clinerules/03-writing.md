@@ -40,6 +40,14 @@ House rules:
     signs of real writing: odd specific detail, mixed feelings, varied sentence
     length, genuine asides. Over-editing is the same failure as slop.
 
+11. **A reader never sees a bare `[S#]` or `[A#]`.** Those tags are the machine form: `verify`
+    resolves them, and a person cannot. In chat, and in any report or document a person reads
+    (including a bespoke report written on request), name the source and link it, as
+    `[HN post](url)`, two or three links to a claim at most. Get names and links with
+    `uv run .cline/shared/scripts/gtm.py render-refs [file] --refs S1 S2`. A file the gate
+    checks keeps its tags; `render-refs <file>` writes the reader copy, `<name>.reader.md`,
+    beside it. An `[A#]` reads "unvalidated assumption: ...", never as a bare fact.
+
 Company voice for public copy: `strategy.md`'s Messaging section decides what we say, the brand-kit voice
 descriptors decide how it sounds, these rules decide how clean the prose is. `gtm.py verify`
 fails on em dashes and the clear AI tells. Review every prose output against these rules

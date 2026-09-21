@@ -73,6 +73,23 @@ a document, not just that `verify` runs.
   checker's user agent has said nothing about whether the page exists. The warning names the URL,
   and the checker never disguises its user agent to get past one
 
+## Reader legibility of the tags (warnings, internal documents)
+
+Two warnings, neither blocking, because no document has been calibrated against them yet. Both
+skip an `audience: external` document, which keeps its numbered References.
+
+- **Three or more tags stacked in one run**, `[S1][S2][S3]`, warn: rendered, that is three links
+  in one place. Cite the two that carry the claim, or split the sentence. Table rows, headings,
+  blockquotes and fences are not counted.
+- **A cited ledger row with a blank `Short` cell** warns, but only in a ledger that already has
+  the `Short` column, so a document that has not adopted it stays quiet.
+
+`gtm.py migrate` brings a ledger to the column. Run on the spec it adds a trailing `Short`
+column with empty cells (content-detected, so it runs on a policy-current spec too) and lists the
+rows to name; `migrate --file <doc>` does the same for a document's embedded ledger and touches
+nothing else. It never writes a name itself: what a reader recognises is a judgment, so a
+session fills the cells.
+
 ## External-audience documents hold to a reader's terms
 
 A document that declares `audience: external` in its frontmatter is one we hand to a buyer, and

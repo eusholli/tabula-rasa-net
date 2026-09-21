@@ -177,7 +177,8 @@ One issue per turn. The turn has four parts and then it stops:
 2. **What we decided**, stated in full. Never by address. "We decided the category is named for the
    buyer's problem and not our mechanism, so the mechanism never leads" — never "§5
    says the mechanism is not the lead". Section numbers are machine vocabulary for `verify` and for
-   the other skills; in conversation they make the point unreadable.
+   the other skills; in conversation they make the point unreadable. Likewise never print `[S#]`
+   or `[A#]` to the user: name the source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 3. **The strongest case against it**, argued properly, with the challenge patterns below. This is
    the whole value of the session. A turn that agrees with the current decision and stops has
    wasted the user's time; if the decision genuinely still holds, say what would have to change for

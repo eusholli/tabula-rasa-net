@@ -1054,6 +1054,50 @@ STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, th
                              # window; the log, its window and `migrate`'s archival step were
                              # retired with it, and the rows are frozen in
                              # research/<slug>/strategy/decision-log-archive.md.
+# Per-section caps for strategy.md, keyed by the leading number of each `##` heading.
+# The global budget above says the file is over and never where; these say where. They
+# are advisory for the same reason the global one is. The fix for an overage is never
+# to shave words: it is to demote a decision record to `background` (see
+# `gtm.py strategy-records`), which takes it out of the render and keeps it on disk.
+# Set 2026-09-21; they sum to the global budget. The file starts over several of them,
+# and the first re-render from records brings it under.
+STRATEGY_SECTION_CAPS = {1: 600, 2: 100, 3: 550, 4: 250, 5: 350, 6: 1000, 7: 550, 8: 350, 9: 250}
+STRATEGY_RECORD_STATUSES = ("active", "background", "superseded")
+
+
+def strategy_records_dir(paths: "Paths") -> Path:
+    return paths.out / "strategy" / "decisions"
+
+
+def load_strategy_records(paths: "Paths") -> list[dict]:
+    """One dict per decision record: frontmatter fields plus `body` and `file`.
+
+    A record is immutable once written. A changed decision is a new record whose
+    `supersedes:` names the old id, and the old one flips to `superseded`. The
+    directory may grow without limit: only `active` records are rendered into
+    strategy.md, and a session loads only the records of the item it is discussing."""
+    out: list[dict] = []
+    d = strategy_records_dir(paths)
+    if not d.is_dir():
+        return out
+    for fp in sorted(d.glob("*.md")):
+        raw = fp.read_text(encoding="utf-8")
+        m = re.match(r"^---\n(.*?)\n---\n?(.*)$", raw, re.S)
+        if not m:
+            continue
+        fm = yaml.safe_load(m.group(1)) or {}
+        fm.setdefault("id", fp.stem)
+        fm["body"] = m.group(2)
+        fm["file"] = str(fp)
+        out.append(fm)
+    return out
+
+
+def strategy_section_of(head: str) -> int | None:
+    m = re.match(r"\s*(\d+)\.", head)
+    return int(m.group(1)) if m else None
+
+
 LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cadence
                                   # company-spec's own SKILL.md describes (weekly early on,
                                   # quarterly once the category settles)
@@ -1392,6 +1436,59 @@ def strip_frontmatter(raw: str) -> str:
         if end != -1:
             return raw[end + 4 :]
     return raw
+
+
+def cmd_strategy_records(args, paths: Paths) -> None:
+    """The middle memory tier for strategy.md: list, load and demote decision records."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    records = load_strategy_records(paths)
+    by_id = {r["id"]: r for r in records}
+
+    if args.demote:
+        r = by_id.get(args.demote)
+        if not r:
+            die(f"no decision record {args.demote}")
+        fp = Path(r["file"])
+        raw = fp.read_text(encoding="utf-8")
+        raw = re.sub(r"^status:.*$", "status: background", raw, count=1, flags=re.M)
+        fp.write_text(raw, encoding="utf-8")
+        print(f"{args.demote} demoted to background. Re-render strategy.md without it, "
+              f"then run verify.")
+        return
+
+    if args.section is not None:
+        # Recall: what a session loads when it opens an agenda item on this section.
+        wanted = [r for r in records if r.get("section") == args.section
+                  and r.get("status", "active") == "active"]
+        for r in wanted:
+            print(f"### {r['id']} (active)\n{r['body'].strip()}\n")
+            prev = by_id.get(str(r.get("supersedes", "")))
+            if prev:
+                print(f"#### it replaced {prev['id']}\n{prev['body'].strip()}\n")
+        if not wanted:
+            print(f"no active records for section {args.section}")
+        return
+
+    sdoc_path = paths.root / "strategy.md"
+    words = {}
+    if sdoc_path.exists():
+        for head, w, _t in section_word_breakdown(sdoc_path.read_text(encoding="utf-8")):
+            n = strategy_section_of(head)
+            if n:
+                words[n] = w
+    print(f"{len(records)} decision records in {strategy_records_dir(paths)}")
+    for n in sorted(STRATEGY_SECTION_CAPS):
+        cap = STRATEGY_SECTION_CAPS[n]
+        act = [r for r in records if r.get("section") == n and r.get("status", "active") == "active"]
+        bg = [r for r in records if r.get("section") == n and r.get("status") == "background"]
+        sup = [r for r in records if r.get("section") == n and r.get("status") == "superseded"]
+        w = words.get(n, 0)
+        mark = f"  OVER by {w - cap}" if w > cap else ""
+        print(f"  section {n}: {w}/{cap} words, {len(act)} active, {len(bg)} background, "
+              f"{len(sup)} superseded{mark}")
+    print("\nLoad one section's records: gtm.py strategy-records --section 3")
+    print("Demote to make room:        gtm.py strategy-records --demote <id>")
 
 
 def cmd_spec(args, paths: Paths) -> None:
@@ -2500,6 +2597,28 @@ def cmd_verify(args, paths: Paths) -> None:
                 f"excluded) -- decide what leaves rather than shaving silently; "
                 f"`gtm.py validate` prints the per-section breakdown"
             )
+        for head, words, _tbl in section_word_breakdown(doc):
+            n = strategy_section_of(head)
+            cap = STRATEGY_SECTION_CAPS.get(n) if n else None
+            if cap and words > cap:
+                warnings.append(
+                    f"strategy section {n} is {words} prose words, over its {cap}-word cap "
+                    f"by {words - cap} -- demote a record to background with "
+                    f"`gtm.py strategy-records --demote <id>` and re-render; do not shave"
+                )
+        records = load_strategy_records(paths)
+        for r in records:
+            anchor = str(r.get("anchor", "")).strip()
+            if not anchor:
+                continue
+            present = anchor in doc
+            status = str(r.get("status", "active"))
+            if status == "active" and not present:
+                warnings.append(f"active decision record {r['id']} is not rendered: "
+                                f"its anchor \"{anchor}\" is missing from strategy.md")
+            elif status != "active" and present:
+                warnings.append(f"{status} decision record {r['id']} is still rendered: "
+                                f"its anchor \"{anchor}\" is in strategy.md")
     # 6b. Cross-document freshness (generalises the strategy-only derived_from check
     #     this replaced). Four frontmatter fields pin a document to the one it was
     #     derived from, and until now nothing opened them: in the instance this check
@@ -7762,6 +7881,12 @@ def main() -> None:
     p.add_argument("--sections", nargs="*",
                    help="section numbers or name fragments; omit to list all sections")
     p.set_defaults(fn=cmd_spec)
+
+    p = sub.add_parser("strategy-records",
+                       help="strategy.md's middle memory tier: section budgets, load, demote")
+    p.add_argument("--section", type=int, help="print the active records for one section")
+    p.add_argument("--demote", help="set a record's status to background")
+    p.set_defaults(fn=cmd_strategy_records)
 
     p = sub.add_parser("discover", help="find competitors via search API")
     p.add_argument("--limit", type=int, default=20)

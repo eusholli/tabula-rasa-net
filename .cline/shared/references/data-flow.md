@@ -18,8 +18,9 @@ research/<slug>/work/        ← intermediates (gitignored): facts.json, discove
 research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
 research/<slug>/battlecards/ ← company-spec: <competitor>.md, one concede-first dossier per
                                challenger, pinned to the spec with spec_ref and citing its ledger
-research/<slug>/strategy/    ← interviews/<date>.md, the only narrative record of a decision,
-                               plus decision-log-archive.md, frozen and read by nothing
+research/<slug>/strategy/    ← decisions/<id>.md, one record per decision (rationale, concessions,
+                               status), which strategy.md is rendered from; interviews/<date>.md,
+                               the cold verbatim tier; decision-log-archive.md, frozen
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
                                interviews/<date>.md, and the frozen archives
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/

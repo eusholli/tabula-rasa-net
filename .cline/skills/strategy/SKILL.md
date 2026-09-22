@@ -98,10 +98,13 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    the session either adopts or declines on the record. Then `research/<slug>/wiki/index.md`, and
    drill into the pages the scope touches. A fact cited from the wiki enters this document through
    rule 1: cite the original source, appended to the spec's ledger first.
-3. **Read the session archive.** Everything under `research/<slug>/strategy/interviews/`, at
-   minimum the newest file and everything since the last commit to `strategy.md`. This is where the
-   reasoning lives now that the document holds none, so a revisit that skips it is arguing from
-   memory.
+3. **Read the decision records, then the archive.** `uv run .cline/shared/scripts/gtm.py
+   strategy-records` prints each section's words against its cap and its record counts. When an
+   agenda item opens on a section, `strategy-records --section N` loads that section's active
+   records and the record each one replaced. That is where the rationale and the concessions live
+   now, so a session that skips it re-argues settled decisions. The interview archive under
+   `research/<slug>/strategy/interviews/` is the cold tier: read the newest file and everything
+   since the last commit to `strategy.md`, and go deeper only when a record points there.
 4. **Ingest console interviews.** Every file under `research/<slug>/strategy/interviews/console/`
    whose frontmatter says `status: pending-ingest`. Colleagues talked to the console; the server
    wrote the transcript, and the console has no write tool, so nothing in that directory has touched
@@ -313,15 +316,31 @@ to justify it.
 
 ## Phase W: write, and run the gate
 
-**Edit in place, and only where the session decided.** Bootstrap scaffolds from the template below;
-revisit makes precision edits to the sections the agenda actually settled.
+**Records first, then a fresh render.** The memory is the decision records, one file per
+decision under `research/<slug>/strategy/decisions/<id>.md`, and `strategy.md` is what the active
+records render to. Size follows the number of live decisions, not the number of sessions.
 
-**Before writing, delete rather than accumulate.** This document has no room for its own history,
-so: no sentence explaining what a decision replaced, no `[Inferred]` scaffolding left from an
-earlier draft, no parenthetical aside about a version. If an argument is worth keeping and does not
-belong in a decision sentence, it goes in the session's archive entry, and the write is a
-replacement rather than an append. `gtm.py validate` prints the prose count and the advisory budget
-where an overage costs readability and the fix is a cut, not a shave.
+1. **Write or supersede a record for every decision the session settled.** Frontmatter: `id`,
+   `section` (the `##` number), `status` (`active`, `background` or `superseded`), `supersedes`
+   (the old id, when it replaces one), `date`, and `anchor`, a short verbatim phrase the rendered
+   decision must contain. Body: the decision as a paragraph `strategy.md` can use nearly verbatim,
+   then `## Rationale`, `## Concessions` and `## What it replaced`. A record is never edited after
+   the session that wrote it. A changed decision is a new record, and the old one flips to
+   `superseded`.
+2. **Render `strategy.md` fresh from the active records, section by section.** Write each section
+   as the decisions it holds and nothing else: no rationale, no price, no concession, no history.
+   Those sit in the record. The document has no room for its own argument, so an argument never
+   goes into the render.
+3. **Stay inside the section caps.** Over a cap, the answer is a choice about what matters:
+   `strategy-records --demote <id>` moves the least load-bearing decision to `background`, which
+   drops it from the render and keeps it on disk. Say aloud which one and why. Never shave
+   words to fit. A reworded sentence that says the same thing is the failure this design retires.
+4. **A decision the user reaffirms** writes no new record. A one-line note in the archive entry
+   is enough.
+
+Rendering is a required final phase. A session that wrote records and left `strategy.md`
+unrendered has not finished, and `verify` warns on every active record whose anchor is missing
+and every superseded one still present.
 
 Run the gate:
 
@@ -331,9 +350,10 @@ uv run .cline/shared/scripts/gtm.py verify --file strategy.md
 
 What it checks here: every statistic tagged, every `[S#]` resolving against the spec's ledger (this
 document carries none of its own), no slop vocabulary, no style violations, contiguous numbered
-sections with no dangling self-reference, and one **advisory** retention gate. The advisory is the
-4,000-word prose budget: it warns and does not fail, by design, because a gate that blocks a commit
-over readability pushes a session into shaving prose to hide it. Decide aloud what leaves instead.
+sections with no dangling self-reference, and the **advisory** retention gates: the 4,000-word
+prose budget, a cap on each section, and the anchor check between records and render. They warn and
+do not fail, by design, because a gate that blocks a commit over readability pushes a session into
+shaving prose to hide it. Decide aloud which record is demoted instead.
 
 `--links` is deliberately not run here. Link liveness is checked on the spec's own verify run, since
 the shared ledger lives there.

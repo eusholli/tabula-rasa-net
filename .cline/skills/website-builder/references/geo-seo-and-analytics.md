@@ -36,6 +36,22 @@ in.
 - `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
   explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
   both read `src/lib/routes.ts`, which is the only list of routes on the site.
+- **Stealth launch (optional, only when `strategy.md` calls for one).** The site stays reachable
+  by link but asks every crawler, search and AI alike, to leave it alone until a public launch
+  date. Write it directly into the four files that already decide indexing, unconditionally
+  blocking — never as an env var or a runtime flag, since a launch already means a code change
+  (the `llms.txt` regen below) and a flag is one more place to forget to flip: `app/robots.ts`
+  disallows `*` plus each named AI crawler individually rather than trusting a bare `*` rule to
+  cover a bot that also checks its own name; `app/sitemap.ts` returns `[]`; the root
+  `layout.tsx` metadata sets `robots: { index: false, follow: false, nocache: true, googleBot: {
+  index: false, follow: false } }`; `next.config.ts` adds an `X-Robots-Tag: noindex, nofollow`
+  header for non-HTML responses a crawler might fetch directly. `public/llms.txt` and
+  `public/llms-full.txt` carry a hand-written stealth notice in place of their usual generated
+  content. Coming out of stealth is editing those same four files back to the normal form this
+  page already describes, in the same diff as the real `--write-llms` regen — document the
+  launch-day procedure in `DEPLOYMENT.md`. `gtm.py seo-check` detects a disallow-all
+  `robots.txt` by content and stands down the sitemap-content and llms.txt-content checks
+  accordingly (a work-in-progress route reaching the sitemap still fails regardless of stealth).
 - `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
   auto-derived description if SEO fields are empty.
 - **Full social/canonical metadata on every page.** Beyond title/description:

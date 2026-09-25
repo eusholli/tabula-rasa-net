@@ -171,6 +171,9 @@ Rare, and the only path that reads more than this file. Build it the way v0 buil
 Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting that no database is needed, and the
 two-stage deploy: a preview deployment is where the team looks while pages are being written, and
 production receives only what `routes.ts` calls `live`. Document the env var that renders
-work-in-progress routes, and that its absence means production.
+work-in-progress routes, and that its absence means production. When `strategy.md` calls for a
+stealth launch, also write the four indexing-control files for the blocked state per
+`references/geo-seo-and-analytics.md`'s stealth-launch bullet, and document the launch-day
+file-by-file revert in `DEPLOYMENT.md` — a code change, not an env var.
 
 **Never run `vercel deploy`, `vercel --prod`, or any deploy command.**

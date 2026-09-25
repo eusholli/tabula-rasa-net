@@ -6602,9 +6602,14 @@ def _sc_scan_served(route: dict, url: str, html_text: str, out: list[SCFinding])
 
 
 
+_SC_STEALTH_ROBOTS_RE = re.compile(
+    r"user-agent:\s*\*\s*\n\s*disallow:\s*/\s*$", re.I | re.M)
+
+
 def _sc_serve_index(site: Path, base: str, routes: list[dict], out: list[SCFinding]) -> None:
     """The three index surfaces, fetched rather than read from source."""
     manifest_paths = {r["path"] for r in routes}
+    responses: dict[str, httpx.Response] = {}
     with httpx.Client(timeout=20, follow_redirects=True,
                       headers={"user-agent": "gtm.py seo-check"}) as c:
         for path, label in (("/sitemap.xml", "sitemap"), ("/llms.txt", "llms.txt"),
@@ -6618,28 +6623,44 @@ def _sc_serve_index(site: Path, base: str, routes: list[dict], out: list[SCFindi
                 out.append(SCFinding("WARN", f"{label}-unreachable", "", 0,
                                      f"{path} answered {r.status_code}"))
                 continue
-            if label == "sitemap":
-                listed = {_sc_norm(urlparse(u).path) for u in
-                          re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)}
-                for route in routes:
-                    if route["status"] == "wip" and route["path"] in listed:
-                        out.append(SCFinding("FAIL", "sitemap-wip", "/sitemap.xml", 0,
-                                             f"{route['path']} is work in progress and is served in "
-                                             f"the sitemap"))
-                    if route["status"] == "live" and route["path"] not in listed:
-                        out.append(SCFinding("FAIL", "sitemap-missing-route", "/sitemap.xml", 0,
-                                             f"{route['path']} is live and absent from the served "
-                                             f"sitemap"))
-                for extra in sorted(listed - manifest_paths):
-                    if extra.startswith("/_next") or extra in ("/robots.txt", "/sitemap.xml"):
-                        continue
-                    if _sc_page_file(site, extra) is not None:
-                        continue
-                    out.append(SCFinding("WARN", "sitemap-unknown", "/sitemap.xml", 0,
-                                         f"{extra} is served in the sitemap and is not a route the "
-                                         f"manifest names"))
-            if label == "llms.txt":
-                _sc_scan_phrases(_sc_visible_text(r.text), "/llms.txt", out)
+            responses[label] = r
+
+    # Stealth (strategy.md, CRAWL_BLOCK): robots.txt disallowing everything
+    # for `*` is the site declaring, on purpose, that it wants no crawler
+    # served an index. An empty sitemap and a stubbed llms.txt are then the
+    # correct state, not a defect, so the checks below stand down rather
+    # than failing a gate the site is deliberately not trying to pass.
+    stealth = bool(responses.get("robots.txt")
+                   and _SC_STEALTH_ROBOTS_RE.search(responses["robots.txt"].text))
+    if stealth:
+        out.append(SCFinding("WARN", "stealth-crawl-block", "/robots.txt", 0,
+                             "robots.txt disallows every crawler: sitemap and llms.txt content "
+                             "checks are skipped rather than failing a deliberate stealth block"))
+
+    if "sitemap" in responses:
+        r = responses["sitemap"]
+        listed = {_sc_norm(urlparse(u).path) for u in
+                  re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)}
+        for route in routes:
+            if route["status"] == "wip" and route["path"] in listed:
+                out.append(SCFinding("FAIL", "sitemap-wip", "/sitemap.xml", 0,
+                                     f"{route['path']} is work in progress and is served in "
+                                     f"the sitemap"))
+            if not stealth and route["status"] == "live" and route["path"] not in listed:
+                out.append(SCFinding("FAIL", "sitemap-missing-route", "/sitemap.xml", 0,
+                                     f"{route['path']} is live and absent from the served "
+                                     f"sitemap"))
+        for extra in sorted(listed - manifest_paths):
+            if extra.startswith("/_next") or extra in ("/robots.txt", "/sitemap.xml"):
+                continue
+            if _sc_page_file(site, extra) is not None:
+                continue
+            out.append(SCFinding("WARN", "sitemap-unknown", "/sitemap.xml", 0,
+                                 f"{extra} is served in the sitemap and is not a route the "
+                                 f"manifest names"))
+
+    if "llms.txt" in responses and not stealth:
+        _sc_scan_phrases(_sc_visible_text(responses["llms.txt"].text), "/llms.txt", out)
 
 
 

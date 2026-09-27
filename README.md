@@ -302,9 +302,12 @@ exceptions:
   template's way and every *new* memory file is ignored, while the files already tracked keep working
   and `memory-check` keeps passing, so nothing announces it except a `git status` that has gone quiet.
 
-  One thing to watch after that. A clone that still has a live bank at `memory-bank/` keeps it, since
-  tracked beats the ignore rule, and should retire it under the memory contract rather than let a
-  merge decide.
+  One thing to do before that merge rather than after. A clone that still has a live bank at
+  `memory-bank/` does not keep it, whatever the ignore rule says: ignoring governs untracked files and
+  this is a merge deleting tracked ones. Measured on a clone reset to before the untracking, with one
+  bank file edited and committed locally, the merge deleted the other five without asking and raised a
+  modify/delete only on the edited one. So retire a live bank first, `git mv memory-bank
+  memory-archive` and commit, which is also the state the two conflicts above were measured in.
 
   A clone's `memory/` is never in this picture: the template commits none and nothing in it is ever
   cherry-picked back.

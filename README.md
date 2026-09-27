@@ -289,9 +289,10 @@ exceptions:
   --name-only HEAD upstream/main`, which reports the merge without touching the working tree. The
   clone's rename to `memory-archive/` wins and `memory-bank/` does not come back.
 
-  The one merge that does conflict is the untracking commit itself. Simulated against this clone, git
-  pairs the upstream deletion with the local rename and raises a rename/delete on one path. The
-  resolution keeps the local version, and nothing reappears at the old path:
+  The one merge that does conflict is the untracking commit itself. Simulated before writing this,
+  git pairs the upstream deletion with the local rename and raises a rename/delete on one or more
+  paths, depending on how much of the clone's bank still matches the template's. The resolution keeps
+  the local version either way, and nothing reappears at the old path:
   ```bash
   git add memory-archive && git merge --continue
   ```
@@ -402,7 +403,7 @@ historical trace.
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
-| Project memory, shared by all three clients | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
+| Project memory (instance-only; Claude Code and Cline read it today, Codex once the always-on rules are folded into `AGENTS.md`) | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
 
 ## Control panel
 

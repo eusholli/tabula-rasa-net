@@ -43,8 +43,6 @@ web fetch tool) and record only name, current, latest, drift yes/no.
   still answer, so a `geo-audit` run looks partial rather than broken.
 - **doc-page:** fetch the recorded `url` with a web fetch tool, extract the block named in
   the entry's `check` field, and diff it against the upstream section of `local_copy`.
-  Anything under a "Local additions" heading in the local copy is ours and excluded from
-  the diff.
 
 A network failure marks the row "unreachable" and the run continues — a failed check is
 not drift.

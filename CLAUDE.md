@@ -30,17 +30,24 @@ only that app, and paying their context cost in every session buys nothing.
 | `.claude/skills/` | symlinks into `.cline/skills/`, so Claude Code sees the same skill files |
 | `.agents/skills/` | the same symlinks again, for agents.md clients |
 | `model-selection.md` | which model and effort level each skill wants |
-| `memory/` | project memory, one fact per file behind `MEMORY.md`, read by all three clients; contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check`. The retired Cline memory bank is frozen in `memory-archive/` and is not read |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
 | `control-panel/` | status dashboard over the artifacts, plus the console's agent process; rules in `.clinerules/04-control-panel.md` |
 | `.env.example` | every key and environment variable the engine reads, with what each one degrades to |
 
 Add a skill by creating it under `.cline/skills/` and symlinking it into both registries.
 
-One path the table deliberately omits: `website/`, the company's public marketing site. It
-exists in a company clone and not in the template, so it is not a row the standing check can
-resolve. It is the master over every specification that describes it, and the rule that says
-so is `.clinerules/02-website.md`.
+Two paths the table deliberately omits, both because they exist in a company clone and not in
+the template, so neither is a row the standing check can resolve.
+
+`website/` is the company's public marketing site. It is the master over every specification that
+describes it, and the rule that says so is `.clinerules/02-website.md`.
+
+`memory/` is project memory: one fact per file behind `MEMORY.md`, which is read at the start of
+every session per the loading rule in `.clinerules/05-custom-instructions.md`. The contract for
+writing one is `.cline/shared/references/memory-contract.md` and `gtm.py memory-check` gates it.
+Claude Code and Cline both reach the loading rule; Codex reads only this file, which names the rule
+file without loading it, so Codex sees no instruction to read memory until the always-on rules are
+folded in here. The retired Cline memory bank is frozen in `memory-archive/`, unread.
 
 ## Maintaining this file
 

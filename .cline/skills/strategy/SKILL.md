@@ -358,7 +358,7 @@ shaving prose to hide it. Decide aloud which record is demoted instead.
 `--links` is deliberately not run here. Link liveness is checked on the spec's own verify run, since
 the shared ledger lives there.
 
-Two gotchas that apply directly (`.clinerules/01-project.md`): keep every number and its tag on the
+Two gotchas that apply directly (`AGENTS.md`): keep every number and its tag on the
 **same physical line**, because the untagged-statistic check is per line rather than per sentence,
 and avoid bare `---` rules in section bodies because they fragment which heading a failure is
 attributed to.

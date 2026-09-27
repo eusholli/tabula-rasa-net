@@ -43,7 +43,7 @@ cline                                                # default: Sonnet 5, medium
 
 This repo is engineered so a mid-tier model succeeds:
 
-1. **Bulk I/O never reaches the model.** `gtm.py` fetches, caches and prints bounded digests; the first harvest put ~61.7K raw tokens on disk and ~2.6K into context, a 23.7x reduction [Inferred] (.clinerules/01-project.md). Context overload is how mid-tier models fail, and the architecture removes it.
+1. **Bulk I/O never reaches the model.** `gtm.py` fetches, caches and prints bounded digests; the first harvest put ~61.7K raw tokens on disk and ~2.6K into context, a 23.7x reduction [Inferred] (AGENTS.md). Context overload is how mid-tier models fail, and the architecture removes it.
 2. **`verify` is an objective gate.** The failure modes that separate good from great models on
    this work (dangling citations, untagged statistics, slop vocabulary) are exactly what
    `gtm.py verify` catches mechanically. A weak draft becomes a fixable verify failure, not
@@ -139,7 +139,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 ## Cost levers bigger than model choice
 
 1. **Honor the architecture.** The most expensive habit available is pasting cache pages or full
-   JSON reports into context instead of reading digests. The measured 23.7x reduction from the first harvest dwarfs any per-token price difference between these models [Inferred] (.clinerules/01-project.md).
+   JSON reports into context instead of reading digests. The measured 23.7x reduction from the first harvest dwarfs any per-token price difference between these models [Inferred] (AGENTS.md).
 2. **Use the prompt cache.** Spec-debate sessions re-read the same long documents; Anthropic cache reads bill at 10% of the input price, and Kimi and Qwen publish similar discounts [S1][S5][S8]. One long session beats five fresh ones for `company-spec` work.
 3. **Watch `geo-audit`'s external spend.** Its provider web-search calls carry their own tool fees: OpenAI web search is $10 per 1k calls plus content tokens, and Gemini grounding is $14 per 1k queries after the free allowance [S4][S12]. On a full persona/stage/region matrix those fees can exceed the Cline session's own token cost. The matrix size is the knob.
 

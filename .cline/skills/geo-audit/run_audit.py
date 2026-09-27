@@ -26,7 +26,7 @@ Plausible AI channel covers Copilot referrals passively.
 
 Bulk I/O (provider calls, Plausible pulls, raw JSON payloads) stays inside this script,
 per the project rules' "bulk I/O never in the model's context" invariant
-(.clinerules/01-project.md). Full raw responses go to a gitignored sidecar
+(AGENTS.md). Full raw responses go to a gitignored sidecar
 (<output dir>/raw/<run>.json) for later belief reading at zero re-call cost; only a
 bounded digest prints to stdout.
 

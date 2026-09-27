@@ -28,7 +28,7 @@ if hard resource or crash isolation between companies becomes a real requirement
 ## Layout for multiple companies
 
 One checkout per company under `/srv/<company-slug>/`, following the clone-per-company model in
-`.clinerules/01-project.md`:
+`AGENTS.md`:
 
 ```bash
 cd /srv
@@ -208,7 +208,7 @@ all, drop `EnvironmentFile` and set `COMPANY_SLUG` and `AGENT_PORT` directly in 
 
 A second scheduled job in a repo whose rule is that skills are invoked by a person is deliberate,
 and it qualifies on the same grounds `wiki-scan` does: deterministic, zero API calls, zero model
-calls, no judgment. See `.clinerules/01-project.md`.
+calls, no judgment. See `AGENTS.md`.
 
 ## Git credentials for the collector
 

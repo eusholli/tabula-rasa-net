@@ -322,7 +322,7 @@ because a document did not use a term. A company with no `voice.lexicon` marked
 ## The four that get skipped
 
 These are not prose rules, they are document rules, and an eager writer skips all four because
-each one costs something to write. `.clinerules/01-project.md` points here for them.
+each one costs something to write. `AGENTS.md` points here for them.
 
 - **Concede.** Name where each competitor is genuinely better. A battlecard or comparison page
   that wins on every axis gets the rep — or the reader — laughed out of the room.

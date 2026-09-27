@@ -246,7 +246,7 @@ The `## References` table takes the ledger's column shape, with integer ids:
 | 1 | Publisher, "Title of the piece" | https://example.com/path | 2026-09-02 |
 ```
 
-Two gotchas apply (`.clinerules/01-project.md`): keep every number and its reference marker on the
+Two gotchas apply (`AGENTS.md`): keep every number and its reference marker on the
 same physical line, and use no bare `---` rules in the body (frontmatter is fine). Tables are exempt
 from the tagging check, so the claims-and-proof table keeps its numbers untagged.
 

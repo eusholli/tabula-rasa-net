@@ -53,7 +53,7 @@ sending, not part of the report. It carries no word cap and no narrative.
 
 ## The style carve-out
 
-`.clinerules/03-writing.md` rule 8 bans bolded-lead bullet walls and "Key takeaways" sections.
+`AGENTS.md` rule 8 bans bolded-lead bullet walls and "Key takeaways" sections.
 **This skill is the one exception**, and only for the signpost lead-ins the format above names
 (`Why it matters:`, `What changed since <date>:`, `What shipped:`, `What we still don't know:`,
 `What's next:`, `Bottom line:`). They are the format's navigation, and stripping them leaves a

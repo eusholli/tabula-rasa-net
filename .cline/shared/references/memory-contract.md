@@ -7,9 +7,8 @@ enforces everything here and exits non-zero, so this file states the rule and th
 Memory lives in `memory/` at the repo root, one fact per file, with `MEMORY.md` as the index. All
 three clients can read the same directory and two of them do today. Claude Code writes
 there when `.claude/settings.local.json` sets `autoMemoryDirectory` to its absolute path, and reads the
-loading rule through `CLAUDE.md`'s import of `.clinerules/05-custom-instructions.md`; Cline reads that
-same file natively. Codex reads only `AGENTS.md`, which names `memory/` in its map without carrying the
-rule, so Codex is waiting on the always-on rules being folded into that file.
+loading rule from `AGENTS.md` through `CLAUDE.md`'s import of it. Cline and Codex read `AGENTS.md`
+directly, so all three get the same rule from the same file.
 
 ## What this replaced, and why
 

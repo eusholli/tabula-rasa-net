@@ -251,7 +251,7 @@ Three rules of thumb, argued in full in that file:
   and stay identical to each other. A commit that changes a rule or a skill and leaves the map
   stale is incomplete: an agent that can't find a directory doesn't read it. Both are tracked in
   the template, ignored by nothing, and reach every clone through the merge below. The rule and
-  its two check commands are in `.clinerules/01-project.md`, "Keeping the entry points in step".
+  the standing map check is in `AGENTS.md`, "Maintaining this file".
 - **Instance ignore-rule improvements:** edit `.gitignore.company` (that's the file that flows
   back to the template and out to the other clones), then `cp .gitignore.company .gitignore` to
   apply it locally.
@@ -396,8 +396,8 @@ historical trace.
 
 | What | Where |
 |---|---|
-| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + the memory admission test) |
-| Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native). Both files are pointers only, both are tracked, and both get updated in the same commit as any change to the shape of the rules or skills |
+| Agent rules (architecture, evidence rules, prose rules, memory, gotchas) | `AGENTS.md` (the one always-on file), plus two scoped and loaded on demand: `.clinerules/02-website.md` (website work) and `.clinerules/04-control-panel.md` (control panel work) |
+| How each client reaches them | `AGENTS.md` directly (Cline, Codex) or through `CLAUDE.md`'s single `@AGENTS.md` import (Claude Code). One file, tracked, updated in the same commit as any change to the shape of the rules or skills |
 | The fourteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |

@@ -1,7 +1,7 @@
 # `verify` rules — the mechanics behind the gate
 
 `gtm.py verify` is a hard gate, not a lint: it exits non-zero and must not be routed around.
-`.clinerules/01-project.md` states the doctrine (prompting a model to "be rigorous" does not
+`AGENTS.md` states the doctrine (prompting a model to "be rigorous" does not
 produce rigour; a failing check does) and the category list at a glance. This file is the
 mechanics behind each category — load it when a session needs to know exactly what will fail
 a document, not just that `verify` runs.

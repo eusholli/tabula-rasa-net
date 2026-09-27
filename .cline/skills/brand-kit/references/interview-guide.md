@@ -105,7 +105,7 @@ precedence rule exists to stop.
 4. Three or four messaging pillars, each with the page it links to.
 5. Voice: five things this company does say, five it does not. Pull the "does not" list from real
    competitor copy in the harvest cache, so the bans are concrete rather than abstract. The prose
-   rules in `.clinerules/03-writing.md` apply on top and are not up for discussion.
+   rules in `AGENTS.md` apply on top and are not up for discussion.
 6. Lexicon, feeding `brand-contract.md` §2.3. Item 5 captures *moves*; this captures *strings*, and the two
    are not the same thing. Pre-fill the owned terms from `strategy.md`'s Messaging section "Terms we
    own" before asking anything: those are decided, and re-litigating them here is how a company ends

@@ -189,7 +189,7 @@ Also load `research/<slug>/brand-kit/brand-kit.json` `voice.lexicon` if it exist
 This is the most client-facing prose the engine produces, and it is the one place where a term the
 company retired months ago survives, because a status report is written fast and read by the person
 whose opinion of the category the company is trying to change. `voice.descriptors` do not apply here
-(Smart Brevity is the register, by the carve-out in `.clinerules/03-writing.md`), but the lexicon
+(Smart Brevity is the register, by the carve-out in `AGENTS.md`), but the lexicon
 does: the words are the same words whatever the format, and `verify` gates them in Phase 4.
 
 Debate it with the user: what to cut, what to lead on, what is too blunt or not blunt enough. If

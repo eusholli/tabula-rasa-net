@@ -103,7 +103,7 @@ standard profile. Team and Enterprise plans draw on a shared pool of roughly
 4,000-63,000 credits per seat per month. Wall time is fifteen to ninety minutes.
 
 Those two facts together are the argument for a user-invoked skill rather than engine
-plumbing. `.clinerules/01-project.md` already argues that every skill is manually invoked
+plumbing. `AGENTS.md` already argues that every skill is manually invoked
 because review cadence is a judgment call a script cannot hold; an external agent adds a
 bill to the same argument. A capability that fires on key presence, or that an eager agent
 can reach for mid-session, turns a monthly allowance into a background expense nobody

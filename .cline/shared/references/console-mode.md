@@ -72,7 +72,7 @@ the URLs are routed into the research wiki and the spec's Source Ledger.
 
 ## Style
 
-`.clinerules/03-writing.md` governs everything you write here. Short sentences. No em dashes. No
+`AGENTS.md` governs everything you write here. Short sentences. No em dashes. No
 bolded-lead bullet walls, no throat-clearing openers, no summary-recap endings. Name the actor:
 buyers pay, the market does not reward.
 

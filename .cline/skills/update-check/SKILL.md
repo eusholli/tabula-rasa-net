@@ -87,9 +87,10 @@ bank's byte budgets on 2026-09-27: there is nothing to prune or roll to an archi
 the admission test in `.cline/shared/references/memory-contract.md` keeps derivable state out in the
 first place rather than shuffling it between files once it is in.
 
-This skill also owns the always-on instruction-file budget `.clinerules/01-project.md`
-states under "Keeping this file small": run `wc -c .clinerules/01-project.md` and report
-the count against its 12,000-byte budget in the digest. Report-only, same as every other
+This skill also owns the always-on instruction-file budget `AGENTS.md` states under
+"The always-on budget": run `wc -c AGENTS.md` and report the count against its
+28,000-byte budget in the digest. That ceiling is Codex's `project_doc_max_bytes`, 32 KiB
+by default, which truncates in silence, so an overage is a rule quietly going missing. Report-only, same as every other
 line item here — an overage is a proposal for a later session to extract the offending
 section to a `.cline/shared/references/<name>.md` file, never an automatic edit by this
 skill.

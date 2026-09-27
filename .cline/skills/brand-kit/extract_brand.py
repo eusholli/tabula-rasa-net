@@ -8,7 +8,7 @@ extracts a brand color palette (declared CSS + sampled from the logo image) and 
 writes brand-kit.json + downloaded assets to disk.
 
 Bulk I/O (HTML/CSS fetches, image bytes, pixel sampling) stays entirely inside this script, per
-the project rules' "bulk I/O never in the model's context" invariant (.clinerules/01-project.md) —
+the project rules' "bulk I/O never in the model's context" invariant (AGENTS.md) —
 only a bounded digest is printed to
 stdout. Self-contained, no import of gtm.py (matches geo-audit/run_audit.py's own convention of
 never cross-importing the shared engine) — its domain (image/CSS parsing) is orthogonal to gtm.py's

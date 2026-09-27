@@ -65,7 +65,7 @@ clones are managed, including how engine improvements flow in both directions.
 | Path | Template mode (this repo) | Instance mode (company clone) |
 |---|---|---|
 | `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
-| `memory-bank/` | ignored | **tracked** — project memory, per-company state. New clones bootstrap an empty bank; existing clones keep theirs (tracked beats the template ignore) |
+| `memory/`, `memory-archive/` | never committed here — memory does not travel | **tracked** — the clone's own memory, one fact per file, per `.cline/shared/references/memory-contract.md`; `memory-archive/` is the frozen Cline memory bank if the clone had one |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
 | `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
@@ -76,9 +76,10 @@ clones are managed, including how engine improvements flow in both directions.
 | `.env` | ignored | ignored — never commit keys, in either mode |
 
 Because the template never tracks company paths, upstream history never touches them — which is
-why merging template improvements into a clone is almost always conflict-free. The only two files
-that diverge by design are `.gitignore` (every clone rewrites it once) and `memory-bank/` (both
-sides keep it current). Both conflicts are expected; resolutions are below.
+why merging template improvements into a clone is almost always conflict-free. One file diverges by
+design: `.gitignore`, which every clone rewrites once. Memory used to be the second and no longer is:
+memory does not travel, so nothing in a clone's `memory/` is ever cherry-picked back. One loose end
+remains on the template side, and the resolution is below with the rest.
 
 ## One-time: put the template on a remote
 
@@ -125,6 +126,18 @@ Notes:
   with another `cp`.
 - The first `uv run` auto-installs `gtm.py`'s dependencies (PEP 723 inline metadata; needs uv and
   Python 3.12+). No venv, no `pip install`.
+- **Point Claude Code's memory at the clone**, per machine, in `.claude/settings.local.json`, which
+  is untracked by design:
+  ```json
+  { "autoMemoryDirectory": "/absolute/path/to/<company-slug>/memory", "autoDreamEnabled": false }
+  ```
+  The path is absolute because Claude Code normalises a relative one without joining a base
+  directory, so `./memory` would follow whatever directory the session was launched from. It cannot
+  be committed either way: the key is ignored in a checked-in `.claude/settings.json` for security.
+  `autoDreamEnabled: false` keeps background memory consolidation off, so nothing rewrites gated,
+  git-tracked files at a moment nobody chose. Cline and Codex read `memory/` without any of this;
+  only Claude Code's writes need the pointer. `uv run .cline/shared/scripts/gtm.py memory-check`
+  warns when the setting is missing and fails when it points somewhere else.
 
 ### Verify the agent browser (every client)
 
@@ -261,15 +274,35 @@ exceptions:
   ```
   Template changes to *instance-mode* ignore rules arrive via `.gitignore.company` instead, which
   merges cleanly — apply them with `cp .gitignore.company .gitignore` and commit.
-- **`memory-bank/`** — per-company state, ignored by the template's `.gitignore`. Existing
-  clones keep their tracked bank (a tracked file beats the ignore rule), so an upstream merge
-  never touches it. New clones start with no bank and bootstrap one per
-  `.clinerules/05-custom-instructions.md`. If a pre-2026-09-08 clone (whose bank is still
-  tracked and shared with the template) conflicts, keep the instance version and skim the
-  template's side for anything worth porting by hand:
+- **`memory-bank/`** — the retired Cline memory bank, and a loose end rather than a recurring
+  conflict. The template's `.gitignore` names it, but six files under it were committed before that
+  rule existed and tracked beats ignored, so the template still ships a bank last touched on
+  31 August 2026. It is stale by definition: it describes the engine as it stood before the clones
+  that read it. Untrack it on the template side once, which fixes it for every clone at the same time:
   ```bash
-  git checkout --ours memory-bank && git add memory-bank && git merge --continue
+  # in the template working copy, on main
+  git rm -r --cached memory-bank/ && rm -rf memory-bank/
+  printf 'memory/\nmemory-archive/\n' >> .gitignore   # beside the existing memory-bank/ rule
+  git commit -am "Untrack the stale template memory bank"
   ```
+  Until that lands, a clone merges upstream cleanly: measured with `git merge-tree --write-tree
+  --name-only HEAD upstream/main`, which reports the merge without touching the working tree. The
+  clone's rename to `memory-archive/` wins and `memory-bank/` does not come back.
+
+  The one merge that does conflict is the untracking commit itself. Simulated against this clone, git
+  pairs the upstream deletion with the local rename and raises a rename/delete on one path. The
+  resolution keeps the local version, and nothing reappears at the old path:
+  ```bash
+  git add memory-archive && git merge --continue
+  ```
+  Two things to watch after that. A clone that still has a live bank at `memory-bank/` keeps it, since
+  tracked beats the ignore rule, and should retire it under the memory contract rather than let the
+  merge decide. And while the template still tracks the bank, an upstream commit that *edits* one of
+  those files follows the clone's rename and writes template content into `memory-archive/`, which is
+  the second reason to untrack it rather than leave it sitting there.
+
+  A clone's `memory/` is never in this picture: the template commits none and nothing in it is ever
+  cherry-picked back.
 
 A conflict in any *company* path (`company_specification.md`, `research/`, `website/`) means
 company data has leaked into template history — stop and investigate (see Guardrails) before
@@ -334,16 +367,18 @@ historical trace.
 
 ## Optional hardening
 
-- **Auto-resolve the two recurring merge conflicts in a clone** (one-time, per instance):
+- **Auto-resolve the recurring `.gitignore` merge conflict in a clone** (one-time, per instance):
 
   ```bash
-  printf '.gitignore merge=ours\nmemory-bank/** merge=ours\n' >> .gitattributes
+  printf '.gitignore merge=ours\n' >> .gitattributes
   git config merge.ours.driver true
-  git add .gitattributes && git commit -m "Auto-resolve instance-mode merge conflicts"
+  git add .gitattributes && git commit -m "Auto-resolve the instance-mode .gitignore conflict"
   ```
 
-  Upstream merges then never conflict on `.gitignore` or the memory bank — the instance's version
-  always wins — and ignore-rule updates still arrive cleanly via `.gitignore.company`.
+  Upstream merges then never conflict on `.gitignore` — the instance's version always wins — and
+  ignore-rule updates still arrive cleanly via `.gitignore.company`. Memory needs no entry here once the
+  template's own bank is untracked, per the loose end above. Until then, resolve that one merge by
+  hand rather than letting a merge driver decide it.
 
 - **Pre-commit hook in each template working copy** (hooks are not cloned, so per machine) —
   `.git/hooks/pre-commit`:
@@ -360,14 +395,14 @@ historical trace.
 
 | What | Where |
 |---|---|
-| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + memory-bank workflow, tracks Cline's docs snippet) |
+| Agent rules (architecture, evidence rules, gotchas) | `.clinerules/01-project.md` (always-on), `.clinerules/02-website.md` (website work), `.clinerules/03-writing.md` (prose rules), `.clinerules/04-control-panel.md` (control panel work), `.clinerules/05-custom-instructions.md` (chat concision + the memory admission test) |
 | Per-client entry points into those rules | `CLAUDE.md` (Claude Code, `@`-imports), `AGENTS.md` (agents.md convention, no import expansion so it names the five files to read), `.clinerules/` itself (Cline, native). Both files are pointers only, both are tracked, and both get updated in the same commit as any change to the shape of the rules or skills |
 | The fourteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
-| Cline's continuity docs | `memory-bank/` |
+| Project memory, shared by all three clients | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
 
 ## Control panel
 

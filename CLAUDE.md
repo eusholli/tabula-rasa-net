@@ -25,12 +25,12 @@ only that app, and paying their context cost in every session buys nothing.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the fourteen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-one subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-two subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.claude/skills/` | symlinks into `.cline/skills/`, so Claude Code sees the same skill files |
 | `.agents/skills/` | the same symlinks again, for agents.md clients |
 | `model-selection.md` | which model and effort level each skill wants |
-| `memory-bank/` | project memory, per `.clinerules/05-custom-instructions.md` |
+| `memory/` | project memory, one fact per file behind `MEMORY.md`, read by all three clients; contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check`. The retired Cline memory bank is frozen in `memory-archive/` and is not read |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
 | `control-panel/` | status dashboard over the artifacts, plus the console's agent process; rules in `.clinerules/04-control-panel.md` |
 | `.env.example` | every key and environment variable the engine reads, with what each one degrades to |

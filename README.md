@@ -48,12 +48,13 @@ The skills are client-agnostic. `.cline/skills/` is the single source of truth; 
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
 any client that follows the `.agents/skills/` convention all read the same files. Both symlink
 registries are tracked (force-added past the `.gitignore` rule that keeps tool-generated
-scaffolding out), so a clone gets them from `upstream` like the rest of the engine. The three
-entry points match too: `.clinerules/` for Cline, `CLAUDE.md` for Claude Code, `AGENTS.md` for
-agents.md-convention tools, all pointing at the same `.clinerules/*.md`. Each `SKILL.md`
-carries `compatibility:` and `metadata:` frontmatter; bulky checklists live in a skill's
-`references/` directory, loaded on demand; tool references name the client's equivalent (Cline:
-`fetch_web_content`; Claude Code: `WebFetch`).
+scaffolding out), so a clone gets them from `upstream` like the rest of the engine. The rules match
+too, because every client now reads one file: `AGENTS.md`, directly for Cline and Codex, through
+`CLAUDE.md`'s single `@AGENTS.md` import for Claude Code. Two scoped rule files stay in
+`.clinerules/` and load on demand, `02-website.md` for website work and `04-control-panel.md` for
+the control panel. Each `SKILL.md` carries `compatibility:` and `metadata:` frontmatter; bulky
+checklists live in a skill's `references/` directory, loaded on demand; tool references name the
+client's equivalent (Cline: `fetch_web_content`; Claude Code: `WebFetch`).
 
 **This repo is the generic template.** It is cloned once per managed company; each clone becomes
 that company's own repo. Company data never enters this template's history — the `.gitignore`
@@ -245,13 +246,14 @@ Three rules of thumb, argued in full in that file:
   `AGENTS.md`, `README.md`, `.env.example`, `.gitignore.company`): make them their **own atomic
   commits**, never mixed with company data in the same commit. These commits are the candidates to
   send back upstream — a mixed commit can't be cherry-picked without dragging company data with it.
-- **Entry points travel with the change.** `CLAUDE.md` and `AGENTS.md` hold no rules, only a map
-  of where the rules and skills live. Whenever a change to the instructions or the skills moves,
-  renames, adds or removes something that map names, both files are updated **in the same commit**
-  and stay identical to each other. A commit that changes a rule or a skill and leaves the map
-  stale is incomplete: an agent that can't find a directory doesn't read it. Both are tracked in
-  the template, ignored by nothing, and reach every clone through the merge below. The rule and
-  the standing map check is in `AGENTS.md`, "Maintaining this file".
+- **The map travels with the change.** `AGENTS.md` holds the rules and the map of where the skills
+  and the two scoped rule files live. `CLAUDE.md` is a single `@AGENTS.md` import and holds nothing,
+  so there is no second copy to keep in step. Whenever a change to the instructions or the skills
+  moves, renames, adds or removes something that map names, `AGENTS.md` is updated **in the same
+  commit**. A commit that changes a rule or a skill and leaves the map stale is incomplete: an agent
+  that can't find a directory doesn't read it. Both files are tracked in the template, ignored by
+  nothing, and reach every clone through the merge below. The rule, the standing map check and the
+  always-on byte budget are in `AGENTS.md`, "Maintaining this file".
 - **Instance ignore-rule improvements:** edit `.gitignore.company` (that's the file that flows
   back to the template and out to the other clones), then `cp .gitignore.company .gitignore` to
   apply it locally.

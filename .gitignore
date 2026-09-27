@@ -38,3 +38,5 @@ control-panel/.env.*.local
 # deliberate. Do not "clean this up" by untracking them — a clone would then see no skills at all.
 .agents/
 .claude/
+memory/
+memory-archive/

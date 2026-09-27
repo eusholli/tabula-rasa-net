@@ -205,9 +205,7 @@ Then read, in this order (all cheap):
    the verdict section only, never the whole report.
 5. What is in flight right now: `uv run .cline/shared/scripts/gtm.py changes` (the bounded
    digest of uncommitted work, meaning started-but-uncommitted effort) and a recent `git log
-   --oneline` for what landed lately. Do not read `memory-bank/` here: it is engine memory
-   under the loading-scope rule in `.clinerules/05-custom-instructions.md`, not company
-   state, and this skill reads company state only.
+   --oneline` for what landed lately.
 6. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`, the newest
    `research/<slug>/website/<date>-site-audit.md` if one exists, dated content (`research/content/<date>/` with the

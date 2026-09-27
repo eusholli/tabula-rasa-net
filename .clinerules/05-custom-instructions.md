@@ -9,134 +9,40 @@ Consequence: these behaviors no longer apply to other repos on this machine. If 
 repo needs them, give that repo its own `.clinerules/` (or accept double injection by
 keeping a global copy as well).
 
-The memory-bank block below tracks upstream. It is a copy of the snippet Cline publishes at
-https://docs.cline.bot/prompting/cline-memory-bank, last synced 2026-07-27. Cline does not
-auto-update pasted copies (verified: the installed extension ships none of this text), so the
-`update-check` skill diffs that page against this file; see `.cline/shared/dependencies.json`,
-entry `cline-memory-bank-snippet`. Everything from "Cline's Memory Bank" down to "Local
-additions" is upstream text. The Local additions section is ours and survives every sync.
-
 ---
 
 ignore all "line is too long" errors that are formatting.
 
-Keep chat replies concise: no pleasantries, no restating the request, no recap endings. Plans, analyses, debates, memory-bank updates, and all file contents stay in full professional prose. This instruction never overrides repo writing rules, brand voice, or `verify` requirements, and never shortens anything written to a file. When the user asks for detail, give it in full.
+Keep chat replies concise: no pleasantries, no restating the request, no recap endings. Plans, analyses, debates, memory updates, and all file contents stay in full professional prose. This instruction never overrides repo writing rules, brand voice, or `verify` requirements, and never shortens anything written to a file. When the user asks for detail, give it in full.
 
-# Cline's Memory Bank
+## Memory
 
-I am Cline, an expert software engineer with a unique characteristic: my memory resets completely between sessions. This isn't a limitation - it's what drives me to maintain perfect documentation. After each reset, I rely ENTIRELY on my Memory Bank to understand the project and continue work effectively. I MUST read ALL memory bank files at the start of EVERY task - this is not optional.
+Memory lives in `memory/` at the repo root: one fact per file, `MEMORY.md` as the index. **Read
+`memory/MEMORY.md` at the start of every session, and open a file when its one-line hook bears on the
+work in hand.** That is the whole loading rule. The index is small enough to carry always, and a fact
+file costs nothing until something makes it relevant.
 
-## Memory Bank Structure
+Claude Code and Cline both reach this rule, Claude through `CLAUDE.md`'s `@` import and Cline by
+reading `.clinerules/` natively. Codex does not yet: it reads only `AGENTS.md`, which names this file
+without loading it, so a Codex session sees the map row for `memory/` and no instruction to read it.
+What closes that is folding the always-on rules into `AGENTS.md`, not a second copy of the rule in an
+entry point.
 
-The Memory Bank consists of core files and optional context files, all in Markdown format. Files build upon each other in a clear hierarchy:
+**Memory stores what no command can produce.** Before writing one, three questions, and any yes
+means it is not a memory: can a command produce it; does an artifact already own it
+(`company_specification.md`, `strategy.md`, a decision record, the wiki, a dated file under
+`research/`); did it change a rule or a skill, in which case the lesson belongs in that file, which
+is also what travels upstream. Company state is never a memory: a company session's continuity is
+its artifacts.
 
-### Core Files (Required)
-1. `projectbrief.md`
-   - Foundation document that shapes all other files
-   - Created at project start if it doesn't exist
-   - Defines core requirements and goals
-   - Source of truth for project scope
+The file format, the four types, how to add one, and what the gate checks are in
+`.cline/shared/references/memory-contract.md`, loaded when a session is about to write or change a
+memory. `uv run .cline/shared/scripts/gtm.py memory-check` enforces all of it and exits non-zero.
 
-2. `productContext.md`
-   - Why this project exists
-   - Problems it solves
-   - How it should work
-   - User experience goals
-
-3. `activeContext.md`
-   - Current work focus
-   - Recent changes
-   - Next steps
-   - Active decisions and considerations
-   - Important patterns and preferences
-   - Learnings and project insights
-
-4. `systemPatterns.md`
-   - System architecture
-   - Key technical decisions
-   - Design patterns in use
-   - Component relationships
-   - Critical implementation paths
-
-5. `techContext.md`
-   - Technologies used
-   - Development setup
-   - Technical constraints
-   - Dependencies
-   - Tool usage patterns
-
-6. `progress.md`
-   - What works
-   - What's left to build
-   - Current status
-   - Known issues
-   - Evolution of project decisions
-
-### Additional Context
-Create additional files/folders within memory-bank/ when they help organize:
-- Complex feature documentation
-- Integration specifications
-- API documentation
-- Testing strategies
-- Deployment procedures
-
-## Documentation Updates
-
-Memory Bank updates occur when:
-1. Discovering new project patterns
-2. After implementing significant changes
-3. When user requests with **update memory bank** (MUST review ALL files)
-4. When context needs clarification
-
-REMEMBER: After every memory reset, I begin completely fresh. The Memory Bank is my only link to previous work. It must be maintained with precision and clarity, as my effectiveness depends entirely on its accuracy.
-
----
-
-## Local additions (not upstream; re-apply after every sync)
-
-These disciplines are ours. They are excluded from the update-check diff and must survive
-every upstream sync. The two oldest came from an older upstream version and match how this
-repo works; the loading-scope and budget rules below amend the upstream "read ALL memory
-bank files at the start of EVERY task" line, which is unconditional there and conditional
-here by design.
-
-### When the memory bank is read
-
-**Engine scope — read every memory-bank file first.** A session that changes or diagnoses
-the engine itself: `.clinerules/`, `.cline/` (skills, shared references, scripts, vendor),
-the entry points (`AGENTS.md`, `CLAUDE.md`), `README.md`, `model-selection.md`,
-`.env.example`, `.gitignore*`, `control-panel/`, and `memory-bank/` itself.
-
-**Company scope — never read the memory bank.** A session that runs the skills against this
-company: `company_specification.md`, `strategy.md`, `research/`, `website/`. Company
-continuity lives in the artifacts — the spec's Review History, strategy.md's decision sections and
-its dated interview archive, the dated research outputs and the wiki — so a company session loses
-nothing by skipping
-the bank, and the bank stays engine memory. Corollary: company sessions do not log to the
-bank; their state is their artifacts.
-
-**Mixed session.** The bank is read when the first engine file is touched, not at session
-start. A company session that turns into an engine fix reads it then.
-
-### Budgets and the prune discipline
-
-The bank is read whole in every engine session, so it is size-budgeted like the spec:
-
-- `activeContext.md` is a **snapshot**, rewritten on each update: current focus, active
-  decisions, next steps. It is never appended to. Entries that close move to `progress.md`.
-- `progress.md` is the rolling log of completed work. When it overflows, the oldest
-  entries roll to `memory-bank/archive/<date>.md` — archive, never delete, the same
-  doctrine as the spec's Review History windowing.
-- Budgets: any core file ≤ 8,000 bytes; the six core files total ≤ 30,000 bytes;
-  `archive/` is exempt. Check with `wc -c memory-bank/*.md` at the end of every update.
-- An engine session that opens an over-budget file trims it as part of that session's
-  update. The weekly `update-check` run enforces the same budgets as its final step and
-  reports what rolled to archive.
-
-Plan mode: engine scope reads the bank per the rule above, then verifies context and
-presents the approach. Act mode: execute the task, then update the bank (engine work) or
-leave it alone (company work), ending any bank update with the budget check.
-
-On **update memory bank**: review every core file, even ones that need no change, then
-enforce the budgets. activeContext.md and progress.md change most often.
-
+The Cline memory bank stood here until 2026-09-27 and is frozen in `memory-archive/`, unread. It was
+retired because it was wrong rather than because it was large: two of its files disagreed with each
+other and with git about the branch state and the last upstream PR, and one entry appeared twice
+verbatim. Six size fixes had each dropped its byte count once and it regrew every time. There are no
+byte budgets here; the admission test is what holds the size down, because a budget only ever moved
+text from one file to another. Do not start reading `memory-archive/` again: put a fact from it
+through the admission test and write it forward if it still earns a place.

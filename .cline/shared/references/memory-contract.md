@@ -1,0 +1,95 @@
+# The memory contract
+
+Loaded when a session is about to write, change or delete a memory. Not always-on: the format only
+matters at the moment something is being stored. `uv run .cline/shared/scripts/gtm.py memory-check`
+enforces everything here and exits non-zero, so this file states the rule and the gate holds it.
+
+Memory lives in `memory/` at the repo root, one fact per file, with `MEMORY.md` as the index. All
+three clients can read the same directory and two of them do today. Claude Code writes
+there when `.claude/settings.local.json` sets `autoMemoryDirectory` to its absolute path, and reads the
+loading rule through `CLAUDE.md`'s import of `.clinerules/05-custom-instructions.md`; Cline reads that
+same file natively. Codex reads only `AGENTS.md`, which names `memory/` in its map without carrying the
+rule, so Codex is waiting on the always-on rules being folded into that file.
+
+## What this replaced, and why
+
+The Cline memory bank stood here until 2026-09-27, frozen in `memory-archive/`. Six separate size
+fixes each dropped its byte count once and it regrew, so the diagnosis was wrong: the bank was not
+too large, it was incorrect, and nothing checked it. Two files disagreed with each other and with
+git about how far ahead the branch was and which upstream PR had landed, and one entry appeared twice
+verbatim. Most of what had rotted was derivable at zero cost from a command.
+
+That is the whole lesson: **memory stores what no command can produce.** Everything else is a second
+copy of something that moves, which is the mistake `site-read` already fixed for the website.
+
+## The admission test
+
+Three questions before writing a memory. Any yes means it is not a memory.
+
+1. **Can a command produce it?** Then it is not memory. Name the command instead. A commit count is
+   `git rev-list --count origin/main..main`; open PRs are `gh pr list`; a file size is `wc -c`; what
+   the site says is `gtm.py site-read`; what is uncommitted is `gtm.py changes`; a stale cross-
+   document pin is `gtm.py verify`.
+2. **Does an artifact already own it?** `company_specification.md`, `strategy.md`, a strategy
+   decision record, a battlecard, the wiki, a dated file under `research/`. Then it goes there, and
+   the artifact is the record.
+3. **Did it change a rule or a skill?** Then the lesson belongs in that file, which is also what
+   travels upstream to every other clone. A memory is per-machine and per-repo; a rule is the engine.
+
+If the answer to all three is no and the fact is non-obvious, it is a memory. Two of the three
+memories that existed when this contract was written failed question 3: the shape of a strategy
+session was already written into `.cline/skills/strategy/SKILL.md`, so keeping it in memory as well
+was the bank's duplication failure in miniature.
+
+Company state is never a memory. A company session's continuity lives in its artifacts, which is
+where the precedence order and the gates already reach.
+
+## The file format
+
+```markdown
+---
+name: <short-kebab-case-slug>          # must equal the filename without .md
+description: <one line, used to decide relevance during recall>
+metadata:
+  type: user | feedback | project | reference
+---
+
+<the fact; for feedback and project, follow with **Why:** and **How to apply:** lines>
+```
+
+`user` is who the user is: role, expertise, standing preferences. `feedback` is guidance on how to
+work, both corrections and confirmed approaches, and always carries the why. `project` is ongoing
+work, goals or constraints that the code and git history do not record, with relative dates converted
+to absolute. `reference` is a pointer to something external: a URL, a dashboard, a ticket.
+
+Link related memories with `[[name]]`, matching another file's `name:`. A link to a memory that does
+not exist yet is allowed and warns rather than fails: it marks something worth writing.
+
+## Adding one
+
+Write the file, then add exactly one line to `MEMORY.md`:
+
+```markdown
+- [Title](file-name.md) — the hook that tells a later session whether to open it
+```
+
+`MEMORY.md` holds one line per memory and never holds content: it is the index that loads at session
+start, and the files load on demand. Before adding, check whether a file already covers the fact and
+update that one instead of creating a near-duplicate. Delete a memory that turns out to be wrong.
+
+There are no byte budgets. One fact per file, an index that stays an index, and a test that keeps
+derivable state out are what hold the size down; a budget only ever moved text around.
+
+## What the gate checks
+
+FAIL: the effective memory directory is not this repo's `memory/` (resolved absolutely, because
+Claude Code normalises a relative value without joining a base directory, so it would follow the
+session's working directory); `autoMemoryDirectory` set in the checked-in `.claude/settings.json`,
+where Claude Code ignores it for security; an index line pointing at a missing file; a file with no
+index line; missing or malformed frontmatter; a `name:` that does not match the filename; an empty
+description; a `type` outside the four.
+
+WARN: a body carrying a commit SHA, a commit count, a byte size, a PR number or a version string,
+each reported with the command that answers it; a `[[link]]` with no matching file; no source setting
+`autoMemoryDirectory` at all, which is a warning rather than a failure because only Claude Code's
+writes go astray: every client still reads `memory/` where it stands.

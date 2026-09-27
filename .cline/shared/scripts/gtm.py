@@ -32,6 +32,8 @@ greps the cache when it genuinely needs a detail.
   wiki-index   regenerate index.md deterministically from page frontmatter
   wiki-find    lens-ranked search across every wiki page
   spec         print exact spec sections instead of the whole file
+  memory-check enforce the memory contract: one shared directory, an honest index, nothing
+               stored that a command already answers; exits 1
 """
 
 from __future__ import annotations
@@ -7880,6 +7882,317 @@ def cmd_render_refs(args, paths: Paths) -> None:
         print(f"note: {bare} ledger row(s) have no Short name, so their links use a trimmed title")
 
 
+# ---------------------------------------------------------------- memory-check (the memory contract)
+#
+# The memory bank this replaced went stale because nothing checked it. It carried a commit count, a
+# PR number and a set of byte sizes, every one of which a command answers for free, and every one of
+# them was wrong by the time anybody read it. Every other invariant in this repo is held by
+# something that exits non-zero, so the memory contract is held that way too.
+#
+# Three things get checked, in the order they can hurt:
+#
+#   1. Claude Code writes where the repo reads. The setting is per-machine, easy to omit, and its
+#      failure is silent: memories land in ~/.claude/projects/<cwd>/memory/, where Cline and Codex
+#      cannot see them and git does not track them.
+#   2. The index and the files agree. MEMORY.md is what loads at session start, so a fact whose
+#      index line is missing is a fact nothing will recall.
+#   3. No memory stores what a command produces. That is the rule the bank broke, so every pattern
+#      this catches is reported with the command that answers it instead.
+
+
+MC_DIRNAME = "memory"
+MC_INDEX = "MEMORY.md"
+MC_TYPES = {"user", "feedback", "project", "reference"}
+
+# The sources Claude Code resolves `autoMemoryDirectory` through, in its own order (2.1.283, `Lb()`):
+# the first that sets the key wins. `projectSettings` (.claude/settings.json) is deliberately absent
+# here because the binary ignores the key there for security. _mc_project_trap reports a value
+# sitting in that file instead, since it looks configured and is not.
+MC_SETTINGS_CHAIN: list[tuple[str, str]] = [
+    ("policySettings", "/Library/Application Support/ClaudeCode/managed-settings.json"),
+    ("localSettings", ".claude/settings.local.json"),
+    ("userSettings", "~/.claude/settings.json"),
+]
+
+# What a memory must never carry, because a command answers it and the answer moves. The command is
+# part of the message: a finding that only says "don't" is a finding that gets ignored. A SHA
+# pattern needs at least one digit, or ordinary hex-lettered words ("defaced") match it.
+MC_DERIVED: list[tuple[str, "re.Pattern[str]", str, str]] = [
+    ("commit-sha", re.compile(r"\b(?=[0-9a-f]{7,40}\b)[0-9a-f]*\d[0-9a-f]*\b"),
+     "a commit SHA", "git log / git show"),
+    ("commit-count", re.compile(r"\b\d+\s+commits?\s+(?:ahead|behind)\b", re.I),
+     "a commit count", "git rev-list --count origin/main..main"),
+    ("byte-count", re.compile(r"\b\d[\d,]*\s*(?:bytes|KB|MB)\b", re.I),
+     "a file size", "wc -c"),
+    ("pr-number", re.compile(r"\bPRs?\s*#\d+", re.I),
+     "a PR number", "gh pr list"),
+    ("version-pin", re.compile(r"\bv\d+\.\d+(?:\.\d+)?\b"),
+     "a version string", "the document's own frontmatter"),
+]
+
+
+@dataclasses.dataclass
+class MCFinding:
+    level: str          # FAIL | WARN
+    rule: str
+    file: str
+    line: int
+    message: str
+
+
+def _mc_rel(root: Path, p: Path) -> str:
+    try:
+        return str(p.relative_to(root))
+    except ValueError:
+        return str(p)
+
+
+def _mc_read_json(path: Path) -> "tuple[dict | None, str | None]":
+    """Parsed settings, or (None, reason). A missing file is not an error: most clones have none."""
+    if not path.is_file():
+        return None, None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return (data if isinstance(data, dict) else {}), None
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+
+
+def _mc_expand(raw: str) -> "tuple[Path | None, bool]":
+    """`autoMemoryDirectory` as Claude Code expands it (2.1.283, `hd(dir, true)`).
+
+    Only a `~/` prefix is expanded. Every other value is normalised and returned with no base
+    directory joined, so a relative value resolves against the process cwd at runtime. Returns
+    (path, was_absolute); a relative value comes back (None, False), which is a failure and not a
+    default, because the same setting would write to website/memory in a session started there.
+    """
+    s = raw.strip() if isinstance(raw, str) else ""
+    if not s:
+        return None, False
+    if s.startswith("~/") or s.startswith("~\\"):
+        return (Path.home() / s[2:]).resolve(), True
+    p = Path(s)
+    return (p.resolve(), True) if p.is_absolute() else (None, False)
+
+
+def _mc_project_trap(root: Path, findings: list[MCFinding]) -> None:
+    """A value in the checked-in .claude/settings.json reads as configured and is ignored.
+
+    Quoting the 2.1.283 schema: "Ignored if set in projectSettings (checked-in
+    .claude/settings.json) for security." The binary keeps its own list of files doing this
+    (`rer()`) in order to warn. So does this gate, because the alternative is a repo that looks
+    wired up and silently is not.
+    """
+    p = root / ".claude" / "settings.json"
+    data, err = _mc_read_json(p)
+    if err or not data:
+        return
+    if data.get("autoMemoryDirectory") is not None:
+        findings.append(MCFinding(
+            "FAIL", "setting-ignored-here", _mc_rel(root, p), 0,
+            "autoMemoryDirectory is set in the checked-in settings.json, where Claude Code "
+            "ignores it for security. Move it to .claude/settings.local.json, which is "
+            "per-machine and untracked."))
+
+
+def _mc_effective(root: Path, findings: list[MCFinding]) -> dict:
+    """Which directory Claude Code will actually write memories to.
+
+    Walks MC_SETTINGS_CHAIN in Claude Code's own order and takes the first source that sets the key,
+    reporting a relative value as a failure on the way. Returns {"source", "raw", "path"}, with
+    path None when nothing usable sets it.
+    """
+    for source, loc in MC_SETTINGS_CHAIN:
+        p = Path(loc).expanduser() if loc.startswith(("~", "/")) else root / loc
+        data, err = _mc_read_json(p)
+        if err:
+            findings.append(MCFinding(
+                "FAIL", "settings-unreadable", _mc_rel(root, p), 0,
+                f"{source} is not valid JSON ({err}), so Claude Code cannot read the memory "
+                f"directory out of it"))
+            continue
+        if not data:
+            continue
+        raw = data.get("autoMemoryDirectory")
+        if raw is None:
+            continue
+        path, absolute = _mc_expand(raw)
+        if not absolute:
+            findings.append(MCFinding(
+                "FAIL", "relative-path", _mc_rel(root, p), 0,
+                f"{source} sets autoMemoryDirectory to {raw!r}, which is relative. Claude Code "
+                f"normalises it without joining a base directory, so it resolves against whatever "
+                f"directory the session started in. Use an absolute path."))
+            return {"source": source, "raw": raw, "path": None}
+        return {"source": source, "raw": raw, "path": path}
+    return {"source": None, "raw": None, "path": None}
+
+
+def _mc_frontmatter(text: str) -> "tuple[dict | None, str]":
+    """(fields, "") or (None, reason). Unlike read_doc_frontmatter this reports a malformed
+    header, because for a memory file the header is the contract rather than a convenience."""
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return None, "no YAML frontmatter"
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except Exception as e:
+        return None, f"unparseable YAML ({type(e).__name__})"
+    if not isinstance(fm, dict):
+        return None, "frontmatter is not a mapping"
+    return fm, ""
+
+
+def _mc_check_files(mem: Path, root: Path, findings: list[MCFinding]) -> dict:
+    """The index against the files, and each file against the contract."""
+    index = mem / MC_INDEX
+    files = sorted(p for p in mem.glob("*.md") if p.name != MC_INDEX)
+    stems = {p.stem for p in files}
+
+    linked: dict[str, int] = {}
+    if not index.is_file():
+        findings.append(MCFinding(
+            "FAIL", "index-missing", _mc_rel(root, index), 0,
+            f"{MC_INDEX} is what loads at session start; without it nothing is recalled on demand"))
+    else:
+        for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
+            for m in re.finditer(r"\]\(([^)]+\.md)\)", line):
+                linked.setdefault(m.group(1), n)
+
+    for target, n in linked.items():
+        if not (mem / target).is_file():
+            findings.append(MCFinding(
+                "FAIL", "index-points-nowhere", _mc_rel(root, index), n,
+                f"the index links {target}, which does not exist. Delete the line or write the "
+                f"file."))
+
+    for p in files:
+        rel = _mc_rel(root, p)
+        if p.name not in linked:
+            findings.append(MCFinding(
+                "FAIL", "not-indexed", rel, 0,
+                f"no line in {MC_INDEX} points at this file, so it is never recalled. Add "
+                f"`- [Title]({p.name}) — hook`."))
+        text = p.read_text(encoding="utf-8")
+        fm, why = _mc_frontmatter(text)
+        if fm is None:
+            findings.append(MCFinding("FAIL", "bad-frontmatter", rel, 1,
+                                      f"{why}; a memory needs name, description and metadata.type"))
+            continue
+        name = fm.get("name")
+        if name != p.stem:
+            findings.append(MCFinding(
+                "FAIL", "name-mismatch", rel, 1,
+                f"name: {name!r} does not match the filename slug {p.stem!r}; [[links]] resolve by "
+                f"name, so they would dangle"))
+        if not str(fm.get("description") or "").strip():
+            findings.append(MCFinding(
+                "FAIL", "no-description", rel, 1,
+                "description: is what recall reads to decide relevance, so it cannot be empty"))
+        meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+        mtype = (meta or {}).get("type")
+        if mtype not in MC_TYPES:
+            findings.append(MCFinding(
+                "FAIL", "bad-type", rel, 1,
+                f"metadata.type is {mtype!r}; it must be one of {', '.join(sorted(MC_TYPES))}"))
+
+        body = strip_frontmatter(text)
+        offset = len(text.splitlines()) - len(body.splitlines())
+        for n, line in enumerate(body.splitlines(), 1 + offset):
+            if line.lstrip().startswith(("`", ">", "|")) or "](" in line:
+                continue          # a quoted command or a link names the source, it does not store it
+            for rule, pat, what, cmd in MC_DERIVED:
+                m = pat.search(line)
+                if m:
+                    findings.append(MCFinding(
+                        "WARN", f"derived:{rule}", rel, n,
+                        f"carries {what} ({m.group(0)!r}), which goes stale on its own. Name the "
+                        f"command instead: {cmd}"))
+                    break
+        for m in re.finditer(r"\[\[([^\]]+)\]\]", body):
+            if m.group(1) not in stems:
+                findings.append(MCFinding(
+                    "WARN", "dangling-link", rel, 0,
+                    f"[[{m.group(1)}]] matches no file. The contract allows this as a marker for a "
+                    f"memory worth writing, so it is only a note."))
+
+    return {"files": len(files), "indexed": len(linked)}
+
+
+def cmd_memory_check(args, paths: Paths) -> None:
+    """The memory gate: the directory is shared, the index is honest, nothing derivable is stored."""
+    root = paths.root
+    mem = root / (args.dir or MC_DIRNAME)
+    findings: list[MCFinding] = []
+
+    if not mem.is_dir():
+        # A clone that has not started has nothing to check, and this gate is not a demand that it
+        # adopt the system. Silence and exit 0.
+        if args.json:
+            print(json.dumps({"memory_dir": None, "findings": []}, indent=2))
+        else:
+            print(f"No {MC_DIRNAME}/ directory — nothing to check.")
+        sys.exit(0)
+
+    eff = _mc_effective(root, findings)
+    _mc_project_trap(root, findings)
+    expected = mem.resolve()
+
+    if eff["path"] is None and eff["source"] is None:
+        # Cline and Codex read memory/ through AGENTS.md and work without the setting; only Claude
+        # Code's own writes land elsewhere. So this is a warning with the fix, not a failure.
+        findings.append(MCFinding(
+            "WARN", "not-configured", ".claude/settings.local.json", 0,
+            f'no source sets autoMemoryDirectory, so Claude Code writes to its per-project default '
+            f'instead of {_mc_rel(root, expected)}. Add: {{"autoMemoryDirectory": '
+            f'"{expected}", "autoDreamEnabled": false}}'))
+    elif eff["path"] is not None and eff["path"] != expected:
+        findings.append(MCFinding(
+            "FAIL", "points-elsewhere", str(Path(eff["raw"])), 0,
+            f'{eff["source"]} points memory at {eff["path"]}, not {expected}. Claude would write '
+            f'where nothing reads. Set it to "{expected}".'))
+
+    stats = _mc_check_files(mem, root, findings)
+
+    fails = [f for f in findings if f.level == "FAIL"]
+    warns = [f for f in findings if f.level == "WARN"]
+
+    if args.json:
+        print(json.dumps({"memory_dir": str(expected), "effective": str(eff["path"] or ""),
+                          "source": eff["source"], "stats": stats,
+                          "findings": [dataclasses.asdict(f) for f in findings]}, indent=2))
+        sys.exit(1 if fails else 0)
+
+    print(f"# Memory check — {_mc_rel(root, expected)}\n")
+    print(f"Files: {stats['files']} memories, {stats['indexed']} index lines")
+    where_set = f"  ·  via {eff['source']}" if eff["source"] else ""
+    if eff["path"]:
+        effective = str(eff["path"])
+    elif eff["source"]:
+        effective = f"{eff['raw']!r}, which is unusable (see below)"
+    else:
+        effective = "unset (Claude Code's per-project default)"
+    print(f"Effective directory: {effective}{where_set}")
+
+    by_rule: dict[str, list[MCFinding]] = {}
+    for f in findings:
+        by_rule.setdefault(f.rule, []).append(f)
+    for rule in sorted(by_rule, key=lambda r: (by_rule[r][0].level != "FAIL", r)):
+        items = by_rule[rule]
+        print(f"\n{items[0].level}  {rule}  ({len(items)})")
+        for f in items[:12]:
+            where = f"{f.file}:{f.line}" if f.file and f.line else (f.file or "-")
+            print(f"  {where}  {f.message}")
+        if len(items) > 12:
+            print(f"  ... and {len(items) - 12} more")
+
+    print(f"\n{len(fails)} failures, {len(warns)} warnings.")
+    if not fails:
+        print("Memory holds: every tool reads the same directory, the index names every file, and "
+              "each file's header is the one the contract asks for.")
+    sys.exit(1 if fails else 0)
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -7992,6 +8305,14 @@ def main() -> None:
                         "unchecked rather than as passing")
     p.add_argument("--json", action="store_true", help="machine-readable findings")
     p.set_defaults(fn=cmd_seo_check)
+
+    p = sub.add_parser("memory-check",
+                       help="enforce the memory contract: one shared directory, an honest index, "
+                            "nothing stored that a command answers; exits 1")
+    p.add_argument("--dir", default=None,
+                   help="memory directory relative to the repo root (default: memory)")
+    p.add_argument("--json", action="store_true", help="machine-readable findings")
+    p.set_defaults(fn=cmd_memory_check)
 
     p = sub.add_parser("deep-research",
                        help="dispatch a brief to an external research agent, then verify "

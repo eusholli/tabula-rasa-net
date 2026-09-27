@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -80,20 +80,14 @@ own unit of work:
   trend comparability, and a trend line nobody flagged is worse than a gap.
 - **template-upstream:** merge per the README lifecycle, outside this skill unless the
   user asks.
-- **doc-page (cline-memory-bank-snippet):** adopt the upstream text into
-  `.clinerules/05-custom-instructions.md`, keep the Local additions section intact (re-apply
-  it, never silently drop it), bump `synced_date` in the manifest. One commit; instances
-  receive the result via the normal upstream merge.
+Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date.
 
-Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date and note
-the run (and its outcome) in `memory-bank/activeContext.md`.
-
-That note is a memory-bank write, so this skill owns the budget check the writing rules in
-`.clinerules/05-custom-instructions.md` require at the end of every bank update: run
-`wc -c memory-bank/*.md`, enforce the per-file and total budgets by rolling closed entries
-from `activeContext.md` into `progress.md` and progress.md's overflow into
-`memory-bank/archive/<date>.md`, and report what rolled in the digest. Report-only posture
-applies here too — rolling entries to the archive moves text, it deletes nothing.
+Then run the memory gate: `uv run .cline/shared/scripts/gtm.py memory-check`. It exits non-zero
+when `memory/` has drifted from what reads it, and warns when a memory stores something a command
+answers. Report its findings in the digest like any other line item. The gate replaced the memory
+bank's byte budgets on 2026-09-27: there is nothing to prune or roll to an archive any more, because
+the admission test in `.cline/shared/references/memory-contract.md` keeps derivable state out in the
+first place rather than shuffling it between files once it is in.
 
 This skill also owns the always-on instruction-file budget `.clinerules/01-project.md`
 states under "Keeping this file small": run `wc -c .clinerules/01-project.md` and report

@@ -14,15 +14,6 @@
       "on_drift": "Re-vendor SKILL.md/eval.md/LICENSE at the new SHA, refresh writing-style.md rule 9 and the gtm.py STYLE gate against the new upstream text, re-run verify on every gated doc, bump pinned_sha here and in PIN.json. One atomic commit."
     },
     {
-      "name": "cline-memory-bank-snippet",
-      "type": "doc-page",
-      "url": "https://docs.cline.bot/prompting/cline-memory-bank",
-      "local_copy": ".clinerules/05-custom-instructions.md (upstream section: \"Cline's Memory Bank\" through the REMEMBER paragraph, everything above \"Local additions\")",
-      "synced_date": "2026-07-27",
-      "check": "Fetch the url, extract the \"Memory Bank Custom Instructions\" block, diff it against the upstream section of .clinerules/05-custom-instructions.md. The extension itself ships none of this text; the docs page is the only upstream.",
-      "on_drift": "Report the diff. On approval, adopt the upstream text into .clinerules/05-custom-instructions.md, keep the Local additions section intact (re-apply, never silently drop), bump synced_date. One commit; instances receive it via the normal upstream merge."
-    },
-    {
       "name": "next",
       "type": "npm",
       "current": "16.3.4",

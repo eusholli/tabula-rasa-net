@@ -48,6 +48,7 @@ uv run $G changes --path website              # bounded digest of uncommitted ch
 uv run $G site-read --site website            # what the site says in public, ~3KB (--json, --write-llms)
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
 uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a wip route is reachable
+uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
 uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
 uv run $G init                                # scaffold company_specification.md (company-spec bootstrap only)
@@ -56,7 +57,7 @@ uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across 
 
 Six more subcommands belong to the wiki alone and are documented in `wiki/SKILL.md`: `wiki-scan`,
 `wiki-sweep`, `wiki-inbox`, `wiki-signals`, `wiki-index`, and `wiki-signals --promote`. That is
-twenty-one in all. `spec`, `site-read` and `wiki-find` exist so a skill can pull the one section,
+twenty-two in all. `spec`, `site-read` and `wiki-find` exist so a skill can pull the one section,
 page or digest it needs instead of reading a whole document into context, which is invariant 1
 applied to this repo's own files rather than to the web.
 

@@ -19,6 +19,8 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
+  strategy-records strategy.md's middle memory tier: section budgets, load a section, demote
+  render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
   seo-check   enforce the publish contract: live pages indexed, work in progress hidden,

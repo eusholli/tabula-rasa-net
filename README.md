@@ -78,8 +78,8 @@ clones are managed, including how engine improvements flow in both directions.
 Because the template never tracks company paths, upstream history never touches them — which is
 why merging template improvements into a clone is almost always conflict-free. One file diverges by
 design: `.gitignore`, which every clone rewrites once. Memory used to be the second and no longer is:
-memory does not travel, so nothing in a clone's `memory/` is ever cherry-picked back. One loose end
-remains on the template side, and the resolution is below with the rest.
+memory does not travel, so nothing in a clone's `memory/` is ever cherry-picked back. The template's
+own stale bank was the last loose end and it is closed; the merge it causes once is below.
 
 ## One-time: put the template on a remote
 
@@ -274,33 +274,39 @@ exceptions:
   ```
   Template changes to *instance-mode* ignore rules arrive via `.gitignore.company` instead, which
   merges cleanly — apply them with `cp .gitignore.company .gitignore` and commit.
-- **`memory-bank/`** — the retired Cline memory bank, and a loose end rather than a recurring
-  conflict. The template's `.gitignore` names it, but six files under it were committed before that
-  rule existed and tracked beats ignored, so the template still ships a bank last touched on
-  31 August 2026. It is stale by definition: it describes the engine as it stood before the clones
-  that read it. Untrack it on the template side once, which fixes it for every clone at the same time:
-  ```bash
-  # in the template working copy, on main
-  git rm -r --cached memory-bank/ && rm -rf memory-bank/
-  printf 'memory/\nmemory-archive/\n' >> .gitignore   # beside the existing memory-bank/ rule
-  git commit -am "Untrack the stale template memory bank"
-  ```
-  Until that lands, a clone merges upstream cleanly: measured with `git merge-tree --write-tree
-  --name-only HEAD upstream/main`, which reports the merge without touching the working tree. The
-  clone's rename to `memory-archive/` wins and `memory-bank/` does not come back.
+- **`memory-bank/`** — the retired Cline memory bank, a merge that happens once rather than a
+  recurring conflict. The template's `.gitignore` named the directory, but six files under it were
+  committed before that rule existed and tracked beats ignored, so every clone inherited a bank last
+  touched on 31 August 2026: stale by definition, since it described the engine as it stood before the
+  clones reading it existed. Template commit `d423d6e`, 2026-09-27, untracked all six and added
+  `memory/` and `memory-archive/` beside the rule. Both new lines were appended, so they sit at the
+  end of the file under the comment about the symlink registries rather than with the memory rule they
+  belong to; move them the next time something else edits that file.
 
-  The one merge that does conflict is the untracking commit itself. Simulated before writing this,
-  git pairs the upstream deletion with the local rename and raises a rename/delete on one or more
-  paths, depending on how much of the clone's bank still matches the template's. The resolution keeps
-  the local version either way, and nothing reappears at the old path:
-  ```bash
-  git add memory-archive && git merge --continue
+  Merging that commit into a clone that has already renamed its own bank raises two conflicts in the
+  one merge. Measured in a throwaway clone, not predicted:
   ```
-  Two things to watch after that. A clone that still has a live bank at `memory-bank/` keeps it, since
-  tracked beats the ignore rule, and should retire it under the memory contract rather than let the
-  merge decide. And while the template still tracks the bank, an upstream commit that *edits* one of
-  those files follows the clone's rename and writes template content into `memory-archive/`, which is
-  the second reason to untrack it rather than leave it sitting there.
+  CONFLICT (content): Merge conflict in .gitignore
+  CONFLICT (rename/delete): memory-bank/activeContext.md renamed to memory-archive/... in HEAD,
+                            but deleted in d423d6e
+  ```
+  Git pairs each deleted template file with whichever archived file still resembles it, which is not
+  necessarily the clone's rename of the same name — here `activeContext.md` paired with a dated
+  template-history file inside the archive. That pairing depends on the clone's own history, so read
+  the paths the merge prints rather than expecting these. Both conflicts are resolved together and
+  `--continue` runs once, or it fails with the other path still unresolved:
+  ```bash
+  git checkout --ours .gitignore && git add .gitignore memory-archive && git merge --continue
+  ```
+  Then check four things, because two of the ways this goes wrong are silent: no `memory-bank/`
+  anywhere, `.gitignore` byte-identical to the pre-merge version, the archived files unchanged, and
+  `git check-ignore -q memory/probe.md` exiting 1. That last one is the trap. Resolve `.gitignore` the
+  template's way and every *new* memory file is ignored, while the files already tracked keep working
+  and `memory-check` keeps passing, so nothing announces it except a `git status` that has gone quiet.
+
+  One thing to watch after that. A clone that still has a live bank at `memory-bank/` keeps it, since
+  tracked beats the ignore rule, and should retire it under the memory contract rather than let a
+  merge decide.
 
   A clone's `memory/` is never in this picture: the template commits none and nothing in it is ever
   cherry-picked back.
@@ -377,9 +383,10 @@ historical trace.
   ```
 
   Upstream merges then never conflict on `.gitignore` — the instance's version always wins — and
-  ignore-rule updates still arrive cleanly via `.gitignore.company`. Memory needs no entry here once the
-  template's own bank is untracked, per the loose end above. Until then, resolve that one merge by
-  hand rather than letting a merge driver decide it.
+  ignore-rule updates still arrive cleanly via `.gitignore.company`. Memory needs no entry here: the
+  template tracks none, and the one merge that touches the archive is resolved by hand, per the record
+  above. Note that a `merge=ours` driver on `.gitignore` also resolves that merge's first conflict, so
+  the three checks after it still have to be run.
 
 - **Pre-commit hook in each template working copy** (hooks are not cloned, so per machine) —
   `.git/hooks/pre-commit`:
@@ -403,7 +410,7 @@ historical trace.
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
-| Project memory (instance-only; Claude Code and Cline read it today, Codex once the always-on rules are folded into `AGENTS.md`) | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
+| Project memory (instance-only; every client reads it, because the loading rule is in `AGENTS.md`) | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
 
 ## Control panel
 

@@ -4,11 +4,11 @@ Loaded when a session is about to write, change or delete a memory. Not always-o
 matters at the moment something is being stored. `uv run .cline/shared/scripts/gtm.py memory-check`
 enforces everything here and exits non-zero, so this file states the rule and the gate holds it.
 
-Memory lives in `memory/` at the repo root, one fact per file, with `MEMORY.md` as the index. All
-three clients can read the same directory and two of them do today. Claude Code writes
-there when `.claude/settings.local.json` sets `autoMemoryDirectory` to its absolute path, and reads the
-loading rule from `AGENTS.md` through `CLAUDE.md`'s import of it. Cline and Codex read `AGENTS.md`
-directly, so all three get the same rule from the same file.
+Memory lives in `memory/` at the repo root, one fact per file, with `MEMORY.md` as the index. Every
+client gets the loading rule from the same place, `AGENTS.md`: Cline and Codex read that file
+directly, Claude Code through `CLAUDE.md`'s import of it. Claude Code also writes there, once
+`.claude/settings.local.json` points `autoMemoryDirectory` at the directory's absolute path. Cline
+and Codex write only what a session is told to write, so they need no setting.
 
 ## What this replaced, and why
 

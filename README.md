@@ -279,9 +279,7 @@ exceptions:
   committed before that rule existed and tracked beats ignored, so every clone inherited a bank last
   touched on 31 August 2026: stale by definition, since it described the engine as it stood before the
   clones reading it existed. Template commit `d423d6e`, 2026-09-27, untracked all six and added
-  `memory/` and `memory-archive/` beside the rule. Both new lines were appended, so they sit at the
-  end of the file under the comment about the symlink registries rather than with the memory rule they
-  belong to; move them the next time something else edits that file.
+  `memory/` and `memory-archive/` to the ignore rules.
 
   Merging that commit into a clone that has already renamed its own bank raises two conflicts in the
   one merge. Measured in a throwaway clone, not predicted:
@@ -386,7 +384,7 @@ historical trace.
   ignore-rule updates still arrive cleanly via `.gitignore.company`. Memory needs no entry here: the
   template tracks none, and the one merge that touches the archive is resolved by hand, per the record
   above. Note that a `merge=ours` driver on `.gitignore` also resolves that merge's first conflict, so
-  the three checks after it still have to be run.
+  the checks after it still have to be run.
 
 - **Pre-commit hook in each template working copy** (hooks are not cloned, so per machine) —
   `.git/hooks/pre-commit`:

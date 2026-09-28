@@ -450,6 +450,47 @@ and a cheap model agrees.
 
 ---
 
+## Records, and rendering the contract
+
+`brand-contract.md` §2 (voice) and §5 (visual direction) are the two halves this skill argues over,
+and from 2026-09-27 they are rendered from decision records rather than edited in place. One file
+per decision under `research/<slug>/brand-kit/decisions/<id>.md`, the format in that directory's
+`README.md`: `id`, `section` (the `##` number, `2.1` through `5.8`), `status`, `supersedes`, `date`
+and `anchor`, a short verbatim phrase the rendered section must contain. A record is never edited
+after the session that wrote it; a changed decision is a new record and the old one flips to
+`superseded`.
+
+The reason is the one the strategy skill already carries: a document edited in place grows by one
+paragraph per session forever, because each session adds its argument and none removes the last
+one's. A document rendered from records is the size of its live decisions.
+
+1. **Write or supersede a record for every voice or visual decision the interview settled.** The
+   interview record under `brand-kit/interviews/<date>.md` keeps what was recommended and what was
+   chosen; the decision record keeps only what now holds.
+2. **Render each capped section from its active records.** Write the decision and the rule that
+   makes it enforceable. The rationale, the options rejected and the history sit in the record.
+3. **Stay inside the section caps.** `uv run .cline/shared/scripts/gtm.py records --doc brand`
+   prints prose words against the cap for all twelve capped sections.
+   Over a cap, `--demote <id>` moves the least load-bearing decision to `background`, which drops
+   it from the render and keeps it on disk; `--promote <id>` is the inverse. Say which one and why.
+   Never shave words to fit, and never reword a sentence to say the same thing shorter: that is the
+   failure this design retires.
+4. **A section with no records stays exactly as it is written.** The directory starts empty and that
+   is correct: the caps hold against the existing text from day one, and a section earns a record
+   the first time a session argues about it. Nothing backfills records for text nobody is changing.
+
+`verify --file research/<slug>/brand-kit/brand-contract.md` warns on a section over its cap, on an
+active record whose anchor is missing from the render, and on a superseded one still present. The
+caps are not a judgment about the right length: each was set at that section's own word count on
+2026-09-27, rounded up to the next fifty. They are a ratchet against drift, not a target.
+
+A prose cap cannot bind a table, and in the instance that set these caps two of the twelve capped
+sections carried more table than prose: §2.3 and §2.4, the lexicon and the register. `records --doc
+brand` names each such section with its table word count, and lists every heading no cap watches at
+all, which in that instance was `# 8. Open decisions` at 262 prose and 389 table words. The caps are
+keyed by the `##` number, so a contract that numbers its sections differently matches none of them
+and reports nothing over cap: read that list before trusting a clean run.
+
 ## Known gaps (read before running against an unfamiliar site)
 
 - **Scraper-blocking sites.** Some hosts return 403 or redirect-loop `httpx`. Expect zero extraction

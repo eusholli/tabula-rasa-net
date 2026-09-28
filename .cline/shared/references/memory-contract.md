@@ -41,7 +41,13 @@ session was already written into `.cline/skills/strategy/SKILL.md`, so keeping i
 was the bank's duplication failure in miniature.
 
 Company state is never a memory. A company session's continuity lives in its artifacts, which is
-where the precedence order and the gates already reach.
+where the precedence order and the gates already reach. **What the company knows is not in
+`memory/` and never was**: it is the spec, the strategy, the decision records, the brand contract,
+the operating plan, the wiki and the battlecards, and `uv run .cline/shared/scripts/gtm.py recall
+<terms>` is how a session finds which of them already says something, returning a path, a line and
+a heading to read rather than a paragraph to quote (`.cline/shared/references/recall.md`). That
+distinction is the one this directory exists to hold: `memory/` is how to work with the user, and
+it stays small because everything about the company has somewhere better to live.
 
 ## The file format
 

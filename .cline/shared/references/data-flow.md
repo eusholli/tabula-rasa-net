@@ -13,6 +13,10 @@ company_specification.md     ← the living digital twin — permanent, root-lev
 strategy.md                  ← strategy skill: committed category/positioning/messaging, and a
         │                      website recommendation the site is free to disagree with
         ▼
+research/<slug>/spec/        ← the spec's append-only tail, tracked: source-ledger.md,
+                               assumption-ledger.md, decision-log.md, quarantine.md,
+                               review-history.md. Split out 2026-09-27; `verify` resolves
+                               against them and `gtm.py spec --sections "<name>"` prints one
 research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
                                harvest-index.json, blocked.jsonl, spec-health.json
 research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
@@ -22,12 +26,16 @@ research/<slug>/strategy/    ← decisions/<id>.md, one record per decision (rat
                                status), which strategy.md is rendered from; interviews/<date>.md,
                                the cold verbatim tier; decision-log-archive.md, frozen
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
-                               interviews/<date>.md, and the frozen archives
+                               interviews/<date>.md, and the frozen archives;
+                               decisions/<id>.md from 2026-09-27, the records §2 and §5 render
+                               from, same contract as strategy/decisions/
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
                                describes the site: the site describes itself
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
-research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md
+research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md;
+                               decisions/<id>.md from 2026-09-27, keyed by heading slug rather
+                               than by number, since the plan's sections carry no numbers
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
                                strategy/company-spec/content-radar
@@ -55,12 +63,27 @@ writes dated findings and briefs and `content-writer` writes finished, verify-ga
 
 ## The first coupling: every citation resolves against a Source Ledger
 
-`company_specification.md` carries its own embedded `## Source Ledger` table, and `verify` reads
-it directly from the file being checked. A `content-radar` findings file, a `content-writer`
-piece, or `strategy.md` normally has no embedded ledger of its own, so its citations fall back to
-resolving against `company_specification.md`'s ledger. Either way: **when you discover a new
-source mid-session, append it to the relevant Source Ledger before citing it anywhere else** — an
-`[S#]` with no ledger row is a dangling citation and `verify` fails the whole document.
+The spec's ledger is `research/<slug>/spec/source-ledger.md`, and its assumption register is
+`research/<slug>/spec/assumption-ledger.md`. Both used to sit inside
+`company_specification.md` and were split out on 2026-09-27, with the Decision Log, the
+Quarantine and the Review History, because all five only ever grow and five skills read the
+spec whole. `verify` reads the document plus that tail as one record, so nothing about
+resolution changed: `parse_spec_md` unions the rows in, and `render-refs` still names every
+source. The directory is derived from the slug like every other output path, so it follows a
+rename: `gtm.py validate` moves it and rewrites the Appendices table when the frontmatter slug
+stops matching, which is what the bootstrap does immediately after `init`, and `migrate` does
+the same for a repo that has already drifted. A document with its own embedded `## Source Ledger` (a signal report, a client update)
+still resolves against that table and numbers from S1 independently. A `content-radar` findings
+file, a `content-writer` piece, a battlecard or `strategy.md` has no ledger of its own, so its
+citations fall back to the spec's.
+
+**When you discover a new source mid-session, append it to the relevant Source Ledger before
+citing it anywhere else.** An `[S#]` with no ledger row is a dangling citation and `verify`
+fails the whole document. For the spec that append goes to the sidecar file, never back into
+`company_specification.md`: a ledger row or one of the five headings reappearing in the document
+is a `verify` FAIL, and `gtm.py migrate --apply` moves a whole section back out. To read a tail
+section without opening the file, ask for it:
+`uv run .cline/shared/scripts/gtm.py spec --sections "Source Ledger"`.
 
 ## The second coupling: precedence, and which way it runs
 
@@ -85,3 +108,8 @@ go stale.
 What `verify` contributes is the warning tier: a stale `derived_from`, `spec_ref` or
 `strategy_ref` pin tells you a downstream document was written against a version of an upstream
 one that has since moved, which is the cheap mechanical signal that an edit is owed.
+
+This order is also what `gtm.py recall` groups its results by, rather than by score, so a hit in a
+frozen archive can never come back above the live spec. That is the property no similarity ranking
+has, and it is why searching these artifacts stayed a grep. The mechanics are
+`.cline/shared/references/recall.md`.

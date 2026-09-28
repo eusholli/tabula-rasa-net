@@ -99,9 +99,9 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    drill into the pages the scope touches. A fact cited from the wiki enters this document through
    rule 1: cite the original source, appended to the spec's ledger first.
 3. **Read the decision records, then the archive.** `uv run .cline/shared/scripts/gtm.py
-   strategy-records` prints each section's words against its cap and its record counts. When an
-   agenda item opens on a section, `strategy-records --section N` loads that section's active
-   records and the record each one replaced. That is where the rationale and the concessions live
+   records --doc strategy` prints each section's words against its cap and its record counts. When
+   an agenda item opens on a section, `records --doc strategy --section N` loads that section's
+   active records and the record each one replaced. That is where the rationale and the concessions live
    now, so a session that skips it re-argues settled decisions. The interview archive under
    `research/<slug>/strategy/interviews/` is the cold tier: read the newest file and everything
    since the last commit to `strategy.md`, and go deeper only when a record points there.
@@ -326,15 +326,24 @@ records render to. Size follows the number of live decisions, not the number of 
    decision must contain. Body: the decision as a paragraph `strategy.md` can use nearly verbatim,
    then `## Rationale`, `## Concessions` and `## What it replaced`. A record is never edited after
    the session that wrote it. A changed decision is a new record, and the old one flips to
-   `superseded`.
+   `superseded`. Where the new record keeps the old block ("kept as the table", "kept verbatim"),
+   re-anchor the superseded record to the phrase that changed and is now gone, never the heading the
+   two share: an anchor both records contain makes the gate warn for good.
 2. **Render `strategy.md` fresh from the active records, section by section.** Write each section
    as the decisions it holds and nothing else: no rationale, no price, no concession, no history.
    Those sit in the record. The document has no room for its own argument, so an argument never
    goes into the render.
-3. **Stay inside the section caps.** Over a cap, the answer is a choice about what matters:
-   `strategy-records --demote <id>` moves the least load-bearing decision to `background`, which
-   drops it from the render and keeps it on disk. Say aloud which one and why. Never shave
-   words to fit. A reworded sentence that says the same thing is the failure this design retires.
+3. **Stay inside the section caps, and check the render before demoting anything.** A section is
+   usually over cap because prose no active record still owns survived a supersession: step 2 forbids
+   rationale, concessions and history in the render, and those are what a superseded record leaves
+   behind. Trace each paragraph to the active record that owns it and drop what nothing owns. The
+   anchor check will not find this: it tests one phrase per record, so a superseded record's other
+   prose stays with no warning. Only if the section is still over is it a choice about what matters:
+   `records --doc strategy --demote <id>` moves the least load-bearing decision to `background`,
+   which drops it from the render and keeps it on disk, and `--promote <id>` is the inverse. Say
+   aloud which one and why. Never shave words to fit. A reworded sentence that says the same thing
+   is the failure this design retires. `records --new <id> --section <key> --anchor "<phrase>"`
+   writes the record itself, body on stdin, and flips the `--supersedes` target in the same call.
 4. **A decision the user reaffirms** writes no new record. A one-line note in the archive entry
    is enough.
 

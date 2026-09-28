@@ -35,17 +35,36 @@ report shape the control panel reads.
 
 ## Phase 1 — Ingest context
 
-Read `company_specification.md` in the working directory. If it does not exist, **do not abort** —
-generate a clearly-labelled mock version with placeholder data for all four dimensions below (mark
-every value as `MOCK` so a real run is never confused with test output), and proceed using that.
+**If `company_specification.md` does not exist in the working directory, do not abort** — generate
+a clearly-labelled mock version with placeholder data for all four dimensions below (mark every
+value as `MOCK` so a real run is never confused with test output), use `slug: mock-company`, and
+skip the command below, which would fail on the missing file.
 
-Parse the spec's `slug:` frontmatter field — the same field `.cline/shared/scripts/gtm.py` keys
-every other command's output path on. If the spec is mocked, use `slug: mock-company`.
+Otherwise read the frontmatter and the sections this audit acts on, not the file whole:
+
+```bash
+uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 3 4 7
+```
+
+`--frontmatter` is what carries the `slug:` field, the same field
+`.cline/shared/scripts/gtm.py` keys every other command's output path on. Four sections, one per
+dimension below: company overview and the brand's own name variants (§1), market and audience for
+the regions (§3), ICP search behaviours and the query map for the terms, personas and funnel stages
+(§4), and the competitive landscape for the competitor table (§7). Nothing below reads §2, §5, §6,
+§8 or §9, and the evidence ledgers now live in `research/<slug>/spec/`, which no part of a citation
+audit opens. If a dimension turns out to be missing,
+`uv run .cline/shared/scripts/gtm.py recall <terms>` names the file and line that holds it: read
+those lines, not another whole document.
+
+In the instance this was measured on, that is about 15KB against the 63KB the whole file cost before
+the 2026-09-27 split, and §7 alone is 6.7KB of it. The competitor table and the query map are what
+this audit measures against, so they are not the place to save further bytes.
 
 Extract four dimensions. These rules are outcome-based, not a rigid parser tied to one company's
 exact headings — a spec revision or a different company's spec will phrase things differently:
 
-- **Search terms.** If `strategy.md` exists at repo root, its §4 "GEO/SEO targets" list
+- **Search terms.** If `strategy.md` exists at repo root, the "GEO/SEO targets" list in its §8
+  Website Direction (`spec --sections 8 --file strategy.md`)
   supersedes everything below — those are the committed queries to win; pull them verbatim.
   Otherwise prefer an explicit buyer-question / search-behavior table if the spec has one
   (§4's "AI-search query map" and "Tracked metric" sections are exactly this — their verbatim

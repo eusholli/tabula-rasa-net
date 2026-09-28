@@ -164,7 +164,7 @@ tags: [category-relevant, lowercase]
   every citing page.
 - **Gated documents never cite the wiki.** When a wiki-derived claim enters the spec,
   strategy, a draft or a briefing: take the original URL from the source page, append it
-  to the spec's Source Ledger first, then cite `[S#]` there. Same coupling rule as
+  to `research/<slug>/spec/source-ledger.md` first, then cite `[S#]` there. Same coupling rule as
   everywhere else in the repo.
 - Tier D sources (SEO mills, listicles) are rejected at inbox review, not cited later.
 - When a newer source supersedes an older claim, edit the citing page and note the

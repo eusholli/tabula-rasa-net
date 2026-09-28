@@ -19,7 +19,9 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
-  strategy-records strategy.md's middle memory tier: section budgets, load a section, demote
+  records   the records tier for strategy.md, brand-contract.md and cmo/operating-plan.md:
+            section caps, load a section, write a record, demote it, promote it back
+            (strategy-records is the same command with --doc strategy)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
@@ -33,6 +35,7 @@ greps the cache when it genuinely needs a detail.
   wiki-signals assemble the last N days of chatter + vault activity into a signal bundle
   wiki-index   regenerate index.md deterministically from page frontmatter
   wiki-find    lens-ranked search across every wiki page
+  recall       lens-ranked search across every tracked artifact, grouped by precedence
   spec         print exact spec sections instead of the whole file
   memory-check enforce the memory contract: one shared directory, an honest index, nothing
                stored that a command already answers; exits 1
@@ -234,43 +237,215 @@ to say when they arrive inbound anyway.
 ## Open Questions
 The questions that would most change the strategy if answered.
 
-## Decision Log
-An append-only record of what got resolved and what settled it — state, episode and
-decision stay separate (day-1000 plan step 7): the sections above are current state,
-`## Review History` is the episode log (a session happened), this is the decision
-record. When an Open Question or Assumption Ledger row resolves, move it here with its
-resolution rather than deleting it — a later session should be able to see it was
-already answered instead of re-litigating it.
+{appendices}"""
 
-| Date | Resolved | Resolution | Evidence |
-|---|---|---|---|
 
-## Quarantine
-Claims seen but not yet validated enough to promote into the sections above.
+# ---- the append-only tail, split out of the spec on 2026-09-27 ----------------
+#
+# Five sections of company_specification.md only ever grow: two ledgers, two logs and the
+# quarantine. On the day they moved they were 27,480 of the file's 63,044 bytes, and
+# `prose_words` excludes table rows by design, so SPEC_WORD_BUDGET never bounded them.
+# Five skills read the spec whole, which means every one of those sessions paid for the
+# whole tail to reach the analysis above it.
+#
+# Moving them changed where they live and nothing else. `parse_spec_md` unions the rows
+# back in, so every `[S#]` and `[A#]` resolves as before, `verify`'s staleness checks
+# still fire, `render-refs` still names every source, and the files are tracked in git
+# like the document. A session that needs one asks for it:
+# `gtm.py spec --sections "Source Ledger"`.
+#
+# `verify` FAILs when one of them comes back into the document. The retired Cline memory
+# bank took six size fixes that each worked once and regrew every time, because nothing
+# checked. This is the check.
+SPEC_TAIL_SECTIONS: dict[str, str] = {
+    "Source Ledger": "source-ledger.md",
+    "Assumption Ledger": "assumption-ledger.md",
+    "Decision Log": "decision-log.md",
+    "Quarantine": "quarantine.md",
+    "Review History": "review-history.md",
+}
 
-## Assumption Ledger
+# What `init` scaffolds into each sidecar, moved verbatim out of SPEC_TEMPLATE so a new
+# clone starts where a migrated one ends up. Without this the first harvest of a fresh
+# clone writes the ledger back into the document.
+SPEC_TAIL_SCAFFOLD: dict[str, str] = {
+    "Source Ledger": """## Source Ledger
+| ID | Source | URL | Retrieved | Short |
+|---|---|---|---|---|
+| S1 | | | | |
+""",
+    "Assumption Ledger": """## Assumption Ledger
 An assumption worth tracking over time gets an ID here instead of a bare `[Assumption]`
 tag, so it can be revisited on a cadence instead of re-litigated from scratch every
-session. Cite it inline as `[A1]`, `[A2]`, ... — `verify` fails on any `[A#]` that does
-not resolve to a row below, exactly like the Source Ledger fails on a dangling `[S#]`.
-This register lives here only; a `content-radar` findings file's or `content-writer`
-piece's `[A#]` citations resolve against this table, the same fallback rule as `[S#]`. Renew a row
-(bump `Renewed`) when you re-confirm it still holds instead of adding a duplicate row —
-a second `[A#]` for the same claim is an ID-space collision, not a fresh assumption.
+session. Cite it inline as `[A1]`, `[A2]`, and so on. `verify` fails on any `[A#]` that
+does not resolve to a row below, exactly like the Source Ledger fails on a dangling
+`[S#]`. This register lives here only; a `content-radar` findings file's or
+`content-writer` piece's `[A#]` citations resolve against this table, the same fallback
+rule as `[S#]`. Renew a row (bump `Renewed`) when you re-confirm it still holds instead
+of adding a duplicate row: a second `[A#]` for the same claim is an ID-space collision,
+not a fresh assumption.
 
 | ID | Assumption | Validation path | Logged | Renewed | Status |
 |---|---|---|---|---|---|
 | A1 | | | | | open |
+""",
+    "Decision Log": """## Decision Log
+An append-only record of what got resolved and what settled it. State, episode and
+decision stay separate (day-1000 plan step 7): the spec's numbered sections are current
+state, `## Review History` is the episode log (a session happened), this is the decision
+record. When an Open Question or Assumption Ledger row resolves, move it here with its
+resolution rather than deleting it, so a later session can see it was already answered
+instead of re-litigating it.
 
-## Source Ledger
-| ID | Source | URL | Retrieved | Short |
-|---|---|---|---|---|
-| S1 | | | | |
-
-## Review History
+| Date | Resolved | Resolution | Evidence |
+|---|---|---|---|
+""",
+    "Quarantine": """## Quarantine
+Claims seen but not yet validated enough to promote into the spec's numbered sections.
+""",
+    "Review History": """## Review History
 | Date | Investigated | Sections Touched | Notes |
 |---|---|---|---|
-"""
+""",
+}
+
+
+def spec_tail_dir(spec_path: Path, slug: str) -> Path:
+    """research/<slug>/spec/, derived from the spec's own location the way every other
+    output path is derived from the slug."""
+    return spec_path.parent / "research" / slug / "spec"
+
+
+def spec_tail_path(spec_path: Path, slug: str, section: str) -> Path:
+    return spec_tail_dir(spec_path, slug) / SPEC_TAIL_SECTIONS[section]
+
+
+def spec_tail_files(spec_path: Path, slug: str) -> list[tuple[str, Path]]:
+    """(section name, path) for every tail section that has already been split out."""
+    d = spec_tail_dir(spec_path, slug)
+    return [(s, d / fn) for s, fn in SPEC_TAIL_SECTIONS.items() if (d / fn).is_file()]
+
+
+def read_spec_tail(spec_path: Path, slug: str) -> str:
+    """The split-out tail as one markdown string. Each sidecar keeps its own `## `
+    heading, so `split_sections`, `extract_ledger`, `extract_assumption_ledger` and
+    `add_short_column` all read it unchanged."""
+    parts: list[str] = []
+    for _section, fp in spec_tail_files(spec_path, slug):
+        try:
+            parts.append(strip_frontmatter(fp.read_text(encoding="utf-8")).strip())
+        except OSError:
+            continue
+    return "\n\n".join(p for p in parts if p)
+
+
+def spec_tail_header(section: str, spec_name: str) -> str:
+    """The provenance note at the top of a sidecar. An HTML comment, so it never reaches a
+    session through `spec --sections` (which splits on `## `) and never counts as prose."""
+    return (
+        f"<!-- {section}, split out of {spec_name}.\n"
+        f"     Append-only: it grows forever, so it sits beside the document instead of\n"
+        f"     inside it, where every session reading the spec whole paid for it.\n"
+        f"     `gtm.py verify` resolves citations against this file. Keep it tracked in git.\n"
+        f'     Print it: uv run .cline/shared/scripts/gtm.py spec --sections "{section}" -->\n'
+    )
+
+
+def spec_tail_pointer(slug: str) -> str:
+    """The one section that replaces the five in the document: where they went, and how to
+    read one without opening it."""
+    lines = [
+        "## Appendices (split out of this file)",
+        "Five append-only sections used to sit below this line: the Source Ledger, the",
+        "Assumption Ledger, the Decision Log, the Quarantine and the Review History. They only",
+        "ever grow, and a session that read this file whole paid for all five to reach the",
+        "analysis above. They now sit beside it, still tracked in git, still the record that",
+        "`verify` resolves every `[S#]` and `[A#]` against.",
+        "",
+        "| Section | File |",
+        "|---|---|",
+    ]
+    lines += [f"| {s} | `research/{slug}/spec/{fn}` |" for s, fn in SPEC_TAIL_SECTIONS.items()]
+    lines += [
+        "",
+        "Print one instead of opening it:",
+        '`uv run .cline/shared/scripts/gtm.py spec --sections "Source Ledger"`. Add a row by',
+        "editing that file. A row that comes back into this document fails `gtm.py verify`.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def relocate_spec_tail(spec_path: Path, slug: str, dry: bool = False) -> list[str]:
+    """Follow the sidecars when the slug changes, which it does on almost every clone.
+
+    `init` writes the template's own frontmatter, slug `acme`, and the next bootstrap step
+    is the user filling that frontmatter in. From then on `spec_tail_dir` points at
+    `research/<real slug>/spec/`, which does not exist: the tail stops resolving, the
+    regrowth guard switches itself off because it sees no split-out files, and a session
+    following the skills appends a source to a path that is not there. Nothing in the
+    engine moved the directory, so this does, in `validate` (the step right after the
+    rename) and in `migrate` (the remedy for a repo that already drifted).
+
+    Conservative on purpose: it moves a directory only when the destination holds none of
+    the five files and exactly one other `research/*/spec/` holds at least one of them. Two
+    candidates is a question for the user, not a guess for a script.
+    """
+    target = spec_tail_dir(spec_path, slug)
+    if any((target / fn).is_file() for fn in SPEC_TAIL_SECTIONS.values()):
+        return []
+    names = set(SPEC_TAIL_SECTIONS.values())
+    candidates = sorted(
+        {
+            d
+            for d in (spec_path.parent / "research").glob("*/spec")
+            if d.is_dir() and d.resolve() != target.resolve()
+            and any((d / fn).is_file() for fn in names)
+        }
+    )
+    if not candidates:
+        return []
+    if len(candidates) > 1:
+        found = ", ".join(str(d) for d in candidates)
+        return [f"! {len(candidates)} candidate tail directories, none at {target}: {found}"
+                " — move the right one by hand, the slug is ambiguous"]
+    old = candidates[0]
+    old_slug = old.parent.name
+    actions = [f"move {old}/ -> {target}/ (slug is now `{slug}`, not `{old_slug}`)"]
+    spec_text = spec_path.read_text(encoding="utf-8")
+    stale = f"research/{old_slug}/spec/"
+    if stale in spec_text:
+        actions.append(f"rewrite {spec_text.count(stale)} Appendices path(s) to research/{slug}/spec/")
+    if dry:
+        return actions
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():  # an empty directory `paths.ensure()` may have made
+        for fp in old.iterdir():
+            fp.rename(target / fp.name)
+        old.rmdir()
+    else:
+        old.rename(target)
+    try:
+        old.parent.rmdir()  # research/<old slug>/, if the tail was all it held
+    except OSError:
+        pass
+    if stale in spec_text:
+        spec_path.write_text(spec_text.replace(stale, f"research/{slug}/spec/"), encoding="utf-8")
+    return actions
+
+
+def dedupe_rows(rows: list[dict]) -> list[dict]:
+    """First occurrence of each id wins. Only bites while a spec is mid-split and the same
+    row exists in both the document and its sidecar."""
+    seen: set[str] = set()
+    out: list[dict] = []
+    for r in rows:
+        rid = r.get("id")
+        if rid in seen:
+            continue
+        seen.add(rid)
+        out.append(r)
+    return out
 
 
 @dataclasses.dataclass
@@ -283,6 +458,7 @@ class Facts:
     founded: str = ""
     competitors: list[str] = dataclasses.field(default_factory=list)
     body: str = ""
+    tail: str = ""  # the split-out append-only sections; see SPEC_TAIL_SECTIONS
     sources: list[dict] = dataclasses.field(default_factory=list)
     assumptions: list[dict] = dataclasses.field(default_factory=list)
     last_reviewed: str = ""
@@ -290,6 +466,7 @@ class Facts:
     def to_json(self) -> dict:
         d = dataclasses.asdict(self)
         d.pop("body")
+        d.pop("tail")
         return d
 
 
@@ -314,8 +491,12 @@ def parse_spec_md(path: Path) -> Facts:
 
     # Competitors: pull proper-noun-ish names from the competitive-set section.
     competitors = extract_competitors(body)
-    sources = extract_ledger(body)
-    assumptions = extract_assumption_ledger(body)
+    # The ledgers are the union of the document and its split-out tail, deduped by id, so
+    # nothing downstream can tell where a row physically lives: a spec mid-split, one fully
+    # split and one that never was all parse to the same Facts.
+    tail = read_spec_tail(path, slug)
+    sources = dedupe_rows(extract_ledger(body) + extract_ledger(tail))
+    assumptions = dedupe_rows(extract_assumption_ledger(body) + extract_assumption_ledger(tail))
 
     return Facts(
         company=name,
@@ -326,6 +507,7 @@ def parse_spec_md(path: Path) -> Facts:
         founded=str(fm.get("founded", "")).strip(),
         competitors=competitors,
         body=body,
+        tail=tail,
         sources=sources,
         assumptions=assumptions,
         last_reviewed=str(fm.get("last_reviewed", "")).strip(),
@@ -979,8 +1161,25 @@ def cmd_init(args, paths: Paths) -> None:
     paths.research.mkdir(parents=True, exist_ok=True)
     if paths.spec_md.exists() and not args.force:
         die(f"{paths.spec_md} already exists (use --force to overwrite)")
-    paths.spec_md.write_text(SPEC_TEMPLATE.format(today=today()))
+    f_slug = "acme"  # the template's own frontmatter slug; `validate` follows a rename
+    paths.spec_md.write_text(
+        SPEC_TEMPLATE.format(today=today(), appendices=spec_tail_pointer(f_slug))
+    )
     print(f"wrote {paths.spec_md}")
+    # Scaffold the append-only tail beside the spec, never inside it. A clone that starts
+    # with the ledgers in the document has them back in every session's context by the
+    # first harvest, which is the growth this split removed.
+    tail_dir = spec_tail_dir(paths.spec_md, f_slug)
+    tail_dir.mkdir(parents=True, exist_ok=True)
+    for section, fn in SPEC_TAIL_SECTIONS.items():
+        fp = tail_dir / fn
+        if fp.exists() and not args.force:
+            continue
+        fp.write_text(
+            spec_tail_header(section, paths.spec_md.name) + "\n" + SPEC_TAIL_SCAFFOLD[section],
+            encoding="utf-8",
+        )
+        print(f"wrote {fp}")
     print("Fill it in, then run: gtm.py validate")
 
 
@@ -1011,9 +1210,19 @@ def repo_wide_citations(root: Path) -> dict[str, list[str]]:
        their own ledger, which is the only check that can be correct for them.
 
     The spec itself is always scanned, ledger or not -- it is the document whose
-    ledger everything else resolves against."""
+    ledger everything else resolves against, and so are its split-out tail files
+    (SPEC_TAIL_SECTIONS under research/<slug>/spec/). Exclusion 3 would otherwise catch
+    both ledger sidecars, since each one *is* a ledger table, and the citations those
+    rows carry in their own cells would stop counting: a Source Ledger row citing [S36]
+    for provenance, or an Assumption Ledger row naming the [S35] that would settle it,
+    resolve against the spec's ledger like every other citation in the repo. Before the
+    2026-09-27 split they sat inside the always-scanned spec and were counted."""
     SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", "wiki", ".cline"}
     spec = (root / "company_specification.md").resolve()
+    spec_family = {spec} | {
+        p.resolve() for name in SPEC_TAIL_SECTIONS.values()
+        for p in root.glob(f"research/*/spec/{name}")
+    }
     hits: dict[str, list[str]] = {}
     for path in root.rglob("*.md"):
         if any(part in SKIP_DIRS for part in path.parts) or path.name.endswith(".reader.md"):
@@ -1022,7 +1231,9 @@ def repo_wide_citations(root: Path) -> dict[str, list[str]]:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if path.resolve() != spec and (extract_ledger(text) or extract_assumption_ledger(text)):
+        if path.resolve() not in spec_family and (
+            extract_ledger(text) or extract_assumption_ledger(text)
+        ):
             continue  # resolves against its own ledger; verify --file owns it
         for sid in set(re.findall(r"\[([SA]\d+)\]", text)):
             hits.setdefault(sid, []).append(str(path.relative_to(root)))
@@ -1058,48 +1269,144 @@ STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, th
                              # window; the log, its window and `migrate`'s archival step were
                              # retired with it, and the rows are frozen in
                              # research/<slug>/strategy/decision-log-archive.md.
-# Per-section caps for strategy.md, keyed by the leading number of each `##` heading.
-# The global budget above says the file is over and never where; these say where. They
-# are advisory for the same reason the global one is. The fix for an overage is never
-# to shave words: it is to demote a decision record to `background` (see
-# `gtm.py strategy-records`), which takes it out of the render and keeps it on disk.
-# Set 2026-09-21; they sum to the global budget. The file starts over several of them,
-# and the first re-render from records brings it under.
-STRATEGY_SECTION_CAPS = {1: 600, 2: 100, 3: 550, 4: 250, 5: 350, 6: 1000, 7: 550, 8: 350, 9: 250}
+# Per-section caps, keyed by section as a string. The global budget above says a file is
+# over and never where; these say where. They are advisory for the same reason the global
+# one is. The fix for an overage is never to shave words: it is to demote a decision record
+# to `background` (`gtm.py records --demote <id>`), which takes it out of the render and
+# keeps it on disk.
+#
+# strategy.md's were set 2026-09-21 and sum to its global budget.
+STRATEGY_SECTION_CAPS = {"1": 600, "2": 100, "3": 550, "4": 250, "5": 350, "6": 1000,
+                         "7": 550, "8": 350, "9": 250}
+# brand-contract.md's and operating-plan.md's were set 2026-09-27, when the caps mechanism
+# was extended to them. Basis: each section's prose count that day rounded up to the next 50,
+# with a floor of 150 so a section can gain a paragraph of explanation without a warning.
+# That is deliberately not a judgment about the right length -- nobody has one yet. It is a
+# ratchet: the documents stop growing from here, and a section that needs more room says so
+# out loud by raising its own cap in a commit rather than drifting.
+#
+# §5.8's first number here was 770 and its cap 800, both wrong: the count had swallowed all of
+# `# 8. Open decisions`, because the section splitter closed a section only at the next `## `
+# and Open decisions was the file's last heading. `record_word_breakdown` closes at either
+# level, which put the measured figure at 507, and the cap follows it. A cap set on the wrong
+# text is worse than no cap: it would have pointed a session at the texture decisions to make
+# room for growth in the open questions list.
+BRAND_SECTION_CAPS = {"2.1": 200, "2.2": 350, "2.3": 450, "2.4": 150,
+                      "5.1": 150, "5.2": 400, "5.3": 300, "5.4": 250,
+                      "5.5": 200, "5.6": 150, "5.7": 250, "5.8": 550}
+# operating-plan.md has prose headings rather than numbered ones, so its sections are keyed
+# by a slug of the heading. A rename shows up as an unknown key rather than silently losing
+# the cap, which is what the report prints at the bottom.
+CMO_SECTION_CAPS = {"the-sequence": 500, "objectives": 250, "channels": 200,
+                    "execution-plan": 150, "calendar": 150,
+                    "review-cadence-and-amendment-triggers": 200, "risks": 300,
+                    "amendment-log": 150}
+# Measured 2026-09-27 on one company's documents, and it decides what a cap can do: there,
+# operating-plan.md held 1,407 prose words against 2,039 table words, and strategy.md 3,636
+# against 5,503. A prose cap cannot see a table, by design (`prose_words`), so wherever that
+# ratio holds it bounds the argument and not the bulk. The append-only table is bounded the way the spec's tail is:
+# the Amendment Log gets a row window, and `verify` says when it is over.
+AMENDMENT_LOG_WINDOW = 12  # same window as Review History, for the same reason
 STRATEGY_RECORD_STATUSES = ("active", "background", "superseded")
 
 
-def strategy_records_dir(paths: "Paths") -> Path:
-    return paths.out / "strategy" / "decisions"
+@dataclasses.dataclass(frozen=True)
+class RecordDoc:
+    """One document that renders from decision records. The middle memory tier: a section
+    of the document holds the decision as the reader needs it, the record beside it holds
+    the reasoning, and only `active` records are rendered. A session loads the records of
+    the one section it is discussing instead of the whole history.
+
+    Generalised from strategy.md on 2026-09-27. `strategy-records` survives as an alias so
+    nothing that already calls it breaks: `AGENTS.md`, `strategy.md` itself, the decisions
+    README and three places in `strategy/SKILL.md`."""
+
+    key: str            # the --doc value
+    label: str          # how messages name the document
+    doc_rel: str        # path from the repo root; {slug} substituted
+    records_rel: str    # records directory from the repo root; {slug} substituted
+    caps: dict[str, int]
+    section_re: str | None  # group 1 is the section key; None means slug the heading
 
 
-def load_strategy_records(paths: "Paths") -> list[dict]:
+RECORD_DOCS: dict[str, RecordDoc] = {
+    "strategy": RecordDoc("strategy", "strategy.md", "strategy.md",
+                          "research/{slug}/strategy/decisions",
+                          STRATEGY_SECTION_CAPS, r"\s*(\d+)\."),
+    "brand": RecordDoc("brand", "brand-contract.md",
+                       "research/{slug}/brand-kit/brand-contract.md",
+                       "research/{slug}/brand-kit/decisions",
+                       BRAND_SECTION_CAPS, r"\s*(\d+\.\d+)"),
+    "cmo": RecordDoc("cmo", "operating-plan.md", "research/{slug}/cmo/operating-plan.md",
+                     "research/{slug}/cmo/decisions", CMO_SECTION_CAPS, None),
+}
+
+
+def heading_slug(head: str) -> str:
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", head.strip().lower())).strip("-")
+
+
+def record_section_key(cfg: RecordDoc, head: str) -> str | None:
+    """The section key a `##` heading maps to, in that document's own scheme."""
+    if cfg.section_re is None:
+        return heading_slug(head) or None
+    m = re.match(cfg.section_re, head)
+    return m.group(1) if m else None
+
+
+def record_doc_path(cfg: RecordDoc, paths: "Paths") -> Path:
+    return paths.root / cfg.doc_rel.format(slug=paths.slug)
+
+
+def records_dir(cfg: RecordDoc, paths: "Paths") -> Path:
+    return paths.root / cfg.records_rel.format(slug=paths.slug)
+
+
+def load_records(cfg: RecordDoc, paths: "Paths") -> list[dict]:
     """One dict per decision record: frontmatter fields plus `body` and `file`.
 
     A record is immutable once written. A changed decision is a new record whose
     `supersedes:` names the old id, and the old one flips to `superseded`. The
-    directory may grow without limit: only `active` records are rendered into
-    strategy.md, and a session loads only the records of the item it is discussing."""
+    directory may grow without limit: only `active` records are rendered into the
+    document, and a session loads only the records of the item it is discussing.
+
+    `section` is normalised to a string. YAML reads an unquoted `2.3` as a float, and
+    would read `2.10` as 2.1, which is why `--new` always quotes it."""
     out: list[dict] = []
-    d = strategy_records_dir(paths)
+    d = records_dir(cfg, paths)
     if not d.is_dir():
         return out
     for fp in sorted(d.glob("*.md")):
+        if fp.name == "README.md":
+            continue
         raw = fp.read_text(encoding="utf-8")
         m = re.match(r"^---\n(.*?)\n---\n?(.*)$", raw, re.S)
         if not m:
             continue
         fm = yaml.safe_load(m.group(1)) or {}
         fm.setdefault("id", fp.stem)
+        if fm.get("section") is not None:
+            fm["section"] = str(fm["section"])
         fm["body"] = m.group(2)
         fm["file"] = str(fp)
         out.append(fm)
     return out
 
 
-def strategy_section_of(head: str) -> int | None:
-    m = re.match(r"\s*(\d+)\.", head)
-    return int(m.group(1)) if m else None
+def set_record_status(fp: Path, status: str) -> None:
+    """Rewrite `status:` inside the frontmatter block only. The first `status:` anywhere in
+    the file is not the same thing: a record's body quotes the field when it explains what
+    it replaced."""
+    raw = fp.read_text(encoding="utf-8")
+    m = re.match(r"^(---\n)(.*?)(\n---)", raw, re.S)
+    if not m:
+        die(f"{fp} has no YAML frontmatter")
+    fm_text = m.group(2)
+    if re.search(r"^status:", fm_text, re.M):
+        fm_text = re.sub(r"^status:.*$", f"status: {status}", fm_text, count=1, flags=re.M)
+    else:
+        fm_text = fm_text.rstrip() + f"\nstatus: {status}"
+    fp.write_text(raw[: m.start(2)] + fm_text + raw[m.end(2) :], encoding="utf-8")
 
 
 LAST_REVIEWED_STALE_DAYS = 120  # roughly a quarter with slack, matching the cadence
@@ -1233,8 +1540,49 @@ def section_word_breakdown(doc: str) -> list[tuple[str, int, int]]:
     return out
 
 
+def record_word_breakdown(doc: str) -> list[tuple[str, int, int]]:
+    """Per heading at level 1 or 2: (heading, prose words, table words).
+
+    The same shape as `section_word_breakdown` with one difference that decides whether a cap
+    means anything: a section closes at the next heading of *either* level. `brand-contract.md`
+    groups its `## 2.1`-`## 5.8` sections under three `# ` parts, and `# 8. Open decisions` is
+    the last thing in the file, so splitting on `## ` alone folded every open decision into
+    §5.8's count. In the instance that found this, that read 770 words where the next largest
+    capped section held 409. A cap set on that number would have told a session to demote a
+    texture decision because the open questions list grew, which is the opposite of what the
+    mechanism is for. Found 2026-09-27, before any cap had fired.
+
+    `section_word_breakdown` keeps its own behaviour, because the spec and `strategy.md` carry
+    no mid-document `# ` heading and `validate`'s trim map reads it.
+    """
+    body = re.sub(r"^---\n.*?\n---\n?", "", doc, count=1, flags=re.S)
+    chunks: list[tuple[str, list[str]]] = [("(preamble)", [])]
+    for ln in body.splitlines():
+        if ln.startswith("## "):
+            chunks.append((ln[3:].strip(), []))
+        elif ln.startswith("# "):
+            chunks.append((ln[2:].strip(), []))
+        else:
+            chunks[-1][1].append(ln)
+    out: list[tuple[str, int, int]] = []
+    for head, lines in chunks:
+        text = "\n".join(lines)
+        if head == "(preamble)" and not text.strip():
+            continue
+        table = sum(len(l.split()) for l in lines if l.strip().startswith("|"))
+        out.append((head, prose_words(head + "\n" + text), table))
+    return out
+
+
 def cmd_validate(args, paths: Paths) -> None:
     f = parse_spec_md(paths.spec_md)
+    # Bootstrap step 3 runs right after the user fills in the frontmatter, so this is where
+    # a slug rename catches up with the tail `init` scaffolded under the template's slug.
+    moved = relocate_spec_tail(paths.spec_md, f.slug)
+    if moved:
+        for line in moved:
+            print(line)
+        f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
     paths.ensure()
 
@@ -1277,7 +1625,11 @@ def cmd_validate(args, paths: Paths) -> None:
     # --- health report (day-1000 plan step 4) ---------------------------------
     # An agent asked "has this document bloated?" will say no. These numbers end
     # the argument the same way the harvest digest ended "is this fact real?".
-    sections = split_sections(f.body)
+    # The tail is joined back on for the section counts below (Quarantine lines, Review
+    # History and Decision Log rows): those numbers are about the record, wherever it
+    # lives. The word budget and the per-section breakdown stay on the document alone,
+    # which is what a human debates.
+    sections = split_sections(f.body + ("\n\n" + f.tail if f.tail else ""))
     total_words = prose_words(f.body)
     breakdown = section_word_breakdown(f.body)
 
@@ -1442,23 +1794,76 @@ def strip_frontmatter(raw: str) -> str:
     return raw
 
 
-def cmd_strategy_records(args, paths: Paths) -> None:
-    """The middle memory tier for strategy.md: list, load and demote decision records."""
+def cmd_records(args, paths: Paths) -> None:
+    """The middle memory tier: list a document's sections against their caps, load one
+    section's records, create a record, demote one out of the render or promote it back."""
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
-    records = load_strategy_records(paths)
+    cfg = RECORD_DOCS[args.doc]
+    records = load_records(cfg, paths)
     by_id = {r["id"]: r for r in records}
+    rdir = records_dir(cfg, paths)
 
-    if args.demote:
-        r = by_id.get(args.demote)
+    if args.new:
+        if args.section is None:
+            die("--new needs --section (the section key the record renders into)")
+        if args.section not in cfg.caps:
+            die(f"--section {args.section} is not a section of {cfg.label}. "
+                f"Known: {', '.join(cfg.caps)}")
+        if args.new in by_id:
+            die(f"{args.new} already exists: {by_id[args.new]['file']}. A record is immutable "
+                f"-- write a new one with --supersedes {args.new}")
+        if args.supersedes and args.supersedes not in by_id:
+            die(f"--supersedes {args.supersedes} names no record in {rdir}")
+        body = sys.stdin.read().strip()
+        if not body:
+            die("--new reads the record body from stdin, and stdin was empty")
+        rdir.mkdir(parents=True, exist_ok=True)
+        fp = rdir / f"{args.new}.md"
+        # Every value quoted: YAML reads an unquoted 2.3 as a float and 2.10 as 2.1.
+        fp.write_text(
+            "---\n"
+            f"id: {args.new}\n"
+            f'section: "{args.section}"\n'
+            "status: active\n"
+            + (f"supersedes: {args.supersedes}\n" if args.supersedes else "supersedes:\n")
+            + f"date: {today()}\n"
+            f'anchor: "{(args.anchor or '').replace(chr(34), chr(39))}"\n'
+            "---\n" + body + "\n",
+            encoding="utf-8",
+        )
+        print(f"wrote {fp}")
+        if args.supersedes:
+            set_record_status(Path(by_id[args.supersedes]["file"]), "superseded")
+            print(f"{args.supersedes} -> superseded (a record is immutable; the new one replaces it)")
+        if not args.anchor:
+            print("! no --anchor: verify cannot tell whether this record is rendered. "
+                  "Add one naming the phrase it renders as.")
+        print(f"Render it into {cfg.label}, then run: uv run $G verify --file {cfg.doc_rel.format(slug=paths.slug)}")
+        return
+
+    for flag, status, verb in (("demote", "background", "out of the render"),
+                               ("promote", "active", "back into the render")):
+        rid = getattr(args, flag, None)
+        if not rid:
+            continue
+        r = by_id.get(rid)
         if not r:
-            die(f"no decision record {args.demote}")
-        fp = Path(r["file"])
-        raw = fp.read_text(encoding="utf-8")
-        raw = re.sub(r"^status:.*$", "status: background", raw, count=1, flags=re.M)
-        fp.write_text(raw, encoding="utf-8")
-        print(f"{args.demote} demoted to background. Re-render strategy.md without it, "
-              f"then run verify.")
+            die(f"no decision record {rid} in {rdir}")
+        if str(r.get("status", "active")) == "superseded":
+            die(f"{rid} is superseded: a replaced decision does not come back. Write a new "
+                f"record whose supersedes: names the one that replaced it")
+        set_record_status(Path(r["file"]), status)
+        print(f"{rid} -> {status}")
+        anchor = str(r.get("anchor", "")).strip()
+        if status == "background":
+            print(f"Now remove it from {cfg.label}"
+                  + (f': its anchor is "{anchor}"' if anchor else "")
+                  + ", then run verify. The record stays on disk and `--section "
+                  f"{r.get('section')}` still loads it.")
+        else:
+            print(f"Now render it back into {cfg.label}"
+                  + (f': its anchor is "{anchor}"' if anchor else "") + ", then run verify.")
         return
 
     if args.section is not None:
@@ -1471,28 +1876,64 @@ def cmd_strategy_records(args, paths: Paths) -> None:
             if prev:
                 print(f"#### it replaced {prev['id']}\n{prev['body'].strip()}\n")
         if not wanted:
-            print(f"no active records for section {args.section}")
+            print(f"no active records for section {args.section} of {cfg.label}")
         return
 
-    sdoc_path = paths.root / "strategy.md"
-    words = {}
-    if sdoc_path.exists():
-        for head, w, _t in section_word_breakdown(sdoc_path.read_text(encoding="utf-8")):
-            n = strategy_section_of(head)
-            if n:
-                words[n] = w
-    print(f"{len(records)} decision records in {strategy_records_dir(paths)}")
-    for n in sorted(STRATEGY_SECTION_CAPS):
-        cap = STRATEGY_SECTION_CAPS[n]
-        act = [r for r in records if r.get("section") == n and r.get("status", "active") == "active"]
-        bg = [r for r in records if r.get("section") == n and r.get("status") == "background"]
-        sup = [r for r in records if r.get("section") == n and r.get("status") == "superseded"]
-        w = words.get(n, 0)
-        mark = f"  OVER by {w - cap}" if w > cap else ""
-        print(f"  section {n}: {w}/{cap} words, {len(act)} active, {len(bg)} background, "
-              f"{len(sup)} superseded{mark}")
-    print("\nLoad one section's records: gtm.py strategy-records --section 3")
-    print("Demote to make room:        gtm.py strategy-records --demote <id>")
+    dpath = record_doc_path(cfg, paths)
+    words: dict[str, int] = {}
+    tables: dict[str, int] = {}
+    unknown: list[str] = []
+    if dpath.exists():
+        for head, w, tbl in record_word_breakdown(dpath.read_text(encoding="utf-8")):
+            k = record_section_key(cfg, head)
+            if head == "(preamble)":
+                continue
+            # A heading with no cap is the gap the caps cannot see, and until 2026-09-27 it was
+            # invisible: the key was dropped and nothing said so. In the instance that found
+            # this, `brand-contract.md`'s `# 8. Open decisions` and `# 2. Voice` match no dotted
+            # section number, so 262 prose words sat outside every cap with nothing reporting
+            # it. It also decides whether these caps mean anything in a clone: the keys came
+            # from one company's headings, and a contract that numbers its sections differently
+            # would match none of them and report 0 over cap forever.
+            if k is None or k not in cfg.caps:
+                unknown.append((head, w, tbl))
+                continue
+            words[k] = words.get(k, 0) + w
+            tables[k] = tables.get(k, 0) + tbl
+    else:
+        print(f"! {dpath} does not exist yet; caps are reported against 0 words")
+
+    print(f"{len(records)} decision record(s) in {rdir}")
+    print(f"{cfg.label}: prose words / cap, then the record counts\n")
+    over = 0
+    for k in cfg.caps:
+        cap = cfg.caps[k]
+        act = [r for r in records if r.get("section") == k and r.get("status", "active") == "active"]
+        bg = [r for r in records if r.get("section") == k and r.get("status") == "background"]
+        sup = [r for r in records if r.get("section") == k and r.get("status") == "superseded"]
+        w = words.get(k, 0)
+        mark = ""
+        if w > cap:
+            over += 1
+            mark = f"  OVER by {w - cap}"
+        # A section whose growth is table rows cannot be bound by a prose cap. Say so here
+        # rather than leaving a session to wonder why a cap never moves.
+        tbl = tables.get(k, 0)
+        note = f"  ({tbl} table words: a prose cap cannot bind these)" if tbl > w else ""
+        print(f"  section {k}: {w}/{cap} words, {len(act)} active, {len(bg)} background, "
+              f"{len(sup)} superseded{mark}{note}")
+    print(f"\n{over} section(s) over cap.")
+    if unknown:
+        print("\nno cap watches these headings, so nothing reports their growth:")
+        for head, w, tbl in unknown:
+            extra = f" + {tbl} table" if tbl else ""
+            print(f"  {head}: {w} prose{extra} words")
+        print("  Either the heading was renamed since the caps were set, or the caps were set on\n"
+              "  another document's numbering. Add a cap in a commit, or accept the gap knowingly.")
+    print(f"\nLoad one section's records: gtm.py records --doc {cfg.key} --section {next(iter(cfg.caps))}")
+    print(f"Demote to make room:        gtm.py records --doc {cfg.key} --demote <id>")
+    print(f"Write a new record:         gtm.py records --doc {cfg.key} --new <id> "
+          f"--section <key> --anchor \"<phrase>\" < body.md")
 
 
 def cmd_spec(args, paths: Paths) -> None:
@@ -1503,7 +1944,24 @@ def cmd_spec(args, paths: Paths) -> None:
     target = Path(args.file) if args.file else paths.spec_md
     if not target.exists():
         die(f"{target} not found.")
-    body = strip_frontmatter(target.read_text(encoding="utf-8"))
+    raw = target.read_text(encoding="utf-8")
+    # 216 bytes on this company's spec, and it carries the slug every output path is keyed on.
+    # Added 2026-09-27: once `geo-audit` and `wiki` stopped reading the spec whole, they lost the
+    # slug with it, and a skill grepping its own frontmatter line is a second reader of the same
+    # format. Off by default so the existing callers' byte counts do not move.
+    if getattr(args, "frontmatter", False):
+        m = re.match(r"^---\n.*?\n---\n", raw, re.S)
+        if m:
+            print(m.group(0).rstrip())
+            print()
+    body = strip_frontmatter(raw)
+    if paths.spec_md.exists() and target.resolve() == paths.spec_md.resolve():
+        # The append-only tail lives beside the spec, so asking for it by name still works.
+        # This is how a session that genuinely needs a ledger gets one, and pays for it then:
+        # client-update asks for four of these sections every run.
+        tail = read_spec_tail(paths.spec_md, parse_spec_md(paths.spec_md).slug)
+        if tail:
+            body = body.rstrip() + "\n\n" + tail + "\n"
     sections = split_sections(body)
 
     if not args.sections:
@@ -2127,6 +2585,24 @@ def cmd_verify(args, paths: Paths) -> None:
         return
 
     doc = target.read_text()
+    is_spec = target.resolve() == paths.spec_md.resolve()
+
+    # Every check that reads content reads the document plus its split-out tail
+    # (SPEC_TAIL_SECTIONS), because the tail is where the spec's ledgers, logs and
+    # quarantine now live. `ledger_doc` is what the file held before the split, so moving
+    # the sections changed no verdict: the Quarantine bullets and the Decision Log's prose
+    # intro were gated as prose before 2026-09-27 and are gated as prose now. Routing the
+    # style, slop, lexicon and untagged-statistic checks past them would have weakened the
+    # gate to buy a smaller file, which is invariant 2 read backwards.
+    #
+    # Three checks stay on `doc` alone, because each is about this file rather than about
+    # the record: the word budget (the argument a human debates in one sitting), the
+    # numbered-section sequence (the tail carries no numbered sections), and the regrowth
+    # guard below, whose whole job is to notice the tail back in the wrong file.
+    #
+    # A spec mid-split, one fully split and a document with an embedded ledger of its own
+    # all resolve identically through this one variable.
+    ledger_doc = doc + ("\n\n" + f.tail if (is_spec and f.tail) else "")
 
     # A document declaring `audience: external` is one we hand to a buyer, so it is
     # gated on a reader's terms rather than ours: numbered references resolving inside
@@ -2142,9 +2618,10 @@ def cmd_verify(args, paths: Paths) -> None:
         if cut:
             published_body = doc[: cut.start()]
 
-    ledger_ids = {s["id"] for s in extract_ledger(doc)} or {s["id"] for s in f.sources}
+    ledger_ids = {s["id"] for s in extract_ledger(ledger_doc)} or {s["id"] for s in f.sources}
     assumption_ledger_ids = (
-        {a["id"] for a in extract_assumption_ledger(doc)} or {a["id"] for a in f.assumptions}
+        {a["id"] for a in extract_assumption_ledger(ledger_doc)}
+        or {a["id"] for a in f.assumptions}
     )
     problems: list[str] = []
     warnings: list[str] = []
@@ -2152,12 +2629,12 @@ def cmd_verify(args, paths: Paths) -> None:
 
     # 1. Every [S#] cited must exist in the ledger; every [A#] cited must exist in
     #    the Assumption Ledger (day-1000 plan step 5).
-    cited = set(re.findall(r"\[(S\d+)\]", doc))
+    cited = set(re.findall(r"\[(S\d+)\]", ledger_doc))
     dangling = cited - ledger_ids
     for d in sorted(dangling):
         problems.append(f"citation [{d}] does not resolve to any Source Ledger entry")
 
-    cited_a = set(re.findall(r"\[(A\d+)\]", doc))
+    cited_a = set(re.findall(r"\[(A\d+)\]", ledger_doc))
     dangling_a = cited_a - assumption_ledger_ids
     for d in sorted(dangling_a):
         problems.append(f"citation [{d}] does not resolve to any Assumption Ledger entry")
@@ -2179,9 +2656,9 @@ def cmd_verify(args, paths: Paths) -> None:
                 "gets three links in one place. Cite the two that carry the claim, or split it "
                 "(gtm.py render-refs turns tags into named links)"
             )
-        own_rows = extract_ledger(doc)
+        own_rows = extract_ledger(ledger_doc)
         if own_rows and any(re.search(r"\|\s*Short\s*\|?\s*$", ln, re.I)
-                            for ln in doc.splitlines() if ln.lstrip().startswith("| ID")):
+                            for ln in ledger_doc.splitlines() if ln.lstrip().startswith("| ID")):
             blank = sorted(r["id"] for r in own_rows if r["id"] in cited and not r["short"])
             if blank:
                 warnings.append(
@@ -2316,7 +2793,7 @@ def cmd_verify(args, paths: Paths) -> None:
 
     # 2. Factual-looking claims need a tag. A number in a sentence with no
     #    [S#]/[A#]/[Inferred]/[Assumption] nearby is exactly how slop gets in.
-    for sec in re.split(r"\n---\n", doc):
+    for sec in re.split(r"\n---\n", ledger_doc):
         head = (re.search(r"^## (.+)$", sec, re.M) or [None, "?"])[1]
         if head in ("Contents", "Source Ledger", "Assumption Ledger", "References", "?"):
             continue
@@ -2332,7 +2809,7 @@ def cmd_verify(args, paths: Paths) -> None:
                 problems.append(f'untagged statistic in "{head}": {s[:90]}…')
 
     # 3. Recommendations need a kill criterion.
-    exec_sec = re.search(r"## Execution Plan.*?(?=\n---\n|\Z)", doc, re.S)
+    exec_sec = re.search(r"## Execution Plan.*?(?=\n---\n|\Z)", ledger_doc, re.S)
     if exec_sec:
         body = exec_sec.group(0)
         if not re.search(r"(?i)kill criterion|kill if|stop if|abandon if", body):
@@ -2382,7 +2859,7 @@ def cmd_verify(args, paths: Paths) -> None:
     # emphasis markers and swallows the rest of the line.
     in_fence = False
     prose_lines: list[str] = []
-    for ln in doc.splitlines():
+    for ln in ledger_doc.splitlines():
         if ln.lstrip().startswith("```"):
             in_fence = not in_fence
             continue
@@ -2506,7 +2983,7 @@ def cmd_verify(args, paths: Paths) -> None:
                     f"decided in {row['decided_in']}"))
 
     # 5. Proof gaps and unknowns must actually be populated.
-    if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", doc, re.S):
+    if re.search(r"## Risks.*?\n\s*_?\(?not generated\)?_?", ledger_doc, re.S):
         problems.append("Risks/Unknowns section is empty — the most-skipped and most-valuable section")
 
     # 6. Retention-policy gate (day-1000 plan step 6). Fires on the two living
@@ -2523,6 +3000,14 @@ def cmd_verify(args, paths: Paths) -> None:
         role = "spec"
     elif target.resolve() == (paths.root / "strategy.md").resolve():
         role = "strategy"
+    # Which of the three documents that render from decision records this is, if any.
+    # Independent of `role`, because the retention gates above belong to the two documents a
+    # session debates with the user and the records tier belongs to three.
+    record_cfg = next(
+        (c for c in RECORD_DOCS.values()
+         if record_doc_path(c, paths).resolve() == target.resolve()),
+        None,
+    )
 
     if role:
         fm_match = re.match(r"^---\n(.*?)\n---", doc, re.S)
@@ -2539,6 +3024,32 @@ def cmd_verify(args, paths: Paths) -> None:
                 problems.append(msg)
 
     if role == "spec":
+        # A FAIL, not a warning, and not subject to the retention grace window. The five
+        # append-only sections were moved out because they only ever grow; a session that
+        # appends a ledger row to the document instead of the sidecar puts the growth back
+        # and no budget catches it, since prose_words excludes table rows. Six size fixes to
+        # the retired memory bank each worked once for exactly this reason: nothing checked.
+        split_out = dict(spec_tail_files(paths.spec_md, f.slug))
+        if split_out:
+            for head, _text in split_sections(strip_frontmatter(doc)):
+                if head in split_out:
+                    problems.append(
+                        f"`## {head}` is back in {target.name}: it was split out to "
+                        f"{split_out[head].relative_to(paths.root)}. Append there instead, "
+                        f"and read it with `gtm.py spec --sections \"{head}\"`"
+                    )
+            stray = [
+                ln.strip() for ln in doc.splitlines()
+                if re.match(r"^\|\s*[SA]\d+\s*\|", ln.strip())
+            ]
+            if stray:
+                problems.append(
+                    f"{len(stray)} ledger row(s) are back in {target.name}, starting "
+                    f"{stray[0][:60]}...: the ledgers live in "
+                    f"{spec_tail_dir(paths.spec_md, f.slug).relative_to(paths.root)}/. "
+                    f"`gtm.py migrate --apply` moves a whole section back out"
+                )
+
         prose_total = prose_words(doc)
         if prose_total > SPEC_WORD_BUDGET:
             retention_hit(
@@ -2559,7 +3070,7 @@ def cmd_verify(args, paths: Paths) -> None:
         else:
             warnings.append("frontmatter last_reviewed is missing or unparseable")
 
-        for a in extract_assumption_ledger(doc):
+        for a in extract_assumption_ledger(ledger_doc):
             status = a.get("status", "").strip().lower()
             if status in ("retired", "invalidated"):
                 continue
@@ -2575,7 +3086,7 @@ def cmd_verify(args, paths: Paths) -> None:
                     f"renew, or retire it"
                 )
 
-        for s in extract_ledger(doc):
+        for s in extract_ledger(ledger_doc):
             retrieved = parse_iso_date(s.get("retrieved", ""))
             if not retrieved or s["id"] not in cited:
                 continue  # an uncited stale row is a prune candidate, not a build failure
@@ -2601,28 +3112,60 @@ def cmd_verify(args, paths: Paths) -> None:
                 f"excluded) -- decide what leaves rather than shaving silently; "
                 f"`gtm.py validate` prints the per-section breakdown"
             )
-        for head, words, _tbl in section_word_breakdown(doc):
-            n = strategy_section_of(head)
-            cap = STRATEGY_SECTION_CAPS.get(n) if n else None
+    # 5c. The records tier: a section over its cap, and a record whose rendered state
+    #     disagrees with its status. Both warn, matching strategy.md's own asymmetry: these
+    #     documents are decision sheets a human reads, so an overage costs readability where
+    #     the spec's costs unread evidence. Generalised from strategy.md to brand-contract.md
+    #     and cmo/operating-plan.md on 2026-09-27, which is also when those two got caps.
+    #
+    #     The anchor check is the one that makes demotion real. `records --demote` flips the
+    #     status on disk and cannot edit the document, so without this a demoted record stays
+    #     rendered and the section never comes under its cap -- a mechanism with no effect,
+    #     which is what the caps were for six days.
+    if record_cfg:
+        for head, words, _tbl in record_word_breakdown(doc):
+            if head == "(preamble)":
+                continue
+            k = record_section_key(record_cfg, head)
+            cap = record_cfg.caps.get(k) if k else None
             if cap and words > cap:
                 warnings.append(
-                    f"strategy section {n} is {words} prose words, over its {cap}-word cap "
-                    f"by {words - cap} -- demote a record to background with "
-                    f"`gtm.py strategy-records --demote <id>` and re-render; do not shave"
+                    f"{record_cfg.label} section {k} is {words} prose words, over its "
+                    f"{cap}-word cap by {words - cap} -- re-render the section from its active "
+                    f"records first, which drops any prose no active record still owns; demote "
+                    f"one with `gtm.py records --doc {record_cfg.key} --demote <id>` only if it "
+                    f"is still over. Do not shave."
                 )
-        records = load_strategy_records(paths)
-        for r in records:
+        for r in load_records(record_cfg, paths):
             anchor = str(r.get("anchor", "")).strip()
             if not anchor:
                 continue
             present = anchor in doc
             status = str(r.get("status", "active"))
             if status == "active" and not present:
-                warnings.append(f"active decision record {r['id']} is not rendered: "
-                                f"its anchor \"{anchor}\" is missing from strategy.md")
+                warnings.append(f"active decision record {r['id']} is not rendered: its "
+                                f"anchor \"{anchor}\" is missing from {record_cfg.label}")
             elif status != "active" and present:
-                warnings.append(f"{status} decision record {r['id']} is still rendered: "
-                                f"its anchor \"{anchor}\" is in strategy.md")
+                warnings.append(f"{status} decision record {r['id']} is still rendered: its "
+                                f"anchor \"{anchor}\" is in {record_cfg.label}")
+
+    # 5d. The operating plan's Amendment Log is append-only by name, and 2 of its 182 words
+    #     are prose, so no prose cap will ever see it grow. Same window as the spec's Review
+    #     History, and the same reason: an append-only table in a document four skills read
+    #     is the growth the 2026-09-27 split removed from the spec. Moving the rows is a hand
+    #     edit here -- `migrate` owns the spec's policy, not this document's.
+    if record_cfg and record_cfg.key == "cmo":
+        for head, text in split_sections(strip_frontmatter(doc)):
+            if heading_slug(head) != "amendment-log":
+                continue
+            rows = len(data_rows(parse_table(text)[2]))
+            if rows > AMENDMENT_LOG_WINDOW:
+                warnings.append(
+                    f"Amendment Log is {rows} rows, over the {AMENDMENT_LOG_WINDOW}-row "
+                    f"window by {rows - AMENDMENT_LOG_WINDOW} -- move the oldest rows to "
+                    f"research/{paths.slug}/cmo/amendment-log-archive.md, the way the spec's "
+                    f"Review History is windowed"
+                )
     # 6b. Cross-document freshness (generalises the strategy-only derived_from check
     #     this replaced). Four frontmatter fields pin a document to the one it was
     #     derived from, and until now nothing opened them: in the instance this check
@@ -2664,9 +3207,14 @@ def cmd_verify(args, paths: Paths) -> None:
                 f"reconcile {where}"
             )
 
-    # 7. Link liveness (opt-in; it's a network call per source).
+    # 7. Link liveness (opt-in; it's a network call per source). Reads `ledger_doc`, so the
+    #    spec's split-out ledger is still checked: taken from `doc` this silently checked
+    #    nothing the moment the rows moved out, which is the quietest way a gate can fail.
+    #    The count is printed below for the same reason.
+    checked_urls = 0
     if args.links:
-        urls = [s["url"] for s in extract_ledger(doc)] + [r["url"] for r in references]
+        urls = [s["url"] for s in extract_ledger(ledger_doc)] + [r["url"] for r in references]
+        checked_urls = len(urls)
         with httpx.Client(headers={"User-Agent": UA}, timeout=15.0, follow_redirects=True) as c:
             for u in urls:
                 try:
@@ -2683,7 +3231,8 @@ def cmd_verify(args, paths: Paths) -> None:
                     warnings.append(f"unreachable source ({type(e).__name__}): {u}")
 
     print(f"verify: {target}")
-    print(f"  citations used: {len(cited)}   ledger entries: {len(ledger_ids)}")
+    print(f"  citations used: {len(cited)}   ledger entries: {len(ledger_ids)}"
+          + (f"   source URLs checked: {checked_urls}" if args.links else ""))
     if external:
         print(f"  audience: external   references listed: {len(ref_ids)}")
     if warnings:
@@ -2830,10 +3379,16 @@ def cmd_migrate(args, paths: Paths) -> None:
         return
     if not paths.spec_md.exists():
         die(f"{paths.spec_md} not found. Run: gtm.py init")
+    dry = not args.apply
     f = parse_spec_md(paths.spec_md)
+    # 1e. Before anything else: a tail sitting under a slug the spec no longer uses. It has
+    #     to move before `doc` is read, because the move rewrites the Appendices paths, and
+    #     before step 1d, which would otherwise see five sections nobody split out.
+    relocated = relocate_spec_tail(paths.spec_md, f.slug, dry=dry)
+    if relocated and not dry:
+        f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
     paths.ensure()
-    dry = not args.apply
 
     doc = paths.spec_md.read_text(encoding="utf-8")
     fm_match = re.match(r"^---\n(.*?)\n---\n?", doc, re.S)
@@ -2852,12 +3407,71 @@ def cmd_migrate(args, paths: Paths) -> None:
     # an over-window log here and that must not no-op on the version guard.
     already_current = current_version >= MIGRATE_POLICY_VERSION
 
-    actions: list[str] = []
+    actions: list[str] = list(relocated)
     new_body = body
     new_fm = dict(fm)
 
-    # 1. Archive Review History rows beyond the window (day-1000 plan step 7).
-    for head, text in split_sections(body):
+    # 1d. Split the append-only tail out of the document (2026-09-27; SPEC_TAIL_SECTIONS
+    #     says why). Content-detected and idempotent, and it sits in the always-run block
+    #     rather than among the one-time steps, so `migrate` is also the remedy when
+    #     `verify` reports that one of the five has come back. Nothing to stamp in
+    #     policy_version: the trigger is the document's own content, not a version.
+    #     It runs before steps 1 and 1c because those two maintain the tail, and after this
+    #     the tail is a set of files rather than a set of sections.
+    tail_dir = spec_tail_dir(paths.spec_md, f.slug)
+    lines = new_body.split("\n")
+    spans: list[tuple[str, int, int]] = []
+    for i, ln in enumerate(lines):
+        if not ln.startswith("## ") or ln[3:].strip() not in SPEC_TAIL_SECTIONS:
+            continue
+        head = ln[3:].strip()
+        end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("## ")), len(lines))
+        spans.append((head, i, end))
+    # Iterate in reverse so a deletion never shifts an index still to be used, but report
+    # in document order, which is the order a person reads the file in.
+    moves: list[str] = []
+    removed_starts: list[int] = []
+    for head, start, end in reversed(spans):
+        dest = tail_dir / SPEC_TAIL_SECTIONS[head]
+        rel_dest = dest.relative_to(paths.root)
+        block = "\n".join(lines[start:end]).rstrip() + "\n"
+        if dest.is_file():
+            moves.append(
+                f"SKIPPED `## {head}`: it is back in {paths.spec_md.name} while {rel_dest} "
+                f"already exists. Move the new row(s) into that file by hand, then delete the "
+                f"section. migrate will not merge two ledgers: a duplicated ID costs more than "
+                f"a manual move."
+            )
+            continue
+        moves.append(
+            f"move `## {head}` ({len(block)} bytes) out of {paths.spec_md.name} -> {rel_dest}"
+        )
+        removed_starts.append(start)
+        if not dry:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(
+                spec_tail_header(head, paths.spec_md.name) + "\n" + block, encoding="utf-8"
+            )
+            lines[start:end] = []
+    actions.extend(reversed(moves))
+    if removed_starts:
+        actions.append(
+            "replace them with one `## Appendices (split out of this file)` section naming each "
+            "file and the `gtm.py spec --sections` call that prints it"
+        )
+        if not dry:
+            at = min(removed_starts)
+            if "## Appendices (split out of this file)" not in "\n".join(lines):
+                lines[at:at] = spec_tail_pointer(f.slug).split("\n")
+            new_body = "\n".join(lines)
+
+    # 1. Archive Review History rows beyond the window (day-1000 plan step 7). Since the
+    #    split the rows live in research/<slug>/spec/review-history.md, so this edits
+    #    whichever of the two actually holds them.
+    rh_file = spec_tail_path(paths.spec_md, f.slug, "Review History")
+    rh_sidecar = rh_file.is_file()
+    rh_source = rh_file.read_text(encoding="utf-8") if rh_sidecar else new_body
+    for head, text in split_sections(strip_frontmatter(rh_source)):
         if "review history" not in head.lower():
             continue
         header, sep, rows = parse_table(text)
@@ -2865,7 +3479,7 @@ def cmd_migrate(args, paths: Paths) -> None:
         if len(data) <= REVIEW_HISTORY_WINDOW or not header:
             break
         old_table = "\n".join([header, sep, *rows])
-        if old_table not in new_body:
+        if old_table not in rh_source:
             actions.append(
                 "SKIPPED Review History archival: the table is not one contiguous block, "
                 "so it cannot be rewritten safely. Remove any blank or non-table line "
@@ -2885,7 +3499,10 @@ def cmd_migrate(args, paths: Paths) -> None:
                 f"row(s) -> {archive_path.relative_to(paths.root)} |"
             )
             new_table = "\n".join([header, sep, *kept, pointer])
-            new_body = new_body.replace(old_table, new_table, 1)
+            if rh_sidecar:
+                rh_file.write_text(rh_source.replace(old_table, new_table, 1), encoding="utf-8")
+            else:
+                new_body = new_body.replace(old_table, new_table, 1)
             archive_path.parent.mkdir(parents=True, exist_ok=True)
             with archive_path.open("a", encoding="utf-8") as fh:
                 fh.write(f"\n## Archived {today()}\n{header}\n{sep}\n" + "\n".join(archived) + "\n")
@@ -2894,13 +3511,20 @@ def cmd_migrate(args, paths: Paths) -> None:
     # 1c. Trailing Short column on the Source Ledger (readers see a named link, not [S#]).
     #     Content-detected, so like windowing it runs on a policy-current spec too. Adds empty
     #     cells and lists the rows to name; it never invents a name.
-    with_short, short_added, short_blank, _why = add_short_column(new_body)
+    sl_file = spec_tail_path(paths.spec_md, f.slug, "Source Ledger")
+    sl_sidecar = sl_file.is_file()
+    sl_source = sl_file.read_text(encoding="utf-8") if sl_sidecar else new_body
+    with_short, short_added, short_blank, _why = add_short_column(sl_source)
     if short_added:
         actions.append(
             f"add a trailing Short column to {short_added} Source Ledger row(s) (cells left blank "
             "for a session to fill: migrate does not invent a reader's name for a source)"
         )
-        new_body = with_short
+        if sl_sidecar:
+            if not dry:
+                sl_file.write_text(with_short, encoding="utf-8")
+        else:
+            new_body = with_short
     report_blank_short(short_blank)
 
     if already_current:
@@ -5163,6 +5787,218 @@ def cmd_wiki_find(args, paths: Paths) -> None:
     print(f"{len(results)} match(es) for: {' '.join(args.query)}\n")
     for score, cat, slug, line in results[: args.limit]:
         print(f"[{cat}] score {score}  {line}")
+
+
+# ---------------------------------------------------------------- recall: one index-first search
+#
+# Phase 1 took the spec's append-only tail out of the file, and Phase 4 stops four skills reading
+# the spec whole. Both are safe only if something can answer "where does this repo already say
+# something about X" without loading the candidates to find out. That is this command, and it is
+# why it exists even though the pain the user named was cost and growth rather than recall: a
+# session that guesses the wrong section reads three more, and the saving is gone.
+#
+# It is the `wiki-find` ranker widened past the wiki: substring hit count, plus twice the overlap
+# between a file's frontmatter tags and the interest lens, plus a bonus when a query term is in the
+# heading itself. Deterministic, no key, no daemon, no embedding, no new dependency. The vault is
+# at 91 pages and `wiki/SKILL.md` already records the trigger for real search at several hundred;
+# nothing here anticipates it.
+#
+# What it returns is a **path, a heading and a line number**, never a paragraph. A document cites a
+# Source Ledger row, so a retrieval layer that hands back prose with no path is a layer whose output
+# cannot be cited. That constraint is also why supermemory was declined twice.
+
+RECALL_SKIP_DIRS = {
+    ".git", ".venv", ".turbo", ".vercel", "node_modules", ".next", "dist", "build", ".cache",
+    # The engine and the site: `.cline/` is instructions rather than company knowledge, and
+    # `website/` is TSX with its own reader, `site-read`. `work/` and `chatter/` are gitignored
+    # intermediates. `memory/` is how to work with the user and already loads every session;
+    # `memory-archive/` is frozen and the rule says do not read it again.
+    ".cline", "website", "control-panel", "work", "chatter", "memory", "memory-archive",
+}
+RECALL_SKIP_NAMES = {"AGENTS.md", "CLAUDE.md", "README.md", "MEMORY.md", "model-selection.md"}
+
+
+def recall_files(root: Path) -> Iterable[Path]:
+    """Every markdown file recall will read. `os.walk` rather than `rglob`, so a skipped
+    directory is never descended into: `rglob("*.md")` walks all 2,888 files in this repo,
+    most of them inside `website/node_modules`, and then throws them away one at a time."""
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in RECALL_SKIP_DIRS)
+        for fn in sorted(filenames):
+            if fn.endswith(".md") and fn not in RECALL_SKIP_NAMES and not fn.endswith(".reader.md"):
+                yield Path(dirpath) / fn
+
+
+def recall_tier(rel: str) -> tuple[int, str]:
+    """Precedence from `data-flow.md`, not similarity. Ranking on score alone would let a
+    superseded decision in a frozen archive outrank the live spec, which is the failure mode of
+    every vector store this repo has looked at. The site is above all of this and is not searched
+    here: it is TSX, and `site-read` is its reader.
+
+    Archives are ranked last rather than skipped. A session looking for a position we *used* to
+    hold needs them, and a session looking for the current one must never land there first."""
+    name = rel.rsplit("/", 1)[-1]
+    if "archive" in name or "/archive" in rel:
+        return (90, "frozen archives — superseded, ranked last so they cannot outrank a live document")
+    if name == "company_specification.md" or "/spec/" in rel:
+        return (10, "the specification and its append-only tail")
+    if name == "strategy.md" or "/strategy/decisions/" in rel:
+        return (20, "the strategy and its decision records")
+    # The live document and its records, not the whole directory: a brand-kit interview or a dated
+    # cmo report holds far more hits than the decision it produced, and groups sort by score, so
+    # `/brand-kit/` as the test let a 12-point interview rank above the contract itself. Both fall
+    # to the dated tier instead, which is where strategy interviews already sat.
+    if name == "brand-contract.md" or "/brand-kit/decisions/" in rel:
+        return (30, "the brand contract and its decision records")
+    if name == "operating-plan.md" or "/cmo/decisions/" in rel or "/cmo/plans/" in rel:
+        return (40, "the operating plan and its campaign plans")
+    if "/wiki/raw/" in rel or "/wiki/inbox/" in rel:
+        # The ingest queue is not the vault. `wiki/SKILL.md` is explicit that raw/ holds
+        # unprocessed source material that has not been through the vault's own gate, so a
+        # dump of a competitor's whitepaper must never outrank the page written from it.
+        return (80, "the wiki ingest queue — raw source material, not vault pages")
+    if "/wiki/" in rel:
+        return (50, "the wiki")
+    if "/battlecards/" in rel:
+        return (60, "the battlecards")
+    return (70, "dated working files")
+
+
+def recall_scan(text: str, rel: str, terms: list[str], lens_terms: set[str]) -> list[dict]:
+    """One file, grouped by heading. A hit is attributed to the nearest `#`, `##` or `###` above
+    it, and the line number is the first matching line under that heading, so the caller reads
+    those lines instead of the file."""
+    fm_tags: set[str] = set()
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if m:
+        try:
+            fm = yaml.safe_load(m.group(1)) or {}
+            fm_tags = {str(t).lower() for t in (fm.get("tags") or []) if t}
+        except yaml.YAMLError:
+            pass
+    lens_boost = 2 * len(fm_tags & lens_terms)
+
+    found: dict[str, dict] = {}
+    heading = "(preamble)"
+    in_fence = False
+    for n, ln in enumerate(text.splitlines(), start=1):
+        if ln.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        is_head = not in_fence and bool(re.match(r"^#{1,3}\s+\S", ln))
+        if is_head:
+            # The wiki log writes a whole entry as its heading, so a heading can run to
+            # several hundred characters. It is a label in the output, not content.
+            heading = textwrap.shorten(ln.lstrip("#").strip(), width=76, placeholder=" …")
+        low = ln.lower()
+        hits = sum(low.count(t) for t in terms)
+        if hits == 0:
+            continue
+        key = f"{rel}\t{heading}"
+        excerpt = re.sub(r"\s+", " ", ln.strip())[:110]
+        if key not in found:
+            found[key] = {
+                "path": rel,
+                "heading": heading,
+                "line": n,
+                # A term in the heading says the section is about the query rather than
+                # mentioning it. Worth more than one more mention in the body.
+                # Two bonuses beside raw frequency. A term in the heading says the section is
+            # about the query rather than mentioning it, and a section matching every term
+            # beats one repeating a single term, which is what a reader means by relevance.
+            "score": lens_boost + 3 * sum(1 for t in terms if t in heading.lower()),
+            "terms": set(),
+                "excerpt": excerpt,
+                "_head_only": is_head,
+            }
+        elif found[key]["_head_only"] and not is_head:
+            # The heading matched first. Point at the body instead: repeating the heading
+            # back as its own excerpt tells the reader nothing they cannot already see.
+            found[key].update(line=n, excerpt=excerpt, _head_only=False)
+        found[key]["score"] += hits
+        found[key]["terms"] |= {t for t in terms if t in low}
+    for r in found.values():
+        r.pop("_head_only", None)
+        if len(terms) > 1:
+            r["score"] += 2 * (len(r.pop("terms")) - 1)
+        else:
+            r.pop("terms")
+    return list(found.values())
+
+
+def cmd_recall(args, paths: Paths) -> None:
+    """Lens-ranked search across every tracked artifact, grouped by precedence."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    terms = [q.lower() for q in args.query if q.strip()]
+    if not terms:
+        die("recall needs at least one search term")
+
+    lens_terms: set[str] = set()
+    lens_path = paths.out / "wiki" / "work" / "lens.json"
+    if lens_path.exists():
+        try:
+            lens = json.loads(lens_path.read_text(encoding="utf-8"))
+            lens_terms = {str(t).lower() for t in lens.get("terms", [])}
+            lens_terms |= {str(t).lower() for t in lens.get("themes", [])}
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    scope = ""
+    if getattr(args, "scope", None):
+        sp = Path(args.scope)
+        sp = sp if sp.is_absolute() else paths.root / sp
+        if not sp.exists():
+            die(f"--scope {args.scope} not found")
+        scope = sp.resolve().relative_to(paths.root.resolve()).as_posix()
+
+    results: list[dict] = []
+    files = 0
+    for path in recall_files(paths.root):
+        rel = path.relative_to(paths.root).as_posix()
+        if scope and not (rel == scope or rel.startswith(scope + "/")):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        hits = recall_scan(text, rel, terms, lens_terms)
+        if hits:
+            files += 1
+            order, label = recall_tier(rel)
+            for h in hits:
+                h["tier"], h["tier_label"] = order, label
+            results.extend(hits)
+
+    # Precedence first, score second. Never score alone.
+    results.sort(key=lambda r: (r["tier"], -r["score"], r["path"], r["line"]))
+    shown = results[: args.limit]
+
+    if getattr(args, "json", False):
+        print(json.dumps({"query": terms, "matches": len(results), "files": files,
+                          "results": shown}, indent=2))
+        return
+
+    q = " | ".join(args.query)
+    if not results:
+        print(f"recall: nothing matched {q}")
+        print("  Broaden a term, or try the site: uv run "
+              ".cline/shared/scripts/gtm.py site-read --site website")
+        return
+    print(f"recall: {q}")
+    print(f"  {len(results)} section(s) in {files} file(s)"
+          + (f", {len(shown)} shown (--limit {args.limit})" if len(shown) < len(results) else ""))
+    tier = None
+    for r in shown:
+        if r["tier"] != tier:
+            tier = r["tier"]
+            print(f"\n{r['tier_label']}")
+        print(f"  {r['path']}:{r['line']}  score {r['score']}  {r['heading']}")
+        print(f"      {r['excerpt']}")
+    print("\nRead the named lines, not the file: sed -n 'START,ENDp' <path>, or "
+          'gtm.py spec --sections "<name>" for the spec.')
+    print("The site is the statement of record and is not searched here: "
+          "gtm.py site-read --site website.")
 
 
 # ---------------------------------------------------------------- site files: shared helpers
@@ -8216,13 +9052,45 @@ def main() -> None:
     p.add_argument("--file", help="file to read (default: company_specification.md)")
     p.add_argument("--sections", nargs="*",
                    help="section numbers or name fragments; omit to list all sections")
+    p.add_argument("--frontmatter", action="store_true",
+                   help="print the frontmatter block first: the slug every output path is keyed "
+                        "on, plus status, version and last_reviewed")
     p.set_defaults(fn=cmd_spec)
 
+    p = sub.add_parser("records",
+                       help="the records tier for strategy.md, brand-contract.md and the "
+                            "operating plan: section caps, load, new, demote, promote")
+    p.add_argument("--doc", choices=sorted(RECORD_DOCS), default="strategy",
+                   help="which document's records (default: strategy)")
+    p.add_argument("--section", help="print the active records for one section, and what each "
+                                     "one replaced (strategy 1-9, brand 2.1-5.8, cmo a slug)")
+    p.add_argument("--new", metavar="ID", help="write a new record; the body is read from stdin "
+                                              "and --section is required")
+    p.add_argument("--anchor", help="with --new: the phrase the record renders as in the "
+                                    "document, which is what verify looks for")
+    p.add_argument("--supersedes", metavar="ID",
+                   help="with --new: the record this replaces, which flips to superseded")
+    p.add_argument("--demote", metavar="ID",
+                   help="set a record's status to background, out of the render")
+    p.add_argument("--promote", metavar="ID", help="set a background record back to active")
+    p.set_defaults(fn=cmd_records)
+
+    # The name this was born under, kept because six call sites across AGENTS.md, strategy.md,
+    # the records README and strategy/SKILL.md name it. Same command, --doc pinned to strategy.
     p = sub.add_parser("strategy-records",
-                       help="strategy.md's middle memory tier: section budgets, load, demote")
-    p.add_argument("--section", type=int, help="print the active records for one section")
-    p.add_argument("--demote", help="set a record's status to background")
-    p.set_defaults(fn=cmd_strategy_records)
+                       help="alias for `records --doc strategy`")
+    p.add_argument("--section", help="print the active records for one section, and what each "
+                                     "one replaced (strategy 1-9, brand 2.1-5.8, cmo a slug)")
+    p.add_argument("--new", metavar="ID", help="write a new record; the body is read from stdin "
+                                              "and --section is required")
+    p.add_argument("--anchor", help="with --new: the phrase the record renders as in the "
+                                    "document, which is what verify looks for")
+    p.add_argument("--supersedes", metavar="ID",
+                   help="with --new: the record this replaces, which flips to superseded")
+    p.add_argument("--demote", metavar="ID",
+                   help="set a record's status to background, out of the render")
+    p.add_argument("--promote", metavar="ID", help="set a background record back to active")
+    p.set_defaults(fn=cmd_records, doc="strategy")
 
     p = sub.add_parser("discover", help="find competitors via search API")
     p.add_argument("--limit", type=int, default=20)
@@ -8374,6 +9242,16 @@ def main() -> None:
     p.add_argument("query", nargs="+", help="search terms")
     p.add_argument("--limit", type=int, default=15)
     p.set_defaults(fn=cmd_wiki_find)
+
+    p = sub.add_parser(
+        "recall",
+        help="lens-ranked search across every tracked artifact, grouped by precedence",
+    )
+    p.add_argument("query", nargs="+", help="search terms; quote a phrase")
+    p.add_argument("--scope", help="restrict to one directory, relative to the repo root")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_recall)
 
     args = ap.parse_args()
     global CURRENT_CMD

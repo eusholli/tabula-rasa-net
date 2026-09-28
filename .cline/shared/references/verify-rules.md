@@ -21,6 +21,22 @@ a document, not just that `verify` runs.
   cross-reference to the cut section points at nothing, while every individual line stays well
   formed, so nothing else here can see it. Cross-document references are written `§N` and are
   deliberately not matched, so citing the spec's §4 from `strategy.md` stays legal
+- **the spec's append-only tail back in the document.** The Source Ledger, Assumption Ledger,
+  Decision Log, Quarantine and Review History were split out of `company_specification.md` on
+  2026-09-27 into `research/<slug>/spec/` (`SPEC_TAIL_SECTIONS` in `gtm.py`; the tree is in
+  `data-flow.md`). `verify` fails when one of those five `##` headings reappears in the document,
+  or when a `| S# |` or `| A# |` row does anywhere in it. This is a FAIL and the retention grace
+  window does not soften it, because nothing else can see the regrowth: all five sections are
+  tables or lists, and the prose budget excludes both by design, so a ledger appended to the wrong
+  file grows unchecked. The retired Cline memory bank took six size fixes that each worked once for
+  exactly this reason. `gtm.py migrate --apply` moves a whole section back out; a single row moves
+  by hand, since merging two ledgers risks a duplicated ID. Nothing else about the gate moved:
+  `verify` reads the document plus its tail as one record, so `[S#]` and `[A#]` resolve exactly
+  as they did before the split, `--links` checks the same URLs (it prints the count, so it can
+  never pass on an empty ledger), and the untagged-statistic, style, slop and lexicon checks still
+  read the Quarantine's bullets and the Decision Log's prose intro. A smaller file does not buy a
+  weaker gate. Three checks read the document alone, each because it is about this file rather than
+  about the record: the prose budget, the numbered-section sequence, and the guard itself
 - an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
   such heading, so this can't fire against it — it still applies to anything that does have one)
 - a Risks section left at its `_(not generated)_` scaffold placeholder. Note the narrow shape: the
@@ -159,3 +175,54 @@ the archive, never by silent shaving. All retention hits are downgraded from fai
 warnings while a `retention_grace_until` date in the frontmatter is in the future, which is what
 `gtm.py migrate` sets so a pre-day-1000 document can be brought up to the conventions in stages
 rather than in one blocking session.
+
+## The records tier: caps, anchors and one row window
+
+Three documents are rendered from decision records rather than edited in place: `strategy.md` since
+2026-09-21, `research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/cmo/operating-plan.md`
+since 2026-09-27. One record per decision under that document's `decisions/` directory, and the
+document is what the `active` ones render to, so its size follows the number of live decisions rather
+than the number of sessions. `gtm.py records --doc strategy|brand|cmo` is the whole interface:
+`--new`, `--supersedes`, `--demote`, `--promote`, `--section`.
+
+Two warnings per document, both advisory for the reason the strategy budget is advisory: these are
+decision sheets a human reads, so an overage costs readability, and a failure here would push a
+session into shaving prose to pass.
+
+- **a section over its prose-word cap.** The caps are `STRATEGY_SECTION_CAPS`,
+  `BRAND_SECTION_CAPS` and `CMO_SECTION_CAPS` in `gtm.py`. The strategy's were set 2026-09-21 and
+  sum to its global budget; the other two were set 2026-09-27 at each section's own count that day
+  rounded up to the next fifty, floor 150. That is a ratchet, not a judgment about the right length:
+  a section that needs more room raises its own cap in a commit rather than drifting. The fix for an
+  overage is never to shave words — it is `records --demote <id>`, which takes a decision out of the
+  render and keeps it on disk.
+- **a record whose rendered state disagrees with its status**: an `active` record whose `anchor`
+  phrase is missing from the document, or a `background` or `superseded` one whose anchor is still
+  there. This check is what makes demotion real. `--demote` flips a status on disk and cannot edit
+  the document, so without it a demoted record stays rendered, the section never comes under its cap,
+  and the mechanism has no effect — which is exactly what happened for the six days after the
+  strategy caps were set, when three sections sat over cap and not one record had ever been demoted.
+
+One row window, on the operating plan alone: **the Amendment Log over twelve rows** warns, the same
+window and the same reason as the spec's Review History. The log is append-only by name and two of
+its words are prose, so no prose cap will ever see it grow. Moving the older rows to
+`research/<slug>/cmo/amendment-log-archive.md` is a hand edit: `migrate` owns the spec's retention
+policy and not this document's.
+
+A subtlety worth knowing before trusting a cap. The records path measures a section with
+`record_word_breakdown`, which closes a section at the next heading of **either** level, not
+`section_word_breakdown`, which closes only at the next `## `. `brand-contract.md` groups its
+`## 2.1`–`## 5.8` sections under three `# ` parts and `# 8. Open decisions` is the file's last
+heading, so the `## `-only split folded every open decision into §5.8: 770 words where the next
+largest capped section held 409. A cap set on that number would have told a session to demote a
+texture decision to make room for growth in the open questions list. The real figure is 507. The
+spec and `strategy.md` carry no mid-document `# ` heading, so `section_word_breakdown` keeps its own
+behaviour and `validate`'s trim map is unchanged.
+
+Caps cannot bind a table, and in the instance that set them the tables were most of two of the
+three documents: `operating-plan.md` measured 59% table by word count and `strategy.md` 60%, against
+`brand-contract.md`'s 27%. Where that holds, the action ledger, the calendar and the message house
+grow unwatched by this mechanism. So does any heading no cap names, which `records` now lists with
+its word count rather than dropping in silence.
+`records` prints each such section's table word count beside its prose count rather than leaving the
+gap silent, because a cap that appears to cover a section it cannot is worse than no cap.

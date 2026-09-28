@@ -33,8 +33,8 @@ Two repo invariants apply with a wiki accent:
    One page is the exception: `signal-report.md` carries its own Source Ledger and is
    gated, because it is the page the decision skills read. Everywhere else, wiki-derived
    claims entering a gated document (spec, strategy, drafts, briefings) follow the full
-   regime there: take the original URL from the wiki's source page, append it to the
-   spec's Source Ledger, then cite `[S#]`. Never cite a wiki page from a gated document.
+   regime there: take the original URL from the wiki's source page, append it to
+   `research/<slug>/spec/source-ledger.md`, then cite `[S#]`. Never cite a wiki page from a gated document.
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
 product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,
@@ -72,7 +72,12 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 
 ### Bootstrap (vault does not exist — first run)
 
-1. Read `company_specification.md` in full, plus `strategy.md` if present.
+1. Read the spec sections the lens is derived from, not the file whole:
+   `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 4 5 7 8` —
+   `--frontmatter` carries the `slug:` the vault path is keyed on, then the five step 3 names, and
+   nothing else. Plus `strategy.md` §1 and §3 if present. The vault's job is to watch the outside
+   world, so the spec's evidence ledgers are not part of the lens: a source cited from the vault is
+   appended to the ledger, never read out of it.
 2. Load `.cline/shared/references/wiki-schema.md` and create the skeleton it defines:
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
    `concepts/`, `analyses/`, `questions/`, `signals/`, `work/`; seed `index.md`, `log.md`,

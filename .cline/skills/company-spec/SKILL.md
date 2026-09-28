@@ -45,8 +45,9 @@ sweep:
 1. **Name a strategy section, never its number.** `§6` in this document means *this* document's
    section 6, and a numbered strategy reference breaks every time the strategy is renumbered. Write
    "`strategy.md`'s Messaging section", never "`strategy.md` §3".
-2. **Never cite a strategy Decision Log.** It does not exist. When a row in this document's own
-   `## Decision Log` records a resolution that came from a strategy session, its Evidence cell
+2. **Never cite a strategy Decision Log.** It does not exist. When a row in this spec's own
+   Decision Log (`research/<slug>/spec/decision-log.md`) records a resolution that came from a
+   strategy session, its Evidence cell
    names the strategy section that now holds the decision and, where one exists, the dated session
    archive that argued it.
 3. **The section list above is the checkable half.** A reference naming a section that is not on it
@@ -73,8 +74,9 @@ There is no `company.md` to seed silently from. Interview the user directly for:
 - **rough ICP hypotheses** — segments they believe they win, even unvalidated
 
 Then:
-1. `uv run $G init` — scaffolds the 9-section template plus trailing Open Questions / Quarantine /
-   Source Ledger / Review History.
+1. `uv run $G init` — scaffolds the 9-section template, trailing Open Questions, and the five
+   append-only sections as separate files under `research/<slug>/spec/` (see **Where the
+   append-only tail lives** below).
 2. Fill in the interview answers directly (§1 Overview, §7 Competitor Seed List, §3 ICP Hypotheses).
 3. `uv run $G validate` — confirms the frontmatter parses and lists gaps. Tell the user what each
    gap will cost the document before proceeding — a missing category makes discovery guess, an
@@ -182,21 +184,24 @@ Then:
    that item's turn, which is what makes restating it structurally impossible rather than merely
    discouraged. The session ends when the user says it ends, not when the agenda is exhausted.
 7. Apply **precision edits** as each turn's decision lands, confined to the section that turn
-   discussed. If a new source is cited mid-conversation, append it to the Source Ledger **before**
-   citing it anywhere else in the document — an `[S#]` with no ledger row is a dangling citation
-   and `verify` fails the whole file.
+   discussed. If a new source is cited mid-conversation, append it to
+   `research/<slug>/spec/source-ledger.md` **before** citing it anywhere else in the document —
+   an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file. The row
+   goes in that file, never back into `company_specification.md`; `verify` FAILs on a ledger row
+   that reappears in the document.
    Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
    or AI-tell vocabulary the style gate would catch. Run the two-pass edit audit before
     writing: edit, name up to three remaining tells, revise once (rule 10 and the
     Editing self-check).
-8. Update `last_reviewed` in the frontmatter and append one row to `## Review History`
-   (`Date | Investigated | Sections Touched | Notes`). Name in the report anything this session
+8. Update `last_reviewed` in the frontmatter and append one row to
+   `research/<slug>/spec/review-history.md` (`Date | Investigated | Sections Touched | Notes`). Name in the report anything this session
    changed that `strategy.md` or a brand document repeats, so the user can decide whether that
    document's session is worth opening. Moving `last_reviewed` is itself a trigger, because `gtm.py verify` warns on every document whose
    `derived_from` or `spec_ref` still pins the old date.
 9. **Retire** (day-1000 retention policy, step 6): before running `verify`, resolve anything the
    retention gate would fail on rather than letting it surprise you at the gate. For each
-   `## Assumption Ledger` row touched this session — or overdue regardless of topic — either renew
+   `research/<slug>/spec/assumption-ledger.md` row touched this session — or overdue regardless
+   of topic — either renew
    it (bump `Renewed` to today, still holds), retire it (`Status: retired`/`invalidated`, no longer
    relevant or now settled by real evidence), or replace it with a sourced `[S#]` claim now that
    evidence exists. For a Source Ledger row `verify` flags as stale-and-cited, re-fetch and confirm
@@ -208,10 +213,11 @@ Then:
    Ledger is not a reason to cut analysis. Fold duplicate sections, or archive superseded
    Review History rows rather than leaving everything to accumulate forever. This step is what keeps
    the retention gate from becoming an ambush — do it as routine housekeeping, every revisit.
-   When an `## Open Questions` entry gets answered this session, move it to `## Decision Log`
-   (`Date | Resolved | Resolution | Evidence`) instead of deleting it — state, episode and decision
+   When an `## Open Questions` entry gets answered this session, move it out of the document into
+   `research/<slug>/spec/decision-log.md` (`Date | Resolved | Resolution | Evidence`) instead of
+   deleting it — state, episode and decision
    stay separate (day-1000 plan step 7), and a later session should see a question was already
-   settled rather than re-asking it. `gtm.py validate`'s health report flags `## Review History`
+   settled rather than re-asking it. `gtm.py validate`'s health report flags Review History
    once it passes 12 rows; `gtm.py migrate` (when run) archives the older rows, this step doesn't
    need to do that by hand. Rule 2 above applies to every row you move: the Evidence cell names a
    strategy section or a dated session archive, never a strategy decision log.

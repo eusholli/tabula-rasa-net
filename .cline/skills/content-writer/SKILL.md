@@ -57,8 +57,9 @@ the detail goes to the appendix.
 
 ## Phase 1 — Load context
 
-Read `strategy.md` first: §2 positioning and §3 message house decide what the piece says, and §4
-decides which buyer queries the piece should be findable for. Then, instead of reading
+Read `strategy.md` first, and by section rather than whole:
+`spec --sections 5 6 8 --file strategy.md`. §5 positioning and §6 messaging decide what the piece
+says, and §8's GEO/SEO targets decide which buyer queries it should be findable for. Then, instead of reading
 `company_specification.md` whole, print its evidence sections plus the ledger (day-1000 retention
 policy — a bounded read of the same evidence base, not a narrower one):
 
@@ -80,8 +81,8 @@ that reaches for one is caught at the gate rather than in review. Load the share
 
 If a research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into the
 theme pages relevant to the topic: they hold the current state of the discussion. Claims drawn from
-the wiki cite the original source its source page records, appended to the spec's Source Ledger
-first, never the wiki page. If the piece comes from a `content-radar` brief, read that brief in
+the wiki cite the original source its source page records, appended to
+`research/<slug>/spec/source-ledger.md` first, never the wiki page. If the piece comes from a `content-radar` brief, read that brief in
 its `research/content/<date>/findings.md`: it names the gap, the target query, the evidence we
 hold and what already answers the query. Otherwise read the newest findings file, so the piece
 doesn't duplicate a gap already briefed.
@@ -126,8 +127,8 @@ already holds. Consult the wiki's source pages. Use web search or fetch tools on
 scripts cannot reach (video or audio transcripts, a paywalled analyst note, corroboration of a
 material event). Grade every source per `evidence-rules.md`; Tier D SEO mills are never citable.
 
-Any source not already in `company_specification.md`'s Source Ledger is appended there **before** it
-is cited. That rule does not change with the audience: the ledger is the company's evidence base and
+Any source not already in the spec's Source Ledger, `research/<slug>/spec/source-ledger.md`, is
+appended to that file **before** it is cited. That rule does not change with the audience: the ledger is the company's evidence base and
 every claim still resolves against it. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 For an **external** piece, the ledger stays internal and the piece carries its own reference list:

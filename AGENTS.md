@@ -51,7 +51,8 @@ uv run $G migrate                             # idempotent housekeeping for a pr
 uv run $G diff                                # which cached pages changed since the last harvest
 uv run $G blocked                             # URLs no fetch could complete, grouped by host
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
-uv run $G strategy-records --section 6        # strategy.md's middle tier: section caps, load, demote a record
+uv run $G records --doc strategy              # the records tier for strategy, brand and cmo: caps, new, demote
+uv run $G recall pricing procurement          # lens-ranked search across every artifact, by precedence
 uv run $G render-refs strategy.md             # write the reader copy; --refs S1 S2 names them in chat
 uv run $G site-read --site website            # what the site says in public, ~3KB (--json, --write-llms)
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
@@ -65,9 +66,12 @@ uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across 
 
 Five more subcommands belong to the wiki alone and are documented in `wiki/SKILL.md`: `wiki-scan`,
 `wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), and `wiki-index`. That is
-twenty-four in all. `spec`, `site-read` and `wiki-find` exist so a skill can pull the one section,
-page or digest it needs instead of reading a whole document into context, which is invariant 1
-applied to this repo's own files rather than to the web.
+twenty-five in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
+digest it needs instead of reading a whole document into context, which is invariant 1 applied to
+this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
+`strategy.md`'s sections too, and `--frontmatter` carries the slug a skill keys its output on. `recall`'s ranking and what it skips are
+`.cline/shared/references/recall.md`.
 
 `verify` defaults to `company_specification.md`; `verify --file <path>` checks a specific document.
 
@@ -291,7 +295,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the fourteen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-four subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-five subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

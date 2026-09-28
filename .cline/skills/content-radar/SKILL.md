@@ -75,7 +75,8 @@ changed` and `## What this means for us` are the community read this sweep build
 drill into the pages it ranks: theme pages hold the current state of each discussion, and the
 people and companies pages hold the voices already tracked. The wiki is internal research. Claims
 that make it into the findings cite the original source recorded on the wiki's source page,
-appended to the spec's Source Ledger per the coupling rule, never the wiki page itself. The signal
+appended to `research/<slug>/spec/source-ledger.md` per the coupling rule, never the wiki page
+itself. The signal
 report's own `[S#]` tags resolve against its embedded ledger, not the spec's: cite a claim from it
 as `[Inferred]` with `research/<slug>/wiki/signal-report.md` named on the same physical line, or
 add its source to the spec's ledger first.
@@ -165,9 +166,9 @@ directory. In this order:
    never writes to `research/<slug>/cmo/`.
 4. `## Empty channels`: every channel that came back with nothing, as findings.
 
-Any source discovered mid-sweep that isn't already in `company_specification.md`'s Source Ledger
-gets appended there **before** it's cited, the same coupling discipline as everywhere else in this
-repo. The findings file carries no embedded ledger; its citations resolve against the spec's. It is
+Any source discovered mid-sweep that isn't already in the spec's Source Ledger,
+`research/<slug>/spec/source-ledger.md`, gets appended to that file **before** it's cited, the same
+coupling discipline as everywhere else in this repo. The findings file carries no embedded ledger; its citations resolve against the spec's. It is
 internal research with no `audience` key, so its prose follows `writing-style.md`'s craft rules
 like any research document, and none of the company-voice layer applies.
 

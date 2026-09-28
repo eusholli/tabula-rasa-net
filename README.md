@@ -188,7 +188,7 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 
 | Skill | Reads (**bold** = hard requirement) | Produces |
 |---|---|---|
-| company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger |
+| company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger in `research/<slug>/spec/` |
 | strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
 | brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual direction), the token contract in `website/src/app/globals.css`, `brand-kit.json`, extraction evidence |
 | website-builder | the `.tsx` files it is changing, `brand-contract.md`, `design-floor.md`, `site-architecture.md`; anything further only when the change demands it | `website/`, the company's statement of record; `public/llms.txt` and `llms-full.txt`, regenerated from it |
@@ -196,7 +196,7 @@ sessions. The order below is not arbitrary — each skill reads what the earlier
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the GEO/SEO targets in `strategy.md`'s Website Direction when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
-| client-update | **`company_specification.md`**'s Assumption Ledger and Decision Log, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
+| client-update | **`company_specification.md`** plus its Assumption Ledger and Decision Log under `research/<slug>/spec/`, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | deep-research | the brief you write with it, `company_specification.md` sections it needs for context; requires `MANUS_API_KEY` | dated `findings.json` + `findings.md` under `research/<slug>/deep-research/`, each finding marked `ok`, `unquoted` or `unreachable` |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |

@@ -88,8 +88,21 @@ later review is measured against.
 
 **Load.** In this order, all cheap:
 
-1. `strategy.md` in full. If it does not exist, stop and point the user at the `strategy` skill:
-   a plan with no committed strategy to execute is a list of activities.
+1. The `strategy.md` sections the plan executes against:
+
+   ```bash
+   uv run .cline/shared/scripts/gtm.py spec --sections 3 4 5 6 7 9 --file strategy.md
+   ```
+
+   The category (§3), the cure (§4), positioning (§5), messaging (§6), the stakes (§7) and
+   validation and measurement (§9), which is where the gates and the metrics the objectives carry
+   are decided. §1 and §2 are the diagnosis and the false cures: they argue why the strategy is
+   right, and a plan executes it rather than re-deciding it. §8 is website direction, which
+   `website-builder` owns against the site itself; its GEO/SEO target queries reach this plan
+   through the `geo-audit` report in step 4. Read a further section when an objective turns on it,
+   and `gtm.py records --doc strategy --section N` gives the argument behind any decision without
+   re-reading the document. If `strategy.md` does not exist, stop and point the user at the
+   `strategy` skill: a plan with no committed strategy to execute is a list of activities.
 2. `uv run .cline/shared/scripts/gtm.py spec --sections 4 5 8 "assumption ledger"`: the search
    behaviours, the channels, the growth motion and what is still unproven.
 3. `research/<slug>/wiki/signal-report.md` when it exists, read as Phase 1 step 6 describes.
@@ -146,6 +159,35 @@ template to `research/<slug>/cmo/plans/<date>-<name>.md`, with `serves:` naming 
 and `derived_from` pinned to the operating plan. It needs an approved operating plan to serve.
 When none exists, agree the operating plan first; the launch is then one of its workstreams.
 
+## Records, and rendering the plan
+
+The operating plan's prose sections are rendered from decision records, the same mechanism
+`strategy.md` uses and `brand-contract.md` gained on 2026-09-27. One file per decision under
+`research/<slug>/cmo/decisions/<id>.md`, the format in that directory's `README.md`: `id`,
+`section` (the heading slug, as `records --doc cmo` prints it), `status`, `supersedes`, `date` and
+`anchor`, a short verbatim phrase the rendered section must contain. A record is never edited after
+the session that wrote it; a changed decision is a new record and the old one flips to `superseded`.
+
+1. **Write or supersede a record for every decision an approval or an amendment settled.** The
+   Amendment Log row says what changed and who agreed; the record says what now holds and why.
+2. **Render each prose section from its active records.** The plan says what we are doing. The
+   argument behind it sits in the record.
+3. **Stay inside the section caps.** `uv run .cline/shared/scripts/gtm.py records --doc cmo` prints
+   prose words against the cap for each of the eight prose sections. Over a cap, `--demote <id>`
+   moves the least load-bearing decision to `background`; `--promote <id>` brings it back. Never
+   shave words to fit.
+4. **A section with no records stays exactly as it is written.** The directory starts empty. A
+   section earns its first record the next time a session argues about it.
+
+Two limits worth knowing before trusting the caps here. A prose cap cannot bind a table, and in
+the instance that set these caps the plan measured 59% table by word count, so the action ledger, the
+calendar and the objectives table grew unwatched by this mechanism; `records --doc cmo` names each
+such section and its table word count, and lists any heading no cap watches at all.
+And the **Amendment Log is append-only**, with two prose words in it, so no prose cap will ever see
+it grow. `verify` windows it at twelve rows and warns above that, the same window the spec's Review
+History uses. Move the older rows to `research/<slug>/cmo/amendment-log-archive.md` by hand: this
+document has no `migrate` step.
+
 ## Site audit mode
 
 The site is the company's statement of record, so this is the one report that measures it. It is
@@ -197,8 +239,10 @@ Then read, in this order (all cheap):
    objectives, workstreams, calendar and amendment triggers this review measures against.
 3. `strategy.md`: what we committed to. The briefing recommends *within* it or explicitly
    proposes revisiting it (that is the strategy skill's job, not this one's).
-4. The belief registers, for Phase 3: `company_specification.md`'s `## Assumption Ledger`,
-   `## Open Questions` and `## Decision Log`. `strategy.md` keeps no such registers since
+4. The belief registers, for Phase 3: `company_specification.md`'s `## Open Questions`, plus the
+   Assumption Ledger and Decision Log beside it in `research/<slug>/spec/`
+   (`gtm.py spec --sections "Assumption Ledger" "Decision Log"` prints all three without
+   opening a file). `strategy.md` keeps no such registers since
    2026-09-14: it records decisions, and its open unknowns are the tests in its Validation &
    Measurement section. Then the verdict section of the newest dated research under `research/<slug>/` that grades
    those registers (a `strategy` synthesis, a `wiki` page in `questions/` marked answered). Read
@@ -232,8 +276,8 @@ Then read, in this order (all cheap):
    the lens, before anything is built on what the report says. **And its `[S#]` tags
    resolve against its own embedded Source Ledger, not the spec's.** Citing one straight
    through would silently point at a different source with the same number. To use a
-   signal-report claim here, either add its original source to the spec's Source Ledger in
-   a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
+   signal-report claim here, either add its original source to
+   `research/<slug>/spec/source-ledger.md` in a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
    `research/<slug>/wiki/signal-report.md` on the same physical line. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),

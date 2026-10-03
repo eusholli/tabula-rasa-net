@@ -1,0 +1,21 @@
+# The console's Next.js app for one company. It never loads /srv/%i/.env: no API key reaches
+# this process (control-panel invariant 4). db:setup is the same migrate + seed `npm run start`
+# runs as its prestart hook, made explicit so `next start` takes the port exactly once.
+[Unit]
+Description=mkt-agents console app (%i)
+After=network.target mkt-agent@%i.service
+Requires=mkt-agent@%i.service
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/%i/control-panel
+EnvironmentFile=/etc/mkt-agents/%i.env
+Environment=NODE_ENV=production
+ExecStartPre=/usr/bin/npm run --silent db:setup
+ExecStart=/srv/%i/control-panel/node_modules/.bin/next start -H 127.0.0.1 -p ${CONSOLE_PORT}
+Restart=on-failure
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

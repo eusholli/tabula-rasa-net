@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull CRM pipeline counts daily (%i)
+
+[Timer]
+OnCalendar=*-*-* 06:30
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

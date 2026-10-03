@@ -54,7 +54,9 @@ deleted `data/control.db` and a schema change pulled from upstream all come up w
 step. The first dashboard poll runs the artifact sync; `npm run import:artifacts` runs it by hand.
 
 Set `CONTROL_PANEL_TOKEN` to require `Authorization: Bearer <token>` on the one mutating
-route (`POST /api/sync`) for non-localhost hosts.
+route (`POST /api/sync`) for non-localhost hosts. Leave it unset behind a reverse proxy that forwards the public
+`Host` header, as Caddy does on the hosted deploy: the dashboard's own "Sync now" button sends no
+token and would be refused. There, basic auth guards every route instead.
 
 `/chat` needs the agent process as well, in its own terminal:
 

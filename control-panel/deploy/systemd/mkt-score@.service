@@ -1,0 +1,18 @@
+# outbound's ICP scoring endpoint. Loopback only; Caddy exposes /score and nothing else of it.
+# score-serve reads SCORE_PORT from the environment and checks its own bearer token.
+[Unit]
+Description=mkt-agents ICP scoring endpoint (%i)
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/etc/mkt-agents/%i.env
+EnvironmentFile=/srv/%i/.env
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py score-serve
+Restart=on-failure
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

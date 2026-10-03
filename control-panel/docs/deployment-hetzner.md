@@ -260,6 +260,79 @@ parents its commit on the new `origin/main` instead, and recreates the branch wi
 happened since. Nothing tracks state between runs, so a deleted branch, a missed hour or a
 hand-triggered run all converge on the same result.
 
+## systemd: the scoring endpoint and the daily pipeline pull
+
+Both are optional and belong to the `outbound` skill; `.cline/shared/references/gtm-os.md` is the
+doctrine. Neither touches the console. The scorer is a long-running `uv run` process, so the
+deploy user needs `uv` on its path.
+
+`/etc/systemd/system/mkt-score@.service`:
+
+```ini
+[Unit]
+Description=mkt-agents ICP scoring endpoint (%i)
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/srv/%i/.env
+Environment=SCORE_PORT=__SCORE_PORT__
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py score-serve
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Give each company its own `SCORE_PORT` in a drop-in, the way `AGENT_PORT` is set. The process
+reads `research/<slug>/gtm-os/icp-contract.json` and reloads it when the file changes, so a
+deploy that brings a new contract needs no restart. It logs counts, never a payload.
+
+`/etc/systemd/system/mkt-pipeline-pull@.service` and its timer:
+
+```ini
+[Unit]
+Description=mkt-agents CRM pipeline pull (%i)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/srv/%i/.env
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py pipeline-pull --publish
+```
+
+```ini
+[Unit]
+Description=Pull CRM pipeline counts daily (%i)
+
+[Timer]
+OnCalendar=*-*-* 06:30
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now mkt-score@acme.service mkt-pipeline-pull@acme.timer
+```
+
+The pull writes raw CRM responses to the ignored `research/<slug>/gtm-os/raw/` on the host and
+commits only `pipeline.json` to the `pipeline-data` branch, with git plumbing against a private
+index: the checkout never moves, the same guarantee the transcript collector gives. It uses the
+collector's git credentials. Merge it the way `new-chat` is merged: `git fetch origin`,
+`git merge origin/pipeline-data`, push main, `git push origin --delete pipeline-data`. Each run
+parents on the branch if it exists and on `origin/main` if not, so deleting it after the merge
+keeps the history short. The merge cannot conflict unless someone also ran the pull by hand on
+main. The dashboard shows the numbers once the merge is deployed. It is the third scheduled job, on the same grounds
+as the other two: deterministic, no model call, no judgment.
+
 ## Caddy: one block per company
 
 `/etc/caddy/Caddyfile`:
@@ -273,6 +346,20 @@ globex.console.example.com {
     reverse_proxy 127.0.0.1:3102
 }
 ```
+
+When the scorer runs, expose it on its own path, and nothing else of it:
+
+```
+acme.console.example.com {
+    handle /score* {
+        reverse_proxy 127.0.0.1:8790
+    }
+    reverse_proxy 127.0.0.1:3101
+}
+```
+
+The endpoint checks its own bearer token on every request, including `/score/health`, so it does
+not depend on Caddy for auth.
 
 ```bash
 sudo systemctl reload caddy

@@ -15,6 +15,9 @@ research/*/work/
 # wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
 # the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked
 research/*/wiki/work/
+# outbound: raw CRM pulls and batch review sheets name people. Only counts are tracked
+# (research/*/gtm-os/pipeline.json); see .cline/shared/references/gtm-os.md
+research/*/gtm-os/raw/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
 # deep-research raw agent payloads (sidecar of findings.json) — bulky, and deliberately

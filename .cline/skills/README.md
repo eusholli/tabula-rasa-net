@@ -1,6 +1,6 @@
 # The skills — what each one owns, and where its output lands
 
-`mkt-agents` is a host for fourteen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for fifteen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map — what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -22,7 +22,7 @@ need to know which skill to reach for; a session already inside a skill does not
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
-  `brand-kit`, `geo-audit`, `cmo`).
+  `brand-kit`, `geo-audit`, `cmo`, `outbound`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -64,12 +64,22 @@ need to know which skill to reach for; a session already inside a skill does not
   front of the cost (hundreds of credits, 15-90 minutes): no key means a free fallback, and no
   `--go` means a dry-run prompt preview. See `.cline/shared/references/deep-research.md`.
 
+- **`outbound`** owns the engine's half of lead generation: the ICP as scoring rules
+  (`research/<slug>/gtm-os/icp-rules.yaml`, compiled by `gtm.py icp-contract`), the signal
+  registry, messaging blocks per segment and channel, batch review sheets a person approves, and
+  a company-list export for ad audiences. The engine sources accounts from the registered
+  signals (`gtm.py signal-run`), enriches them by default (`gtm.py enrich`, each value checked
+  against its source page), scores them (`gtm.py score`,
+  `POST /score`) and reads results back (`pipeline-pull`); the CRM and the sequencer are rented,
+  and Clay or a data vendor can replace the enrichment. It sends
+  nothing. See `.cline/shared/references/gtm-os.md`.
+
 ## Nothing here runs on a schedule
 
-All fourteen are **manually invoked**. There is no cron automation, because review cadence is a
+All fifteen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
-"we debate, we update" conversation `company-spec` depends on. Two scheduled jobs exist, and
-neither is a skill run:
+"we debate, we update" conversation `company-spec` depends on. Three scheduled jobs exist, and
+none is a skill run:
 
 - `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
   `gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
@@ -80,6 +90,10 @@ neither is a skill run:
   commit and pushes it to a `new-chat` branch only it writes. It qualifies on the same grounds:
   deterministic, zero API calls, zero model calls, no judgment. The reading of those transcripts
   happens interactively, in `strategy` Phase 0. See `.clinerules/04-control-panel.md`.
+- `gtm.py pipeline-pull --publish`, daily on the host that holds the CRM key, reads the CRM and
+  commits PII-free counts to `research/<slug>/gtm-os/pipeline.json` on a `pipeline-data` branch
+  only it writes. Deterministic, no model call; `cmo` and `outbound` read and merge it. See
+  `.cline/shared/references/gtm-os.md`.
 
 ## Adding a skill
 

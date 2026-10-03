@@ -86,16 +86,16 @@ have fired, and Phase 6 writes them into the briefing's Next sessions queue in d
 ## What may run without you: three classes, all inside a session
 
 Nothing in this loop runs on a timer. The no-cron doctrine in `.cline/skills/README.md` stands,
-and so does the 2026-08-08 decision against scheduled report generation. The two scheduled jobs
-that exist, the wiki's 07:00 `wiki-scan` and the console's hourly transcript collector, are
-deterministic preprocessing and never a skill run. The classes below govern what `cmo` may do
+and so does the 2026-08-08 decision against scheduled report generation. The three scheduled jobs
+that exist, the wiki's 07:00 `wiki-scan`, the console's hourly transcript collector and the daily
+`pipeline-pull` (`gtm-os.md`), are deterministic preprocessing and never a skill run. The classes below govern what `cmo` may do
 inside a session you started.
 
 | Class | What it covers | How `cmo` handles it |
 |---|---|---|
 | A, mechanical | free: `gtm.py validate`, `diff`, `blocked`, `changes`, `wiki-signals`, `wiki-index --check`, `verify` pin warnings, `run_audit.py --summarize`. Paid: `harvest`, the geo-audit spine sweep | Runs the free ones inline. Offers the paid ones with a cost flag and runs them only on your explicit go |
 | B, delegable | `wiki` expert mode; `content-radar` | Offers them. On your go, loads that skill's `SKILL.md` and follows it in the same session. They write vault pages or findings and never commit |
-| C, human-gated | `company-spec`, `strategy`, `brand-kit`, `cmo` Plan mode, `website-builder`, publishing anything, `client-update`, the review commits | Never runs them. Names each in the Next sessions queue, with the action it serves, for you to start |
+| C, human-gated | `company-spec`, `strategy`, `brand-kit`, `cmo` Plan mode, `website-builder`, `outbound`, publishing anything, sending any outbound batch or touch, `client-update`, the review commits | Never runs them. Names each in the Next sessions queue, with the action it serves, for you to start |
 
 The line between B and C is the decision of record. A class B run produces material a later
 decision reads. A class C run is the decision, or ships it, and that stays with a person in the
@@ -130,7 +130,7 @@ here so nobody proposes them again without new evidence.
 | Paid links, link exchanges, directory blasting, cross-linking every site we own | Each one buys the look of an endorsement. Earned inclusion is the route: contributed data, a correction, an honest case put to the author of a page the answer engines already cite |
 | Product links dropped into social comments | Spam to any reader. A useful reply links only when the link adds something |
 | Google Trends as a trend feed | The wiki's X, Hacker News and Reddit sweep is the trend channel, ranked against this company's lens |
-| A social derivative of every post (a thread, a LinkedIn post, a Reddit answer) | Out of scope by decision on 2026-09-10. Revisit when someone owns distribution |
+| A social derivative of every post (a thread, a LinkedIn post, a Reddit answer) | Out of scope by decision on 2026-09-10. Revisit when someone owns distribution. Outbound prospecting to scored accounts is a different job and lives in the `outbound` skill (`gtm-os.md`) |
 
 ## Roadmap
 

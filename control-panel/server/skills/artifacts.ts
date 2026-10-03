@@ -182,3 +182,67 @@ export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean 
 
   return { keys, skipped: false };
 }
+
+// The outbound loop's counts, written by `gtm.py pipeline-pull`. The file holds no
+// person, by construction on the Python side; the panel records only the totals as
+// metrics and reads the breakdowns straight from the file for the /pipeline page.
+export interface PipelineJson {
+  generated: string;
+  crm: string;
+  contract_current: string;
+  accounts: { segment: string; contract_version: string; source_signal: string; channel: string; count: number }[];
+  deals: {
+    segment: string;
+    contract_version: string;
+    source_signal: string;
+    channel: string;
+    stage: string;
+    count: number;
+    value: number;
+  }[];
+  replies: { category: string; count: number }[];
+  totals: {
+    accounts_attributed: number;
+    accounts_unattributed: number;
+    deals: number;
+    deals_unattributed: number;
+    pipeline_value: number;
+    replies: number;
+  };
+}
+
+function alreadyImportedPipeline(sig: { mtimeMs: number; size: number }): boolean {
+  const latest = latestMetrics("pipeline.").find((m) => m.key === "pipeline.deals");
+  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
+  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
+}
+
+export function importPipelineArtifacts(): { keys: string[]; skipped: boolean } {
+  if (!fs.existsSync(paths.pipeline)) return { keys: [], skipped: true };
+
+  const sig = signature(paths.pipeline);
+  if (alreadyImportedPipeline(sig)) return { keys: [], skipped: true };
+
+  const source = path.relative(REPO_ROOT, paths.pipeline);
+  const p = JSON.parse(fs.readFileSync(paths.pipeline, "utf8")) as PipelineJson;
+  const metaBase = {
+    source,
+    sourceMtimeMs: sig.mtimeMs,
+    sourceSize: sig.size,
+    contractVersion: p.contract_current,
+  };
+  const keys: string[] = [];
+  const put = (key: string, value: number, unit?: string) => {
+    recordMetric(key, value, unit, metaBase);
+    keys.push(key);
+  };
+
+  put("pipeline.accounts_attributed", p.totals.accounts_attributed, "count");
+  put("pipeline.deals_unattributed", p.totals.deals_unattributed, "count");
+  put("pipeline.value", p.totals.pipeline_value, "currency");
+  put("pipeline.replies", p.totals.replies, "count");
+  // Last, because the signature gate reads this key's meta.
+  put("pipeline.deals", p.totals.deals, "count");
+
+  return { keys, skipped: false };
+}

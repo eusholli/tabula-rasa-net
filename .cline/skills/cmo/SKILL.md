@@ -280,6 +280,17 @@ Then read, in this order (all cheap):
    `research/<slug>/spec/source-ledger.md` in a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
    `research/<slug>/wiki/signal-report.md` on the same physical line. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
+8. `research/<slug>/gtm-os/pipeline.json`, when it exists: the outbound loop's counts, read
+   through `uv run .cline/shared/scripts/gtm.py pipeline-digest` rather than opened. If
+   `origin/pipeline-data` exists, merge it first (`git fetch origin && git merge
+   origin/pipeline-data`, then push main and delete the branch, the `new-chat` ritual in
+   `deployment-hetzner.md`), or name it as unmerged. Flag three things: a segment or source signal whose deals run well ahead
+   of or behind what its weights in `icp-rules.yaml` predicted, deals with no source signal (the
+   attribution leak, which makes every other number unreliable), and accounts scored under an old
+   contract version. Compare conversion only within one contract version. A divergence is a
+   Next sessions entry for an `outbound` re-tune, never an edit here. The doctrine is
+   `.cline/shared/references/gtm-os.md`.
+
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),
 record the emptiness as a finding and move on.
 

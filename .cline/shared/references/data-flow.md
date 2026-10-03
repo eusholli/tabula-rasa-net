@@ -36,6 +36,13 @@ research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fe
 research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md;
                                decisions/<id>.md from 2026-09-27, keyed by heading slug rather
                                than by number, since the plan's sections carry no numbers
+research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
+                               icp-contract.json, signals.yaml, enrich.yaml (the questions
+                               `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
+                               pipeline.json (PII-free CRM counts, from `pipeline-pull`), and
+                               raw/, gitignored, which holds anything naming a person or a target
+                               company: account lists, raw/signals/ (signal-run's lists, the
+                               CSV enrich reads), enriched CSVs, raw/enrich/ evidence
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
                                strategy/company-spec/content-radar
@@ -95,7 +102,8 @@ skill writes only the document it owns. That split is what stops a brand session
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring
 document raises it rather than fixing it. `cmo`'s operating plan sits below `strategy.md` on the
 same terms: it executes the strategy, and a plan that needs a strategic change says so rather
-than making the change.
+than making the change. `gtm-os/icp-rules.yaml` sits below `strategy.md` too: it turns the ICP
+table into weights, and a segment it adds or redefines is a `strategy` decision first.
 
 One arrow runs the other way, and since 2026-09-14 it runs first. `website/` is the master:
 rule 2 of `.clinerules/02-website.md` gives it the words and the claims alike. A document that

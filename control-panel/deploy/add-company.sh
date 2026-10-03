@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Add one company's console to a box prepared by bootstrap-server.sh. Interactive, so use -t:
+#
+#   ssh -t root@HOST /root/deploy/add-company.sh <slug> <git-remote> <console-host> [--outbound]
+#   ssh -t root@HOST /root/deploy/add-company.sh acme https://github.com/you/acme.git acme.console.example.com --outbound
+#
+# <slug> names the checkout (/srv/<slug>) and the systemd instances (mkt-console@<slug>).
+# The research/<slug>/ directory is still read from company_specification.md's frontmatter.
+# Re-running for an existing slug keeps its ports, key, .env and logins, and redoes the rest.
+# No other company's files, units or Caddy block are touched.
+set -euo pipefail
+
+usage() { echo "usage: add-company.sh <slug> <git-remote> <console-host> [--outbound]" >&2; exit 1; }
+SLUG="${1:-}"; REMOTE="${2:-}"; HOST="${3:-}"; OUTBOUND="${4:-}"
+[[ -n "$SLUG" && -n "$REMOTE" && -n "$HOST" ]] || usage
+[[ -z "$OUTBOUND" || "$OUTBOUND" == --outbound ]] || usage
+[[ "$SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "slug: lowercase letters, digits and hyphens" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
+[[ -d /etc/mkt-agents ]] || { echo "run bootstrap-server.sh first" >&2; exit 1; }
+[[ -t 0 ]] || exec < /dev/tty
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_USER=deploy
+DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
+CHECKOUT="/srv/$SLUG"
+ENV_FILE="/etc/mkt-agents/$SLUG.env"
+USERS_FILE="/etc/caddy/users/$SLUG.users"
+KEY="$DEPLOY_HOME/.ssh/${SLUG}_deploy"
+as_deploy() { sudo -u "$DEPLOY_USER" -H "$@"; }
+step() { printf '\n== %s\n' "$*"; }
+
+# A deploy key only works over SSH, so a GitHub https remote is rewritten to its SSH form.
+if [[ "$REMOTE" =~ ^https://github\.com/(.+)$ ]]; then
+  REMOTE="git@github.com:${BASH_REMATCH[1]%.git}.git"
+fi
+
+step "Ports"
+if [[ -f "$ENV_FILE" ]]; then
+  INDEX="$(sed -n 's/^INDEX=//p' "$ENV_FILE")"
+  echo "existing company, keeping index $INDEX"
+else
+  INDEX=1
+  for f in /etc/mkt-agents/*.env; do
+    [[ -e "$f" ]] || continue
+    n="$(sed -n 's/^INDEX=//p' "$f")"
+    if (( n >= INDEX )); then INDEX=$((n + 1)); fi
+  done
+fi
+CONSOLE_PORT=$((3100 + INDEX)); AGENT_PORT=$((8787 + INDEX)); SCORE_PORT=$((8900 + INDEX))
+# Not secret, so no API key here: every unit loads this file, the console included.
+# CONTROL_PANEL_TOKEN is deliberately absent. Caddy forwards the public Host header, so with it
+# set the dashboard's own "Sync now" button would get a 401. Basic auth guards every route.
+cat > "$ENV_FILE" <<EOF
+INDEX=$INDEX
+CONSOLE_HOST=$HOST
+CONSOLE_PORT=$CONSOLE_PORT
+AGENT_PORT=$AGENT_PORT
+AGENT_ORIGIN=http://127.0.0.1:$AGENT_PORT
+SCORE_PORT=$SCORE_PORT
+EOF
+chmod 600 "$ENV_FILE"
+echo "console :$CONSOLE_PORT  agent :$AGENT_PORT  score :$SCORE_PORT (all loopback)"
+
+step "Deploy key (push access to this company's repository only)"
+if [[ ! -f "$KEY" ]]; then
+  as_deploy ssh-keygen -q -t ed25519 -N "" -f "$KEY" -C "mkt-agents $SLUG"
+fi
+SSH_CMD="ssh -i $KEY -o IdentitiesOnly=yes"
+until as_deploy env GIT_SSH_COMMAND="$SSH_CMD" git ls-remote "$REMOTE" HEAD >/dev/null 2>&1; do
+  echo
+  cat "$KEY.pub"
+  echo
+  echo "Add the key above to $REMOTE as a deploy key WITH write access"
+  echo "(GitHub: repository Settings > Deploy keys > Add deploy key, tick 'Allow write access')."
+  read -rp "Press Enter once it is added... " _
+done
+echo "repository reachable"
+
+step "Checkout $CHECKOUT"
+if [[ ! -d "$CHECKOUT/.git" ]]; then
+  as_deploy env GIT_SSH_COMMAND="$SSH_CMD" git clone "$REMOTE" "$CHECKOUT"
+fi
+as_deploy git -C "$CHECKOUT" config core.sshCommand "$SSH_CMD"
+[[ -f "$CHECKOUT/control-panel/package.json" ]] || {
+  echo "$CHECKOUT has no control-panel/: merge upstream/main into this company's repo first" >&2; exit 1; }
+
+step "Secrets in $CHECKOUT/.env"
+DOTENV="$CHECKOUT/.env"
+as_deploy touch "$DOTENV"; chmod 600 "$DOTENV"
+ask_key() {  # name, required(1/0), hint
+  local name="$1" required="$2" hint="$3" value
+  if grep -q "^$name=." "$DOTENV"; then echo "$name already set"; return; fi
+  while :; do
+    read -rsp "$name ($hint): " value; echo
+    [[ -n "$value" || "$required" == 0 ]] && break
+  done
+  [[ -n "$value" ]] && { sed -i "/^$name=/d" "$DOTENV"; echo "$name=$value" >> "$DOTENV"; }
+  return 0
+}
+ask_key ANTHROPIC_API_KEY 1 "required, the console agent's model calls"
+if [[ "$OUTBOUND" == --outbound ]]; then
+  ask_key SCORE_API_TOKEN 0 "bearer token Clay sends to /score, Enter to skip"
+  echo "CRM and enrichment keys for the outbound jobs: copy them from your local .env into $DOTENV"
+  echo "(see .env.example for the names). The timers run without them and degrade."
+fi
+
+step "Install and build"
+as_deploy bash -c "cd '$CHECKOUT/control-panel' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && npm run build"
+
+step "Services"
+UNITS=("mkt-agent@$SLUG.service" "mkt-console@$SLUG.service" "mkt-chat-collect@$SLUG.timer")
+if [[ "$OUTBOUND" == --outbound ]]; then
+  UNITS+=("mkt-score@$SLUG.service" "mkt-pipeline-pull@$SLUG.timer" "mkt-outbound-refresh@$SLUG.timer")
+fi
+systemctl daemon-reload
+systemctl enable "${UNITS[@]}"
+systemctl restart "${UNITS[@]}"
+
+step "Logins for https://$HOST"
+make_users() {  # writes Caddy basic_auth lines to $1
+  local out="$1" user pw pw2
+  : > "$out.tmp"
+  while :; do
+    read -rp "username (Enter to finish): " user
+    if [[ -z "$user" ]]; then
+      [[ -s "$out.tmp" ]] && break
+      echo "at least one login"; continue
+    fi
+    read -rsp "password: " pw; echo
+    read -rsp "again: " pw2; echo
+    [[ "$pw" == "$pw2" && -n "$pw" ]] || { echo "did not match"; continue; }
+    # --plaintext is briefly visible in this box's process list; the box has one operator.
+    printf '%s %s\n' "$user" "$(caddy hash-password --plaintext "$pw")" >> "$out.tmp"
+  done
+  mv "$out.tmp" "$out"
+}
+if [[ -f "$USERS_FILE" ]]; then
+  echo "keeping existing logins: $(cut -d' ' -f1 "$USERS_FILE" | paste -sd' ' -)"
+else
+  OTHER=""
+  for f in /etc/caddy/users/*.users; do
+    if [[ -e "$f" && "$f" != */_index.users ]]; then OTHER="$f"; break; fi
+  done
+  if [[ -n "$OTHER" ]] && read -rp "Copy every login from $(basename "$OTHER" .users), colleagues included? [y/N] " yn && [[ "${yn:-n}" =~ ^[Yy] ]]; then
+    cp "$OTHER" "$USERS_FILE"
+  else
+    make_users "$USERS_FILE"
+  fi
+fi
+chgrp caddy "$USERS_FILE"; chmod 640 "$USERS_FILE"
+
+step "Caddy site $HOST"
+SITE="/etc/caddy/sites/$SLUG.caddy"
+{
+  echo "# Written by add-company.sh for $SLUG. The agent port never appears here."
+  echo "$HOST {"
+  if [[ "$OUTBOUND" == --outbound ]]; then
+    printf '\t# Clay calls /score with its own bearer token and cannot answer a basic-auth challenge.\n'
+    printf '\thandle /score* {\n\t\treverse_proxy 127.0.0.1:%s\n\t}\n' "$SCORE_PORT"
+  fi
+  printf '\thandle {\n\t\tbasic_auth {\n\t\t\timport %s\n\t\t}\n\t\treverse_proxy 127.0.0.1:%s\n\t}\n' \
+    "$USERS_FILE" "$CONSOLE_PORT"
+  echo "}"
+} > "$SITE"
+"$HERE/write-index.sh"
+rm -f /etc/caddy/sites/_empty.caddy
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+systemctl reload caddy
+
+step "Smoke test"
+for _ in $(seq 1 30); do
+  curl -fs "127.0.0.1:$AGENT_PORT/health" >/dev/null && curl -fs -o /dev/null "127.0.0.1:$CONSOLE_PORT" && break
+  sleep 2
+done
+echo "agent:   $(curl -s "127.0.0.1:$AGENT_PORT/health" || echo DOWN)"
+echo "console: HTTP $(curl -s -o /dev/null -w '%{http_code}' "127.0.0.1:$CONSOLE_PORT")"
+echo "public:  HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://$HOST" || echo 000) (401 expected; 000 means DNS or the certificate is not ready yet)"
+echo
+echo "Done. Open https://$HOST and send a message on /chat to confirm the agent end to end."
+echo "Logs: journalctl -u mkt-console@$SLUG -u mkt-agent@$SLUG -f"

@@ -1,0 +1,12 @@
+# Collapses finished console conversations onto the company's `new-chat` branch. No model call.
+# It reads AGENT_PORT to ask the agent which conversations are still open.
+[Unit]
+Description=mkt-agents console transcript collector (%i)
+After=network.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i/control-panel/agent
+EnvironmentFile=/etc/mkt-agents/%i.env
+ExecStart=/usr/bin/npm run collect

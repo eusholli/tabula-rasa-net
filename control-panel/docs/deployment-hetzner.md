@@ -6,8 +6,8 @@ itself. See `console-guide.md` in this folder for how the console works once it'
 
 ## Why not Docker
 
-Each company's instance already differs from any other only by environment variables
-(`COMPANY_SLUG`, `MKT_AGENTS_ROOT`, the console port, the agent port) and a separate checkout
+Each company's instance already differs from any other only by its ports and hostname (one small file in
+`/etc/mkt-agents/`) and a separate checkout
 path with its own `.env` and SQLite file. That's exactly what systemd template units and
 per-company reverse-proxy blocks are for. Containerizing would add a Dockerfile to write and
 maintain, an image build step, and a volume mount to keep each company's SQLite database across
@@ -15,227 +15,222 @@ container recreation, without buying isolation this setup needs: these are trust
 instances on one operator's box, not untrusted multi-tenant workloads. Revisit this decision only
 if hard resource or crash isolation between companies becomes a real requirement.
 
-## Server prep
+## Why a VPS and not a platform
 
-- A Hetzner Cloud VPS, CX-class is enough to start. Ubuntu LTS.
-- Node.js 20+.
-- A non-root deploy user (these instructions assume `deploy`).
-- `ufw`, allowing only 22 (SSH), 80, and 443. No console or agent port is ever opened on the
-  firewall: see "What not to expose" below.
-- Caddy installed (`apt install caddy` on recent Ubuntu, or the official Caddy apt repo) for
-  automatic Let's Encrypt certificates.
+The console needs a persistent, writable git working tree that the sync, the agent and the
+git-plumbing commits all share, per-repository deploy keys, `uv` and Python for `gtm.py`, an agent
+reachable only over loopback, and long-lived SSE connections. Vercel, Netlify, Cloud Run and
+Lambda give no persistent filesystem or long-running process. Railway and Render would put agent
+and console in one container with a volume holding a live git checkout, which fights their
+image-per-deploy model. Fly.io (one app per company, a Machine plus a volume) works and isolates
+companies better, at more moving parts and cost; revisit it if the companies on a box ever stop
+being one operator's own. The website is a different case: it has no database and deploys on
+Vercel, per `website/DEPLOYMENT.md`.
 
-## Layout for multiple companies
+The box is disposable. The SQLite file is a projection rebuilt from the repository
+(`.clinerules/04-control-panel.md`, invariant 1), and everything else on it is a clone. Back up
+each `/srv/<slug>/.env` and the deploy keys in `/home/deploy/.ssh/`; nothing else is lost with the
+box.
 
-One checkout per company under `/srv/<company-slug>/`, following the clone-per-company model in
-`AGENTS.md`:
+## Quick path: the scripts
 
-```bash
-cd /srv
-git clone <this-repo-url> acme && cd acme
-git remote rename origin upstream
-git remote add origin <acme-specific-remote>
-cp .gitignore.company .gitignore
-# fill in company_specification.md, add .env with ANTHROPIC_API_KEY
-```
+Everything below is what `control-panel/deploy/` does. Read on for the why.
 
-Repeat per company (`/srv/acme`, `/srv/globex`, ...). Give each one a port pair up front so they
-never collide on the same box. The agent port only has to be unique on the host, since it's never
-exposed externally:
+1. Create a Hetzner Cloud server, Ubuntu 24.04, with your SSH key. CX32 (4 vCPU, 8 GB) holds two
+   companies comfortably; the Agent SDK starts a CLI process per open conversation, so watch
+   memory under real use before adding a third.
+2. Point DNS at it before adding any company. A wildcard A record, `*.console.example.com`, means
+   no later company needs a DNS change; the index host `console.example.com` needs an A record of
+   its own, since the wildcard does not match it. Caddy requests each certificate as soon as a
+   site is loaded, and Let's Encrypt rate-limits failed validations per hostname, so DNS has to
+   resolve first. Every hostname also lands in public Certificate Transparency logs: consoles for
+   unrelated companies under one domain are publicly linked to each other and to that domain.
+3. Prepare the box, once:
 
-| Company | Console port | Agent port |
-|---|---|---|
-| acme | 3101 | 8788 |
-| globex | 3102 | 8789 |
+   ```bash
+   scp -r control-panel/deploy root@HOST:/root/deploy
+   ssh root@HOST /root/deploy/bootstrap-server.sh you@example.com console.example.com
+   ```
 
-Each checkout's `.env` (repo root, already gitignored) holds `ANTHROPIC_API_KEY` and must not be
-world-readable: `chmod 600 /srv/<slug>/.env`.
+   The second argument is optional. It serves one page that links every company's console on the
+   box, behind the operator's login only.
+4. Add each company. The script prompts for the deploy key, the API key and the logins, so it
+   needs `-t`:
 
-## Install and build, per checkout
+   ```bash
+   ssh -t root@HOST /root/deploy/add-company.sh acme https://github.com/you/acme.git acme.console.example.com --outbound
+   ssh -t root@HOST /root/deploy/add-company.sh globex https://github.com/you/globex.git globex.console.example.com
+   ```
 
-`control-panel/agent/` is **not** an npm workspace of the parent app: it has its own
-`node_modules` and its own `package-lock.json`. Two installs are needed:
+   `--outbound` adds the scoring endpoint and the two outbound timers. Leave it off for a company
+   that does not run the `outbound` skill.
+5. Update one company after pushing to its repository:
 
-```bash
-cd /srv/<slug>/control-panel
-npm install                       # also provides node_modules/.bin/tsx, which
-                                   # agent/package.json's scripts resolve via ../node_modules/.bin/tsx
-cd agent
-npm install                       # gets @anthropic-ai/claude-agent-sdk
-cd ..
-npx drizzle-kit generate          # only if the schema changed
-npm run build
-```
+   ```bash
+   ssh root@HOST /root/deploy/update-company.sh acme
+   ```
 
-There is no separate database step. `npm run start`, which the console unit runs, first runs
-`db:setup` (migrate, then seed targets from `research/<slug>/kpi-targets.json`), so every restart
-applies a pulled schema change and picks up edited targets. Both steps are idempotent. The first
-dashboard poll runs the artifact sync.
+The scripts run what is in each company's own repository, so a company repository must have
+merged `upstream/main` recently enough to contain `control-panel/`. Re-running `add-company.sh`
+for an existing slug keeps its ports, key, `.env` and logins. Re-running `bootstrap-server.sh` is
+safe, and is how a changed unit template reaches the box: `scp` the new `deploy/` first.
 
-## systemd: one template pair, instantiated per company
+## What bootstrap-server.sh installs
 
-Create two template unit files once; each company then just gets instantiated against them by
-slug, no new unit files per company.
+Base packages and unattended security upgrades, a 4 GB swapfile (`next build` needs it on a small
+box), `ufw` allowing only 22, 80 and 443, key-only SSH, a `deploy` user with root's authorized key,
+Node.js 22 from NodeSource, `uv` in `/usr/local/bin`, and Caddy from its official repository. It
+writes `/etc/caddy/Caddyfile` as a global email plus `import /etc/caddy/sites/*.caddy`, and copies
+the unit templates from `deploy/systemd/` into `/etc/systemd/system/`.
 
-`/etc/systemd/system/mkt-agent@.service`:
+The Agent SDK carries its own Linux binary as a platform package, so the console needs no separate
+CLI. The script still installs Claude Code and tmux for the `deploy` user, for the operator's own
+sessions on the box.
 
-```ini
-[Unit]
-Description=mkt-agents console agent (%i)
-After=network.target
+## Working on the box yourself
 
-[Service]
-Type=simple
-User=deploy
-WorkingDirectory=/srv/%i/control-panel/agent
-EnvironmentFile=/srv/%i/.env
-Environment=AGENT_PORT=__AGENT_PORT__
-ExecStart=/usr/bin/npm run start
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-`/etc/systemd/system/mkt-console@.service`:
-
-```ini
-[Unit]
-Description=mkt-agents console app (%i)
-After=network.target mkt-agent@%i.service
-Requires=mkt-agent@%i.service
-
-[Service]
-Type=simple
-User=deploy
-WorkingDirectory=/srv/%i/control-panel
-Environment=AGENT_ORIGIN=http://127.0.0.1:__AGENT_PORT__
-ExecStart=/usr/bin/npm run start -- -p __CONSOLE_PORT__
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-systemd template units don't support per-instance parameters beyond `%i` (the slug) out of the
-box, so the two ports (`__AGENT_PORT__`, `__CONSOLE_PORT__`) go into a small per-company override
-instead of the template body:
+Log in as `deploy`, never root: the services run as `deploy`, and a root session would leave
+root-owned files in a checkout that the console and the collector then cannot write.
 
 ```bash
-sudo systemctl edit mkt-agent@acme
+ssh deploy@HOST
+tmux new -A -s acme          # reattach after a dropped connection with the same command
+cd /srv/acme && claude
 ```
 
-```ini
-[Service]
-Environment=AGENT_PORT=8788
-```
+Do these once: log Claude Code in (it prints a URL to open on your own machine), and set
+`git config --global user.name` and `user.email` so your commits carry your name. A push from
+`/srv/<slug>` uses that company's deploy key, which already has write access.
 
-```bash
-sudo systemctl edit mkt-console@acme
-```
+The session shares one working tree with the live console, the dashboard sync and the timers.
+Commit on `main` and push. Never `git checkout` or switch branches there (see the last section);
+to work on a branch, clone it somewhere else on the box. After pulling or committing a change to
+`control-panel/`, run `update-company.sh` as root so the running console picks it up.
 
-```ini
-[Service]
-Environment=AGENT_ORIGIN=http://127.0.0.1:8788
-ExecStart=
-ExecStart=/usr/bin/npm run start -- -p 3101
-```
+## What add-company.sh does, per company
 
-(The empty `ExecStart=` clears the template's default before setting the port-specific one, which
-is systemd's normal pattern for overriding `ExecStart` in a drop-in.)
+| | First company | Second company | Rule |
+|---|---|---|---|
+| Index | 1 | 2 | next free, from `/etc/mkt-agents/*.env` |
+| Console port | 3101 | 3102 | 3100 + index |
+| Agent port | 8788 | 8789 | 8787 + index |
+| Score port | 8901 | 8902 | 8900 + index |
 
-The console unit gets no `ANTHROPIC_API_KEY`. That stays on the agent unit only, per
-`.clinerules/04-control-panel.md` invariant 4. If `/api/sync` needs to be safe to call on a
-non-localhost bind, set `CONTROL_PANEL_TOKEN` in the console unit's environment instead.
+Every port binds `127.0.0.1`. The ports, the console's `AGENT_ORIGIN` and the public hostname go in
+`/etc/mkt-agents/<slug>.env`, which every unit for that company loads. The templates read
+`${CONSOLE_PORT}` from it, so a new company needs no unit edits and no `systemctl edit` drop-ins.
 
-Bring a company's pair up:
+Then, in order: a deploy key at `/home/deploy/.ssh/<slug>_deploy`, which it waits for you to add to
+the company's repository with write access; a clone to `/srv/<slug>` with `core.sshCommand` set for
+that checkout only; `ANTHROPIC_API_KEY` (and, with `--outbound`, `SCORE_API_TOKEN`) into
+`/srv/<slug>/.env`, mode 600; `npm ci` in `control-panel/` and in `control-panel/agent/`, which is
+not a workspace of the parent app and has its own lockfile; `npm run build`; the units; the logins;
+the Caddy site; and a smoke test.
 
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now mkt-agent@acme mkt-console@acme
-```
+`/srv/<slug>/.env` is loaded by the agent, scorer and pipeline units, never by the console unit:
+the console holds no API key (`.clinerules/04-control-panel.md`, invariant 4). The console unit
+runs `db:setup` (migrate, then seed targets from `research/<slug>/kpi-targets.json`) before
+`next start`, so every restart applies a pulled schema change and picks up edited targets. Both
+steps are idempotent, and the first dashboard poll runs the artifact sync.
 
-## systemd: the hourly transcript collector
+`CONTROL_PANEL_TOKEN` is left unset. Caddy forwards the public `Host` header, so with the token set
+the dashboard's own "Sync now" button would be refused; basic auth already covers every route.
+
+## The units
+
+The templates live in `control-panel/deploy/systemd/`, each instantiated by slug:
+
+| Unit | Kind | Enabled by default | Holds the API key |
+|---|---|---|---|
+| `mkt-agent@` | service | yes | yes |
+| `mkt-console@` | service | yes | no |
+| `mkt-chat-collect@` | hourly timer | yes | no |
+| `mkt-score@` | service | `--outbound` | `.env` |
+| `mkt-pipeline-pull@` | daily timer | `--outbound` | `.env` |
+| `mkt-outbound-refresh@` | hourly timer | `--outbound` | `.env` |
+
+### Memory caps
+
+Every company shares the box's memory, so the three long-running units each carry a cap, and one
+company's runaway chat sessions cannot starve the others. The agent is the one that grows, since
+the Agent SDK starts a CLI process per open conversation: at `MemoryHigh=2G` the kernel throttles
+it and reclaims its cache, and at `MemoryMax=3G` it is killed and `Restart=on-failure` brings it
+back, ending that company's open conversations and no one else's. The console is capped at `MemoryMax=1G` and
+the scorer at half a gigabyte. The timer jobs are short and uncapped. The caps add up to more than the
+box holds on purpose: each one bounds a single company, and the box is sized for what they use
+together. To change one for a single company, run `systemctl edit mkt-agent@<slug>` and set
+`MemoryMax=` under `[Service]`; the drop-in outlives a re-run of `bootstrap-server.sh`.
+
+### The hourly transcript collector
 
 Each conversation on `/chat` writes a transcript and commits it on a git branch named for that
-conversation (`refs/heads/chat/<session-id>`). A third unit collapses the finished ones into a
+conversation (`refs/heads/chat/<session-id>`). The collector collapses the finished ones into a
 single commit and pushes it to the `new-chat` branch on the company's remote, where the operator
-merges it before running `/strategy`.
+merges it before running `/strategy`. It reads `AGENT_PORT` to ask the running agent which
+conversations are still open, so it does not publish someone mid-sentence. It makes no model calls
+and never loads the `.env`.
 
-It is a timer, not a service: it runs, does its work and exits.
+A scheduled job in a repo whose rule is that skills are invoked by a person is deliberate, and it
+qualifies on the same grounds `wiki-scan` does: deterministic, zero API calls, zero model calls, no
+judgment. See `AGENTS.md`.
 
-`/etc/systemd/system/mkt-chat-collect@.service`:
+### Git credentials
 
-```ini
-[Unit]
-Description=mkt-agents console transcript collector (%i)
-After=network.target
+The collector and the pipeline pull are the only things on the box that push. Each company's deploy
+key is scoped to that company's repository and set per checkout, never globally, so one company's
+key can never push to another's repository. The key lives in `~/.ssh` rather than under
+`/srv/<slug>/`: `~/.ssh` is a hard deny in `control-panel/agent/permissions.ts`, and the console
+has no shell command that can read a file outside the project anyway.
 
-[Service]
-Type=oneshot
-User=deploy
-WorkingDirectory=/srv/%i/control-panel/agent
-EnvironmentFile=/srv/%i/.env
-Environment=AGENT_PORT=__AGENT_PORT__
-ExecStart=/usr/bin/npm run collect
+### The scoring endpoint and the outbound timers
+
+All three belong to the `outbound` skill; `.cline/shared/references/gtm-os.md` is the doctrine.
+The scorer reads `research/<slug>/gtm-os/icp-contract.json` and reloads it when the file changes,
+so a deploy that brings a new contract needs no restart. It logs counts, never a payload, and
+checks its own bearer token on every request, including `/score/health`.
+
+The daily pull writes raw CRM responses to the ignored `research/<slug>/gtm-os/raw/` and commits
+only `pipeline.json` to the `pipeline-data` branch, with git plumbing against a private index.
+Merge it the way `new-chat` is merged: `git fetch origin`, `git merge origin/pipeline-data`, push
+main, `git push origin --delete pipeline-data`. Each run parents on the branch if it exists and on
+`origin/main` if not.
+
+The console's `/outbound` page names companies, read from the ignored `raw/last-companies.json`,
+which only a pull writes. The hourly refresh keeps that current without committing anything, and
+runs `git fetch origin` so the panel can read `runs.json` and `pipeline.json` from the remote
+branches with `git show`, without the checkout moving. Basic auth is on before it first runs,
+because from that run the console serves company names. CRM and enrichment keys go in
+`/srv/<slug>/.env` by hand; `.env.example` names them, and each job degrades without its key.
+
+## Caddy: one file per company
+
+`add-company.sh` writes `/etc/caddy/sites/<slug>.caddy`. Every console sits behind basic auth: its
+read routes are otherwise open, and `/outbound` names the companies the outbound loop is working.
+Logins are bcrypt hashes in `/etc/caddy/users/<slug>.users`. The script offers to copy an earlier
+company's logins, defaulting to no, because a colleague with access to one company's console has
+no business in another's. The index page's login is the first login entered for the first
+company, copied once into `/etc/caddy/users/_index.users`. With `--outbound`, `/score` is handled outside basic auth,
+because Clay calls it with a bearer token and cannot answer a browser challenge:
+
+```
+acme.console.example.com {
+	handle /score* {
+		reverse_proxy 127.0.0.1:8901
+	}
+	handle {
+		basic_auth {
+			import /etc/caddy/users/acme.users
+		}
+		reverse_proxy 127.0.0.1:3101
+	}
+}
 ```
 
-`/etc/systemd/system/mkt-chat-collect@.timer`:
+To change a company's logins, edit its `.users` file (`caddy hash-password` makes a hash) and
+`systemctl reload caddy`.
 
-```ini
-[Unit]
-Description=Collect mkt-agents console transcripts hourly (%i)
-
-[Timer]
-OnCalendar=hourly
-RandomizedDelaySec=300
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now mkt-chat-collect@acme.timer
-```
-
-`AGENT_PORT` matters here even though the collector serves nothing: it asks the running agent which
-conversations are still open, on that port, so it does not publish someone mid-sentence. Set it in a
-drop-in the same way as the other two units.
-
-The collector makes no model calls, so it needs no `ANTHROPIC_API_KEY`. It reads the `.env` only
-because that is where per-company environment lives; if you would rather it never see the key at
-all, drop `EnvironmentFile` and set `COMPANY_SLUG` and `AGENT_PORT` directly in the drop-in.
-
-A second scheduled job in a repo whose rule is that skills are invoked by a person is deliberate,
-and it qualifies on the same grounds `wiki-scan` does: deterministic, zero API calls, zero model
-calls, no judgment. See `AGENTS.md`.
-
-## Git credentials for the collector
-
-The collector is the only thing on the box that pushes. Give it a deploy key scoped to that one
-company's repository, with write access, and nothing else:
-
-```bash
-sudo -u deploy ssh-keygen -t ed25519 -f /home/deploy/.ssh/acme_deploy -C "mkt-collect acme"
-sudo -u deploy chmod 600 /home/deploy/.ssh/acme_deploy
-```
-
-Add the public half as a deploy key with write access on the company's repository (GitHub: Settings
-→ Deploy keys → Add, "Allow write access"). Then point that checkout at it:
-
-```bash
-cd /srv/acme
-git config core.sshCommand "ssh -i /home/deploy/.ssh/acme_deploy -o IdentitiesOnly=yes"
-```
-
-Per checkout, not globally: one company's key must never be able to push to another's repository.
-
-The key must not be readable by the agent's tool surface. `~/.ssh` is already a hard deny in
-`control-panel/agent/permissions.ts`, refused before any approval can reach it, and the console has
-no shell command that can read a file outside the project anyway. Keep the key in `~/.ssh` rather
-than anywhere under `/srv/<slug>/`, so both of those protections apply.
+No company's agent port ever appears in a Caddy file. That boundary is what keeps each company's
+API key reachable only through its own console process over loopback.
 
 ## Collecting and merging: the `new-chat` ritual
 
@@ -262,184 +257,12 @@ parents its commit on the new `origin/main` instead, and recreates the branch wi
 happened since. Nothing tracks state between runs, so a deleted branch, a missed hour or a
 hand-triggered run all converge on the same result.
 
-## systemd: the scoring endpoint and the daily pipeline pull
-
-Both are optional and belong to the `outbound` skill; `.cline/shared/references/gtm-os.md` is the
-doctrine. Neither touches the console. The scorer is a long-running `uv run` process, so the
-deploy user needs `uv` on its path.
-
-`/etc/systemd/system/mkt-score@.service`:
-
-```ini
-[Unit]
-Description=mkt-agents ICP scoring endpoint (%i)
-After=network.target
-
-[Service]
-Type=simple
-User=deploy
-WorkingDirectory=/srv/%i
-EnvironmentFile=/srv/%i/.env
-Environment=SCORE_PORT=__SCORE_PORT__
-ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py score-serve
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Give each company its own `SCORE_PORT` in a drop-in, the way `AGENT_PORT` is set. The process
-reads `research/<slug>/gtm-os/icp-contract.json` and reloads it when the file changes, so a
-deploy that brings a new contract needs no restart. It logs counts, never a payload.
-
-`/etc/systemd/system/mkt-pipeline-pull@.service` and its timer:
-
-```ini
-[Unit]
-Description=mkt-agents CRM pipeline pull (%i)
-After=network-online.target
-
-[Service]
-Type=oneshot
-User=deploy
-WorkingDirectory=/srv/%i
-EnvironmentFile=/srv/%i/.env
-ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py pipeline-pull --publish
-```
-
-```ini
-[Unit]
-Description=Pull CRM pipeline counts daily (%i)
-
-[Timer]
-OnCalendar=*-*-* 06:30
-RandomizedDelaySec=600
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now mkt-score@acme.service mkt-pipeline-pull@acme.timer
-```
-
-The pull writes raw CRM responses to the ignored `research/<slug>/gtm-os/raw/` on the host and
-commits only `pipeline.json` to the `pipeline-data` branch, with git plumbing against a private
-index: the checkout never moves, the same guarantee the transcript collector gives. It uses the
-collector's git credentials. Merge it the way `new-chat` is merged: `git fetch origin`,
-`git merge origin/pipeline-data`, push main, `git push origin --delete pipeline-data`. Each run
-parents on the branch if it exists and on `origin/main` if not, so deleting it after the merge
-keeps the history short. The merge cannot conflict unless someone also ran the pull by hand on
-main. It is the third scheduled job, on the same grounds as the other two: deterministic, no
-model call, no judgment.
-
-### The hourly raw refresh, for `/outbound`
-
-The console's `/outbound` page names companies, and reads them from the ignored
-`raw/last-companies.json`, which only a pull writes. A daily pull leaves the grid a day stale, so a
-fourth job refreshes it hourly. It writes no tracked file and commits nothing. The same unit runs
-`git fetch origin`, so the panel can read `runs.json` from `origin/main` and `pipeline.json` from
-`origin/pipeline-data` with `git show`, without the checkout moving or waiting for a manual pull.
-
-`/etc/systemd/system/mkt-outbound-refresh@.service` and its timer:
-
-```ini
-[Unit]
-Description=mkt-agents outbound raw refresh (%i)
-After=network-online.target
-
-[Service]
-Type=oneshot
-User=deploy
-WorkingDirectory=/srv/%i
-EnvironmentFile=/srv/%i/.env
-ExecStart=/usr/bin/git fetch --quiet origin
-ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py pipeline-pull --raw-only
-```
-
-```ini
-[Unit]
-Description=Refresh outbound companies hourly (%i)
-
-[Timer]
-OnCalendar=hourly
-RandomizedDelaySec=300
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now mkt-outbound-refresh@acme.timer
-```
-
-Turn on basic auth (next section) before enabling this timer: from its first run, the console
-serves company names.
-
-## Caddy: one block per company
-
-Every console sits behind basic auth. Its read routes are otherwise open, and `/outbound`
-names the companies the outbound loop is working, so the challenge covers pages, API and the
-console alike. `CONTROL_PANEL_TOKEN` still guards the mutating routes on top of it. Make a hash
-per person with `caddy hash-password`, and keep the plain password out of the repo.
-
-`/etc/caddy/Caddyfile`:
-
-```
-acme.console.example.com {
-    basic_auth {
-        operator $2a$14$...hash...
-        colleague $2a$14$...hash...
-    }
-    reverse_proxy 127.0.0.1:3101
-}
-
-globex.console.example.com {
-    basic_auth {
-        operator $2a$14$...hash...
-    }
-    reverse_proxy 127.0.0.1:3102
-}
-```
-
-When the scorer runs, expose it on its own path, and nothing else of it. It sits outside basic
-auth, because Clay calls it with a bearer token and cannot answer a browser challenge:
-
-```
-acme.console.example.com {
-    handle /score* {
-        reverse_proxy 127.0.0.1:8790
-    }
-    handle {
-        basic_auth {
-            operator $2a$14$...hash...
-        }
-        reverse_proxy 127.0.0.1:3101
-    }
-}
-```
-
-The endpoint checks its own bearer token on every request, including `/score/health`, so it does
-not depend on Caddy for auth. Caddy before 2.8 spells the directive `basicauth`.
-
-```bash
-sudo systemctl reload caddy
-```
-
-No company's agent port ever appears in the Caddyfile. That boundary is what keeps each
-company's credentials isolated from the others, since each agent only ever talks to its own
-console process over loopback.
-
 ## Verifying a deploy
 
 ```bash
 systemctl status mkt-agent@acme mkt-console@acme
-systemctl list-timers mkt-chat-collect@acme.timer
-curl 127.0.0.1:8788/health          # {"ok":true,"sessions":0}
+systemctl list-timers 'mkt-*@acme.timer'
+curl 127.0.0.1:8788/health          # {"ok":true,"sessions":0}; the port is AGENT_PORT in /etc/mkt-agents/acme.env
 curl -sI https://acme.console.example.com | head -1                 # 401: basic auth is on
 curl -sI -u operator:<password> https://acme.console.example.com/outbound | head -1   # 200
 ```
@@ -447,7 +270,7 @@ curl -sI -u operator:<password> https://acme.console.example.com/outbound | head
 The health response carries no filesystem path. That is deliberate: it is reachable through the
 public proxy, so it says whether the agent is up and nothing about the box it runs on.
 
-Then load `https://acme.console.example.com` over HTTPS, confirm the dashboard renders, and send
+`add-company.sh` runs the first three of these itself. Then load `https://acme.console.example.com` over HTTPS, confirm the dashboard renders, and send
 a message on `/chat` to confirm the agent responds end to end. Repeat per company to confirm no
 port or environment crosstalk between instances.
 
@@ -461,27 +284,16 @@ It lists the conversations it would publish and pushes nothing.
 
 ## Adding another company later
 
-```bash
-cd /srv && git clone <repo-url> globex && cd globex
-# ... same setup as above with a new slug and unused port pair
-sudo systemctl edit mkt-agent@globex      # set AGENT_PORT
-sudo systemctl edit mkt-console@globex    # set AGENT_ORIGIN and the console port
-sudo systemctl enable --now mkt-agent@globex mkt-console@globex
-# add its Caddyfile block, then: sudo systemctl reload caddy
-```
-
-No other company's units or Caddy blocks change.
+Run `add-company.sh` again with a new slug, as in the quick path. It takes the next free index, so
+its ports cannot collide, and no other company's units, Caddy file or checkout changes. The index
+page, if there is one, is rewritten to list it.
 
 ## Updating one company
 
-```bash
-cd /srv/<slug>
-git pull                                   # or the company's normal update flow
-cd control-panel && npm install && (cd agent && npm install) && npm run build
-sudo systemctl restart mkt-agent@<slug> mkt-console@<slug>
-```
-
-Other companies on the box are untouched.
+`update-company.sh <slug>` runs `git pull --ff-only`, both `npm ci` installs and the build, then
+restarts that company's enabled services. Other companies on the box are untouched. A pull that
+cannot fast-forward stops the script: it means someone committed in the box's tree by hand, which
+is fixed from an operator checkout and never with a checkout on the box.
 
 ## Troubleshooting the collector
 

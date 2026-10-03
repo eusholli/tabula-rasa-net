@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "selectolax>=0.3.21", "Pillow>=10.0"]
+# dependencies = ["httpx>=0.27", "selectolax>=0.3.21,<1.0", "Pillow>=10.0"]
 # ///
 """brand-kit visual extraction engine — fetches a site's homepage, finds and downloads its logo,
 extracts a brand color palette (declared CSS + sampled from the logo image) and font families, and

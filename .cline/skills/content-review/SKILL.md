@@ -20,7 +20,11 @@ Review only the uncommitted (staged and unstaged) tracked changes to the company
 
 - `company_specification.md` (the strategic twin)
 - `strategy.md` (the committed market strategy)
-- `research/<slug>/**` (findings, the wiki vault, brand-kit, geo-audit reports, content pieces)
+- `research/<slug>/**` (findings, the wiki vault, brand-kit, geo-audit reports, content pieces,
+  and `gtm-os/`: the outbound rules, compiled contract, signal registry, messaging blocks and
+  pipeline counts. Before committing anything under `gtm-os/`, confirm `git status` shows nothing
+  under `gtm-os/raw/` and that `icp-contract --check` passes; a file there naming a person is a
+  stop, not a flag)
 
 Everything else is out of scope: `website/` belongs to `website-review`, and the engine files
 (`.cline/`, `.clinerules/`, `control-panel/`, `.env`, `.gitignore`) are never reviewed or committed

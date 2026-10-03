@@ -85,9 +85,9 @@
     {
       "name": "selectolax",
       "type": "pypi",
-      "current": ">=0.3.21 (gtm.py, extract_brand.py)",
+      "current": ">=0.3.21,<1.0 (gtm.py, extract_brand.py)",
       "check": "GET https://pypi.org/pypi/selectolax/json",
-      "on_drift": "Report only; same policy as httpx."
+      "on_drift": "Report only. Pinned below 1.0 on 2026-10-03: a fresh 1.x install failed to import selectolax.parser.HTMLParser with 'Modest backend is deprecated'. Lift the cap only after moving both scripts to selectolax.lexbor and running a harvest and a brand-kit extract."
     },
     {
       "name": "pyyaml",

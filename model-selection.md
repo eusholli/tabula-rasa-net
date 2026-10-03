@@ -7,7 +7,7 @@
 
 ## Recommendation
 
-Run all fourteen skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
+Run all fifteen skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
 `content-writer` is not one of them: its prose quality is enforced by the two-pass edit audit
 and the verify gate, not by model tier [Inferred]. The review skills (`website-review`,
 `content-review`) also stay on the default: success there is plain-language clarity and an honest
@@ -89,10 +89,11 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | wiki | Sonnet 5 | medium | Opus 5 high for the signal report when it argues a change of market direction; Haiku 4.5 for a mechanical `expert` sweep | Bulk ingest is deterministic in `gtm.py`; the model ranks against the lens and writes the one gated page. Expert mode runs the whole loop unattended, so the ranking has to hold up without a reviewer |
 | deep-research | Sonnet 5 | medium | none | The model writes the brief and decides what happens to each finding; the research runs outside it and the corroboration is deterministic in `gtm.py`. A stronger model would not make the external agent cheaper or the quote check stricter |
 | cmo | Sonnet 5 | medium | Opus 5 high for a Plan-mode session; Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate. A Plan-mode session writes the plan every later review is measured against, so it gets the strategy skill's model |
+| outbound | Sonnet 5 | medium | Opus 5 high when re-tuning a weight on pipeline evidence | Rules and messaging blocks against the committed ICP and message house; the scoring itself is deterministic code, so the model writes drafts and reads counts, never scores |
 | client-update | Sonnet 5 | medium | Opus 5 high when the news is bad and the framing matters | Short outward-facing prose under a format constraint; the ledger diff is mechanical, the honesty is not |
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
-| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the fourteen: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
+| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the fifteen: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
 
 ## Deviation rules
 
@@ -133,7 +134,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the fourteen skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the fifteen skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice

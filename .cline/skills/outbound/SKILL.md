@@ -1,0 +1,175 @@
+---
+name: outbound
+description: "Own the engine's half of lead generation: the ICP as versioned scoring rules, the signal registry, messaging blocks per segment and channel, batch review sheets a person approves before anything is sent, a company-list export for ad audiences, and the re-tune of the rules on pipeline evidence. The engine sources accounts from registered signals (gtm.py signal-run) and enriches them by default (gtm.py enrich, every value checked against its source page) or takes a Clay or vendor export; a CRM holds people, a sequencer sends; the engine scores (gtm.py score, POST /score) and reads results back (gtm.py pipeline-pull). Use when the user asks to set up or change outbound, prospecting, lead scoring, the ICP rules, a Clay or CRM integration, a cold email or LinkedIn sequence, an outbound batch, ad audiences from a target list, or why pipeline is or is not converting by segment or signal. DO NOT USE FOR: deciding who the ICP is or adding a segment (strategy), public content or social derivatives of posts (content-writer, out of scope by the 2026-09-10 decision), or the loop-wide status read (cmo, which reads this skill's counts)."
+compatibility: "Requires uv (Python 3.11+). Scoring and rules need no keys. Enrichment needs MANUS_API_KEY. The pull needs ATTIO_API_KEY; the endpoint needs SCORE_API_TOKEN; the digest's Slack post needs SLACK_WEBHOOK_URL. Execution runs in rented tools the user operates."
+metadata:
+  author: eusholli
+  version: "1.0.0"
+---
+
+# Outbound
+
+Manually invoked, like every skill here. Load `.cline/shared/references/gtm-os.md` first, every
+session: it holds the split between what the engine owns and what it rents, the five rules, the
+compliance floor and the wiring. This file is the order of work.
+
+```bash
+G=".cline/shared/scripts/gtm.py"
+uv run $G <command>
+```
+
+## The failure this skill exists to prevent
+
+A list of names with a sequence attached, sent because the tools made it easy, scored by a
+judgment nobody wrote down, and read back as "replies are up". Three things stop it. The ICP is
+rules with evidence tags, so a weight is a claim someone can test. Every account carries the
+contract version and source signal that chose it, so pipeline traces back to a decision. And a
+person releases every batch, so nothing reaches an inbox that nobody read.
+
+The second failure is quieter: personal data drifting into the repo. A batch sheet committed by
+habit, a CSV export dropped in `research/`, a free-text CRM field echoed into `pipeline.json`.
+People live in the CRM. Anything here that names a person lives under the ignored
+`research/<slug>/gtm-os/raw/`, and a session that finds one anywhere else moves it there before
+doing anything else.
+
+## Phase 0: Preconditions and routing
+
+1. Hard-require `strategy.md` with an ICP section. No ICP, no rules: route to `strategy`.
+2. A request to add, drop or redefine a segment is a `strategy` decision. Say so in one line,
+   and carry on with what this skill owns once `strategy.md` names it.
+3. Read the bounded state: `uv run $G icp-contract --check` (rules, tags, the decision behind
+   the version, staleness) and, when `gtm-os/pipeline.json` exists, `uv run $G pipeline-digest`.
+   If `origin/pipeline-data` exists, merge it first: `git fetch origin && git merge
+   origin/pipeline-data`, push main, then `git push origin --delete pipeline-data`, so the next
+   run starts again from main.
+4. Pick the mode from the request: **rules**, **messaging**, **batch**, **audience**,
+   **setup** or **re-tune**. A first session on an instance runs rules, then setup, then
+   messaging, then one batch.
+
+## Rules mode: the ICP as a contract
+
+Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `strategy.md`'s ICP and anti-ICP
+tables, which sit under Positioning: `uv run $G spec --file strategy.md --sections Positioning`.
+
+- One segment per column of the strategy table, `strategy_column` naming the column exactly, so
+  `--check` can hold the two in step. `priority` follows the order strategy works them in.
+- A segment strategy names but nobody works yet gets `parked: true`: it keeps its rules, never
+  qualifies an account, costs no enrichment and runs no signal. Park and unpark with a decision
+  record.
+- Criteria are account-level Clay columns. Ops: `in`, `contains_any` (whole words),
+  `gte`, `lte`, `within_days`, `true`. Mark a criterion `required` only when the strategy table
+  makes it a gate; everything else is weight.
+- Every criterion carries a tag on its `id` line: `[S#]` when a source stands behind it, `[A#]`
+  for a registered assumption, otherwise `[Assumption]` or `[Inferred]`. Until a customer signs,
+  most weights are assumptions, and the file should say so rather than dress a guess as a fact.
+- `decision` names the record that set this version: a `strategy/decisions/<id>.md` or a dated
+  row in `spec/decision-log.md`.
+- Register every signal source in `signals.yaml`: `id`, `segment` (a segment id or `all`),
+  `run` (`engine`, `manual` or `vendor`), `kind` (`finds` or `refires`), `source`, `query`,
+  `cadence`, `owner`. A `run: engine` signal also carries a `brief` whose `{field}` slots the
+  segment's rules fill, and `returns`, the contract fields its source page states (a funding
+  signal returns `last_funding_date`). A person-level intent vendor is `run: vendor`; the engine
+  builds none. `--check` fails an unknown segment, an unfillable brief or a missing key.
+
+Then compile and gate:
+
+```bash
+uv run $G icp-contract           # writes icp-contract.json; refuses on any problem
+uv run $G icp-contract --check   # exits 1: untagged weight, unruled segment, no decision, stale
+uv run $G score --selftest       # the scorer against its fixture
+```
+
+Test the rules on five accounts you already know the answer for (`score --row '<json>'`). A
+known-good account that fails, or a known-bad one that qualifies, is a rule bug. Fix it before a
+single row reaches enrichment.
+
+## Setup mode: wiring the rented tools
+
+Walk the user through it; the engine holds no vendor credential apart from the CRM read key.
+
+1. **CRM.** `uv run $G pipeline-pull --setup` creates the attribution fields. Then a CRM workflow
+   copies `icp_contract_version`, `icp_segment`, `source_signal` and `outbound_channel` from the
+   company to each new deal.
+2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit and the Caddy
+   route from `control-panel/docs/deployment-hetzner.md`. Check with
+   `curl -H "Authorization: Bearer $SCORE_API_TOKEN" https://<host>/score/health`.
+3. **Enrichment.** Write `gtm-os/enrich.yaml`: one question per contract field, phrased the
+   way the rule means it, and `skip:` for a field no public page states in a checkable form. Run
+   `uv run $G enrich --csv <list> --limit 5` on accounts whose answer you know before a full
+   list. Clay, when bought, replaces this step with an HTTP API column per table, sending the
+   contract's `field` names only; the recipe is `gtm-os.md`, "Wiring".
+4. **Sending domain and sequencer.** A separate domain, warmed, SPF, DKIM and DMARC set; a
+   sequencer whose replies sync to the CRM. CAN-SPAM: postal address, opt-out, suppression list.
+5. **The timer.** `pipeline-pull --publish` daily, from the deployment doc.
+
+Budget, who works replies and who books meetings are not marketing calls. Where the user is not
+the person who owns them, make the setup on a stated working assumption and log the dependency in
+the session's open-questions file for that person's review.
+
+## Messaging mode: blocks per segment and channel
+
+One file per segment and channel: `research/<slug>/gtm-os/messaging/<segment>-<channel>.md`.
+Built from `strategy.md`'s Messaging section and the brand contract's voice, and written for one
+reader at one company. Each block holds:
+
+- the trigger line, keyed to a `signals.yaml` id: what we saw and why it matters to them;
+- the problem in the buyer's words (`gtm.py voices` and the wiki's signal report);
+- the one claim, at the proof status `strategy.md` gives it, and no stronger;
+- one ask, small: a reply, not a meeting;
+- for email, a sequence of at most three touches, each under 90 words; for LinkedIn and X, a
+  connection note and one follow-up, written to be sent by hand and edited before sending.
+
+Variables are `{{company}}`, `{{signal_detail}}` and `{{first_name}}`, filled in the sequencer,
+never here. Gate each file with `uv run $G verify --file <path>`: the house style, the lexicon and
+the em-dash rule apply to cold email exactly as to the site.
+
+## Batch mode: a person releases every batch
+
+1. Source the accounts: `uv run $G signal-run <id>` prints the brief and spends nothing; the
+   user's go is `--go`, which writes `raw/signals/<stamp>-<id>.csv`. A manual or vendor signal
+   is built into the same columns (`gtm-os.md`, "Signals"). Then `uv run $G enrich --csv
+   <that file>`, which checks the signal's own values, reuses recent answers and asks only for
+   the rest, then `uv run $G score --csv <name>.enriched.csv`. A Clay or vendor export goes straight to
+   `score`. Account columns only; both commands refuse a person field.
+2. Keep the qualified accounts, ranked by score and freshest signal. `uv run $G accounts`
+   prints every company the signals and enrich runs have seen, rescored now against the
+   current contract, with its stage and what fails or is missing; `--domain` shows one with
+   its sources. It reads only the ignored `raw/` files and prints, so names stay out of git.
+   `uv run $G hiring` refreshes every account's open engineering roles for free; run it before
+   a batch, and again a few weeks on, since the change between runs is the growth reading. Fifty or fewer to a batch
+   while a segment is new: a small batch is one a person can read.
+3. Write the review sheet to `research/<slug>/gtm-os/raw/batches/<date>-<batch-id>.md`, never
+   anywhere tracked. One row per account: company, segment, score, the signal that fired, the
+   messaging block chosen, and the filled first touch for that account.
+4. The user reads it, strikes rows, edits lines and says go. That go is the approval; then the
+   user imports the batch into the sequencer with `outbound_batch` set, or sends the LinkedIn and
+   X touches by hand. This skill never sends, and never imports. Once the batch is in the
+   sequencer, delete the sheet: the sequencer and the CRM hold the record from then on.
+5. Replies come back through the sequencer's CRM sync. Draft a reply on request, in session; a
+   person sends it.
+
+## Audience mode: ad retargeting from a scored list
+
+Export the qualified accounts as a company list (name and domain) for LinkedIn Matched Audiences
+to `research/<slug>/gtm-os/raw/audiences/<date>-<segment>.csv`. That file is ignored too: a
+target list is commercially sensitive, even with no person on it. Google Customer Match needs
+emails or phone numbers, so this skill does not build it.
+
+## Re-tune mode: closing the context loop
+
+Run when `cmo` queues one or the user asks why a segment or signal is or is not converting.
+
+1. `uv run $G pipeline-digest`, and compare within one contract version only.
+2. Name the divergence in numbers: a signal producing deals at twice the rate its weight implies,
+   a required gate that blocks accounts that then arrive inbound, a segment with replies and no
+   deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
+3. Edit `icp-rules.yaml`, write the decision record (`strategy/decisions/<id>.md` for a change of
+   segment, a dated decision-log row for a weight), set `decision` to its id, recompile.
+4. Where the evidence moves an assumption, propose the Assumption Ledger change for a
+   `company-spec` session to apply.
+
+## Handoff
+
+Report in two or three lines: what changed, the contract version now, and the next session owed
+(a batch to approve, a re-tune, a `strategy` decision). Leave everything uncommitted for
+`content-review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.

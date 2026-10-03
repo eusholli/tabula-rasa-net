@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21", "pyyaml>=6.0", "pypdf>=4.0", "python-dotenv>=1.0"]
+# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21,<1.0", "pyyaml>=6.0", "pypdf>=4.0", "python-dotenv>=1.0"]
 # ///
 """gtm.py — shared local I/O engine for the mkt-agents skills.
 
@@ -39,6 +39,12 @@ greps the cache when it genuinely needs a detail.
   spec         print exact spec sections instead of the whole file
   memory-check enforce the memory contract: one shared directory, an honest index, nothing
                stored that a command already answers; exits 1
+  icp-contract compile gtm-os/icp-rules.yaml into the versioned ICP contract (--check gates it)
+  score        score accounts against the contract: --csv batch, --row one, --selftest
+  score-serve  POST /score for Clay's HTTP API column (bearer token, account fields only)
+  pipeline-pull pull the CRM into PII-free aggregates (--setup creates fields, --publish commits
+               to its own branch with plumbing)
+  pipeline-digest print the pipeline digest (--slack posts it)
 """
 
 from __future__ import annotations
@@ -46,6 +52,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import dataclasses
+import functools
 import hashlib
 import html
 import json
@@ -9031,6 +9038,1933 @@ def cmd_memory_check(args, paths: Paths) -> None:
     sys.exit(1 if fails else 0)
 
 
+# ---------------------------------------------------------------- gtm-os (outbound: contract, score, pull)
+#
+# The engine's side of the outbound loop. Execution is rented (Clay, a CRM, a sequencer); what
+# the engine owns is the versioned ICP as rules, the one scoring function every tool calls, and
+# the reading of results back. The doctrine, and the boundary this code enforces, is
+# .cline/shared/references/gtm-os.md: no personal data enters the repo or passes the scorer.
+
+# Field names a scored row may never carry. The scorer works on accounts, so a row holding any of
+# these is refused rather than cleaned: a caller sending them has wired Clay wrong, and silently
+# dropping the field would hide that.
+GTMOS_PERSON_FIELDS = {
+    "email", "email_address", "work_email", "personal_email", "first_name", "last_name",
+    "full_name", "person_name", "phone", "phone_number", "mobile", "linkedin_url",
+    "linkedin_profile", "person_linkedin", "title_of_person", "contact_name",
+}
+GTMOS_CHANNELS = ("email", "linkedin", "x", "ads", "inbound", "referral")
+GTMOS_REPLY_CATEGORIES = ("interested", "not_now", "not_fit", "unsubscribe", "out_of_office",
+                          "referral", "bounce")
+GTMOS_OPS = ("in", "contains_any", "gte", "lte", "within_days", "true")
+GTMOS_TAG = re.compile(r"\[(S\d+|A\d+|Inferred|Assumption)\]")
+GTMOS_VERSION = re.compile(r"^[\w.-]+@[0-9a-f]{10}$")
+
+# The attributes `pipeline-pull --setup` creates in the CRM. Attribution needs the first four on
+# both the account and the deal: without the contract version and the source signal on a deal,
+# pipeline cannot be traced back to the ICP that chose the account, and the loop is cosmetic.
+GTMOS_CRM_FIELDS: dict[str, list[tuple[str, str, str]]] = {
+    "companies": [
+        ("icp_contract_version", "text", "ICP contract version that scored this account"),
+        ("icp_segment", "text", "Segment id from the ICP contract"),
+        ("icp_score", "number", "Score from the engine's /score endpoint, 0-100"),
+        ("source_signal", "text", "Signal id from signals.yaml that surfaced the account"),
+        ("outbound_channel", "text", "First outbound channel: email, linkedin, x, ads"),
+        ("outbound_batch", "text", "Approved batch id the account went out in"),
+    ],
+    "deals": [
+        ("icp_contract_version", "text", "Copied from the company when the deal opens"),
+        ("icp_segment", "text", "Copied from the company when the deal opens"),
+        ("source_signal", "text", "Copied from the company when the deal opens"),
+        ("outbound_channel", "text", "Copied from the company when the deal opens"),
+    ],
+    "people": [
+        ("reply_category", "text", "interested, not_now, not_fit, unsubscribe, "
+                                   "out_of_office, referral, bounce"),
+        ("outbound_batch", "text", "Approved batch id the contact was sent in"),
+        ("contact_source", "text", "Where the contact came from (GDPR-ready)"),
+        ("lawful_basis", "text", "Lawful basis for contact (GDPR-ready; unused US-first)"),
+    ],
+}
+
+
+def gtmos_dir(paths: Paths) -> Path:
+    return paths.out / "gtm-os"
+
+
+def _gtmos_slug(paths: Paths) -> None:
+    if paths.spec_md.exists():
+        paths.slug = parse_spec_md(paths.spec_md).slug
+
+
+def _gtmos_norm(v: Any) -> Any:
+    """Lower-case strings, split comma lists, so Clay's text columns compare cleanly."""
+    if isinstance(v, str):
+        s = v.strip().lower()
+        return [p.strip() for p in s.split(",") if p.strip()] if "," in s else s
+    if isinstance(v, list):
+        return [str(x).strip().lower() for x in v if str(x).strip()]
+    return v
+
+
+def gtmos_key(k: Any) -> str:
+    """Clay exports display headers ("Last Funding Date"); the contract names snake_case fields.
+    Both the matcher and the person-field guard compare on this form, so a header cannot slip
+    past the guard by its spelling."""
+    return re.sub(r"[^a-z0-9]+", "_", str(k).strip().lower()).strip("_")
+
+
+def _gtmos_present(v: Any) -> bool:
+    return v not in (None, "", [], {}) and not (isinstance(v, str) and v.strip() == "")
+
+
+def gtmos_match(crit: dict, record: dict) -> bool | None:
+    """True or False for a criterion against a row, None when the row lacks the field.
+
+    None is not False: an absent field is a gap in the enrichment, and the scorer reports it as
+    `missing` so the Clay table shows which column would move the score.
+    """
+    raw = record.get(crit["field"])
+    if not _gtmos_present(raw):
+        return None
+    op, want, got = crit["op"], crit.get("value"), _gtmos_norm(raw)
+    have = got if isinstance(got, list) else [got]
+    if op == "true":
+        # Explicit values only. Free text such as "No public evidence found" is neither, and
+        # counting it as true would score an enrichment's shrug as a signal.
+        s = str(got).strip().lower()
+        if s in ("true", "yes", "y", "1"):
+            return True
+        if s in ("false", "no", "n", "0"):
+            return False
+        return None
+    if op == "in":
+        wanted = {str(w).lower() for w in want}
+        return any(str(h) in wanted for h in have)
+    if op == "contains_any":
+        # Whole words, so `us` does not match "Australia" and `api` does not match "capital".
+        text = " ".join(str(h) for h in have)
+        return any(re.search(rf"\b{re.escape(str(w).lower())}\b", text) for w in want)
+    if op in ("gte", "lte"):
+        try:
+            n = float(str(raw).replace(",", "").replace("$", ""))
+        except ValueError:
+            return None
+        return n >= float(want) if op == "gte" else n <= float(want)
+    if op == "within_days":
+        d = parse_iso_date(str(raw)[:10])
+        if d is None:
+            return None
+        return (date.today() - d).days <= int(want)
+    return None
+
+
+def gtmos_compile(rules: dict) -> dict:
+    """icp-rules.yaml -> the contract every tool reads. The version is the deciding record plus
+    a hash of the rules, so two contracts with the same rules share a version and any edit to a
+    weight is a new one."""
+    body = {
+        "segments": rules.get("segments") or [],
+        "anti_icp": rules.get("anti_icp") or [],
+    }
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:10]
+    decision = str(rules.get("decision") or "undecided")
+    return {
+        "version": f"{decision}@{digest}",
+        "decision": decision,
+        **body,
+    }
+
+
+def gtmos_score(record: dict, contract: dict) -> dict:
+    """The one scoring function. Pure: the CSV batch, the HTTP endpoint and the self-test all
+    call it, so the number Clay writes and the number a session computes cannot differ."""
+    rec = {gtmos_key(k): v for k, v in record.items()}
+    out: dict[str, Any] = {"contract_version": contract["version"], "segment": None,
+                           "score": 0, "qualified": False, "disqualified": False,
+                           "reasons": [], "missing": [], "segments": {}}
+    for a in contract.get("anti_icp") or []:
+        if gtmos_match(a, rec):
+            out["disqualified"] = True
+            out["reasons"].append(f"anti-icp:{a['id']}")
+    missing: set[str] = set()
+    best: tuple | None = None
+    for seg in contract.get("segments") or []:
+        # A parked segment keeps its rules (strategy still names it) but sources nothing, so it
+        # scores for the record and never qualifies, and its fields are not an enrichment gap.
+        parked = bool(seg.get("parked"))
+        total = sum(float(c.get("weight", 0)) for c in seg.get("criteria") or []) or 1.0
+        got, gates_ok, hits = 0.0, not parked, []
+        for c in seg.get("criteria") or []:
+            m = gtmos_match(c, rec)
+            if m is None and not parked:
+                missing.add(c["field"])
+            if m:
+                got += float(c.get("weight", 0))
+                hits.append(c["id"])
+            elif c.get("required"):
+                gates_ok = False
+        score = round(100 * got / total)
+        qualified = gates_ok and score >= int(seg.get("threshold", 50)) and not out["disqualified"]
+        out["segments"][seg["id"]] = {"score": score, "qualified": qualified, "matched": hits,
+                                      **({"parked": True} if parked else {})}
+        # Worked in order: a qualifying segment with a lower priority number wins, and a company
+        # that qualifies for both is flagged, because strategy ranks it first.
+        rank = (0 if qualified else 1, int(parked), int(seg.get("priority", 9)), -score)
+        if best is None or rank < best[0]:
+            best = (rank, seg["id"], score, qualified, hits)
+    if best:
+        _, out["segment"], out["score"], out["qualified"], hits = best
+        out["reasons"] = [*out["reasons"], *(f"{out['segment']}:{h}" for h in hits)]
+    out["multi_segment"] = sum(1 for s in out["segments"].values() if s["qualified"]) > 1
+    out["missing"] = sorted(missing)
+    return out
+
+
+def gtmos_person_fields(record: dict) -> list[str]:
+    return sorted(k for k in record if gtmos_key(k) in GTMOS_PERSON_FIELDS)
+
+
+def gtmos_load_contract(paths: Paths) -> dict:
+    p = gtmos_dir(paths) / "icp-contract.json"
+    if not p.exists():
+        die(f"{p} not found. Compile it first: gtm.py icp-contract")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
+    probs: list[str] = []
+    segs = rules.get("segments") or []
+    if not segs:
+        probs.append("no segments: the contract scores nothing")
+    ids: set[str] = set()
+    lines = raw_text.splitlines()
+
+    def tag_for(cid: str) -> bool:
+        # The tag is a YAML comment on the criterion's id line, or a `tag:` key: the evidence
+        # rule applied to a weight, because a weight is a claim about who buys.
+        for ln in lines:
+            if re.search(rf"\bid:\s*['\"]?{re.escape(cid)}['\"]?\b", ln) and GTMOS_TAG.search(ln):
+                return True
+        return False
+
+    def check_crit(where: str, c: dict) -> None:
+        for k in ("id", "field", "op"):
+            if not c.get(k):
+                probs.append(f"{where}: criterion missing `{k}`")
+                return
+        if c["op"] not in GTMOS_OPS:
+            probs.append(f"{where}/{c['id']}: op `{c['op']}` is not one of {', '.join(GTMOS_OPS)}")
+        if c["op"] != "true" and c.get("value") in (None, "", []):
+            probs.append(f"{where}/{c['id']}: op `{c['op']}` needs a value")
+        if not (GTMOS_TAG.search(str(c.get("tag") or "")) or tag_for(c["id"])):
+            probs.append(f"{where}/{c['id']}: no [S#], [A#], [Inferred] or [Assumption] tag")
+
+    for s in segs:
+        sid = s.get("id")
+        if not sid:
+            probs.append("a segment has no id")
+            continue
+        if sid in ids:
+            probs.append(f"segment id `{sid}` appears twice")
+        ids.add(sid)
+        if not s.get("criteria"):
+            probs.append(f"segment `{sid}` has no criteria")
+        if "parked" in s and not isinstance(s["parked"], bool):
+            probs.append(f"segment `{sid}`: `parked` is true or false, not {s['parked']!r}")
+        for c in s.get("criteria") or []:
+            check_crit(sid, c)
+            if c.get("weight") in (None, ""):
+                probs.append(f"{sid}/{c.get('id')}: no weight")
+    if segs and all(s.get("parked") for s in segs):
+        probs.append("every segment is parked: the contract can qualify nothing")
+    for a in rules.get("anti_icp") or []:
+        check_crit("anti_icp", a)
+
+    decision = str(rules.get("decision") or "")
+    if not decision:
+        probs.append("no `decision`: a contract version must name the record that set it")
+    else:
+        rec = paths.out / "strategy" / "decisions" / f"{decision}.md"
+        log = paths.out / "spec" / "decision-log.md"
+        in_log = log.exists() and re.search(rf"^\|\s*{re.escape(decision)}\s*\|",
+                                            log.read_text(encoding="utf-8"), re.M)
+        if not rec.exists() and not in_log:
+            probs.append(f"decision `{decision}` is neither strategy/decisions/{decision}.md "
+                         "nor a dated row in spec/decision-log.md")
+
+    # Cross-reference only: strategy.md keeps the reasoning, the YAML keeps the rules, and each
+    # segment strategy names must have rules. A segment column with no rules is a segment we
+    # claim to work and cannot score.
+    strat = paths.root / "strategy.md"
+    if strat.exists():
+        text = strat.read_text(encoding="utf-8")
+        m = re.search(r"^#{2,4} [^\n]*\bICP\b[^\n]*\n(.*?)(?=^#{2,3} |\Z)", text, re.M | re.S)
+        header = None
+        if m:
+            for ln in m.group(1).splitlines():
+                if ln.startswith("|") and "segment" in ln.lower():
+                    header = [c.strip() for c in ln.strip("|").split("|")][1:]
+                    break
+        named = {str(s.get("strategy_column") or "").strip().lower() for s in segs}
+        for col in header or []:
+            if col and col.lower() not in named:
+                probs.append(f"strategy.md names the segment `{col}` and no segment's "
+                             "`strategy_column` points at it")
+    return probs
+
+
+def cmd_icp_contract(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    d = gtmos_dir(paths)
+    src = d / "icp-rules.yaml"
+    if not src.exists():
+        die(f"{src} not found. The outbound skill writes it; see "
+            ".cline/skills/outbound/SKILL.md, Phase 1.")
+    raw = src.read_text(encoding="utf-8")
+    rules = yaml.safe_load(raw) or {}
+    contract = gtmos_compile(rules)
+    out = d / "icp-contract.json"
+    probs = _gtmos_rule_problems(rules, paths, raw)
+
+    sig = d / "signals.yaml"
+    if sig.exists():
+        probs += gtmos_signal_problems(gtmos_signals(paths), contract)
+    else:
+        probs.append(f"{sig.relative_to(paths.root)} not found: every source_signal in the CRM "
+                     "must resolve to a registered signal")
+
+    if args.check:
+        if out.exists():
+            current = json.loads(out.read_text(encoding="utf-8")).get("version")
+            if current != contract["version"]:
+                probs.append(f"icp-contract.json is {current}, the rules compile to "
+                             f"{contract['version']}: recompile")
+        else:
+            probs.append("icp-contract.json has not been compiled")
+        for p in probs:
+            print(f"FAIL  {p}")
+        print(f"{len(probs)} failures. Contract {contract['version']}.")
+        sys.exit(1 if probs else 0)
+
+    if probs:
+        for p in probs:
+            print(f"FAIL  {p}")
+        die("contract not written; fix the rules first")
+    out.write_text(json.dumps(contract, indent=2) + "\n", encoding="utf-8")
+    segs = ", ".join(f"{s['id']} ({len(s.get('criteria') or [])} rules)"
+                     for s in contract["segments"])
+    print(f"Wrote {out.relative_to(paths.root)}: {contract['version']}. Segments: {segs}. "
+          f"Anti-ICP rules: {len(contract['anti_icp'])}.")
+
+
+# Fixture for `score --selftest`: two segments and one refusal, the shape every instance has.
+_GTMOS_FIXTURE = {
+    "decision": "fixture",
+    "segments": [
+        {"id": "first", "priority": 1, "threshold": 60, "criteria": [
+            {"id": "industry", "field": "industry", "op": "in", "value": ["payments"],
+             "weight": 40, "required": True},
+            {"id": "funded", "field": "last_funding_date", "op": "within_days", "value": 180,
+             "weight": 40},
+            {"id": "agents", "field": "tech", "op": "contains_any", "value": ["copilot"],
+             "weight": 20}]},
+        {"id": "second", "priority": 2, "threshold": 50, "criteria": [
+            {"id": "integrator", "field": "integrator", "op": "true", "weight": 60,
+             "required": True},
+            {"id": "age", "field": "company_age_years", "op": "gte", "value": 3, "weight": 40}]},
+        {"id": "held", "priority": 0, "threshold": 50, "parked": True, "criteria": [
+            {"id": "held-flag", "field": "held_flag", "op": "true", "weight": 100,
+             "required": True}]},
+    ],
+    "anti_icp": [{"id": "internal-it", "field": "software_role", "op": "in",
+                  "value": ["cost centre"]}],
+}
+
+
+def _gtmos_handoff_case() -> bool:
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        f = Path(t) / "in.csv"
+        f.write_text(
+            "Domain,source_signal,signal_date,industry,last_funding_date,last_funding_date_url,"
+            "last_funding_date_quote\n"
+            "https://www.a.example/,old-sig,2026-01-01,payments,,,\n"
+            "a.example,new-sig,2026-02-01,,2026-02-01,https://a.example/news,raised a round\n",
+            encoding="utf-8")
+        fields = {"industry": {"op": "in"}, "last_funding_date": {"op": "within_days"}}
+        accs, cols, dropped, multi = gtmos_read_accounts(f, set(fields), fields)
+    a = accs[0] if len(accs) == 1 else {}
+    return (a.get("extra", {}).get("source_signal") == "new-sig"
+            and multi == {"a.example": ["old-sig"]}
+            and cols == ["source_signal", "signal_date"]
+            and list(a.get("prefill", {})) == ["last_funding_date"]
+            and dropped == {"industry": 1})
+
+
+def _gtmos_quote_states_case() -> bool:
+    from types import SimpleNamespace
+    url = "https://a.example/news"
+    pages = {url: SimpleNamespace(ok=True, error=None, title="", description="",
+                                  text="Example Co closed a round. Its revenue tripled last year.")}
+    spec = {"op": "true", "quote_states": r"revenue.*tripl"}
+    yes = {"value": "yes", "url": url, "field": "growth"}
+    return (_gtmos_check(spec, {**yes, "quote": "Its revenue tripled last year."}, pages)
+            == ("yes", "ok")
+            and _gtmos_check(spec, {**yes, "quote": "Example Co closed a round."}, pages)
+            == ("", "quote does not state it"))
+
+
+def _gtmos_selftest() -> None:
+    c = gtmos_compile(_GTMOS_FIXTURE)
+    recent = (date.today() - timedelta(days=30)).isoformat()
+    cases = [
+        ("first segment qualifies",
+         {"industry": "Payments", "last_funding_date": recent, "tech": "GitHub Copilot"},
+         lambda r: r["segment"] == "first" and r["score"] == 100 and r["qualified"]),
+        ("gate fails without the required field",
+         {"last_funding_date": recent, "tech": "copilot"},
+         lambda r: not r["segments"]["first"]["qualified"] and "industry" in r["missing"]),
+        ("second segment by priority when the first fails",
+         {"integrator": "yes", "company_age_years": "7"},
+         lambda r: r["segment"] == "second" and r["qualified"]),
+        ("both qualify: first wins, flagged",
+         {"industry": "payments", "last_funding_date": recent, "integrator": "true",
+          "company_age_years": 9},
+         lambda r: r["segment"] == "first" and r["multi_segment"]),
+        ("anti-ICP disqualifies whatever the score",
+         {"industry": "payments", "last_funding_date": recent, "software_role": "Cost Centre"},
+         lambda r: r["disqualified"] and not r["qualified"]),
+        ("version echoes the contract",
+         {}, lambda r: r["contract_version"] == c["version"]
+         and GTMOS_VERSION.match(r["contract_version"]) is not None),
+        ("contains_any matches whole words only",
+         {"industry": "payments", "hq": "Australia"},
+         lambda r: gtmos_match({"field": "hq", "op": "contains_any", "value": ["us"]},
+                               {"hq": "Australia"}) is False),
+        ("aggregate buckets free text, keeps no names",
+         {}, lambda r: (lambda a: a["accounts"][0]["source_signal"] == "other"
+                        and a["accounts"][0]["contract_version"] == c["version"]
+                        and a["replies"] == [{"category": "not_now", "count": 1}]
+                        and a["totals"]["deals_unattributed"] == 1
+                        and not _GTMOS_UNSAFE.search(json.dumps(a)))(gtmos_aggregate(
+                            [{"icp_contract_version": c["version"], "icp_segment": "first",
+                              "source_signal": "Acme Corp told me at dinner",
+                              "outbound_channel": "email"}],
+                            [{"stage": "Discovery", "value": 5000}],
+                            [{"reply_category": "Not now"}], {"funding-round"}, {"first"}))),
+        ("a display header is caught by the guard",
+         {}, lambda r: gtmos_person_fields({"First Name": "x", "Industry": "y"}) == ["First Name"]),
+        ("a display header matches its field",
+         {"Industry": "payments", "Last Funding Date": recent, "Tech": "copilot"},
+         lambda r: r["segment"] == "first" and r["score"] == 100),
+        ("a row naming a person is caught",
+         {}, lambda r: gtmos_person_fields({"Email": "x", "domain": "y"}) == ["Email"]),
+        ("enrich keeps a date only when the page states it",
+         {}, lambda r: _gtmos_value_on_page("within_days", "d", "2026-06-04",
+                                            "Announced June 4, 2026 in New York")
+         and not _gtmos_value_on_page("within_days", "d", "2026-05-01",
+                                      "Example Co announced a $750 million primary financing round")),
+        ("free text is not a yes",
+         {"integrator": "No public evidence found", "company_age_years": "7"},
+         lambda r: not r["segments"]["second"]["qualified"] and "integrator" in r["missing"]),
+        ("a parked segment never qualifies and its fields are not missing",
+         {"held_flag": "yes"},
+         lambda r: r["segment"] != "held" and not r["segments"]["held"]["qualified"]
+         and r["segments"]["held"]["score"] == 100 and "held_flag" not in r["missing"]
+         and "held_flag" not in gtmos_score({}, c)["missing"]),
+        ("a signal brief is filled from its segment's rules",
+         {}, lambda r: gtmos_signal_brief(
+             {"segment": "first", "brief": "in {industry}, raised in the last {last_funding_date}"},
+             c) == ("in payments, raised in the last 180 days", [])),
+        ("the registry refuses an unknown segment and an unfillable brief",
+         {}, lambda r: (lambda p: any("segment `nope`" in x for x in p)
+                        and any("`{tech}`" in x for x in p))(gtmos_signal_problems(
+             [{"id": "a", "segment": "nope", "source": "s", "cadence": "c", "owner": "o",
+               "run": "manual", "kind": "finds"},
+              {"id": "b", "segment": "second", "source": "s", "cadence": "c", "owner": "o",
+               "run": "engine", "kind": "finds", "brief": "x {tech}"}], c))),
+        ("the handoff keeps the freshest signal, passes columns through, and needs a source",
+         {}, lambda r: _gtmos_handoff_case()),
+        ("a signal row is dropped on a required gate only, never on a bonus",
+         {}, lambda r: set(_gtmos_signal_gates(c["segments"][:1])) == {"industry"}),
+        ("a yes needs a quote that states it",
+         {}, lambda r: _gtmos_quote_states_case()),
+        ("a job board is read from the site's raw HTML, and a non-engineering title is not counted",
+         {}, lambda r: gtmos_job_board('<script src="https://boards.greenhouse.io/embed/job_board/'
+                                       'js?for=exampleco"></script>') == ("greenhouse", "exampleco")
+         and gtmos_job_board('fetch("https://api.ashbyhq.com/posting-api/job-board/example")')
+         == ("ashby", "example") and gtmos_job_board("<a href='/careers'>Jobs</a>") is None
+         and gtmos_eng_titles(["Software Engineer", "Solutions Engineer", "Account Executive",
+                               "Engineering Manager"]) == ["Software Engineer",
+                                                           "Engineering Manager"]),
+    ]
+    bad = 0
+    for name, row, ok in cases:
+        r = gtmos_score(row, c)
+        passed = bool(ok(r))
+        bad += not passed
+        print(f"{'ok  ' if passed else 'FAIL'}  {name}" + ("" if passed else f"  -> {r}"))
+    print(f"{len(cases) - bad}/{len(cases)} passed.")
+    sys.exit(1 if bad else 0)
+
+
+def cmd_score(args, paths: Paths) -> None:
+    if args.selftest:
+        _gtmos_selftest()
+    _gtmos_slug(paths)
+    contract = gtmos_load_contract(paths)
+    if args.row:
+        row = json.loads(args.row)
+        if gtmos_person_fields(row):
+            die(f"refused: the row carries person fields {gtmos_person_fields(row)}")
+        print(json.dumps(gtmos_score(row, contract), indent=2))
+        return
+    if not args.csv:
+        die("give --csv <file> (batch) or --row '<json>' (one account), or --selftest")
+    import csv
+    src = Path(args.csv)
+    with src.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    if rows and gtmos_person_fields(rows[0]):
+        die(f"refused: the CSV carries person fields {gtmos_person_fields(rows[0])}. "
+            "Score accounts, then join people in the CRM.")
+    extra = ["icp_segment", "icp_score", "icp_qualified", "icp_disqualified",
+             "icp_contract_version", "icp_reasons", "icp_missing"]
+    dest = Path(args.out) if args.out else src.with_name(src.stem + ".scored.csv")
+    q = 0
+    with dest.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=[*(rows[0].keys() if rows else []), *extra])
+        w.writeheader()
+        for row in rows:
+            r = gtmos_score(row, contract)
+            q += r["qualified"]
+            w.writerow({**row, "icp_segment": r["segment"], "icp_score": r["score"],
+                        "icp_qualified": r["qualified"], "icp_disqualified": r["disqualified"],
+                        "icp_contract_version": r["contract_version"],
+                        "icp_reasons": "; ".join(r["reasons"]),
+                        "icp_missing": "; ".join(r["missing"])})
+    print(f"Scored {len(rows)} accounts against {contract['version']}: {q} qualify. -> {dest}")
+    unreg = gtmos_unregistered_signals([{gtmos_key(k): v for k, v in r.items()} for r in rows],
+                                       paths)
+    if unreg:
+        print(f"WARNING: source_signal not in signals.yaml: {', '.join(unreg)}. "
+              "pipeline-pull will count those accounts as `other`.")
+
+
+# Enrichment: the engine fills the contract's account columns itself, from the public web, when
+# no vendor is wired. A Manus research task proposes each value with the page and a verbatim
+# span that states it; the engine re-fetches that page and keeps the value only when the span is
+# there, the same corroboration deep-research applies. A value that fails is left blank and shows
+# in the scorer's `missing`, which is the honest result. The output is the CSV a Clay export
+# would be, so `score --csv` reads either and a vendor can replace this step without a change
+# anywhere else.
+GTMOS_ENRICH_PROFILE = "manus-1.6-lite"   # one company is a short task; ENRICH_PROFILE overrides
+GTMOS_ENRICH_FORMAT = {
+    "true": 'exactly "yes" or "no"',
+    "within_days": "a date as YYYY-MM-DD",
+    "gte": "a plain number, no units or currency symbols",
+    "lte": "a plain number, no units or currency symbols",
+    "in": "one short phrase",
+    "contains_any": "a short comma-separated list of plain words",
+}
+# Hosts that refuse an automated reader, so a quote on them can never be checked. Named in the
+# prompt to save a wasted answer; blocked.jsonl names more as they turn up.
+GTMOS_ENRICH_UNREADABLE = ("crunchbase.com", "linkedin.com", "pitchbook.com", "zoominfo.com",
+                           "g2.com", "sec.gov", "finance.yahoo.com", "businesswire.com",
+                           "investing.com")
+GTMOS_ENRICH_PROMPT = """\
+You are filling account-level columns for one company so a rules engine can score it. \
+An analyst will fetch every URL you return and check that your quote appears on that page, \
+character for character. A value whose quote is not on its page is discarded, so an empty \
+value is better than a guess.
+
+Company: {name}
+Website domain: {domain}
+
+Columns:
+{columns}
+
+Rules:
+- Search the web. Prefer the company's own pages, then reputable press, then official filings.
+- For each column return the value in the format given, the exact URL of the page that \
+states it, and a verbatim span of at least 12 characters copied from that page that states it.
+- The quote must support the value; it need not contain the value's words. A page saying \
+"we process claims for health insurers" supports the industry value "insurance, healthcare". \
+A date or a founding year is the exception: the page must state it.
+- Never compose, paraphrase or tidy a quote. If you cannot copy one, return the value empty.
+- Do not cite {blocked}: the analyst cannot open them, so their values are discarded.
+- Do not name any person in a value. A quote from a public page may contain a name.
+- A "no" needs a page that states it. Absence of evidence is an empty value, not "no".
+
+- Do not ask a question; work with what you can find and leave the rest empty.
+
+Return one entry per column id, each with value, url and quote, all empty when not found.
+"""
+
+
+def gtmos_enrich_fields(contract: dict, paths: Paths) -> dict[str, dict]:
+    """Every field the contract reads, each with the question to ask and the format to answer in.
+
+    The question comes from `gtm-os/enrich.yaml` when the instance writes one, because a field
+    such as `agent_use_evidence` means nothing to a researcher without it; otherwise it is the
+    field name read as words. `skip: <reason>` leaves a field out, for a column with no public
+    source the engine could check. A field only a parked segment reads is not asked: nothing
+    qualifies there, so the answer would be paid for and never used.
+    """
+    over: dict = {}
+    p = gtmos_dir(paths) / "enrich.yaml"
+    if p.exists():
+        over = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("fields") or {}
+    crits = [c for s in contract.get("segments") or [] if not s.get("parked")
+             for c in s.get("criteria") or []]
+    crits += list(contract.get("anti_icp") or [])
+    out: dict[str, dict] = {}
+    for c in crits:
+        f = c["field"]
+        if f in out:
+            continue
+        o = over.get(f) or {}
+        if o.get("skip"):
+            continue
+        hint = ""
+        if c["op"] in ("in", "contains_any"):
+            # The rules match words, so the answer has to come back in the rules' vocabulary:
+            # "finance" for a corporate-card company matches nothing a rule names.
+            hint = (" Answer in these words where they fit: "
+                    f"{', '.join(str(v) for v in c.get('value') or [])}.")
+        out[f] = {"op": c["op"],
+                  "ask": (o.get("ask") or f"The company's {f.replace('_', ' ')}.") + hint,
+                  "format": o.get("format") or GTMOS_ENRICH_FORMAT.get(c["op"], "short text"),
+                  **({"measure": o["measure"]} if o.get("measure") else {}),
+                  **({"quote_states": o["quote_states"]} if o.get("quote_states") else {})}
+    return out
+
+
+def _gtmos_enrich_schema(fields: dict) -> dict:
+    """Manus's structured output: one object per column, each holding value, url and quote.
+    Manus wants additionalProperties:false and every property required at every level."""
+    cell = {"type": "object", "additionalProperties": False,
+            "required": ["value", "url", "quote"],
+            "properties": {"value": {"type": "string", "description": "Empty when not found."},
+                           "url": {"type": "string", "description": "The page that states it."},
+                           "quote": {"type": "string",
+                                     "description": "A verbatim span copied from that page."}}}
+    return {"type": "object", "additionalProperties": False, "required": list(fields),
+            "properties": {f: cell for f in fields}}
+
+
+def _gtmos_enrich_call(name: str, domain: str, fields: dict, key: str, profile: str,
+                       timeout: float) -> dict:
+    """One Manus task per company."""
+    cols = "\n".join(f"- {f}: {spec['ask']} Format: {spec['format']}."
+                     for f, spec in fields.items())
+    content = GTMOS_ENRICH_PROMPT.format(name=name or domain, domain=domain, columns=cols,
+                                         blocked=", ".join(GTMOS_ENRICH_UNREADABLE))
+    return _gtmos_manus_task(content, _gtmos_enrich_schema(fields), f"enrich {domain}", key,
+                             profile, timeout)
+
+
+def _gtmos_manus_task(content: str, schema: dict, title: str, key: str, profile: str,
+                      timeout: float) -> dict:
+    """Create a Manus task, poll until it stops, read its structured output. Never dies: a
+    caller running many tasks reports a failed one and carries on."""
+    body = {
+        "message": {"content": content},
+        "agent_profile": profile,
+        "title": title,
+        "hide_in_task_list": False,
+        "structured_output_schema": schema,
+    }
+    t0 = time.time()
+    r = http_retry(lambda: httpx.post(
+        f"{MANUS_BASE}/v2/task.create", json=body, timeout=60.0,
+        headers={"x-manus-api-key": key, "Content-Type": "application/json"}),
+        label=f"{title} task.create")
+    if r.status_code >= 400:
+        return {"error": f"HTTP {r.status_code} {r.text[:200]}", "seconds": time.time() - t0}
+    task_id = r.json().get("task_id") or ""
+    if not task_id:
+        return {"error": f"task.create returned no task_id: {r.text[:200]}",
+                "seconds": time.time() - t0}
+    status, detail, wait = "running", {}, 10.0
+    try:  # manus_detail and manus_messages die() on an HTTP error; one row must not end the run
+        while time.time() - t0 < timeout:
+            time.sleep(wait)
+            wait = min(wait * 1.3, 30.0)
+            detail = manus_detail(task_id, key)
+            status = (detail.get("status") or detail.get("task_status") or "").lower()
+            if status in ("stopped", "error", "waiting"):
+                break
+    except SystemExit:
+        status = "unreadable"
+    meta = {"task_id": task_id, "seconds": time.time() - t0,
+            "credits": detail.get("credit_usage")}
+    if status != "stopped":
+        # A task still running keeps spending on Manus's side; its id is in the evidence file.
+        return {**meta, "error": f"task {status or 'running'} after {meta['seconds']:.0f}s"}
+    try:
+        answer = manus_structured(manus_messages(task_id, key)) or {}
+    except SystemExit:
+        answer = {}
+    if not answer:
+        return {**meta, "error": "task stopped without a structured output"}
+    return {**meta, "answer": answer, "raw_text": json.dumps(answer, ensure_ascii=False)}
+
+
+def _gtmos_enrich_value(op: str, v: str) -> str | None:
+    """The value in the form the scorer reads, or None when it is not in that form."""
+    v = v.strip()
+    if op == "true":
+        s = v.lower()
+        return s if s in ("yes", "no") else None
+    if op == "within_days":
+        return v[:10] if parse_iso_date(v[:10]) else None
+    if op in ("gte", "lte"):
+        try:
+            float(v.replace(",", "").replace("$", ""))
+        except ValueError:
+            return None
+        return v.replace(",", "").replace("$", "")
+    return v
+
+
+@functools.lru_cache(maxsize=512)
+def _gtmos_visible_text(url: str) -> str:
+    """Every visible string on the page. The cached text is trafilatura's article extraction,
+    which drops headlines, hero copy and press-release datelines: exactly where a funding date
+    or a product line sits. Fetched only for a quote the extraction did not hold."""
+    try:
+        r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en"},
+                      timeout=TIMEOUT, follow_redirects=True)
+    except Exception:
+        return ""
+    if r.status_code >= 400:
+        return ""
+    tree = HTMLParser(r.text)
+    for n in tree.css("script, style, noscript, template"):
+        n.decompose()
+    body = tree.body or tree.root
+    return body.text(separator=" ") if body else ""
+
+
+def _gtmos_date_forms(d: date) -> list[str]:
+    m, mon = d.strftime("%B"), d.strftime("%b")
+    return [d.isoformat(), f"{m} {d.day}, {d.year}", f"{mon} {d.day}, {d.year}",
+            f"{mon}. {d.day}, {d.year}", f"{m} {d.day:02d}, {d.year}",
+            f"{mon} {d.day:02d}, {d.year}", f"{mon}. {d.day:02d}, {d.year}",
+            f"{d.day} {m} {d.year}", f"{d.day} {mon} {d.year}", f"{d.month}/{d.day}/{d.year}"]
+
+
+def _gtmos_value_on_page(op: str, field: str, val: str, text: str) -> bool:
+    """A quote proves the page exists and says something; it does not prove the value. For the
+    two kinds of value a model invents most easily, a date and an age, the page itself has to
+    state it: the date in a common written form, or the founding year the age implies."""
+    t = qnorm(text)
+    if op == "within_days":
+        d = parse_iso_date(val)
+        return bool(d) and any(qnorm(f) in t for f in _gtmos_date_forms(d))
+    if field == "company_age_years":
+        try:
+            age = int(float(val))
+        except ValueError:
+            return False
+        yr = date.today().year
+        return any(re.search(rf"\b{y}\b", t) for y in (yr - age, yr - age - 1))
+    return True
+
+
+def _gtmos_check(spec: dict, p: dict, pages: dict) -> tuple[str, str]:
+    """One proposed value against its own page: (the value as the scorer reads it, the state).
+    Every value takes this path, whether Manus proposed it or a signal brought it, so nothing
+    reaches the scorer on a source's word alone."""
+    dom = domain_of(p["url"])
+    page = pages.get(p["url"])
+    val = _gtmos_enrich_value(spec["op"], p["value"])
+    if val is None:
+        return "", f"bad format: {p['value'][:40]!r}"
+    if not p["url"].startswith("http"):
+        return "", "no URL"
+    if any(dom == t or dom.endswith("." + t) for t in TIER_D_DOMAINS):
+        return "", f"Tier D ({dom})"
+    if not page or not page.ok:
+        return "", f"unreachable ({page.error if page else 'not fetched'})"
+    cached = f"{page.title}\n{page.description}\n{page.text}"
+    full = cached if quote_found(p["quote"], cached) else _gtmos_visible_text(p["url"])
+    if not quote_found(p["quote"], full):
+        return "", "quote not on page"
+    # A quote on the page proves the page; for a yes it must also say the thing itself, or a
+    # true quote about something else carries an invented yes.
+    if spec.get("quote_states") and not re.search(spec["quote_states"], p["quote"], re.I | re.S):
+        return "", "quote does not state it"
+    if not (_gtmos_value_on_page(spec["op"], p.get("field", ""), val, cached)
+            or _gtmos_value_on_page(spec["op"], p.get("field", ""), val,
+                                    _gtmos_visible_text(p["url"]))):
+        return "", "value not on page"
+    return val, "ok"
+
+
+def _gtmos_check_all(fields: dict, proposed: dict[str, dict], paths: Paths
+                     ) -> dict[str, tuple[str, str]]:
+    urls = [p["url"] for p in proposed.values() if p["url"].startswith("http")]
+    pages = {p.url: p for p in fetch_many(urls, paths)} if urls else {}
+    return {f: _gtmos_check(fields[f], {**p, "field": f.split(":")[-1]}, pages)
+            for f, p in proposed.items()}
+
+
+def gtmos_spec_hash(spec: dict) -> str:
+    """What a field was asked as. A reused answer must answer the same question: a reworded
+    `ask` or a new value in the rules' vocabulary is a new question, and is asked again."""
+    return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:10]
+
+
+def gtmos_enrich_cache(paths: Paths, days: float) -> dict[str, dict[str, dict]]:
+    """domain -> field -> the newest evidence for it from runs in the last `days`, so an
+    account a second signal surfaces is not paid for twice. Keyed by the field's spec hash at
+    read time; an entry keeps the time it was first researched, so reuse never extends it."""
+    out: dict[str, dict[str, dict]] = {}
+    if days <= 0:
+        return out
+    cutoff = datetime.now() - timedelta(days=days)
+    for f in sorted((gtmos_dir(paths) / "raw" / "enrich").glob("*.json"), reverse=True):
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        for acc in doc.get("accounts") or []:
+            for field, ev in (acc.get("fields") or {}).items():
+                at = ev.get("at")
+                if not ev.get("spec") or not at or ev.get("state") == "call failed":
+                    continue
+                try:
+                    if datetime.fromisoformat(at) < cutoff:
+                        continue
+                except ValueError:
+                    continue
+                out.setdefault(acc.get("domain") or "", {}).setdefault(field, ev)
+    return out
+
+
+def gtmos_enrich_row(name: str, domain: str, fields: dict, key: str, profile: str,
+                     timeout: float, paths: Paths, prefill: dict | None = None,
+                     cached: dict | None = None) -> tuple[dict, dict]:
+    """One company. A value the signal brought is checked first; a field researched recently
+    under the same question is reused; Manus is asked only for what is left, and every answer is
+    checked against its own page. Returns the CSV values and the evidence record, which names
+    URLs and quotes and so goes only to the ignored raw/."""
+    now = datetime.now().isoformat(timespec="seconds")
+    row: dict[str, str] = {}
+    evidence: dict[str, dict] = {}
+    src: dict[str, int] = {"signal": 0, "cache": 0}
+    prefill = {f: p for f, p in (prefill or {}).items()
+               if f in fields and not fields[f].get("measure")}
+    for f, (val, state) in _gtmos_check_all(fields, prefill, paths).items():
+        if state == "ok":
+            row[f] = val
+            evidence[f] = {**prefill[f], "state": "ok", "from": "signal", "kept": val,
+                           "spec": gtmos_spec_hash(fields[f]), "at": now}
+            src["signal"] += 1
+        else:
+            evidence[f] = {"signal_state": state}
+    for f, spec in fields.items():
+        if spec.get("measure") != "jobs":
+            continue
+        # Measured now rather than reused: the count is free, and its change is the signal.
+        with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT,
+                          follow_redirects=True) as client:
+            ev = gtmos_hiring(domain, client)
+        row[f] = ev["value"] if ev["state"] == "ok" else ""
+        evidence[f] = {**ev, "from": "jobs", "kept": row[f], "spec": gtmos_spec_hash(spec),
+                       "at": now}
+    for f, spec in fields.items():
+        c = (cached or {}).get(f)
+        if f in row or not c or c.get("spec") != gtmos_spec_hash(spec):
+            continue
+        row[f] = c.get("kept") or ""
+        evidence[f] = {**c, "from": "cache"}
+        src["cache"] += 1
+    ask = {f: spec for f, spec in fields.items() if f not in row and evidence.get(f, {}).get(
+        "from") not in ("cache", "jobs")}
+    call: dict = {}
+    if ask:
+        call = _gtmos_enrich_call(name, domain, ask, key, profile, timeout)
+        ans = call.get("answer") or {}
+        proposed = {}
+        for f in ask:
+            a = ans.get(f)
+            if isinstance(a, dict) and str(a.get("value") or "").strip():
+                proposed[f] = {"value": str(a.get("value")), "url": str(a.get("url") or "").strip(),
+                               "quote": str(a.get("quote") or "").strip()}
+        checked = _gtmos_check_all(ask, proposed, paths)
+        for f, spec in ask.items():
+            prior = evidence.get(f, {})
+            if f in checked:
+                val, state = checked[f]
+                ev = {**proposed[f], "state": state}
+            else:
+                val, ev = "", {"state": "call failed" if call.get("error") else "not found"}
+            row[f] = val if ev["state"] == "ok" else ""
+            evidence[f] = {**prior, **ev, "from": "manus", "kept": row[f],
+                           "spec": gtmos_spec_hash(spec), "at": now}
+    meta = {k: call.get(k) for k in ("task_id", "seconds", "credits", "error")}
+    return row, {"company_name": name, "domain": domain, "fields": evidence, **meta,
+                 "asked": len(ask), "from_signal": src["signal"], "from_cache": src["cache"],
+                 "raw_text": call.get("raw_text", "")}
+
+
+# Hiring: open engineering roles, counted from the company's public job board (Greenhouse,
+# Lever, Ashby or Gem). The engine measures it itself, free, so `measure: jobs` in enrich.yaml
+# keeps it out of every Manus task.
+# A board counts only when the company's own site links to it: a slug guessed from a name such
+# as "atlas" finds someone else's board. No board found is blank, never 0, because most
+# companies run an applicant system none of these four publish.
+GTMOS_JOB_BOARDS = {
+    "greenhouse": (r"(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?"
+                   r"([a-z0-9][a-z0-9_-]+)|boards-api\.greenhouse\.io/v1/boards/([a-z0-9_-]+)",
+                   "https://boards-api.greenhouse.io/v1/boards/{}/jobs"),
+    "lever": (r"jobs\.lever\.co/([a-z0-9][a-z0-9_.-]+)|api\.lever\.co/v0/postings/([a-z0-9_.-]+)",
+              "https://api.lever.co/v0/postings/{}?mode=json"),
+    "ashby": (r"jobs\.ashbyhq\.com/([a-z0-9][a-z0-9_.%-]+)"
+              r"|api\.ashbyhq\.com/posting-api/job-board/([a-z0-9_.%-]+)",
+              "https://api.ashbyhq.com/posting-api/job-board/{}"),
+    "gem": (r"jobs\.gem\.com/([a-z0-9][a-z0-9_-]+)",
+            "https://api.gem.com/job_board/v0/{}/job_posts/"),
+}
+GTMOS_JOB_PAGES = ("/careers", "/jobs", "/company/careers", "/about/careers", "/join-us", "")
+GTMOS_ENG_ROLE = re.compile(
+    r"\b(engineer|engineering|developer|devops|sre|site reliability|architect|programmer)\b", re.I)
+GTMOS_NOT_ENG_ROLE = re.compile(
+    r"\b(sales|solutions?|support|customer|field|success|recruit\w*|account|pre-?sales)\b", re.I)
+
+
+def gtmos_job_board(html: str) -> tuple[str, str] | None:
+    """(system, slug) for the first job board a page's raw HTML links to or embeds."""
+    for system, (pat, _) in GTMOS_JOB_BOARDS.items():
+        for m in re.finditer(pat, html, re.I):
+            slug = next(g for g in m.groups() if g).lower().rstrip(".")
+            if slug not in ("embed", "js", "v1", "api", "gem"):
+                return system, slug
+    return None
+
+
+def gtmos_eng_titles(titles: list[str]) -> list[str]:
+    return [t for t in titles if GTMOS_ENG_ROLE.search(t) and not GTMOS_NOT_ENG_ROLE.search(t)]
+
+
+def gtmos_hiring(domain: str, client: "httpx.Client") -> dict:
+    """One company's open engineering roles as an evidence record in enrich's shape."""
+    found, page = None, ""
+    for host in (domain, f"www.{domain}", f"careers.{domain}", f"jobs.{domain}"):
+        for path in GTMOS_JOB_PAGES if not host.startswith(("careers.", "jobs.")) else ("",):
+            try:
+                r = client.get(f"https://{host}{path}")
+            except httpx.HTTPError:
+                continue
+            if r.status_code == 200:
+                found = gtmos_job_board(r.text)
+                if found:
+                    page = str(r.url)
+                    break
+        if found:
+            break
+    if not found:
+        return {"value": "", "state": "no job board linked from the site"}
+    system, slug = found
+    api = GTMOS_JOB_BOARDS[system][1].format(slug)
+    try:
+        r = client.get(api)
+        data = r.json() if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        data = None
+    if data is None:
+        return {"value": "", "url": api, "page": page, "state": f"board unreachable ({system})"}
+    jobs = data if isinstance(data, list) else data.get("jobs") or []
+    titles = [str(j.get("title") or j.get("text") or "").strip() for j in jobs]
+    eng = gtmos_eng_titles(titles)
+    return {"value": str(len(eng)), "url": api, "page": page, "board": f"{system}:{slug}",
+            "quote": "; ".join(eng[:5]), "total_roles": len(titles), "state": "ok"}
+
+
+GTMOS_ACCOUNT_KEYS = ("domain", "website", "company_name", "name", "company")
+
+
+def gtmos_read_accounts(src: Path, contract_fields: set[str], fields: dict
+                        ) -> tuple[list[dict], list[str], dict[str, int], dict[str, list[str]]]:
+    """The handoff from a signal to enrich. Each row is a domain, a name, the columns that pass
+    through untouched (source_signal, signal_date, signal_detail and anything else that is not
+    a contract field), and any contract value the signal already found with `<field>_url` and
+    `<field>_quote` beside it. A contract value without both is not evidence and is dropped.
+
+    One domain from two signals keeps the freshest signal; the others are named in the
+    evidence, because the CRM's `source_signal` holds one id."""
+    import csv
+    with src.open(newline="", encoding="utf-8") as fh:
+        raw = list(csv.DictReader(fh))
+    if raw and gtmos_person_fields(raw[0]):
+        die(f"refused: the CSV carries person fields {gtmos_person_fields(raw[0])}. "
+            "Enrich accounts, then join people in the CRM.")
+    evidence_cols = {f"{f}_{s}" for f in contract_fields for s in ("url", "quote")}
+    passthrough: list[str] = []
+    dropped: dict[str, int] = {}
+    by_domain: dict[str, dict] = {}
+    for r in raw:
+        k = {gtmos_key(c): (v or "").strip() for c, v in r.items() if c}
+        dom = re.sub(r"^https?://(www\.)?", "", k.get("domain") or k.get("website") or ""
+                     ).strip().strip("/").split("/")[0].lower()
+        if not dom:
+            continue
+        extra = {c: v for c, v in k.items()
+                 if c not in contract_fields and c not in evidence_cols
+                 and c not in GTMOS_ACCOUNT_KEYS}
+        for c in extra:
+            if c not in passthrough:
+                passthrough.append(c)
+        prefill = {}
+        for f in contract_fields:
+            if not k.get(f):
+                continue
+            if f in fields and k.get(f"{f}_url") and k.get(f"{f}_quote"):
+                prefill[f] = {"value": k[f], "url": k[f"{f}_url"], "quote": k[f"{f}_quote"]}
+            else:
+                dropped[f] = dropped.get(f, 0) + 1
+        acc = {"name": k.get("company_name") or k.get("name") or k.get("company") or "",
+               "domain": dom, "extra": extra, "prefill": prefill, "other_signals": []}
+        old = by_domain.get(dom)
+        if old is None:
+            by_domain[dom] = acc
+            continue
+        keep, lose = ((acc, old) if extra.get("signal_date", "") > old["extra"].get(
+            "signal_date", "") else (old, acc))
+        keep["other_signals"] = [*old["other_signals"], *acc["other_signals"],
+                                 lose["extra"].get("source_signal") or "(none)"]
+        by_domain[dom] = keep
+    return list(by_domain.values()), passthrough, dropped, {
+        d: a["other_signals"] for d, a in by_domain.items() if a["other_signals"]}
+
+
+def cmd_enrich(args, paths: Paths) -> None:
+    import csv
+    _gtmos_slug(paths)
+    key = manus_key()
+    model = (os.environ.get("ENRICH_PROFILE") or "").strip() or GTMOS_ENRICH_PROFILE
+    if model not in MANUS_PROFILES:
+        die(f"unknown ENRICH_PROFILE {model!r}: one of {', '.join(MANUS_PROFILES)}")
+    timeout = float(os.environ.get("ENRICH_TIMEOUT") or 900)
+    reuse_days = 0.0 if args.fresh else float(os.environ.get("ENRICH_REUSE_DAYS") or 30)
+    contract = gtmos_load_contract(paths)
+    fields = gtmos_enrich_fields(contract, paths)
+    cfields = set(gtmos_contract_fields(contract))
+    src = Path(args.csv)
+    todo, passthrough, dropped, multi = gtmos_read_accounts(src, cfields, fields)
+    if args.limit:
+        todo = todo[:args.limit]
+    if not todo:
+        die("no rows with a Domain column to enrich")
+    for f, n in sorted(dropped.items()):
+        eprint(f"  dropped {n} {f} value(s): "
+               + ("no " + f"{f}_url and {f}_quote beside it" if f in fields
+                  else "a field enrich does not ask (enrich.yaml skip, or a parked segment)"))
+    unreg = gtmos_unregistered_signals([a["extra"] for a in todo], paths)
+    if unreg:
+        eprint(f"WARNING: source_signal not in signals.yaml: {', '.join(unreg)}. "
+               "pipeline-pull will count those accounts as `other`.")
+    cache = gtmos_enrich_cache(paths, reuse_days)
+    measured = {f for f, spec in fields.items() if spec.get("measure")}
+    if not key and any(set(fields) - measured - set(a["prefill"])
+                       - set(cache.get(a["domain"], {})) for a in todo):
+        die("enrich needs MANUS_API_KEY (the research runs as a Manus task). See .env.example.")
+    eprint(f"Enriching {len(todo)} accounts, {len(fields)} fields each, with {model}; reusing "
+           f"answers from the last {reuse_days:.0f} days (not asked: "
+           f"{sorted(cfields - set(fields))})")
+    results: list[tuple[dict, dict]] = [None] * len(todo)  # type: ignore[list-item]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
+        futs = {ex.submit(gtmos_enrich_row, a["name"], a["domain"], fields, key or "", model,
+                          timeout, paths, a["prefill"], cache.get(a["domain"])): i
+                for i, a in enumerate(todo)}
+        for fut in concurrent.futures.as_completed(futs):
+            i = futs[fut]
+            results[i] = fut.result()
+            ev = results[i][1]
+            ok = sum(1 for e in ev["fields"].values() if e.get("state") == "ok")
+            cost = (f"asked {ev['asked']}: {ev.get('seconds') or 0:.0f}s, "
+                    f"{ev.get('credits') or '?'} credits" if ev["asked"] else "no task")
+            eprint(f"  {todo[i]['domain']}: {ok}/{len(fields)} fields verified "
+                   f"({ev['from_signal']} from the signal, {ev['from_cache']} reused, {cost})"
+                   + (f"  ERROR {ev['error']}" if ev.get("error") else ""))
+    failed = [e for _, e in results if e.get("error")]
+    if failed and len(failed) == sum(1 for _, e in results if e["asked"]) and not any(
+            e["from_signal"] or e["from_cache"] for _, e in results):
+        # An empty CSV handed to `score` would read as "nothing qualifies", which is a finding;
+        # a run where no call landed is not one.
+        die(f"enrich: every call failed, nothing written. First error: {failed[0]['error'][:300]}")
+    if failed:
+        eprint(f"WARNING: {len(failed)} of {len(results)} calls failed; their asked fields are blank.")
+    dest = Path(args.out) if args.out else src.with_name(src.stem + ".enriched.csv")
+    with dest.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["company_name", "domain", *passthrough, *fields])
+        w.writeheader()
+        for a, (row, _) in zip(todo, results):
+            w.writerow({"company_name": a["name"], "domain": a["domain"], **a["extra"], **row})
+    rawdir = gtmos_dir(paths) / "raw" / "enrich"
+    rawdir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    evpath = rawdir / f"{stamp}-{src.stem}.json"
+    for _, e in results:
+        if e["domain"] in multi:
+            e["other_signals"] = multi[e["domain"]]
+    evpath.write_text(json.dumps({"profile": model, "contract_version": contract["version"],
+                                  "accounts": [e for _, e in results]}, indent=2,
+                                 ensure_ascii=False), encoding="utf-8")
+    # The report a person reads to decide whether this scales: fill and verification per field,
+    # and what one row cost.
+    n = len(results)
+    print(f"Enriched {n} accounts with {model} -> {dest}")
+    if multi:
+        print(f"{len(multi)} domain(s) came from more than one signal; the freshest is kept as "
+              "source_signal and the others are in the evidence file.")
+    print(f"{'field':<26}{'proposed':>9}{'verified':>9}  rejected because")
+    for f in fields:
+        states = [e["fields"][f].get("state", "not found") for _, e in results]
+        prop = sum(1 for s in states if s not in ("not found", "call failed"))
+        ok = states.count("ok")
+        why: dict[str, int] = {}
+        for s in states:
+            if s not in ("ok", "not found", "call failed"):
+                why[s.split(" (")[0].split(":")[0]] = why.get(s.split(" (")[0].split(":")[0], 0) + 1
+        print(f"{f:<26}{prop:>9}{ok:>9}  " + ", ".join(f"{k} {v}" for k, v in why.items()))
+    called = [e for _, e in results if e["asked"]]
+    secs = sum(e.get("seconds") or 0 for e in called)
+    cr = [float(e["credits"]) for e in called
+          if isinstance(e.get("credits"), (int, float, str))
+          and str(e["credits"]).replace(".", "", 1).isdigit()]
+    print(f"Manus tasks: {len(called)} of {n} accounts"
+          + (f"; per task {secs / len(called):.0f}s, " if called else ".")
+          + ((f"{sum(cr) / len(cr):.0f} credits ({sum(cr):.0f} in all)." if cr
+              else "credits not reported.") if called else ""))
+    print(f"Evidence (URLs and quotes, ignored by git): {evpath}")
+    print(f"Next: uv run .cline/shared/scripts/gtm.py score --csv {dest}")
+
+
+def gtmos_signals(paths: Paths) -> list[dict]:
+    p = gtmos_dir(paths) / "signals.yaml"
+    if not p.exists():
+        return []
+    return list((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("signals") or [])
+
+
+def gtmos_unregistered_signals(rows: list[dict], paths: Paths) -> list[str]:
+    ids = {str(s.get("id")) for s in gtmos_signals(paths)}
+    seen = {str((r.get("source_signal") or "")).strip() for r in rows}
+    return sorted(s for s in seen if s and s not in ids)
+
+
+# Signals: what puts an account in front of enrich. `signals.yaml` registers every source, and
+# the ones marked `run: engine` are run by `signal-run`, one Manus list task each, with every row
+# checked against its own page before it is written. Its output is the CSV enrich reads, so the
+# date and page a signal found reach the scorer as checked values rather than being asked again,
+# and `source_signal` reaches the CRM. A `kind: refires` signal re-surfaces an account already
+# held; enrich reuses that account's recent answers, so it costs a page check, not a task.
+GTMOS_SIGNAL_RUNS = ("engine", "manual", "vendor")
+GTMOS_SIGNAL_KINDS = ("finds", "refires")
+GTMOS_SIGNAL_PROFILE = "manus-1.6"   # a list is a longer task than one company; SIGNAL_PROFILE overrides
+GTMOS_SIGNAL_PROMPT = """\
+You are building a list of companies for a rules engine. An analyst will fetch every URL you \
+return and check that your quote appears on that page, character for character. A row whose \
+quote is not on its page is discarded, so a shorter list is better than a padded one.
+
+Find: {brief}
+
+For each company return:
+- company_name, and domain: the company's own website domain, such as example.com, not the \
+domain of the page reporting the event.
+- signal_date: the date of the event as YYYY-MM-DD.
+- signal_detail: one plain sentence saying what happened. Name no person.
+- url: the page that reports the event, and quote: a verbatim span of at least 12 characters \
+copied from that page that states the event. The page must state the date.
+{returns}
+Rules:
+- Prefer the company's own newsroom, then reputable trade press.
+- Do not cite {blocked}: the analyst cannot open them, so their rows are discarded.
+- Only completed events. Nothing reported as rumoured or in talks.
+- Never compose, paraphrase or tidy a quote.
+- Do not ask a question; work with what you can find.
+
+Return up to {expect} companies, the most recent first.
+"""
+
+
+def _gtmos_signal_segments(sig: dict, contract: dict) -> list[dict]:
+    want = sig.get("segment")
+    segs = contract.get("segments") or []
+    if want in (None, "", "all"):
+        return list(segs)
+    ids = [want] if isinstance(want, str) else list(want)
+    return [s for s in segs if s["id"] in ids]
+
+
+def gtmos_signal_brief(sig: dict, contract: dict) -> tuple[str, list[str]]:
+    """The signal's `brief` with each `{field}` filled from the rules of its segment, so a
+    re-tune of the contract changes what is sourced with no second edit."""
+    segs = _gtmos_signal_segments(sig, contract)
+    crit = {c["field"]: c for s in segs[:1] for c in s.get("criteria") or []}
+    probs: list[str] = []
+
+    def fill(m: re.Match) -> str:
+        c = crit.get(m.group(1))
+        if not c:
+            probs.append(f"`{{{m.group(1)}}}` names no field in segment "
+                         f"{segs[0]['id'] if segs else '?'}")
+            return m.group(0)
+        v = c.get("value")
+        if c["op"] == "within_days":
+            return f"{v} days"
+        if isinstance(v, list):
+            return ", ".join(str(x) for x in v)
+        return str(v if v is not None else "")
+
+    text = re.sub(r"\{(\w+)\}", fill, " ".join(str(sig.get("brief") or "").split()))
+    return text, probs
+
+
+def gtmos_signal_problems(signals: list[dict], contract: dict) -> list[str]:
+    probs: list[str] = []
+    seg_ids = {s["id"] for s in contract.get("segments") or []}
+    fields = set(gtmos_contract_fields(contract))
+    seen: set[str] = set()
+    for s in signals:
+        sid = str(s.get("id") or "?")
+        where = f"signals.yaml/{sid}"
+        missing = [k for k in ("id", "segment", "source", "cadence", "owner", "run", "kind")
+                   if not s.get(k)]
+        if missing:
+            probs.append(f"{where}: missing {', '.join(missing)}")
+        if sid in seen:
+            probs.append(f"{where}: id appears twice")
+        seen.add(sid)
+        want = s.get("segment")
+        for w in ([want] if isinstance(want, str) else list(want or [])):
+            if w != "all" and w not in seg_ids:
+                probs.append(f"{where}: segment `{w}` is not in the contract "
+                             f"({', '.join(sorted(seg_ids))} or all)")
+        if s.get("run") and s["run"] not in GTMOS_SIGNAL_RUNS:
+            probs.append(f"{where}: run is one of {', '.join(GTMOS_SIGNAL_RUNS)}")
+        if s.get("kind") and s["kind"] not in GTMOS_SIGNAL_KINDS:
+            probs.append(f"{where}: kind is one of {', '.join(GTMOS_SIGNAL_KINDS)}")
+        if s.get("outreach") not in (None, "never"):
+            probs.append(f"{where}: outreach is `never` or absent")
+        for f in s.get("returns") or []:
+            if f not in fields:
+                probs.append(f"{where}: returns `{f}`, which no contract rule reads")
+        if s.get("run") == "engine":
+            if not s.get("brief"):
+                probs.append(f"{where}: run: engine needs a `brief` for signal-run")
+            elif not isinstance(want, str) or want == "all":
+                probs.append(f"{where}: run: engine needs one segment, whose rules fill the brief")
+            else:
+                probs += [f"{where}: {p}" for p in gtmos_signal_brief(s, contract)[1]]
+    return probs
+
+
+def _gtmos_signal_gates(segs: list[dict]) -> dict[str, dict]:
+    """The rules a returned value can fail a row on: required gates only, so a bonus answered
+    "no" still leaves a fit company in the list."""
+    return {c["field"]: c for s in segs[:1] for c in s.get("criteria") or [] if c.get("required")}
+
+
+def cmd_signal_run(args, paths: Paths) -> None:
+    import csv
+    _gtmos_slug(paths)
+    contract = gtmos_load_contract(paths)
+    signals = {str(s.get("id")): s for s in gtmos_signals(paths)}
+    sig = signals.get(args.id)
+    if not sig:
+        die(f"no signal `{args.id}` in signals.yaml. Engine-run ones: "
+            + (", ".join(k for k, s in signals.items() if s.get("run") == "engine") or "none"))
+    probs = gtmos_signal_problems([sig], contract)
+    if probs:
+        die("; ".join(probs))
+    segs = _gtmos_signal_segments(sig, contract)
+    if all(s.get("parked") for s in segs):
+        die(f"`{args.id}` sources for {', '.join(s['id'] for s in segs)}, which is parked in "
+            "icp-rules.yaml. Unpark it there, with a decision record, first.")
+    if sig.get("run") != "engine":
+        die(f"`{args.id}` is run: {sig.get('run')}. Only run: engine signals have a brief the "
+            "engine can send; build that list by its own route into the same CSV shape.")
+    profile = (os.environ.get("SIGNAL_PROFILE") or "").strip() or GTMOS_SIGNAL_PROFILE
+    if profile not in MANUS_PROFILES:
+        die(f"unknown SIGNAL_PROFILE {profile!r}: one of {', '.join(MANUS_PROFILES)}")
+    fields = gtmos_enrich_fields(contract, paths)
+    # A field the engine measures itself is never asked of a researcher.
+    returns = [f for f in sig.get("returns") or [] if f in fields and not fields[f].get("measure")]
+    brief, _ = gtmos_signal_brief(sig, contract)
+    content = GTMOS_SIGNAL_PROMPT.format(
+        brief=brief, expect=args.expect, blocked=", ".join(GTMOS_ENRICH_UNREADABLE),
+        returns="".join(f"- {f}: {fields[f]['ask']} Format: {fields[f]['format']}. And "
+                        f"{f}_quote: a verbatim span from the same page that states it. Leave "
+                        "both blank when that page does not state it.\n" for f in returns))
+    cell = {"type": "string"}
+    item = {"type": "object", "additionalProperties": False,
+            "required": ["company_name", "domain", "signal_date", "signal_detail", "url",
+                         "quote", *returns, *(f"{f}_quote" for f in returns)],
+            "properties": {k: cell for k in ("company_name", "domain", "signal_date",
+                                             "signal_detail", "url", "quote", *returns,
+                                             *(f"{f}_quote" for f in returns))}}
+    schema = {"type": "object", "additionalProperties": False, "required": ["companies"],
+              "properties": {"companies": {"type": "array", "items": item}}}
+    stamp = datetime.now().strftime("%Y-%m-%dT%H%M%S")
+    outdir = gtmos_dir(paths) / "raw" / "signals"
+    dest = Path(args.out) if args.out else outdir / f"{stamp}-{args.id}.csv"
+    if not args.go:
+        print(content)
+        print(f"PLAN ONLY. Spends nothing. --go sends this as one Manus task on {profile} "
+              f"({MANUS_CREDIT_ESTIMATE.get(profile, 'cost unknown')}, published guidance), "
+              f"checks every row against its page, and writes {dest.parent.name}/<stamp>-"
+              f"{args.id}.csv for `gtm.py enrich --csv`.")
+        return
+    key = manus_key()
+    if not key:
+        die("signal-run --go needs MANUS_API_KEY. See .env.example.")
+    timeout = float(os.environ.get("SIGNAL_TIMEOUT") or 1800)
+    eprint(f"Running {args.id} on {profile} (up to {timeout:.0f}s)")
+    call = _gtmos_manus_task(content, schema, f"signal {args.id}", key, profile, timeout)
+    if call.get("error"):
+        die(f"signal-run: {call['error']} (task {call.get('task_id') or '?'})")
+    rows = [r for r in (call.get("answer") or {}).get("companies") or [] if isinstance(r, dict)]
+    # The event is checked as a date field: its quote on its page, and the date on the page too.
+    date_spec = {"op": "within_days"}
+    proposed: dict[str, dict] = {}
+    for i, r in enumerate(rows):
+        proposed[f"{i}:signal_date"] = {"value": str(r.get("signal_date") or ""),
+                                        "url": str(r.get("url") or "").strip(),
+                                        "quote": str(r.get("quote") or "").strip()}
+        for f in returns:
+            # Each value is held to its own quote. Only a date may lean on the event's, because
+            # the date itself must also be on the page.
+            own = str(r.get(f"{f}_quote") or "").strip()
+            if not own and fields[f]["op"] == "within_days":
+                own = proposed[f"{i}:signal_date"]["quote"]
+            if str(r.get(f) or "").strip() and own:
+                proposed[f"{i}:{f}"] = {"value": str(r[f]), "url": proposed[f"{i}:signal_date"][
+                    "url"], "quote": own}
+    specs = {k: (date_spec if k.endswith(":signal_date") else fields[k.split(":", 1)[1]])
+             for k in proposed}
+    checked = _gtmos_check_all(specs, proposed, paths)
+    crit = _gtmos_signal_gates(segs)
+    kept: dict[str, dict] = {}
+    rejected: list[dict] = []
+    for i, r in enumerate(rows):
+        dom = re.sub(r"^https?://(www\.)?", "", str(r.get("domain") or "")).strip().strip(
+            "/").split("/")[0].lower()
+        when, state = checked[f"{i}:signal_date"]
+        why = ("no domain" if "." not in dom else
+               f"event: {state}" if state != "ok" else "")
+        out = {"company_name": str(r.get("company_name") or "").strip(), "domain": dom,
+               "source_signal": args.id, "signal_date": when,
+               "signal_detail": "" if sig.get("outreach") == "never"
+               else " ".join(str(r.get("signal_detail") or "").split()),
+               "signal_url": proposed[f"{i}:signal_date"]["url"]}
+        for f in returns:
+            val, st = checked.get(f"{i}:{f}", ("", "not found"))
+            if st == "ok":
+                out.update({f: val, f"{f}_url": proposed[f"{i}:{f}"]["url"],
+                            f"{f}_quote": proposed[f"{i}:{f}"]["quote"]})
+                # A value the rules would fail now is not worth a task later.
+                if not why and f in crit and gtmos_match(crit[f], {f: val}) is False:
+                    why = f"fails {crit[f]['id']}"
+        if why:
+            rejected.append({"domain": dom, "why": why, **proposed[f"{i}:signal_date"]})
+        elif dom in kept and kept[dom]["signal_date"] >= when:
+            rejected.append({"domain": dom, "why": "duplicate"})
+        else:
+            kept[dom] = out
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cols = ["company_name", "domain", "source_signal", "signal_date", "signal_detail",
+            "signal_url", *[c for f in returns for c in (f, f"{f}_url", f"{f}_quote")]]
+    with dest.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols)
+        w.writeheader()
+        for r in sorted(kept.values(), key=lambda r: r["signal_date"], reverse=True):
+            w.writerow(r)
+    dest.with_suffix(".json").write_text(json.dumps(
+        {"signal": args.id, "profile": profile, "contract_version": contract["version"],
+         "brief": brief, "task_id": call.get("task_id"), "seconds": call.get("seconds"),
+         "credits": call.get("credits"), "proposed": len(rows), "rejected": rejected},
+        indent=2, ensure_ascii=False), encoding="utf-8")
+    why: dict[str, int] = {}
+    for r in rejected:
+        k = r["why"].split(" (")[0]
+        why[k] = why.get(k, 0) + 1
+    print(f"{args.id}: {len(rows)} proposed, {len(kept)} kept -> {dest}")
+    if why:
+        print("Rejected: " + ", ".join(f"{k} {v}" for k, v in sorted(why.items())))
+    print(f"Task: {call.get('seconds') or 0:.0f}s, {call.get('credits') or '?'} credits.")
+    print(f"Next: uv run .cline/shared/scripts/gtm.py enrich --csv {dest}")
+
+
+# Accounts: every company the engine has seen, one line each, rebuilt on demand from the ignored
+# raw/ files. It names companies, so it prints and never writes a tracked file; the panel keeps
+# to pipeline.json's counts. The score is computed now, against the current contract, from the
+# newest verified value of each field, so a re-tuned contract re-ranks without a rerun.
+
+def _gtmos_stamp(name: str) -> str:
+    m = re.match(r"(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})", name)
+    return f"{m[1]}T{m[2]}:{m[3]}:{m[4]}" if m else ""
+
+
+def gtmos_accounts(paths: Paths, contract: dict) -> list[dict]:
+    import csv
+    raw = gtmos_dir(paths) / "raw"
+    cfields = set(gtmos_contract_fields(contract))
+    accs: dict[str, dict] = {}
+
+    def acc(dom: str, name: str = "") -> dict:
+        a = accs.setdefault(dom, {"domain": dom, "name": "", "signals": [], "rejected": [],
+                                  "fields": {}, "enriched": "", "error": ""})
+        a["name"] = a["name"] or (name or "").strip()
+        return a
+
+    def keep(a: dict, field: str, ev: dict) -> None:
+        if ev.get("state") == "ok" and str(ev.get("value") or "").strip() and \
+                ev["at"] >= a["fields"].get(field, {}).get("at", ""):
+            a["fields"][field] = ev
+
+    for f in sorted((raw / "signals").glob("*.csv")):
+        at = _gtmos_stamp(f.name)
+        with f.open(newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        for r in rows:
+            dom = (r.get("domain") or "").strip().lower()
+            if not dom:
+                continue
+            a = acc(dom, r.get("company_name") or "")
+            a["signals"].append({"id": r.get("source_signal") or "", "date": r.get("signal_date")
+                                 or "", "detail": r.get("signal_detail") or "",
+                                 "url": r.get("signal_url") or "", "found": at})
+            for c in cfields:
+                if r.get(c) and r.get(f"{c}_url") and r.get(f"{c}_quote"):
+                    keep(a, c, {"value": r[c], "url": r[f"{c}_url"], "quote": r[f"{c}_quote"],
+                                "state": "ok", "from": "signal", "at": at})
+        try:
+            doc = json.loads(f.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        for rj in doc.get("rejected") or []:
+            if rj.get("domain") and rj.get("why") != "duplicate":
+                acc(rj["domain"])["rejected"].append(
+                    {"id": doc.get("signal") or "", "why": rj.get("why") or "", "found": at,
+                     "url": rj.get("url") or ""})
+    for f in sorted((raw / "enrich").glob("*.json")):
+        at = _gtmos_stamp(f.name)
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        for e in doc.get("accounts") or []:
+            dom = (e.get("domain") or "").strip().lower()
+            if not dom:
+                continue
+            a = acc(dom, e.get("company_name") or "")
+            # A hiring count is measured, not researched: it does not make an account enriched.
+            if doc.get("profile") != "jobs" and at >= a["enriched"]:
+                a["enriched"], a["error"] = at, e.get("error") or ""
+            for field, ev in (e.get("fields") or {}).items():
+                keep(a, field, {**ev, "from": ev.get("from") or "manus", "at": ev.get("at") or at})
+    asked = set(gtmos_enrich_fields(contract, paths))
+    for a in accs.values():
+        res = gtmos_score({"domain": a["domain"], **{k: v["value"]
+                                                     for k, v in a["fields"].items()}}, contract)
+        a["score"] = res
+        seg = next((g for g in contract.get("segments") or [] if g["id"] == res["segment"]), {})
+        a["fails"] = [c["id"] for c in seg.get("criteria") or []
+                      if c.get("required") and c["id"] not in res["segments"].get(
+                          res["segment"], {}).get("matched", [])
+                      and c["field"] not in res["missing"]]
+        a["verified"] = sorted(set(a["fields"]) & asked)
+        a["asked"] = len(asked)
+        a["stage"] = ("rejected" if a["rejected"] and not a["signals"] and not a["enriched"] else
+                      "to enrich" if not a["enriched"] else
+                      "disqualified" if res["disqualified"] else
+                      "qualifies" if res["qualified"] else "below bar")
+    order = {"qualifies": 0, "to enrich": 1, "below bar": 2, "disqualified": 3, "rejected": 4}
+    # Two stable sorts: freshest signal first within a stage and score.
+    out = sorted(accs.values(), key=lambda a: max((s["date"] for s in a["signals"]),
+                                                  default=""), reverse=True)
+    return sorted(out, key=lambda a: (order[a["stage"]], -a["score"]["score"]))
+
+
+def cmd_accounts(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    contract = gtmos_load_contract(paths)
+    accs = gtmos_accounts(paths, contract)
+    if args.stage:
+        accs = [a for a in accs if a["stage"] == args.stage]
+    if args.domain:
+        accs = [a for a in accs if a["domain"] == args.domain.strip().lower()]
+        if not accs:
+            die(f"no account {args.domain} in {gtmos_dir(paths) / 'raw'}")
+    if args.json:
+        print(json.dumps(accs, indent=2, ensure_ascii=False, default=str))
+        return
+    if not accs:
+        print("No accounts yet. Run `gtm.py signal-run <id> --go` or `gtm.py enrich --csv`.")
+        return
+    if args.domain:
+        a = accs[0]
+        s = a["score"]
+        print(f"{a['name'] or a['domain']} ({a['domain']}): {a['stage']}, "
+              f"{s['segment'] or '-'} {s['score']}, contract {s['contract_version']}")
+        for sg in a["signals"]:
+            print(f"  signal {sg['id']} {sg['date']} (found {sg['found'][:10]}): {sg['detail']}"
+                  f"\n    {sg['url']}")
+        for r in a["rejected"]:
+            print(f"  rejected by {r['id']} on {r['found'][:10]}: {r['why']}")
+        if a["enriched"]:
+            print(f"  enriched {a['enriched'][:10]}" + (f", error: {a['error']}" if a["error"]
+                                                        else ""))
+        for k, ev in sorted(a["fields"].items()):
+            print(f"  {k:<22} {ev['value'][:40]:<40} {ev['from']:<6} {ev['at'][:10]}  "
+                  f"{ev.get('url') or ''}")
+        print(f"  passed: {', '.join(s['reasons']) or '-'}")
+        print(f"  fails: {', '.join(a['fails']) or '-'}")
+        print(f"  missing: {', '.join(s['missing']) or '-'}")
+        return
+    print(f"{len(accs)} accounts, scored now against {contract['version']}")
+    print(f"{'domain':<26} {'stage':<12} {'segment':<8} {'score':>5}  {'signal':<26} "
+          f"{'enriched':<10} {'fields':>6}  fails, then missing")
+    for a in accs:
+        sg = max(a["signals"], key=lambda s: s["date"], default=None)
+        sig = (f"{sg['id']} {sg['date']}" if sg else
+               f"{a['rejected'][-1]['id']} {a['rejected'][-1]['found'][:10]}" if a["rejected"]
+               else "-")
+        s = a["score"]
+        seg = "-" if a["stage"] == "rejected" else s["segment"] or "-"
+        gaps = (a["rejected"][-1]["why"] if a["stage"] == "rejected" else
+                ", ".join([*(f"fails {f}" for f in a["fails"]), *s["missing"]]))
+        print(f"{a['domain'][:26]:<26} {a['stage']:<12} {seg:<8} "
+              f"{s['score']:>5}  {sig[:26]:<26} {a['enriched'][:10] or '-':<10} "
+              f"{len(a['verified']):>2}/{a['asked']:<3}  {gaps[:60]}")
+    n: dict[str, int] = {}
+    for a in accs:
+        n[a["stage"]] = n.get(a["stage"], 0) + 1
+    print("  ".join(f"{k}: {v}" for k, v in n.items()))
+
+
+def cmd_hiring(args, paths: Paths) -> None:
+    """Every known account's open engineering roles, measured now and free. Each run is kept as
+    an enrich evidence file, so `accounts` and the scorer read it, and a second run is what turns
+    a count into growth: this prints the change since the last measurement."""
+    import csv
+    _gtmos_slug(paths)
+    contract = gtmos_load_contract(paths)
+    fields = gtmos_enrich_fields(contract, paths)
+    measured = [f for f, spec in fields.items() if spec.get("measure") == "jobs"]
+    if not measured:
+        die("no contract field has `measure: jobs` in enrich.yaml, so nothing reads the count")
+    field = measured[0]
+    if args.csv:
+        with Path(args.csv).open(newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        todo = [((r.get("company_name") or r.get("name") or ""), re.sub(
+            r"^https?://(www\.)?", "", (r.get("domain") or r.get("Domain") or "")).strip("/")
+            .lower()) for r in rows]
+        todo = [(n, d) for n, d in todo if d]
+    else:
+        todo = [(a["name"], a["domain"]) for a in gtmos_accounts(paths, contract)
+                if a["stage"] != "rejected"]
+    if args.domain:
+        todo = [(n, d) for n, d in todo if d == args.domain.lower()] or [("", args.domain.lower())]
+    before = {d: a["fields"].get(field) for d, a in
+              ((a["domain"], a) for a in gtmos_accounts(paths, contract))}
+    now = datetime.now()
+    at = now.isoformat(timespec="seconds")
+    spec = gtmos_spec_hash(fields[field])
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT, follow_redirects=True) as c:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            res = list(ex.map(lambda t: gtmos_hiring(t[1], c), todo))
+    accounts = []
+    print(f"{'domain':<26} {'board':<28} {field:>8} {'before':>8}  roles listed")
+    for (name, dom), ev in zip(todo, res):
+        ev = {**ev, "from": "jobs", "kept": ev["value"] if ev["state"] == "ok" else "",
+              "spec": spec, "at": at}
+        accounts.append({"company_name": name, "domain": dom, "fields": {field: ev}})
+        old = before.get(dom) or {}
+        prev = f"{old['value']} ({old['at'][5:10]})" if old.get("value") else "-"
+        print(f"{dom[:26]:<26} {(ev.get('board') or ev['state'])[:28]:<28} "
+              f"{ev['value'] or '-':>8} {prev:>8}  {ev.get('total_roles', '')}")
+    dest = gtmos_dir(paths) / "raw" / "enrich" / f"{now.strftime('%Y-%m-%dT%H%M%S')}-hiring.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps({"profile": "jobs", "contract_version": contract["version"],
+                                "accounts": accounts}, indent=2, ensure_ascii=False),
+                    encoding="utf-8")
+    n = sum(1 for a in accounts if a["fields"][field]["state"] == "ok")
+    print(f"{n} of {len(accounts)} accounts have a public board their site links to. -> {dest}")
+
+
+def gtmos_contract_fields(contract: dict) -> list[str]:
+    crits = [c for s in contract.get("segments") or [] for c in s.get("criteria") or []]
+    return [c["field"] for c in crits + list(contract.get("anti_icp") or [])]
+
+
+def cmd_score_serve(args, paths: Paths) -> None:
+    """POST /score for Clay's HTTP API column. Deterministic, keyless apart from its own inbound
+    token, and it never logs a payload: the access log is a count, not a record."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    _gtmos_slug(paths)
+    token = os.environ.get("SCORE_API_TOKEN") or ""
+    if not token:
+        die("SCORE_API_TOKEN is not set. The endpoint is reachable through Caddy, so it does "
+            "not start without a token.")
+    cpath = gtmos_dir(paths) / "icp-contract.json"
+    state: dict[str, Any] = {"mtime": 0.0, "contract": None, "served": 0, "refused": 0}
+    lock = threading.Lock()
+
+    def contract() -> dict:
+        # Reload when the file changes, so a recompiled contract takes effect without a restart
+        # and the version a row is stamped with is always the one on disk.
+        with lock:
+            m = cpath.stat().st_mtime if cpath.exists() else 0.0
+            if m != state["mtime"]:
+                state["contract"] = gtmos_load_contract(paths)
+                state["mtime"] = m
+            return state["contract"]
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a: Any) -> None:  # the default logs paths; we log counts only
+            pass
+
+        def _send(self, code: int, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _authed(self) -> bool:
+            import hmac
+            got = self.headers.get("Authorization", "")
+            return hmac.compare_digest(got.encode(), f"Bearer {token}".encode())
+
+        def do_GET(self) -> None:
+            if not self._authed():
+                return self._send(401, {"error": "bad or missing bearer token"})
+            if self.path.rstrip("/") in ("/health", "/score/health"):
+                c = contract()
+                self._send(200, {"ok": True, "contract_version": c["version"],
+                                 "served": state["served"], "refused": state["refused"]})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self) -> None:
+            if self.path.rstrip("/") not in ("/score", ""):
+                return self._send(404, {"error": "not found"})
+            if not self._authed():
+                state["refused"] += 1
+                return self._send(401, {"error": "bad or missing bearer token"})
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 256_000:
+                return self._send(413, {"error": "body empty or over 256KB"})
+            try:
+                body = json.loads(self.rfile.read(n))
+            except ValueError:
+                return self._send(400, {"error": "body is not JSON"})
+            rows = body.get("records") if isinstance(body, dict) and "records" in body else [body]
+            if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+                return self._send(400, {"error": "send one account object or {records: [...]}"})
+            pii = sorted({f for r in rows for f in gtmos_person_fields(r)})
+            if pii:
+                state["refused"] += 1
+                return self._send(422, {"error": "account fields only; refused person fields",
+                                        "fields": pii})
+            c = contract()
+            res = [gtmos_score(r, c) for r in rows]
+            state["served"] += len(res)
+            self._send(200, res[0] if "records" not in body else {"results": res})
+
+    srv = ThreadingHTTPServer((args.host, args.port), H)
+    print(f"score-serve on http://{args.host}:{args.port}/score, contract "
+          f"{contract()['version']}. Ctrl-C to stop.", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        print(f"served {state['served']} rows, refused {state['refused']} requests.")
+
+
+# ------------------------------------------------ CRM adapter: one interface, Attio first
+
+
+class CRMAdapter:
+    """What the pull needs from a CRM, and nothing more: create the attribution fields, and list
+    the records of an object. A HubSpot adapter implements the same three calls."""
+
+    name = "?"
+
+    def ensure_fields(self, schema: dict[str, list[tuple[str, str, str]]]) -> list[str]:
+        raise NotImplementedError
+
+    def list_records(self, obj: str) -> list[dict]:
+        raise NotImplementedError
+
+    def flatten(self, rec: dict) -> dict:
+        raise NotImplementedError
+
+
+class AttioCRM(CRMAdapter):
+    name = "attio"
+    BASE = "https://api.attio.com/v2"
+
+    def __init__(self, key: str):
+        self.c = httpx.Client(base_url=self.BASE, timeout=30.0,
+                              headers={"Authorization": f"Bearer {key}"})
+
+    def _req(self, method: str, url: str, **kw: Any) -> dict:
+        r = http_retry(lambda: self.c.request(method, url, **kw), label="attio")
+        if r.status_code >= 400:
+            die(f"Attio {method} {url}: HTTP {r.status_code} {r.text[:300]}")
+        return r.json()
+
+    def ensure_fields(self, schema: dict[str, list[tuple[str, str, str]]]) -> list[str]:
+        made = []
+        for obj, fields in schema.items():
+            have = {a.get("api_slug") for a in
+                    self._req("GET", f"/objects/{obj}/attributes").get("data", [])}
+            for slug, typ, desc in fields:
+                if slug in have:
+                    continue
+                self._req("POST", f"/objects/{obj}/attributes", json={"data": {
+                    "title": slug.replace("_", " ").capitalize(), "description": desc,
+                    "api_slug": slug, "type": typ, "is_required": False, "is_unique": False,
+                    "is_multiselect": False, "config": {}}})
+                made.append(f"{obj}.{slug}")
+        return made
+
+    def list_records(self, obj: str) -> list[dict]:
+        out, offset = [], 0
+        while True:
+            page = self._req("POST", f"/objects/{obj}/records/query",
+                             json={"limit": 500, "offset": offset}).get("data", [])
+            out.extend(page)
+            if len(page) < 500:
+                return out
+            offset += 500
+
+    def flatten(self, rec: dict) -> dict:
+        """First active value of each attribute, as a plain scalar."""
+        flat: dict[str, Any] = {}
+        for slug, vals in (rec.get("values") or {}).items():
+            if not vals:
+                continue
+            v = vals[0]
+            if "status" in v and isinstance(v["status"], dict):
+                flat[slug] = v["status"].get("title")
+            elif "option" in v and isinstance(v["option"], dict):
+                flat[slug] = v["option"].get("title")
+            elif "currency_value" in v:
+                flat[slug] = v.get("currency_value")
+            else:
+                flat[slug] = v.get("value")
+        return flat
+
+
+def gtmos_crm() -> CRMAdapter:
+    key = os.environ.get("ATTIO_API_KEY")
+    if not key:
+        die("ATTIO_API_KEY is not set. The pull is skipped; nothing else in the engine needs it.")
+    return AttioCRM(key)
+
+
+# An email, a URL or a bare domain. Not a bare `@`: the contract version is `<decision>@<hash>`.
+_GTMOS_UNSAFE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|https?://|\b[\w-]+\.(com|io|ai|co|net|org|dev|app)\b",
+                           re.I)
+
+
+def gtmos_aggregate(companies: list[dict], deals: list[dict], people: list[dict],
+                    signals: set[str], segments: set[str]) -> dict:
+    """Counts only. Every free-text CRM value is mapped onto a closed set (registered signals,
+    contract segments, the channel and reply lists) or bucketed as `other`, so a name typed into
+    the wrong field cannot reach a tracked file."""
+    def bucket(v: Any, allowed: Iterable[str]) -> str:
+        # Returns the allowed spelling, so `Not now` and `not-now` both count as `not_now`.
+        s = slugify(str(v)) if v else ""
+        canon = {slugify(a): a for a in allowed}
+        return canon[s] if s in canon else ("unset" if not s else "other")
+
+    def ver(v: Any) -> str:
+        return v if isinstance(v, str) and GTMOS_VERSION.match(v) else ("unset" if not v else "other")
+
+    def key(r: dict) -> tuple:
+        return (bucket(r.get("icp_segment"), segments), ver(r.get("icp_contract_version")),
+                bucket(r.get("source_signal"), signals),
+                bucket(r.get("outbound_channel"), GTMOS_CHANNELS))
+
+    acc: dict[tuple, int] = {}
+    for r in companies:
+        if r.get("icp_contract_version") or r.get("source_signal"):
+            acc[key(r)] = acc.get(key(r), 0) + 1
+    dl: dict[tuple, list] = {}
+    for r in deals:
+        stage = slugify(str(r.get("stage") or "unset"))[:40]
+        k = (*key(r), stage)
+        cur = dl.setdefault(k, [0, 0.0])
+        cur[0] += 1
+        try:
+            cur[1] += float(r.get("value") or 0)
+        except (TypeError, ValueError):
+            pass
+    rp: dict[str, int] = {}
+    for r in people:
+        if r.get("reply_category"):
+            c = bucket(r.get("reply_category"), GTMOS_REPLY_CATEGORIES)
+            rp[c] = rp.get(c, 0) + 1
+    cols = ("segment", "contract_version", "source_signal", "channel")
+    out = {
+        "accounts": [{**dict(zip(cols, k)), "count": n} for k, n in sorted(acc.items())],
+        "deals": [{**dict(zip((*cols, "stage"), k)), "count": v[0], "value": round(v[1], 2)}
+                  for k, v in sorted(dl.items())],
+        "replies": [{"category": k, "count": n} for k, n in sorted(rp.items())],
+        "totals": {"accounts_attributed": sum(acc.values()),
+                   "accounts_unattributed": sum(1 for r in companies
+                                                if not (r.get("icp_contract_version")
+                                                        or r.get("source_signal"))),
+                   "deals": len(deals),
+                   "deals_unattributed": sum(1 for r in deals if not r.get("source_signal")),
+                   "pipeline_value": round(sum(v[1] for v in dl.values()), 2),
+                   "replies": sum(rp.values())},
+    }
+    return out
+
+
+def _gtmos_publish(paths: Paths, rel: str, data: bytes, branch: str, remote: str) -> str:
+    """Commit one file onto `branch` with plumbing against a private index, the way
+    control-panel/agent/git.ts does: HEAD, the working tree and the operator's index never move
+    (control-panel invariant 6), and the branch only ever changes this one path."""
+    import tempfile
+    root = str(paths.root)
+
+    def g(*a: str, env: dict | None = None, inp: bytes | None = None) -> str:
+        r = subprocess.run(["git", "-C", root, *a], capture_output=True, input=inp, env=env)
+        if r.returncode != 0:
+            die(f"git {' '.join(a)}: {r.stderr.decode().strip()}")
+        return r.stdout.decode().strip()
+
+    subprocess.run(["git", "-C", root, "fetch", "--quiet", remote], capture_output=True)
+    base = None
+    for ref in (f"{remote}/{branch}", f"{remote}/main", "HEAD"):
+        r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "--quiet", ref],
+                           capture_output=True)
+        if r.returncode == 0:
+            base = r.stdout.decode().strip()
+            break
+    if not base:
+        die("no base commit to publish onto")
+    with tempfile.TemporaryDirectory() as td:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(td) / "index")}
+        g("read-tree", base, env=env)
+        blob = g("hash-object", "-w", "--stdin", inp=data)
+        g("update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}", env=env)
+        tree = g("write-tree", env=env)
+    if tree == g("rev-parse", f"{base}^{{tree}}"):
+        return "unchanged"
+    sha = g("commit-tree", tree, "-p", base, "-m",
+            f"Pipeline aggregates {today()} (pipeline-pull, deterministic)")
+    g("push", "--quiet", remote, f"{sha}:refs/heads/{branch}")
+    return sha[:10]
+
+
+def cmd_pipeline_pull(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    d = gtmos_dir(paths)
+    crm = gtmos_crm()
+    if args.setup:
+        made = crm.ensure_fields(GTMOS_CRM_FIELDS)
+        print(f"{crm.name}: created {len(made)} attributes" + (f": {', '.join(made)}" if made
+                                                                else "; all present already."))
+        return
+    contract = gtmos_load_contract(paths)
+    sig = d / "signals.yaml"
+    signals = {slugify(s["id"]) for s in ((yaml.safe_load(sig.read_text(encoding="utf-8"))
+                                           or {}).get("signals") or [])} if sig.exists() else set()
+    segments = {slugify(s["id"]) for s in contract.get("segments") or []}
+
+    pulled: dict[str, list[dict]] = {}
+    raw_dir = d / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    for obj in ("companies", "deals", "people"):
+        recs = crm.list_records(obj)
+        pulled[obj] = [crm.flatten(r) for r in recs]
+        # The last pull is kept as the receipt, overwritten each run so nothing accumulates.
+        # People are not kept at all: only their reply category is counted, so a raw copy of
+        # them would be data held for no use, and one more place an erasure has to reach.
+        if obj != "people":
+            (raw_dir / f"last-{obj}.json").write_text(json.dumps(recs), encoding="utf-8")
+
+    agg = gtmos_aggregate(pulled["companies"], pulled["deals"], pulled["people"],
+                          signals, segments)
+    doc = {"generated": now_iso(), "crm": crm.name, "contract_current": contract["version"], **agg}
+    text = json.dumps(doc, indent=2) + "\n"
+    leaks = sorted(set(m.group(0) for m in _GTMOS_UNSAFE.finditer(text)))
+    if leaks:
+        die(f"refused to write: the aggregate holds what looks like contact data {leaks[:5]}")
+
+    rel = f"research/{paths.slug}/gtm-os/pipeline.json"
+    t = agg["totals"]
+    summary = (f"{t['accounts_attributed']} attributed accounts "
+               f"({t['accounts_unattributed']} unattributed), {t['deals']} deals "
+               f"({t['deals_unattributed']} with no source signal), pipeline "
+               f"{t['pipeline_value']:,.0f}, {t['replies']} categorised replies.")
+    if args.publish:
+        res = _gtmos_publish(paths, rel, text.encode(), args.branch, args.remote)
+        print(f"{rel} -> {args.remote}/{args.branch}: {res}. {summary}")
+    else:
+        (paths.root / rel).write_text(text, encoding="utf-8")
+        print(f"Wrote {rel}. {summary}")
+
+
+def gtmos_digest(doc: dict) -> str:
+    t = doc.get("totals", {})
+    lines = [f"Pipeline, {doc.get('generated', '?')[:10]} (contract {doc.get('contract_current')})",
+             f"Accounts attributed: {t.get('accounts_attributed', 0)}; unattributed: "
+             f"{t.get('accounts_unattributed', 0)}",
+             f"Deals: {t.get('deals', 0)} worth {t.get('pipeline_value', 0):,.0f}; with no source "
+             f"signal: {t.get('deals_unattributed', 0)}"]
+    by_seg: dict[str, list] = {}
+    for r in doc.get("deals", []):
+        cur = by_seg.setdefault(r["segment"], [0, 0.0])
+        cur[0] += r["count"]
+        cur[1] += r["value"]
+    for s, (n, v) in sorted(by_seg.items()):
+        lines.append(f"  {s}: {n} deal{'s' if n != 1 else ''}, {v:,.0f}")
+    by_sig: dict[str, int] = {}
+    for r in doc.get("deals", []):
+        by_sig[r["source_signal"]] = by_sig.get(r["source_signal"], 0) + r["count"]
+    if by_sig:
+        top = sorted(by_sig.items(), key=lambda kv: -kv[1])[:5]
+        lines.append("Deals by source signal: " + ", ".join(f"{k} {n}" for k, n in top))
+    if doc.get("replies"):
+        lines.append("Replies: " + ", ".join(f"{r['category']} {r['count']}"
+                                             for r in doc["replies"]))
+    return "\n".join(lines)
+
+
+def cmd_pipeline_digest(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    p = gtmos_dir(paths) / "pipeline.json"
+    if not p.exists():
+        die(f"{p} not found. Run gtm.py pipeline-pull first.")
+    text = gtmos_digest(json.loads(p.read_text(encoding="utf-8")))
+    print(text)
+    if args.slack:
+        hook = os.environ.get("SLACK_WEBHOOK_URL")
+        if not hook:
+            eprint("SLACK_WEBHOOK_URL not set: printed only.")
+            return
+        r = http_retry(lambda: httpx.post(hook, json={"text": text}, timeout=20.0), label="slack")
+        print(f"Slack: HTTP {r.status_code}")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -9252,6 +11186,79 @@ def main() -> None:
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_recall)
+
+    p = sub.add_parser("icp-contract",
+                       help="compile gtm-os/icp-rules.yaml into the versioned ICP contract")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 on an untagged weight, a segment strategy.md names with no "
+                        "rules, a version with no decision record, or a stale compile")
+    p.set_defaults(fn=cmd_icp_contract)
+
+    p = sub.add_parser("score", help="score accounts against the ICP contract (CSV or one row)")
+    p.add_argument("--csv", help="account list to score; writes <name>.scored.csv beside it")
+    p.add_argument("--out", help="output path for --csv")
+    p.add_argument("--row", help="one account as JSON")
+    p.add_argument("--selftest", action="store_true",
+                   help="run the scorer against its built-in fixture; exits 1 on a failure")
+    p.set_defaults(fn=cmd_score)
+
+    p = sub.add_parser("enrich",
+                       help="fill the contract's account columns from the public web, each value "
+                            "checked against its source page; needs MANUS_API_KEY")
+    p.add_argument("--csv", required=True, help="accounts with a Domain column")
+    p.add_argument("--out", help="output path; default <name>.enriched.csv beside the input")
+    p.add_argument("--limit", type=int, default=0, help="enrich only the first N rows")
+    p.add_argument("--workers", type=int, default=4, help="accounts researched at once")
+    p.add_argument("--fresh", action="store_true",
+                   help="ask every field again rather than reuse answers from the last "
+                        "ENRICH_REUSE_DAYS (default 30)")
+    p.set_defaults(fn=cmd_enrich)
+
+    p = sub.add_parser("signal-run",
+                       help="run one `run: engine` signal from signals.yaml as a Manus list "
+                            "task, each row checked; plan only without --go")
+    p.add_argument("id", help="the signal's id in signals.yaml")
+    p.add_argument("--go", action="store_true", help="dispatch the task (spends Manus credits)")
+    p.add_argument("--expect", type=int, default=25, help="how many companies to ask for")
+    p.add_argument("--out", help="output CSV; default raw/signals/<stamp>-<id>.csv")
+    p.set_defaults(fn=cmd_signal_run)
+
+    p = sub.add_parser("hiring",
+                       help="count open engineering roles on each account's public job board "
+                            "(Greenhouse, Lever, Ashby, Gem); free, no key")
+    p.add_argument("--csv", help="accounts to measure; default every account `accounts` lists")
+    p.add_argument("--domain", help="measure one domain")
+    p.set_defaults(fn=cmd_hiring)
+
+    p = sub.add_parser("accounts",
+                       help="every company the signals and enrich runs have seen, scored now "
+                            "against the current contract; prints only, names stay in raw/")
+    p.add_argument("--domain", help="one account in detail: signals, fields, sources, score")
+    p.add_argument("--stage", choices=["qualifies", "to enrich", "below bar", "disqualified",
+                                       "rejected"], help="only accounts at this stage")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(fn=cmd_accounts)
+
+    p = sub.add_parser("score-serve",
+                       help="POST /score for Clay's HTTP API column; needs SCORE_API_TOKEN")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=int(os.environ.get("SCORE_PORT") or 8790))
+    p.set_defaults(fn=cmd_score_serve)
+
+    p = sub.add_parser("pipeline-pull",
+                       help="pull the CRM into PII-free aggregates at gtm-os/pipeline.json")
+    p.add_argument("--setup", action="store_true",
+                   help="create the attribution attributes in the CRM, then stop")
+    p.add_argument("--publish", action="store_true",
+                   help="commit pipeline.json to --branch with plumbing instead of writing the "
+                        "working tree (the timer's mode)")
+    p.add_argument("--branch", default=os.environ.get("PIPELINE_BRANCH") or "pipeline-data")
+    p.add_argument("--remote", default=os.environ.get("PIPELINE_GIT_REMOTE") or "origin")
+    p.set_defaults(fn=cmd_pipeline_pull)
+
+    p = sub.add_parser("pipeline-digest", help="print the pipeline digest from pipeline.json")
+    p.add_argument("--slack", action="store_true", help="also post it to SLACK_WEBHOOK_URL")
+    p.set_defaults(fn=cmd_pipeline_digest)
 
     args = ap.parse_args()
     global CURRENT_CMD

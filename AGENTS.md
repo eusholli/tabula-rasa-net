@@ -12,7 +12,7 @@ every session buys nothing.
 
 ## What this repo is
 
-`mkt-agents` is not an application. It is a **host for fourteen manually-invoked skills that share
+`mkt-agents` is not an application. It is a **host for fifteen manually-invoked skills that share
 one engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the
 canonical detail; `.cline/skills/README.md` is the roster of what each one owns and where its
 output lands, read when you need to pick a skill rather than in every session.
@@ -65,8 +65,10 @@ uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across 
 ```
 
 Five more subcommands belong to the wiki alone and are documented in `wiki/SKILL.md`: `wiki-scan`,
-`wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), and `wiki-index`. That is
-twenty-five in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), and `wiki-index`. Nine
+belong to `outbound` and are documented there and in `.cline/shared/references/gtm-os.md`:
+`icp-contract`, `signal-run`, `enrich`, `hiring`, `accounts`, `score`, `score-serve` (the one live endpoint),
+`pipeline-pull` and `pipeline-digest`. That is thirty-four in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -293,9 +295,9 @@ through the admission test and write it forward if it still earns a place.
 |---|---|
 | `.clinerules/*.md` | the two scoped rule files, loaded on demand: `02-website.md` for website work, `04-control-panel.md` for the control panel. The always-on rules are in this file |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
-| `.cline/skills/README.md` | the roster: what each of the fourteen skills owns and where its output lands |
+| `.cline/skills/README.md` | the roster: what each of the fifteen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, twenty-five subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-four subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

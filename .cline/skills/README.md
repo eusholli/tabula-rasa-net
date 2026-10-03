@@ -94,6 +94,9 @@ none is a skill run:
   commits PII-free counts to `research/<slug>/gtm-os/pipeline.json` on a `pipeline-data` branch
   only it writes. Deterministic, no model call; `cmo` and `outbound` read and merge it. See
   `.cline/shared/references/gtm-os.md`.
+- `gtm.py pipeline-pull --raw-only`, hourly on the same host, refreshes the ignored
+  `gtm-os/raw/last-*.json` that the console's `/outbound` grid reads, and runs `git fetch origin`
+  so the console sees the latest tracked counts. It commits nothing.
 
 ## Adding a skill
 

@@ -234,7 +234,9 @@ uv run .cline/skills/geo-audit/run_audit.py \
 Then read, in this order (all cheap):
 
 1. `research/<slug>/kpi-targets.json`: the shared targets and flag rule. If it is missing,
-   say so and treat every metric as informational (no flags) until the user creates it.
+   say so and treat every metric as informational (no flags) until the user creates it. The
+   `outbound.*` keys have no metric in the DB: the console computes them on `/outbound`, so read
+   them there or from `pipeline-digest`, and never report them as missing data.
 2. `research/<slug>/cmo/operating-plan.md` and any approved plans under `cmo/plans/`: the
    objectives, workstreams, calendar and amendment triggers this review measures against.
 3. `strategy.md`: what we committed to. The briefing recommends *within* it or explicitly
@@ -287,7 +289,9 @@ Then read, in this order (all cheap):
    `deployment-hetzner.md`), or name it as unmerged. Flag three things: a segment or source signal whose deals run well ahead
    of or behind what its weights in `icp-rules.yaml` predicted, deals with no source signal (the
    attribution leak, which makes every other number unreliable), and accounts scored under an old
-   contract version. Compare conversion only within one contract version. A divergence is a
+   contract version. Compare conversion only within one contract version, and divide by
+   `accounts_contacted`, never `accounts_attributed`, which also counts companies not yet written
+   to. The `outbound.*` targets in `kpi-targets.json` are the ones `/outbound` flags against. A divergence is a
    Next sessions entry for an `outbound` re-tune, never an edit here. The doctrine is
    `.cline/shared/references/gtm-os.md`.
 

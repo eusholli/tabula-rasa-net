@@ -39,10 +39,14 @@ research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <dat
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
                                icp-contract.json, signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
-                               pipeline.json (PII-free CRM counts, from `pipeline-pull`), and
-                               raw/, gitignored, which holds anything naming a person or a target
-                               company: account lists, raw/signals/ (signal-run's lists, the
-                               CSV enrich reads), enriched CSVs, raw/enrich/ evidence
+                               pipeline.json (PII-free CRM counts, from `pipeline-pull`),
+                               runs.json (count-only signal, enrich and hiring runs, from
+                               `accounts --push`), and raw/, gitignored, which holds anything
+                               naming a person or a target company: account lists, raw/signals/
+                               (signal-run's lists, the CSV enrich reads), enriched CSVs,
+                               raw/enrich/ evidence, raw/summaries.json (homepage one-liners),
+                               and the pull's last-companies, last-deals, last-engagement and
+                               last-meta files, which the console's /outbound grid reads
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
                                strategy/company-spec/content-radar

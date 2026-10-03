@@ -22,7 +22,7 @@ downstream changes.
 | Signal | `gtm.py signal-run` for a `run: engine` signal; a person or a vendor for the rest | `signals.yaml`, the registry every `source_signal` must resolve to, and the CSV every signal hands to enrich |
 | Enrich | `gtm.py enrich` by default; Clay or a data vendor when one is bought | the field questions in `enrich.yaml`, and a quote check on every value |
 | Score | the engine | `icp-rules.yaml` compiled to `icp-contract.json`; one function behind `gtm.py score` and `POST /score` |
-| Cockpit | the CRM for records; the control panel for aggregates; `gtm.py accounts` for every company seen before the CRM | the attribution fields (`pipeline-pull --setup`) and `pipeline.json` |
+| Cockpit | the CRM for records; the control panel's `/outbound` page for signals, enrichment and pipeline | `accounts --push` (every company past the signal check, with its stage), the count-only `runs.json`, the attribution fields and `pipeline.json` |
 | Execute | a sequencer for email; a person for LinkedIn and X; an ad account for audiences | messaging blocks and batch review sheets; a company-list audience export |
 | Response | the sequencer's CRM sync, with reply categories set in the CRM | counts per category, through the pull |
 | Context loop | an `outbound` or `strategy` session | a new contract version and a decision record, made by hand on evidence |
@@ -30,7 +30,7 @@ downstream changes.
 ## Five rules
 
 1. **No personal data in the repo, and none through the scorer.** People live in the CRM and
-   nowhere else. `score` and `/score` refuse a row carrying a person field rather than cleaning
+   nowhere else, and so do named companies once `accounts --push` sends them. `score` and `/score` refuse a row carrying a person field rather than cleaning
    it. Raw CRM pulls and batch review sheets live under `research/<slug>/gtm-os/raw/`, ignored by
    both `.gitignore` files. The tracked `pipeline.json` holds counts; every free-text value is
    mapped onto a closed set or counted as `other`, and the pull refuses to write a file that
@@ -128,7 +128,34 @@ against the current contract, from the newest verified value of each field. A re
 re-ranks every company with no rerun. Each company sits at one stage: qualifies, to enrich,
 below bar (with the gate it fails or the field it lacks), disqualified, or rejected.
 `--domain` prints one company with each value's source page; `--stage` and `--json` filter and
-export. It names companies, so it prints and writes nothing; the panel stays on `pipeline.json`.
+export.
+
+**Pushing to the CRM, and the run log.** `accounts --push` sends every company past the signal
+check to the CRM, upserted on its domain, so a second push updates rather than duplicates. Each
+record carries `outbound_stage`, `icp_score`, `icp_segment`, `icp_contract_version`, the signal
+that found it (`source_signal`, `signal_date`, `signal_detail`, `signal_url`), what fails or is
+missing (`outbound_fails`), a one-liner from the homepage's meta description
+(`outbound_summary`, cached in `raw/summaries.json`), and one `fit_<field>` per contract value
+the score read. The engine sets the first four stages (`to_enrich`, `below_bar`, `qualifies`,
+`disqualified`); a stage from `batched` on belongs to the sequencer's sync or a person, and a push
+never moves it back. A company a signal rejected is never pushed: it stays a count. The CRM holds
+a snapshot, so push again after a re-tune; the panel marks a score set under an older contract as
+stale. `--dry-run` prints the first payload and writes nothing.
+
+The same push rebuilds `runs.json`, tracked, from `raw/`: one line per signal, enrich and hiring
+run, with counts, reject reasons cut to their closed prefix, per-field proposed and verified
+counts, credits and seconds, and where those companies stand now. It names no company and passes
+the same leak guard as `pipeline.json`. An enrich run over a list named `*-test` or `holdout*` is
+marked `calibration`: the panel tables it and keeps it out of every rate and trend. Commit
+`runs.json` so the host can read it; the panel reads it from `origin/main` and from the working
+tree, whichever is newer.
+
+**The panel.** `/outbound` has three tabs. Signals: runs, pass rate, reject reasons, and a grid of
+every company a signal found. Enrichment: field quality, runs, and every company scored now with
+its `fit_` values. Pipeline: the funnel from qualified to deal, rates against contacted companies
+only, and replies split by segment, signal and block. The grid reads the ignored
+`raw/last-companies.json`, so names reach the host's panel and never git; that is why the console
+sits behind basic auth. Targets for the rates are `outbound.*` keys in `kpi-targets.json`.
 
 A segment marked `parked: true` in `icp-rules.yaml` keeps its rules, because strategy still
 names it, and does nothing else: it never qualifies an account, enrich does not ask a field only
@@ -168,7 +195,10 @@ systemd units are in `control-panel/docs/deployment-hetzner.md`.
 
 ## What runs on a timer
 
-One job: `pipeline-pull --publish`, daily. It is deterministic, makes no model call, and qualifies
+Two jobs. Hourly, `pipeline-pull --raw-only` refreshes the ignored `raw/last-*.json` the panel's
+grid reads (companies, deals, replies per company, and where the CRM's records live) and writes no
+tracked file; the same timer runs `git fetch origin` so the panel sees the latest `runs.json` and
+`pipeline.json` on their refs without the checkout moving. Daily, `pipeline-pull --publish`. It is deterministic, makes no model call, and qualifies
 on the same grounds as `wiki-scan` and the transcript collector. It commits `pipeline.json` to a
 `pipeline-data` branch with git plumbing against a private index, so HEAD, the working tree and
 the operator's index never move, and the branch only ever changes that one file. A `cmo` or
@@ -182,7 +212,8 @@ generation stands; the digest runs from `cmo` Review mode or by hand.
 
 The loop that makes this worth building, and the one an eager session skips. `cmo` Review reads
 `pipeline.json` and flags a segment or signal whose conversion runs away from what the weights
-predicted. Re-tuning then happens in an `outbound` session (weights inside a committed segment) or
+predicted. A rate divides by `accounts_contacted`, never by `accounts_attributed`, which since
+the push also counts companies nobody has written to. Re-tuning then happens in an `outbound` session (weights inside a committed segment) or
 a `strategy` session (a segment added, dropped or redefined), and always produces three things: an
 edited `icp-rules.yaml`, a new contract version from `icp-contract`, and a decision record whose
 id the rules' `decision` key names. Compare conversion only within one contract version; a

@@ -100,7 +100,9 @@ Walk the user through it; the engine holds no vendor credential apart from the C
    contract's `field` names only; the recipe is `gtm-os.md`, "Wiring".
 4. **Sending domain and sequencer.** A separate domain, warmed, SPF, DKIM and DMARC set; a
    sequencer whose replies sync to the CRM. CAN-SPAM: postal address, opt-out, suppression list.
-5. **The timer.** `pipeline-pull --publish` daily, from the deployment doc.
+5. **The timers.** `pipeline-pull --publish` daily, and `pipeline-pull --raw-only` with a `git
+   fetch origin` hourly, from the deployment doc. The second feeds the panel's `/outbound` grid,
+   which is why the console sits behind basic auth before any company reaches it.
 
 Budget, who works replies and who books meetings are not marketing calls. Where the user is not
 the person who owns them, make the setup on a stated working assumption and log the dependency in
@@ -134,7 +136,10 @@ the em-dash rule apply to cold email exactly as to the site.
 2. Keep the qualified accounts, ranked by score and freshest signal. `uv run $G accounts`
    prints every company the signals and enrich runs have seen, rescored now against the
    current contract, with its stage and what fails or is missing; `--domain` shows one with
-   its sources. It reads only the ignored `raw/` files and prints, so names stay out of git.
+   its sources. Then `uv run $G accounts --push`: every company past the signal check goes to the
+   CRM by domain, with its stage, score and values, and the count-only `runs.json` is rebuilt for
+   the panel's trends. Names reach the CRM and the ignored `raw/`, never git; commit `runs.json`
+   so the hosted panel sees it. `--dry-run` first on a new contract version.
    `uv run $G hiring` refreshes every account's open engineering roles for free; run it before
    a batch, and again a few weeks on, since the change between runs is the growth reading. Fifty or fewer to a batch
    while a segment is new: a small batch is one a person can read.

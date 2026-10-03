@@ -64,11 +64,13 @@ cd agent
 npm install                       # gets @anthropic-ai/claude-agent-sdk
 cd ..
 npx drizzle-kit generate          # only if the schema changed
-npm run db:migrate
-npm run db:seed                   # targets from research/<slug>/kpi-targets.json
-npm run import:artifacts
 npm run build
 ```
+
+There is no separate database step. `npm run start`, which the console unit runs, first runs
+`db:setup` (migrate, then seed targets from `research/<slug>/kpi-targets.json`), so every restart
+applies a pulled schema change and picks up edited targets. Both steps are idempotent. The first
+dashboard poll runs the artifact sync.
 
 ## systemd: one template pair, instantiated per company
 
@@ -330,36 +332,99 @@ collector's git credentials. Merge it the way `new-chat` is merged: `git fetch o
 `git merge origin/pipeline-data`, push main, `git push origin --delete pipeline-data`. Each run
 parents on the branch if it exists and on `origin/main` if not, so deleting it after the merge
 keeps the history short. The merge cannot conflict unless someone also ran the pull by hand on
-main. The dashboard shows the numbers once the merge is deployed. It is the third scheduled job, on the same grounds
-as the other two: deterministic, no model call, no judgment.
+main. It is the third scheduled job, on the same grounds as the other two: deterministic, no
+model call, no judgment.
+
+### The hourly raw refresh, for `/outbound`
+
+The console's `/outbound` page names companies, and reads them from the ignored
+`raw/last-companies.json`, which only a pull writes. A daily pull leaves the grid a day stale, so a
+fourth job refreshes it hourly. It writes no tracked file and commits nothing. The same unit runs
+`git fetch origin`, so the panel can read `runs.json` from `origin/main` and `pipeline.json` from
+`origin/pipeline-data` with `git show`, without the checkout moving or waiting for a manual pull.
+
+`/etc/systemd/system/mkt-outbound-refresh@.service` and its timer:
+
+```ini
+[Unit]
+Description=mkt-agents outbound raw refresh (%i)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/srv/%i/.env
+ExecStart=/usr/bin/git fetch --quiet origin
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py pipeline-pull --raw-only
+```
+
+```ini
+[Unit]
+Description=Refresh outbound companies hourly (%i)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now mkt-outbound-refresh@acme.timer
+```
+
+Turn on basic auth (next section) before enabling this timer: from its first run, the console
+serves company names.
 
 ## Caddy: one block per company
+
+Every console sits behind basic auth. Its read routes are otherwise open, and `/outbound`
+names the companies the outbound loop is working, so the challenge covers pages, API and the
+console alike. `CONTROL_PANEL_TOKEN` still guards the mutating routes on top of it. Make a hash
+per person with `caddy hash-password`, and keep the plain password out of the repo.
 
 `/etc/caddy/Caddyfile`:
 
 ```
 acme.console.example.com {
+    basic_auth {
+        operator $2a$14$...hash...
+        colleague $2a$14$...hash...
+    }
     reverse_proxy 127.0.0.1:3101
 }
 
 globex.console.example.com {
+    basic_auth {
+        operator $2a$14$...hash...
+    }
     reverse_proxy 127.0.0.1:3102
 }
 ```
 
-When the scorer runs, expose it on its own path, and nothing else of it:
+When the scorer runs, expose it on its own path, and nothing else of it. It sits outside basic
+auth, because Clay calls it with a bearer token and cannot answer a browser challenge:
 
 ```
 acme.console.example.com {
     handle /score* {
         reverse_proxy 127.0.0.1:8790
     }
-    reverse_proxy 127.0.0.1:3101
+    handle {
+        basic_auth {
+            operator $2a$14$...hash...
+        }
+        reverse_proxy 127.0.0.1:3101
+    }
 }
 ```
 
 The endpoint checks its own bearer token on every request, including `/score/health`, so it does
-not depend on Caddy for auth.
+not depend on Caddy for auth. Caddy before 2.8 spells the directive `basicauth`.
 
 ```bash
 sudo systemctl reload caddy
@@ -375,6 +440,8 @@ console process over loopback.
 systemctl status mkt-agent@acme mkt-console@acme
 systemctl list-timers mkt-chat-collect@acme.timer
 curl 127.0.0.1:8788/health          # {"ok":true,"sessions":0}
+curl -sI https://acme.console.example.com | head -1                 # 401: basic auth is on
+curl -sI -u operator:<password> https://acme.console.example.com/outbound | head -1   # 200
 ```
 
 The health response carries no filesystem path. That is deliberate: it is reachable through the

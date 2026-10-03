@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "npm run db:setup",
     "dev": "next dev -p 3100",
     "build": "next build",
+    "prestart": "npm run db:setup",
     "start": "next start -p 3100",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
     "db:seed": "tsx server/db/seed.ts",
+    "db:setup": "npm run db:migrate --silent && npm run db:seed --silent",
     "import:artifacts": "tsx server/skills/import.ts"
   },
   "dependencies": {

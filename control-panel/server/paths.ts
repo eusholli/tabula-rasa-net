@@ -43,6 +43,10 @@ export const paths = {
   kpiTargets: research("kpi-targets.json"),
   specHealth: research("work", "spec-health.json"),
   pipeline: research("gtm-os", "pipeline.json"),
+  outboundRuns: research("gtm-os", "runs.json"),
+  // Ignored by git: refreshed hourly on the host by `pipeline-pull --raw-only`. The only files here
+  // that name companies, which is why the console sits behind basic auth.
+  outboundRaw: research("gtm-os", "raw"),
   gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
   geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),
   brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),

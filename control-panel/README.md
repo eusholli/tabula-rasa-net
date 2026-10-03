@@ -45,12 +45,13 @@ reproduces the whole dashboard.
 ```bash
 npm install
 npx drizzle-kit generate   # only after schema changes
-npm run db:migrate
-npm run db:seed            # targets from research/<slug>/kpi-targets.json (idempotent)
-npm run import:artifacts   # the same sync the dashboard runs on every poll
-
 npm run dev                # http://localhost:3100
 ```
+
+`npm run dev` and `npm run start` first run `db:setup`, which is `db:migrate` then `db:seed`
+(targets from `research/<slug>/kpi-targets.json`). Both are idempotent, so a fresh clone, a
+deleted `data/control.db` and a schema change pulled from upstream all come up without a manual
+step. The first dashboard poll runs the artifact sync; `npm run import:artifacts` runs it by hand.
 
 Set `CONTROL_PANEL_TOKEN` to require `Authorization: Bearer <token>` on the one mutating
 route (`POST /api/sync`) for non-localhost hosts.

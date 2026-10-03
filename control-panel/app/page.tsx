@@ -12,8 +12,11 @@ import type { DashboardData, SyncInfo } from "@/lib/types";
 // artifacts into the metrics projection (idempotent, local). Everything else
 // is computed from research/<slug>/ on every poll.
 export default function OverviewPage() {
+  // Artifacts land when a session finishes, not by the second: a minute is fresh enough, and
+  // returning to the tab refreshes at once.
   const { data, mutate } = useSWR<DashboardData>("/api/dashboard", fetcher, {
-    refreshInterval: 5000,
+    refreshInterval: 60_000,
+    revalidateOnFocus: true,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

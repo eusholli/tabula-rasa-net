@@ -185,24 +185,42 @@ export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean 
 
 // The outbound loop's counts, written by `gtm.py pipeline-pull`. The file holds no
 // person, by construction on the Python side; the panel records only the totals as
-// metrics and reads the breakdowns straight from the file for the /pipeline page.
+// metrics and reads the breakdowns straight from the file for /outbound's Pipeline tab.
 export interface PipelineJson {
   generated: string;
   crm: string;
   contract_current: string;
-  accounts: { segment: string; contract_version: string; source_signal: string; channel: string; count: number }[];
+  accounts: {
+    segment: string;
+    contract_version: string;
+    source_signal: string;
+    channel: string;
+    block?: string;
+    stage?: string;
+    count: number;
+  }[];
   deals: {
     segment: string;
     contract_version: string;
     source_signal: string;
     channel: string;
+    block?: string;
     stage: string;
     count: number;
     value: number;
   }[];
-  replies: { category: string; count: number }[];
+  replies: {
+    category: string;
+    segment?: string;
+    contract_version?: string;
+    source_signal?: string;
+    channel?: string;
+    block?: string;
+    count: number;
+  }[];
   totals: {
     accounts_attributed: number;
+    accounts_contacted?: number;
     accounts_unattributed: number;
     deals: number;
     deals_unattributed: number;
@@ -238,6 +256,7 @@ export function importPipelineArtifacts(): { keys: string[]; skipped: boolean } 
   };
 
   put("pipeline.accounts_attributed", p.totals.accounts_attributed, "count");
+  put("pipeline.accounts_contacted", p.totals.accounts_contacted ?? 0, "count");
   put("pipeline.deals_unattributed", p.totals.deals_unattributed, "count");
   put("pipeline.value", p.totals.pipeline_value, "currency");
   put("pipeline.replies", p.totals.replies, "count");

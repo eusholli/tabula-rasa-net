@@ -26,6 +26,8 @@ Architecture invariants (do not undo):
 1. **Artifacts are the source of truth; the DB is a rebuildable projection.** `metrics` and
    `targets` derive from `research/<slug>/` and `research/<slug>/kpi-targets.json`. Deleting
    `data/control.db` and re-running migrate + seed + sync must reproduce the whole dashboard.
+   `npm run dev` and `npm run start` run migrate and seed first (`db:setup`, the `predev` and
+   `prestart` hooks), so both must stay idempotent; the sync runs on the first dashboard poll.
    Never write anything to the DB that cannot be recomputed from the repo.
 2. **The sync is the only writer.** `server/skills/import.ts` (artifact → metrics) runs
    idempotently via a file-signature gate, from `POST /api/sync` and from the dashboard GET.

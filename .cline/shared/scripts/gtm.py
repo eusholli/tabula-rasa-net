@@ -2530,7 +2530,7 @@ def load_lexicon(paths: Paths) -> dict:
 #
 # strategy.md's "Terms we own" table is the master wording of every claim: column one is the
 # form we say, column three the near-synonyms that stand in for it. A near-synonym carrying a
-# figure ("70% savings", or a bare "70%") is a retired figure, and a retired figure left in a
+# figure ("40% savings", or a bare "40%") is a retired figure, and a retired figure left in a
 # live artifact is the one kind of drift that misleads a reader outright. Before this check,
 # changing a figure meant finding its copies by hand, one session at a time, across the spec,
 # the brand kit, the plans and the site. Words without a figure stay the lexicon's job
@@ -2564,9 +2564,9 @@ def retired_figures(strategy_md: Path) -> "list[tuple[str, str]]":
 
 
 def _figure_pattern(phrase: str) -> "re.Pattern | None":
-    """A retired form as a loose phrase. A percentage also matches "70 percent" and
-    "70 per cent" but not a CSS value like `w-[70%]`; a trailing plural is optional; and up
-    to two words may sit between tokens, so "70% savings" catches "70% TCO savings"."""
+    """A retired form as a loose phrase. A percentage also matches "40 percent" and
+    "40 per cent" but not a CSS value like `w-[40%]`; a trailing plural is optional; and up
+    to two words may sit between tokens, so "40% savings" catches "40% TCO savings"."""
     toks = re.findall(r"\d+(?:\.\d+)?%|[A-Za-z0-9]+", phrase)
     if not toks:
         return None

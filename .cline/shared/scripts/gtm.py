@@ -2613,6 +2613,8 @@ def _claims_scan_files(root: Path) -> "list[Path]":
         if any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) for x in parts[:-1]):
             continue  # a dated research run is a record of that day
         name = q.name
+        if re.search(r"\d{4}-\d{2}-\d{2}", name) and "plans" not in parts[:-1]:
+            continue  # a dated audit or briefing is written once and never kept in step
         if (name in tail_names or "archive" in name or name.endswith(".reader.md")
                 or name in ("strategy.md", "MEMORY.md")):
             continue  # strategy.md holds the master; history and generated copies are exempt

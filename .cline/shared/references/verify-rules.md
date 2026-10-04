@@ -89,6 +89,13 @@ a document, not just that `verify` runs.
   invisible, and for a long time it was: in the instance that found this, both brand
   specifications sat pinned to a strategy two versions ahead of them, for two days, with every
   gate green
+- a **retired figure still in a live artifact**, as a warning, checked only when the target is
+  `strategy.md`. Every near-synonym in its Terms we own table that carries a number is a retired
+  figure, and `verify` sweeps the spec, `research/` and the site for it, skipping history
+  (decision records, interviews, dated runs, archives, the spec's ledgers) and any spec line that
+  cites an `[S#]`, where the spec records what a source published. `gtm.py claims-sweep` prints
+  the full list; `--strict` exits 1. A warning because each copy belongs to the session that owns
+  its file. A figure without a number in it is the lexicon's concern (check 4c), not this one's
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
   network is not the document's fault, and so does a 429: a host that throttles or refuses the

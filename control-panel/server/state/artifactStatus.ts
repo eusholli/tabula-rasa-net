@@ -3,6 +3,7 @@ import path from "node:path";
 import { REPO_ROOT, paths } from "../paths";
 import type { PerfFlag } from "../db/schema";
 import { readTargetsFile } from "./targetsFile";
+import { websiteReports } from "./artifactDetails";
 
 export interface ArtifactDetail {
   label: string;
@@ -110,11 +111,19 @@ export function artifactStatus(): ArtifactStatus[] {
     ),
   );
 
-  // Website: the internal claim-to-proof ledger.
+  // Website: the newest dated audit of the site.
+  const reports = websiteReports();
+  const latestReport = reports[reports.length - 1] ?? null;
   out.push(
-    card("website", "Website", ageOf(paths.proofPoints), [
-      { label: "proof ledger", value: fs.existsSync(paths.proofPoints) ? "present" : "missing" },
-    ]),
+    card(
+      "website",
+      "Website",
+      latestReport ? ageOf(path.join(paths.websiteReports, latestReport)) : null,
+      [
+        { label: "audits", value: String(reports.length) },
+        { label: "latest", value: latestReport ?? "none yet" },
+      ],
+    ),
   );
 
   // CMO briefings written by the cmo skill.

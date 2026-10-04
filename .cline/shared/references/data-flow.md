@@ -101,7 +101,9 @@ section without opening the file, ask for it:
 `company_specification.md` holds the evidence and no decisions. `strategy.md` decides from it,
 wins on every decision, and is the one place claims are tracked: what the company claims, where,
 and each claim's proof status, cited to the spec's Assumption or Source Ledger row rather than
-restated. `brand-contract.md` decides how that sounds and looks. Information runs one way, from
+restated. The wording of each claim lives once, in its §6 Terms we own table, with the forms it
+has retired beside it; `gtm.py claims-sweep` finds any live copy of a retired figure.
+`brand-contract.md` decides how that sounds and looks. Information runs one way, from
 evidence to decision to expression, and each skill writes only the document it owns.
 
 Nothing flows back up. A strategy decision is never copied into the spec, so changing one never

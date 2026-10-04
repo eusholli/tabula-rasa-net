@@ -169,7 +169,10 @@ Derive tone descriptors (formality register, sentence rhythm, vocabulary pattern
 to at least one verbatim quoted sentence with its source URL**. A descriptor with no quote behind it
 does not get written. If the cached text is too thin for a confident read, report that instead of
 guessing. Write the descriptors per `.cline/shared/references/writing-style.md`: name the speaker,
-not a mood. Quotes stay verbatim, dashes and all.
+not a mood. Quotes stay verbatim, dashes and all. **Choose samples for how they sound, never for
+what they claim:** a sample carrying a figure or a product claim gets replaced by another sentence
+from the same page. The brand kit is not where a claim lives, and a quoted figure sits in it
+unchanged long after `strategy.md` retires it.
 
 ### Output
 

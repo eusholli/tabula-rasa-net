@@ -59,7 +59,9 @@ the detail goes to the appendix.
 
 Read `strategy.md` first, and by section rather than whole:
 `spec --sections 5 6 8 --file strategy.md`. §5 positioning and §6 messaging decide what the piece
-says, and §8's GEO/SEO targets decide which buyer queries it should be findable for. Then, instead of reading
+says, and §8's GEO/SEO targets decide which buyer queries it should be findable for. A claim's
+wording and figure come from §6's Terms we own and nowhere else: never from an older piece, the
+brand kit or a plan, which are copies. Then, instead of reading
 `company_specification.md` whole, print its evidence sections plus the ledger (day-1000 retention
 policy — a bounded read of the same evidence base, not a narrower one):
 

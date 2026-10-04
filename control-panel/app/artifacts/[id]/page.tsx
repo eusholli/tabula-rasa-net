@@ -446,26 +446,17 @@ function ContentRadarView() {
 function WebsiteView() {
   const d = websiteDetail();
   return (
-    <Section title="Proof ledger">
+    <Section title="Site audits">
       <div className="space-y-1.5">
-        <Row label="proof-points.md" value={d.proofLedger.present ? "present" : "missing"} />
-        {d.proofLedger.present && (
-          <>
-            <Row
-              label="updated"
-              value={
-                d.proofLedger.updatedAt
-                  ? new Date(d.proofLedger.updatedAt).toLocaleString()
-                  : "unknown"
-              }
-            />
-            <Row label="size" value={`${d.proofLedger.sizeKb} KB`} />
-          </>
+        {d.reports.length === 0 ? (
+          <Row label="audits" value="none yet" />
+        ) : (
+          [...d.reports].reverse().map((r) => <Row key={r} label="audit" value={r} />)
         )}
       </div>
       <p className="mt-4 max-w-[var(--container-max-prose)] text-micro text-neutral-600">
-        The claim-to-proof ledger is internal-only by decision: recorded, verify-gated, never
-        rendered on the public site. The panel shows metadata only.
+        Each audit is dated and written once. What the site claims, and how well each claim is
+        proven, is tracked in strategy.md.
       </p>
     </Section>
   );

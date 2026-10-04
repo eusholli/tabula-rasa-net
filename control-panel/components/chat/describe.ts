@@ -27,7 +27,7 @@ const NAMED_DOCUMENTS: [RegExp, string][] = [
   [/\/cmo\/[^/]+\.md$/, "a CMO briefing"],
   [/\/geo-audit\//, "the AI visibility report"],
   [/\/brand-kit\//, "the brand kit"],
-  [/\/website\/proof-points\.md$/, "the proof-point record"],
+  [/\/website\/[^/]+audit[^/]*\.md$/, "a website audit"],
   [/\/wiki\//, "the research vault"],
   [/^research\/content\//, "a content draft"],
   [/^website\//, "the website"],

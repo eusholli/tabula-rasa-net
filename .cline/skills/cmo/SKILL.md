@@ -31,6 +31,10 @@ Ground rules:
   needs a decision `strategy.md` does not hold, or contradicts one it does, say so in one line in
   the report and leave that part of the plan waiting for the strategy session.
 - Never invent numbers. If a metric is missing, say so and name the run that would produce it.
+- Never restate a claim's wording or figure as a rule of the plan. Point at the row in
+  `strategy.md`'s Terms we own that holds it ("the saving, in its Terms we own form"). A plan
+  that spells the figure out is a copy that goes stale the day the strategy changes it, and an
+  instruction to publish a retired figure is worse than no instruction.
 - Trend claims about GEO citation rates need at least 3 runs of the frozen verbatim query
   spine. A single-run shift is sampling noise; say so.
 - Concede where competitors are genuinely stronger. Name the proof gaps behind claims.

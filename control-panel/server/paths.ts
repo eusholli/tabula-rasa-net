@@ -38,7 +38,7 @@ export const paths = {
   aiReferralReport: research("geo-audit", "ai-referral-report.json"),
   geoMatrix: research("work", "geo-audit", "matrix.json"),
   brandKit: research("brand-kit", "brand-kit.json"),
-  proofPoints: research("website", "proof-points.md"),
+  websiteReports: research("website"),
   cmoDir: research("cmo"),
   kpiTargets: research("kpi-targets.json"),
   specHealth: research("work", "spec-health.json"),

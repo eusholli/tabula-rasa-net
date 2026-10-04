@@ -275,7 +275,10 @@ the category decision means competing on price inside someone else's frame.
 
    **Terms we own** is a table of term, meaning and the near-synonyms that stand in for it, because
    that third column is what `brand-kit.json`'s `voice.lexicon` reads and what `verify` warns on. It
-   carries no pointer to a section or a date inside itself. Terms we refuse are not decided here:
+   carries no pointer to a section or a date inside itself. **It is the master of every claim's
+   wording.** When a figure changes, the old one moves into the third column, bare as well as in
+   its phrases (`40%`, `40% faster`), and `gtm.py claims-sweep` then finds every live copy of it
+   in the spec, `research/` and the site. Terms we refuse are not decided here:
    `brand-contract.md` §2.3 owns the refused list, which keeps this document to what we are saying.
 8. **Section 7, The Stakes.** Why the economic buyer cares now: the money frame, what the product
    replaces, the value ladder run three "so what" steps deep until it touches a P&L line, the four
@@ -422,6 +425,11 @@ last_reviewed: <date>
    session. Never edit the spec to match a decision: name any evidence gap in one line for a
    `company-spec` session, and the user decides whether to open it. Nothing is queued and nothing
    is blocked.
+
+   **If this session retired a figure,** run `uv run .cline/shared/scripts/gtm.py claims-sweep`
+   (`verify` on `strategy.md` prints the first dozen hits too). Fix nothing outside `strategy.md`:
+   list the hits in the handoff grouped by the skill that owns each file, so the user sees every
+   stale copy at once instead of finding them one session at a time.
 2. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
    points were adopted, deferred or declined and why, which URLs went to the wiki or the spec's
    ledger, and the participant's name. Someone who spent twenty minutes arguing with the console

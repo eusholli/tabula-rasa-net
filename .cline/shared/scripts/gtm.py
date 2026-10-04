@@ -22,6 +22,7 @@ greps the cache when it genuinely needs a detail.
   records   the records tier for strategy.md, brand-contract.md and cmo/operating-plan.md:
             section caps, load a section, write a record, demote it, promote it back
             (strategy-records is the same command with --doc strategy)
+  claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
@@ -2525,6 +2526,148 @@ def load_lexicon(paths: Paths) -> dict:
     return {"own": own, "refuse": refuse}
 
 
+# --- claims-sweep: one master per claim, and every stale copy of it found ----------------
+#
+# strategy.md's "Terms we own" table is the master wording of every claim: column one is the
+# form we say, column three the near-synonyms that stand in for it. A near-synonym carrying a
+# figure ("70% savings", or a bare "70%") is a retired figure, and a retired figure left in a
+# live artifact is the one kind of drift that misleads a reader outright. Before this check,
+# changing a figure meant finding its copies by hand, one session at a time, across the spec,
+# the brand kit, the plans and the site. Words without a figure stay the lexicon's job
+# (brand-kit.json voice.lexicon, check 4c): a sweep for "operators" would bury the signal.
+
+CLAIMS_HISTORY_DIRS = {"decisions", "interviews", "memory-archive", "worktrees"}
+CLAIMS_SCAN_EXT = {".md", ".mdx", ".json", ".ts", ".tsx", ".js", ".jsx", ".txt", ".yaml", ".yml"}
+CLAIMS_SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", ".cline",
+                    ".claude", ".agents", "vendor", "work"}
+
+
+def retired_figures(strategy_md: Path) -> "list[tuple[str, str]]":
+    """(retired form, owned form) for every near-synonym in strategy.md's Terms we own table
+    that carries a figure. Empty when the table is absent."""
+    if not strategy_md.is_file():
+        return []
+    m = re.search(r"^###\s+Terms we own\s*$(.*?)(?=^#{1,3}\s|\Z)",
+                  strategy_md.read_text(encoding="utf-8"), re.S | re.M)
+    if not m:
+        return []
+    rows = [ln for ln in m.group(1).splitlines() if ln.lstrip().startswith("|")]
+    out: list[tuple[str, str]] = []
+    for row in rows[2:]:  # header and separator
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        for syn in (x.strip() for x in cells[2].split(",")):
+            if syn and re.search(r"\d", syn):
+                out.append((syn, cells[0]))
+    return out
+
+
+def _figure_pattern(phrase: str) -> "re.Pattern | None":
+    """A retired form as a loose phrase. A percentage also matches "70 percent" and
+    "70 per cent" but not a CSS value like `w-[70%]`; a trailing plural is optional; and up
+    to two words may sit between tokens, so "70% savings" catches "70% TCO savings"."""
+    toks = re.findall(r"\d+(?:\.\d+)?%|[A-Za-z0-9]+", phrase)
+    if not toks:
+        return None
+    parts = []
+    for t in toks:
+        if t.endswith("%"):
+            num = re.escape(t[:-1])
+            parts.append(rf"(?<![\w.\[-]){num}(?:\s?%|\s?per\s?cent\b)")
+        elif t.isdigit():
+            parts.append(rf"(?<![\w.\[-]){re.escape(t)}\b")
+        else:
+            stem = t[:-1] if len(t) > 3 and t.lower().endswith("s") else t
+            parts.append(rf"\b{re.escape(stem)}s?\b")
+    gap = r"(?:[^\w\n]+\w+){0,2}?[^\w\n]*"
+    return re.compile(gap.join(parts), re.I)
+
+
+CLAIMS_SCAN_ROOTS = ("company_specification.md", "research", "website", "gtm-os")
+
+
+def _claims_scan_files(root: Path) -> "list[Path]":
+    """Every company artifact a reader or a later session could take a figure from: the spec,
+    research/, the site and gtm-os/, as git tracks or would track them, minus build output,
+    ignored intermediates and history. A root-level reference file is not a company claim."""
+    try:
+        res = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=root,
+                             capture_output=True, text=True, timeout=30)
+        listed = [root / ln for ln in res.stdout.splitlines() if ln] if res.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError):
+        listed = []
+    if not listed:
+        listed = [q for q in root.rglob("*") if q.is_file()]
+    tail_names = set(SPEC_TAIL_SECTIONS.values()) - {"assumption-ledger.md"}
+    out = []
+    for q in listed:
+        rel = q.relative_to(root)
+        parts = rel.parts
+        if not parts or parts[0] not in CLAIMS_SCAN_ROOTS:
+            continue
+        if q.suffix not in CLAIMS_SCAN_EXT or not q.is_file():
+            continue
+        if any(x in CLAIMS_SKIP_DIRS or x in CLAIMS_HISTORY_DIRS for x in parts[:-1]):
+            continue
+        if any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) for x in parts[:-1]):
+            continue  # a dated research run is a record of that day
+        name = q.name
+        if (name in tail_names or "archive" in name or name.endswith(".reader.md")
+                or name in ("strategy.md", "MEMORY.md")):
+            continue  # strategy.md holds the master; history and generated copies are exempt
+        out.append(q)
+    return sorted(out)
+
+
+def claims_sweep(root: Path) -> "list[tuple[str, int, str, str]]":
+    """(path, line, retired form, owned form) for every live line still carrying a retired
+    figure. A spec line citing an [S#] is exempt: there the spec records what a source
+    published, which is evidence, not a claim we make."""
+    figures = retired_figures(root / "strategy.md")
+    pats = [(syn, own, rx) for syn, own in figures if (rx := _figure_pattern(syn))]
+    if not pats:
+        return []
+    hits: list[tuple[str, int, str, str]] = []
+    for q in _claims_scan_files(root):
+        rel = str(q.relative_to(root))
+        is_spec = q.name == "company_specification.md"
+        try:
+            lines = q.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for i, ln in enumerate(lines, 1):
+            if is_spec and re.search(r"\[S\d+\]", ln):
+                continue
+            for syn, own, rx in pats:
+                if rx.search(ln):
+                    hits.append((rel, i, syn, own))
+                    break
+    return hits
+
+
+def cmd_claims_sweep(args, paths: Paths) -> None:
+    """Print every live line still carrying a figure strategy.md has retired, grouped by the
+    skill that owns the file, so the session that changed the figure can name each fix."""
+    figures = retired_figures(paths.root / "strategy.md")
+    if not figures:
+        print("No retired figures: strategy.md's Terms we own table names no near-synonym "
+              "with a number in it. Nothing to sweep.")
+        return
+    hits = claims_sweep(paths.root)
+    print(f"Retired figures from strategy.md Terms we own: "
+          + ", ".join(f"'{s}'" for s, _ in figures))
+    if not hits:
+        print("No live artifact carries one.")
+        return
+    print(f"{len(hits)} live line(s) still carry one:\n")
+    for rel, i, syn, own in hits:
+        print(f"  {rel}:{i}  '{syn}' -> say '{own}'")
+    print("\nWarning tier. The session that owns each file fixes it; strategy.md is the master.")
+    if args.strict:
+        sys.exit(1)
+
+
 # The frontmatter fields a document uses to pin the document it was derived from:
 # strategy.md pins the spec with `derived_from`, brand-contract.md pins both strategy and
 # the spec, cmo's operating plan pins strategy and each launch or campaign plan pins the
@@ -3228,6 +3371,19 @@ def cmd_verify(args, paths: Paths) -> None:
                 f"{field} pins {name} at v{pinned_ver} but {name} is v{cur_ver} -- "
                 f"reconcile {where}"
             )
+
+    # 6c. Stale copies of a retired figure, swept across the repo when the master itself is
+    #     checked. A strategy session changing a figure sees every copy it left behind at once,
+    #     instead of the user finding them file by file. Warning tier: each copy belongs to the
+    #     session that owns its file, and failing here would block the strategy commit on edits
+    #     this session is not entitled to make.
+    if target.name == "strategy.md":
+        stale = claims_sweep(paths.root)
+        for rel, i, syn, own in stale[:12]:
+            warnings.append(f"{rel}:{i} still says retired '{syn}'; the owned form is '{own}' "
+                            f"(strategy.md Terms we own)")
+        if len(stale) > 12:
+            warnings.append(f"{len(stale) - 12} more retired-figure line(s): run gtm.py claims-sweep")
 
     # 7. Link liveness (opt-in; it's a network call per source). Reads `ledger_doc`, so the
     #    spec's split-out ledger is still checked: taken from `doc` this silently checked
@@ -11462,6 +11618,11 @@ def main() -> None:
     p.add_argument("--path", nargs="*",
                    help="only paths under these prefixes, e.g. website, research, company_specification.md")
     p.set_defaults(fn=cmd_changes)
+
+    p = sub.add_parser("claims-sweep",
+                       help="list live lines still carrying a figure strategy.md has retired")
+    p.add_argument("--strict", action="store_true", help="exit 1 when any line is found")
+    p.set_defaults(fn=cmd_claims_sweep)
 
     p = sub.add_parser("site-read",
                        help="print what the live site says in public, as a compact digest")

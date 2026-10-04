@@ -24,7 +24,7 @@ thing here that holds an API key; the Next.js app you're reading about below nev
   spec/strategy freshness. Flag language: 🟢 on track / 🟡 watch / 🔴 alert / 🔵 target met.
   Each card drills down to `/kpis/<key>` (current value, target, flag rule, history).
 - **Artifact status**: per-area freshness and key facts (GEO audit, brand kit, content sweeps,
-  website proof ledger, CMO briefings), computed straight from the files on every poll. Each
+  website audits, CMO briefings), computed straight from the files on every poll. Each
   card drills down to `/artifacts/<id>` (per-engine rates and metric history, palette/voice,
   sweep contents, proof-ledger metadata).
 - **Sync**: the dashboard re-imports artifacts into the metrics projection on every read

@@ -56,7 +56,7 @@ read the route manifest rather than keeping lists of their own.
 | `company_specification.md` | the evidence: ICP, competitors, objections, the Source Ledger |
 | `research/<slug>/brand-kit/brand-contract.md` | how it sounds and what it looks like: voice, lexicon, visual direction |
 | `website/src/app/globals.css` | the colour, type and spacing contract. Not a transcription of anything: the values live here |
-| `website/src/lib/routes.ts` | the routes, their status and one sentence of purpose each. The only list of routes on the site |
+| `website/src/lib/routes.ts` | the routes and one sentence of purpose each. The only list of routes on the site |
 | `.cline/shared/references/site-architecture.md` | how the tree is laid out, and which rules `design-check` enforces |
 
 Copy written *for* the site, meaning page metadata, `llms.txt`, structured data and alt text, is

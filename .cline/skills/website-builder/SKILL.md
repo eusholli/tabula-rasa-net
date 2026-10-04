@@ -37,7 +37,7 @@ Only when the change demands it:
 | Trigger | Pull |
 |---|---|
 | A new page, or restructuring an existing one | `.cline/shared/references/design-composition.md` |
-| The change asserts or moves a claim | `strategy.md` §5–§6, via `uv run $G spec`. A figure is written once, in a site data module components import, never as a literal in each component |
+| The change asserts or moves a claim | `strategy.md` §5–§6, via `uv run $G spec`. A figure stays a literal in the copy: `site-read` reads literals and drops an imported value, so `llms.txt` would lose it. `claims-sweep` lists every copy when `strategy.md` retires a figure |
 | A claim needs evidence behind it | `company_specification.md` §N, via `uv run $G spec` |
 | Colour, type or spacing | `website/src/app/globals.css` — it is the token contract |
 | JSON-LD, `llms.txt`, sitemap, metadata, analytics | `references/geo-seo-and-analytics.md` |

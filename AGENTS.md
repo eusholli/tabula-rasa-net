@@ -57,7 +57,7 @@ uv run $G claims-sweep                        # live lines still carrying a figu
 uv run $G render-refs strategy.md             # write the reader copy; --refs S1 S2 names them in chat
 uv run $G site-read --site website            # what the site says in public, ~3KB (--json, --write-llms)
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
-uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a wip route is reachable
+uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a link or index entry leads nowhere
 uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
 uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
@@ -81,8 +81,9 @@ this repo's own files rather than to the web. `spec --sections` takes `--file <d
 The two site gates are per-company, because each reads what this company already decided.
 `design-check` reads the token contract in `website/src/app/globals.css` and the four structural
 rules in `site-architecture.md`, and fails where the source reached past them. `seo-check` stands
-to what the site *publishes*: an unfinished page a reader or crawler can reach, a nav link into a
-404, a rendered sentence reporting on our own status. Both live in
+to what the site *publishes*: a nav link, sitemap entry or llms.txt line into a page that does not
+exist, a rendered sentence reporting on our own status. What is in the source ships; an unfinished
+page stays on a branch. Both live in
 `.cline/shared/references/`, beside the judgment no check can reach (`design-floor.md`).
 
 ## Architecture — the two invariants

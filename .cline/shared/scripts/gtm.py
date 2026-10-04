@@ -26,7 +26,7 @@ greps the cache when it genuinely needs a detail.
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
-  seo-check   enforce the publish contract: live pages indexed, work in progress hidden,
+  seo-check   enforce the publish contract: every page indexed, no link into a missing page,
               nothing rendered that reports on us; exits 1 (--serve <url> adds the rendered rules)
   deep-research dispatch a brief to an external research agent, then verify every URL and
                quote it returns against our own fetch (--go required to spend)
@@ -6340,7 +6340,7 @@ def _sa_find_h1(text: str) -> "tuple[str, int] | None":
 # Three commands read the site tree and each asks one question. This one asks whether the site was
 # built from the vocabulary the token contract defines, or from values re-derived per file, and
 # whether the file layout is the one site-architecture.md describes. seo-check asks what the site
-# publishes, and whether a page that is not finished can be reached. site-read asks what the site
+# publishes, and whether every link leads to a page that exists. site-read asks what the site
 # says. All three share the helpers above.
 #
 # Every rule here traces to a line already written in .cline/shared/references/design-system.md,
@@ -7081,30 +7081,30 @@ def cmd_design_check(args, paths: Paths) -> None:
 
 # ---------------------------------------------------------------- seo-check (publish contract)
 # design-check asks whether the site was built from the vocabulary the token contract defines.
-# This asks the second question: what the site publishes, and whether a page that is not finished
-# yet can be reached at all. Both read the same tree with the same helpers.
+# This asks the second question: what the site publishes, and whether every link and index entry
+# leads to a page that exists. Both read the same tree with the same helpers.
 #
 # Every rule below traces to a line already written in .clinerules/02-website.md or in the
 # skill's references. Nothing new is decided at check time. In particular nothing here rules on
 # what a page says or how many sections it carries: the site is the statement of record, so there
 # is no document to hold it to.
 #
-#   - A live route is reachable, and is named in the sitemap and in llms.txt.
-#   - A work-in-progress route is unreachable in a production build, absent from the nav, the
-#     sitemap and llms.txt, and carries its band wherever it is visible.
+#   - Every route is reachable, and is named in the sitemap and in llms.txt.
+#   - No nav link, sitemap entry or llms.txt line points at a page that does not exist.
 #   - No rendered sentence, in any surface, describes the company's own evidence, testing or
 #     release status. The doctrine is positive ("assert what we decided"), and this reads the
 #     other thing and reports it as a warning. It does not fail: the copy belongs to the founder,
 #     and a concern that blocks a commit is a concern that overrules the person it serves.
 #
+# What the source holds ships. Which environment shows it is decided by deploying a branch there,
+# never by a flag in the code, so nothing here reads a route's release status.
+#
 # Two modes. The static pass always runs and reads the tree. `--serve <url>` adds what only a
-# running build can answer: the status code per route, the live/wip boundary, the H1 count, the
+# running build can answer: the status code per route, the internal links that 404, the H1 count, the
 # answer nugget, the section count against the specification, and the same phrase scan over real
 # HTML. A rule that cannot be read from the tree prints as a warning in static mode, naming the
 # command that settles it, rather than as a pass.
 
-SC_BAND_NAMES = ("work-in-progress", "workinprogress", "wip", "planned-page", "plannedpage",
-                 "coming-soon", "not-built")
 
 # Phrases that narrate our own status. Narrow on purpose: a wide list fails legitimate copy
 # ("we do not sell to banks"), and a check that cries wolf is a check that gets routed around,
@@ -7287,12 +7287,11 @@ def _sc_page_file(site: Path, route: str) -> Path | None:
 
 
 def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
-    """(routes, manifest path, warnings). Status is `live` or `wip`, whatever the manifest calls it.
+    """(routes, manifest path, warnings). Every route is published.
 
     Reads the TS route manifest when the site has one, and falls back to the app directory so the
-    check still works on a site with no manifest. A route reading live that is not is the
-    one mistake this file cannot afford, so an unreadable status falls back to the legacy `built`
-    flag and then to `wip`, never to live.
+    check still works on a site with no manifest. A `status` or `built` field left over from the
+    retired work-in-progress gate is not read, and gets one note so the clone can drop it.
     """
     warnings: list[str] = []
     preferred = site / "src" / "lib" / "routes.ts"
@@ -7313,50 +7312,21 @@ def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
             path = _sc_field(block, "path")
             if not path.startswith("/"):
                 continue
-            raw = _sc_field(block, "status").lower()
-            if raw in ("live", "wip"):
-                status = raw
-            else:
-                status = "live" if _sc_field(block, "built").lower() == "true" else "wip"
+            if _sc_field(block, "status") or _sc_field(block, "built"):
                 legacy += 1
-            routes.append({"path": _sc_norm(path), "label": _sc_field(block, "label"),
-                           "status": status})
+            routes.append({"path": _sc_norm(path), "label": _sc_field(block, "label")})
         if legacy:
             warnings.append(
-                f"{legacy} route(s) still carry the `built` flag rather than status "
-                f"\"live\"|\"wip\" — migrate them, so the manifest states the publish decision "
-                f"in one word")
+                f"{legacy} route(s) still carry a `status` or `built` field. It is no longer "
+                f"read: every route in the manifest is published, and an unfinished page stays "
+                f"on a branch or a preview deployment. Drop the field")
     if not routes:
         app = _sc_app_root(site)
         if app is not None:
             for page in sorted(app.rglob("page.tsx")):
-                routes.append({"path": _sc_app_route(site, page), "label": "", "status": "live"})
+                routes.append({"path": _sc_app_route(site, page), "label": ""})
             routes = [r for r in routes if r["path"]]
-        if routes:
-            warnings.append(
-                "no route manifest found; every app route reads as live, so the "
-                "work-in-progress rules are inert on this site")
     return routes, manifest, warnings
-
-
-def _sc_band_files(site: Path) -> list[Path]:
-    """The component a site uses to mark a page that is not finished.
-
-    Found by name rather than by import so the rule survives a rename: this is the one file whose
-    absence from a live page is the point, and a check that knows one filename stops working the
-    day the file is renamed.
-    """
-    out: list[Path] = []
-    for root in (site / "src", site / "app", site / "components"):
-        if not root.is_dir():
-            continue
-        for p in sorted(root.rglob("*.tsx")):
-            if any(part in SA_SKIP_DIRS for part in p.relative_to(site).parts):
-                continue
-            stem = p.stem.lower().replace("_", "-")
-            if any(name in stem for name in SC_BAND_NAMES):
-                out.append(p)
-    return out
 
 
 def _sc_collect_links(site: Path) -> list[tuple[str, str, int]]:
@@ -7479,10 +7449,6 @@ def _sc_scan_phrases(text: str, rel: str, out: list[SCFinding]) -> None:
 def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
     out: list[SCFinding] = []
     routes, manifest, manifest_warnings = _sc_read_routes(site)
-    live = [r for r in routes if r["status"] == "live"]
-    wip = [r for r in routes if r["status"] == "wip"]
-    band = _sc_band_files(site)
-    band_rels = {_sa_rel(site, p) for p in band}
 
     for w in manifest_warnings:
         out.append(SCFinding("WARN", "route-manifest", _sa_rel(site, manifest) if manifest else "",
@@ -7491,14 +7457,7 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
     by_path = {r["path"]: r for r in routes}
     for rel, path, line in _sc_collect_links(site):
         target = by_path.get(_sc_norm(path))
-        if target is not None and target["status"] == "wip":
-            out.append(SCFinding(
-                "FAIL", "nav-target-wip", rel, line,
-                f"{path} is linked from the navigation and is not live. Either the manifest decides "
-                f"the nav (so a route's status decides whether a buyer can reach it) or the build "
-                f"is stage-gated; only --serve settles which, and a link into a 404 is the defect "
-                f"either way"))
-        elif target is None and _sc_page_file(site, path) is None:
+        if target is None and _sc_page_file(site, path) is None:
             out.append(SCFinding("WARN", "nav-target-unknown", rel, line,
                                  f"{path} is linked but no route or page implements it"))
 
@@ -7511,11 +7470,7 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
         rel = _sa_rel(site, sitemap_file)
         for path in sitemap_paths:
             target = by_path.get(_sc_norm(path))
-            if target is not None and target["status"] == "wip":
-                out.append(SCFinding("FAIL", "sitemap-wip", rel, 0,
-                                     f"{path} is work in progress and is listed in the sitemap, "
-                                     f"which asks a crawler into a page that has not shipped"))
-            elif target is None and _sc_page_file(site, path) is None:
+            if target is None and _sc_page_file(site, path) is None:
                 out.append(SCFinding("WARN", "sitemap-unknown", rel, 0,
                                      f"{path} is listed in the sitemap and no page implements it"))
 
@@ -7533,80 +7488,46 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
                                  f"ship. An engine reads that as the company describing its own "
                                  f"roadmap; list the pages that are live and nothing else"))
         for m in SC_LLMS_PATH_RE.finditer(text):
-            path = _sc_norm(urlparse(m.group(0)).path)
+            path = _sc_norm(urlparse(m.group(0).rstrip(".,;:")).path)
             if not path.startswith("/"):
                 continue
             target = by_path.get(path)
-            if target is not None and target["status"] == "wip":
-                out.append(SCFinding("FAIL", "llms-wip", rel, _sa_line_of(text, m.start()),
-                                     f"{path} is work in progress and is named in {p.name}"))
-            elif target is None and _sc_page_file(site, path) is None:
+            if target is None and _sc_page_file(site, path) is None:
                 out.append(SCFinding("WARN", "llms-unknown", rel, _sa_line_of(text, m.start()),
                                      f"{path} is named in {p.name} and no page implements it"))
 
-    stats = {"routes": len(routes), "live": len(live), "wip": len(wip),
-             "manifest": _sa_rel(site, manifest) if manifest else "none",
-             "band": ", ".join(sorted(band_rels)) or "none found",
-             }
-    _sc_scan_pages(site, routes, band, band_rels, out, stats)
+    stats = {"routes": len(routes),
+             "manifest": _sa_rel(site, manifest) if manifest else "none"}
+    _sc_scan_pages(site, routes, out)
     return out, stats
 
 
 
-def _sc_scan_pages(site: Path, routes: list[dict], band: list[Path], band_rels: set[str],
-                   out: list[SCFinding], stats: dict) -> None:
-    """Per-route source scan: the band boundary and the status sentences.
+def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None:
+    """Per-route source scan: a manifest route with no page, and the status sentences.
 
     Driven by the app directory rather than by the manifest, so a page the manifest never names
-    (the legal pages are the usual ones) is still held to the phrase rule. A page with no manifest
-    row reads as live, which is the stricter direction: it is reachable, so it is published.
-
-    A live route is held to the full rule. A work-in-progress route carries a band and is exempt
-    from the phrase scan, because its copy is a placeholder the build is about to replace and
-    failing it would punish the state the manifest already declares.
+    (the legal pages are the usual ones) is still held to the phrase rule. Every page is
+    reachable, so every page is published and every page is held to it.
     """
-    by_path = {r["path"]: r for r in routes}
     for route in routes:
-        if _sc_page_file(site, route["path"]) is not None:
-            continue
-        if route["status"] == "live":
-            out.append(SCFinding("FAIL", "live-page-absent", "", 0,
-                                 f"{route['path']} is live and no page.tsx implements it"))
-        else:
-            out.append(SCFinding("WARN", "wip-page-absent", "", 0,
-                                 f"{route['path']} is work in progress with no page file, so "
-                                 f"nothing but a 404 answers it"))
+        if _sc_page_file(site, route["path"]) is None:
+            out.append(SCFinding("FAIL", "page-absent", "", 0,
+                                 f"{route['path']} is in the route manifest and no page.tsx "
+                                 f"implements it"))
     app = _sc_app_root(site)
     for page in sorted(app.rglob("page.tsx")) if app else []:
-        route = by_path.get(_sc_app_route(site, page))
-        status = route["status"] if route else "live"
-        rel = _sa_rel(site, page)
-        tree = _sc_module_tree(site, page)
-        uses_band = any(_sa_rel(site, p) in band_rels for p in tree)
-        if status == "wip":
-            if band and not uses_band:
-                out.append(SCFinding("WARN", "band-absent", rel, 0,
-                                     "a work-in-progress page shows no band, so a reader who "
-                                     "reaches it in a preview has only the URL to go on"))
-            continue
-        if uses_band:
-            out.append(SCFinding("FAIL", "band-on-live", rel, 0,
-                                 "a live page renders the work-in-progress band"))
-        for p in [x for x in tree if _sa_rel(site, x) not in band_rels]:
+        for p in _sc_module_tree(site, page):
             _sc_scan_phrases(_sc_strip_comments(_sa_read(p)), _sa_rel(site, p), out)
 
 
 
 def _sc_run_serve(base: str, routes: list[dict], out: list[SCFinding]) -> dict:
-    """What only a running build answers.
-
-    The wip boundary is the load-bearing rule here: a work-in-progress route answering 200 in the
-    build under test means an unfinished page is reachable, which is the failure this whole
-    mechanism exists to prevent. Everything else here is the GEO baseline read from real HTML
-    rather than from intent.
+    """What only a running build answers: every route answers 200, no internal link 404s, and
+    the GEO baseline read from real HTML rather than from intent.
     """
     base = base.rstrip("/")
-    stats = {"served": 0, "wip_checked": 0, "live_ok": 0, "links_probed": 0}
+    stats = {"served": 0, "ok": 0, "links_probed": 0}
     probed: dict[str, int] = {}
     with httpx.Client(timeout=20, follow_redirects=True,
                       headers={"user-agent": "gtm.py seo-check"}) as c:
@@ -7618,20 +7539,11 @@ def _sc_run_serve(base: str, routes: list[dict], out: list[SCFinding]) -> dict:
                 out.append(SCFinding("FAIL", "serve-unreachable", "", 0, f"{url}: {e}"))
                 continue
             stats["served"] += 1
-            if route["status"] == "wip":
-                stats["wip_checked"] += 1
-                if r.status_code != 404:
-                    out.append(SCFinding(
-                        "FAIL", "wip-reachable", "", 0,
-                        f"{route['path']} is work in progress and answered {r.status_code}. It "
-                        f"must 404 in a production build and render only where the site stage is "
-                        f"not production"))
-                continue
             if r.status_code != 200:
-                out.append(SCFinding("FAIL", "live-not-200", "", 0,
-                                     f"{route['path']} is live and answered {r.status_code}"))
+                out.append(SCFinding("FAIL", "route-not-200", "", 0,
+                                     f"{route['path']} answered {r.status_code}"))
                 continue
-            stats["live_ok"] += 1
+            stats["ok"] += 1
             _sc_scan_served(route, url, r.text, out)
             for href in _sc_internal_hrefs(r.text):
                 if href not in probed:
@@ -7717,13 +7629,9 @@ def _sc_serve_index(site: Path, base: str, routes: list[dict], out: list[SCFindi
         listed = {_sc_norm(urlparse(u).path) for u in
                   re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)}
         for route in routes:
-            if route["status"] == "wip" and route["path"] in listed:
-                out.append(SCFinding("FAIL", "sitemap-wip", "/sitemap.xml", 0,
-                                     f"{route['path']} is work in progress and is served in "
-                                     f"the sitemap"))
-            if not stealth and route["status"] == "live" and route["path"] not in listed:
+            if not stealth and route["path"] not in listed:
                 out.append(SCFinding("FAIL", "sitemap-missing-route", "/sitemap.xml", 0,
-                                     f"{route['path']} is live and absent from the served "
+                                     f"{route['path']} is a route and absent from the served "
                                      f"sitemap"))
         for extra in sorted(listed - manifest_paths):
             if extra.startswith("/_next") or extra in ("/robots.txt", "/sitemap.xml"):
@@ -7760,16 +7668,13 @@ def cmd_seo_check(args, paths: Paths) -> None:
         sys.exit(1 if fails else 0)
 
     print(f"# SEO check — {site.name}\n")
-    print(f"Routes: {stats['live']} live, {stats['wip']} work in progress  ·  "
-          f"manifest: {stats['manifest']}")
-    print(f"Band: {stats['band']}")
+    print(f"Routes: {stats['routes']}  ·  manifest: {stats['manifest']}")
     if served:
-        print(f"Served: {served['served']} routes fetched  ·  {served['live_ok']} live answered "
-              f"200  ·  {served['wip_checked']} work-in-progress routes probed for 404  ·  "
+        print(f"Served: {served['served']} routes fetched  ·  {served['ok']} answered 200  ·  "
               f"{served['links_probed']} internal links probed")
     else:
-        print("Rendered rules not checked (no --serve): the status code per route, the live/wip "
-              "boundary, H1 counts, the answer nugget, the served sitemap, and the phrase scan "
+        print("Rendered rules not checked (no --serve): the status code per route, internal "
+              "links that 404, H1 counts, the answer nugget, the served sitemap, and the phrase scan "
               "over real HTML.\n  Add --serve http://localhost:3000 against a running build.")
 
     by_rule: dict[str, list[SCFinding]] = {}
@@ -7786,8 +7691,8 @@ def cmd_seo_check(args, paths: Paths) -> None:
 
     print(f"\n{len(fails)} failures, {len(warns)} warnings.")
     if not fails:
-        print("The publish contract holds: every live route carries its index entries, nothing "
-              "unfinished is reachable, and no rendered sentence reports on us.")
+        print("The publish contract holds: every route carries its index entries, no link leads "
+              "to a missing page, and no rendered sentence reports on us.")
     sys.exit(1 if fails else 0)
 
 # ---------------------------------------------------------------- site-read (the site as an input)
@@ -7797,7 +7702,7 @@ def cmd_seo_check(args, paths: Paths) -> None:
 # describing the site, and the expensive half of that reading happens here, at zero model-token
 # cost, exactly as harvest does it for a competitor's pages.
 #
-# What comes out is the text a visitor meets, per live route, in the order the page states it: the
+# What comes out is the text a visitor meets, per route, in the order the page states it: the
 # metadata, the headline, each section heading, the copy under it, and the asks. About 3KB for the
 # site as it stands, which is the whole input a strategy, geo-audit, content-radar or cmo session
 # needs in order to say how strong or weak the site is against what we intend to say.
@@ -7997,11 +7902,9 @@ def _sr_read_site(site: Path, root: Path) -> dict:
     routes, manifest, warnings = _sc_read_routes(site)
     pages = []
     for route in routes:
-        if route["status"] != "live":
-            continue
         page = _sr_page_file(site, route["path"])
         if page is None:
-            warnings.append(f"{route['path']} reads live and has no page file")
+            warnings.append(f"{route['path']} is a route and has no page file")
             continue
         blocks = [_sr_component(page, site, is_page=True)]
         blocks += [_sr_component(p, site, is_page=False)
@@ -8021,7 +7924,7 @@ def _sr_read_site(site: Path, root: Path) -> dict:
 
 def _sr_digest(data: dict) -> str:
     out = [f"# What the site says in public — {data['site']}", "",
-           f"{data['routes_live']} live route(s) of {data['routes_total']}, "
+           f"{data['routes_live']} route(s) read of {data['routes_total']}, "
            f"read {data['read_at']} from {data['manifest']}.", ""]
     for page in data["pages"]:
         out.append(f"## {page['path']}  ·  {page['label']}".rstrip(" ·"))
@@ -11645,13 +11548,13 @@ def main() -> None:
     p.set_defaults(fn=cmd_design_check)
 
     p = sub.add_parser("seo-check",
-                       help="enforce the publish contract: live pages indexed, work in progress "
-                            "hidden; exits 1")
+                       help="enforce the publish contract: every page indexed, no link into a "
+                            "missing page; exits 1")
     p.add_argument("--site", default=None,
                    help="site directory relative to the repo root (default: website)")
     p.add_argument("--serve", default=None, metavar="URL",
-                   help="base URL of a running build; adds the rendered rules (404 for a "
-                        "work-in-progress route, H1 count, answer nugget, and the "
+                   help="base URL of a running build; adds the rendered rules (200 per "
+                        "route, internal links that 404, H1 count, answer nugget, and the "
                         "status-sentence scan over real HTML). Without it those rules report as "
                         "unchecked rather than as passing")
     p.add_argument("--json", action="store_true", help="machine-readable findings")

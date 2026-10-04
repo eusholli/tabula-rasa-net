@@ -297,8 +297,8 @@ the category decision means competing on price inside someone else's frame.
    is a recommendation still standing, and it stays here as one.
 
    **Never ask the site to hedge.** An argument whose artifact is not ready yet is still an argument
-   this company holds, so it either holds the floor at a page that makes it or it waits as a `wip`
-   route no reader reaches. `.clinerules/02-website.md` holds that doctrine: a claim published before
+   this company holds, so it either holds the floor at a page that makes it or it waits on a
+   branch until it can. `.clinerules/02-website.md` holds that doctrine: a claim published before
    its artifact exists is published at full strength, and gets stronger when the artifact lands.
 10. **Section 9, Validation & Measurement.** One line per test: what it tests, the owner, and the
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and

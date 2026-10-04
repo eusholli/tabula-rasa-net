@@ -76,8 +76,8 @@ uv run $G seo-check --site website        # the publish contract: what a reader 
 ```
 
 `design-check` reads this site's own `globals.css`, so every failure is the site disagreeing with a
-decision this company already took. `seo-check` holds `wip` routes out of production, the nav, the
-sitemap and `llms.txt`. Fix what they fail before showing the user anything.
+decision this company already took. `seo-check` fails a nav link, sitemap entry or `llms.txt` line that leads
+to a page that does not exist, and a rendered sentence that reports on our own status. Fix what they fail before showing the user anything.
 
 **4. Regenerate the machine-readable surface.**
 
@@ -92,13 +92,13 @@ rewritten from the tree. Run this after any copy, heading, route or CTA change.
 **5. Report.** In plain language: what changed, what it now says, and any concern in one line each.
 Then hand off to `website-review` for the walkthrough and the commit. Never auto-commit.
 
-## Set each route's status
+## Unfinished pages stay on a branch
 
-`src/lib/routes.ts` carries `status: "live" | "wip"` and a one-sentence `purpose` per route. A page
-that carries its real argument, its sections and its metadata is `live`; anything else stays `wip`,
-which returns `notFound()` in production and keeps the route out of the nav, the sitemap and
-`llms.txt`. `purpose` on a `wip` route is the whole plan for that page: it is what the
-work-in-progress band shows, and it replaces any separate page-plan document.
+`src/lib/routes.ts` carries a path, a label and a one-sentence `purpose` per route, and every route
+in it is published. A page still being written lives on a branch, and the team reviews it on that
+branch's preview deployment. It merges when it carries its real argument, its sections and its
+metadata. Never gate a page on an environment variable or a status field: what is in the source
+ships (`.clinerules/02-website.md` rule 5).
 
 ## Seeing it live
 
@@ -120,8 +120,7 @@ With the server up, the `--serve` pass is worth the minute it costs:
 uv run $G seo-check --site website --serve http://localhost:3000
 ```
 
-It adds what only a rendered page shows: a `wip` route answering anything but 404, a nav link into a
-404, the `<h1>` count, and the GEO answer-nugget check. The rest of the pre-handoff checklist,
+It adds what only a rendered page shows: a route answering anything but 200, a link into a 404, the `<h1>` count, and the GEO answer-nugget check. The rest of the pre-handoff checklist,
 including the browser lane probe and the visual pass, is
 [references/verification.md](references/verification.md).
 
@@ -132,7 +131,7 @@ abstract. "Any feedback?" gets "looks good".
 
 - Run `uv run $G site-read --site website` and read what the site actually says back to them. It is
   about 3KB, and it is the same thing a language model sees.
-- Walk the `live` routes and ask, per page, what it is failing to do.
+- Walk the routes and ask, per page, what it is failing to do.
 - Name what you would change first if it were your site, and why. A proposal gets a real answer; an
   open question gets a shrug.
 - Where the user asks for something the brand contract rules out (a sixth hue, a claim that invents
@@ -169,9 +168,9 @@ Rare, and the only path that reads more than this file. Build it the way v0 buil
 ## Deployment prep only
 
 Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting that no database is needed, and the
-two-stage deploy: a preview deployment is where the team looks while pages are being written, and
-production receives only what `routes.ts` calls `live`. Document the env var that renders
-work-in-progress routes, and that its absence means production. When `strategy.md` calls for a
+branch-per-environment deploy: each branch gets a preview deployment where the team looks while
+pages are being written, and production deploys the main branch. Nothing in the source changes
+between the two. When `strategy.md` calls for a
 stealth launch, also write the four indexing-control files for the blocked state per
 `references/geo-seo-and-analytics.md`'s stealth-launch bullet, and document the launch-day
 file-by-file revert in `DEPLOYMENT.md` — a code change, not an env var.

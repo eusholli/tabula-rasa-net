@@ -24,8 +24,7 @@ Run the dev server, then:
 uv run .cline/shared/scripts/gtm.py seo-check --site website --serve http://localhost:3000
 ```
 
-`--serve` adds what only real HTML shows: a `wip` route answering anything but 404, a nav link into
-a 404, the `<h1>` count per page, and the status-phrase scan over rendered copy, meta descriptions,
+`--serve` adds what only real HTML shows: a route answering anything but 200, a link into a 404, the `<h1>` count per page, and the status-phrase scan over rendered copy, meta descriptions,
 JSON-LD and `llms.txt`. Leave it at zero failures.
 
 Two things it cannot catch, so read them by eye: a sentence reporting on our own evidence, testing or
@@ -38,8 +37,8 @@ for; the second is the floor.
 `curl` the touched pages and confirm each carries the entity-level JSON-LD its page type requires
 (a service page a `Service` block, a definitional page a `FAQPage`, every indexable page a
 `BreadcrumbList`), not merely some `ld+json`. Then `curl localhost:3000/llms.txt`,
-`/llms-full.txt`, `/sitemap.xml`, `/robots.txt` and confirm each returns 200 and names only `live`
-routes. The generation rules are `references/geo-seo-and-analytics.md`.
+`/llms-full.txt`, `/sitemap.xml`, `/robots.txt` and confirm each returns 200 and names only
+routes that have a page. The generation rules are `references/geo-seo-and-analytics.md`.
 
 Check the answer nuggets by eye: every buyer question a page answers is answered in the first 40 to
 60 words under its heading, in a form a model can lift whole. A heading reads as a parseable topic or

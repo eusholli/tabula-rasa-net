@@ -29,7 +29,7 @@ in.
   prefer geo-audit's engine-tested `query_text` phrasing for FAQ questions where it exists.
 - `public/llms.txt` (the table of contents) and `public/llms-full.txt` (the pages in full) are
   **generated, never hand-edited**: `uv run .cline/shared/scripts/gtm.py site-read --site website
-  --write-llms` reads the `live` routes out of `src/lib/routes.ts`, extracts each page's headings,
+  --write-llms` reads the routes out of `src/lib/routes.ts`, extracts each page's headings,
   copy and calls to action from the components themselves, and rewrites both files. Each keeps its
   hand-written opening block, down to the first `## ` heading. Run it after any copy, heading, route
   or CTA change; `seo-check` polices both files against the routes, so a stale one fails the gate.
@@ -51,7 +51,7 @@ in.
   page already describes, in the same diff as the real `--write-llms` regen — document the
   launch-day procedure in `DEPLOYMENT.md`. `gtm.py seo-check` detects a disallow-all
   `robots.txt` by content and stands down the sitemap-content and llms.txt-content checks
-  accordingly (a work-in-progress route reaching the sitemap still fails regardless of stealth).
+  accordingly.
 - `[[...slug]]/page.tsx` `generateMetadata()` reads `pages.<slug>.seo`, falls back to `title` + an
   auto-derived description if SEO fields are empty.
 - **Full social/canonical metadata on every page.** Beyond title/description:
@@ -66,8 +66,8 @@ in.
   about the company being pre-product, pre-revenue or early. An engine reading a roadmap learns that
   this company's pages are not worth fetching, and the file exists to be fetched. The shape that works
   is a one-line answer naming the category and the mechanism, then a link per live page with the
-  claim that page argues. `gtm.py seo-check` fails a `Planned` heading in the file and any `wip`
-  route it names, and a file shorter than a title with nothing under it warns, because a table of
+  claim that page argues. `gtm.py seo-check` fails a `Planned` heading in the file, warns on a
+  path it names that no page implements, and a file shorter than a title with nothing under it warns, because a table of
   contents that lists nothing gives an answer engine nothing to cite.
 
 ## Analytics & measurement

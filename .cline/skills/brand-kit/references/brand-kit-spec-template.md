@@ -30,8 +30,8 @@ version: 0.1
 last_reviewed: <YYYY-MM-DD>
 status: <draft | specified>
 source_mode: <init | import-git | import-url>
-strategy_ref: strategy.md <YYYY-MM-DD>
-spec_ref: company_specification.md <YYYY-MM-DD>
+strategy_ref: strategy.md <YYYY-MM-DD> (v<strategy version>)
+spec_ref: company_specification.md <YYYY-MM-DD> (v<spec version>)
 ---
 
 # <Company> brand contract

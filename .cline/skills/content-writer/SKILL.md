@@ -267,7 +267,7 @@ version: 1
 persona: <ICP segment>
 pillar: <message-house pillar it serves>
 target_query: <buyer query from §4 or from strategy.md's Website Direction>
-derived_from: company_specification.md @ <spec last_reviewed>
+derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
 internal_record: <slug>.proof.md
 ---
 

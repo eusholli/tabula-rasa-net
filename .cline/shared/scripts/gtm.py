@@ -164,7 +164,7 @@ founded: 2020
 category: What market you are in, in plain words
 retrieved: {today}
 last_reviewed: {today}
-spec_version: 1
+version: 1
 ---
 
 # ACME: Strategic Company Specification
@@ -2532,7 +2532,9 @@ def load_lexicon(paths: Paths) -> dict:
 # useful half of a staleness warning is which session has to run to clear it.
 #
 # No document pins the site. The site is the statement of record and answers to nothing, so
-# what these fields track is one chain of documents behind it, not a loop.
+# what these fields track is one chain of documents behind it, not a loop. The spec pins
+# nothing either, and must not: evidence feeds decisions, never the reverse, and a pin
+# pointing back up the chain is how a two-document loop starts.
 REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
 
 DOC_OWNERS = {
@@ -2554,6 +2556,12 @@ def parse_ref_field(value) -> "tuple[str, date | None, str | None]":
     name = re.match(r"([A-Za-z0-9._/-]+\.md)", text)
     ver = re.search(r"\bv(\d+(?:\.\d+)*)\b", text)
     return (name.group(1) if name else "", parse_iso_date(text), ver.group(1) if ver else None)
+
+
+def doc_version(fm: dict) -> str:
+    """A document's version from its frontmatter. The spec once called it `spec_version`;
+    `migrate` renames it, and the alias keeps an unmigrated spec readable meanwhile."""
+    return str(fm.get("version", fm.get("spec_version", "")) or "").strip()
 
 
 def resolve_ref_target(name: str, target: Path, paths: Paths) -> "Path | None":
@@ -3201,7 +3209,14 @@ def cmd_verify(args, paths: Paths) -> None:
         where = (f"{target.name} in a {owner} session" if owner
                  else f"{target.name} in the session that owns it")
         cur_date = parse_iso_date(str(ref_fm.get("last_reviewed", "")))
-        cur_ver = str(ref_fm.get("version", "")).strip()
+        cur_ver = doc_version(ref_fm)
+        # A pin that names a version is checked on the version alone. The version moves
+        # only when content a downstream document relies on changes, so a trim or a new
+        # ledger row upstream moves `last_reviewed` and stales nothing. Comparing dates
+        # too is what made every spec edit stale strategy.md and send it round again.
+        # A date-only pin keeps the date check, so an older clone's pins still work.
+        if pinned_ver:
+            pinned_date = None
         if pinned_date and cur_date and pinned_date != cur_date:
             moved = "the decision moved" if cur_date > pinned_date else "the pin is ahead of the file"
             warnings.append(
@@ -3357,6 +3372,52 @@ def report_blank_short(blank: list[dict]) -> None:
         print(f"  {r['id']}: {r['title'][:80]}")
     if len(blank) > 40:
         print(f"  ... and {len(blank) - 40} more")
+
+
+def repin_by_version(paths: Paths, dry: bool) -> list[str]:
+    """Add the pinned file's version to every date-only pin that is current, so verify
+    checks it by version from now on. A pin already stale by date is left alone and
+    reported: stamping today's version onto it would declare it current when the
+    document still owes the reconcile."""
+    docs = sorted(paths.root.glob("*.md"))
+    if paths.out.is_dir():
+        docs += sorted(q for q in paths.out.rglob("*.md") if ".cache" not in q.parts)
+    out: list[str] = []
+    for doc in docs:
+        text = doc.read_text(encoding="utf-8")
+        fm_m = re.match(r"^---\n(.*?)\n---", text, re.S)
+        if not fm_m:
+            continue
+        head = fm_m.group(1)
+        new_head = head
+        for field in REF_FIELDS:
+            m = re.search(rf"^{field}:[ \t]*(.+?)[ \t]*$", new_head, re.M)
+            if not m:
+                continue
+            name, pinned_date, pinned_ver = parse_ref_field(m.group(1))
+            if pinned_ver or not name or not pinned_date:
+                continue
+            ref_path = resolve_ref_target(name, doc, paths)
+            if ref_path is None:
+                continue
+            ref_fm = read_doc_frontmatter(ref_path)
+            ver = doc_version(ref_fm)
+            if not ver:
+                continue
+            rel = doc.relative_to(paths.root)
+            cur_date = parse_iso_date(str(ref_fm.get("last_reviewed", "")))
+            if cur_date != pinned_date:
+                out.append(
+                    f"report only, {rel}: {field} pins {name} at {pinned_date.isoformat()}, stale by "
+                    f"date; reconcile it in its owning session, then pin `(v{ver.lstrip('v')})`"
+                )
+                continue
+            pin = f"{m.group(1)} (v{ver.lstrip('v')})"
+            new_head = new_head[:m.start(1)] + pin + new_head[m.end(1):]
+            out.append(f"{rel}: {field} -> {pin}")
+        if new_head != head and not dry:
+            doc.write_text(text[:fm_m.start(1)] + new_head + text[fm_m.end(1):], encoding="utf-8")
+    return out
 
 
 def cmd_migrate(args, paths: Paths) -> None:
@@ -3534,6 +3595,17 @@ def cmd_migrate(args, paths: Paths) -> None:
             new_body = with_short
     report_blank_short(short_blank)
 
+    # 1f. Pins by version (2026-10-04). verify used to compare a pin's date with the pinned
+    #     file's `last_reviewed`, so any upstream edit staled every document below it, and
+    #     the spec, which called its version `spec_version`, could not be pinned any other
+    #     way. Content-detected and idempotent, so it sits in the always-run block too.
+    fm_changed = False
+    if "spec_version" in new_fm and "version" not in new_fm:
+        new_fm = {("version" if k == "spec_version" else k): v for k, v in new_fm.items()}
+        fm_changed = True
+        actions.append(f"rename `spec_version` to `version` in {paths.spec_md.name}'s frontmatter")
+    actions.extend(repin_by_version(paths, dry=dry))
+
     if already_current:
         # Only windowing and the Short column could have produced actions above; the one-time steps
         # (2-5) are all applied on a policy-current spec.
@@ -3546,7 +3618,7 @@ def cmd_migrate(args, paths: Paths) -> None:
         if dry:
             print("\ndry-run: no files written. Re-run with --apply to write these changes.")
             return
-        if new_body != body:
+        if new_body != body or fm_changed:
             paths.spec_md.write_text(f"---\n{yaml.safe_dump(new_fm, sort_keys=False, allow_unicode=True).rstrip()}\n---\n{new_body}", encoding="utf-8")
             print(f"\nwrote {paths.spec_md}")
         return

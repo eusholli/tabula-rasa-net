@@ -46,8 +46,10 @@ not a rule about prose.
    site. Proof status cites the spec's `[A#]` or `[S#]` row instead of restating the evidence, so the
    spec stays the single record of whether a claim is true and this document stays the single list
    of what we claim.
-4. **This document governs execution.** Where it and the spec's §6 or §8 diverge, the strategy wins
-   for execution, and the spec edit is proposed to the user in the handoff rather than made here.
+4. **This document governs, and nothing it decides is copied upstream.** The spec holds evidence
+   and no decisions, so a decision changed here owes the spec nothing. What this session can owe
+   the spec is evidence: a fact a decision needs and the spec lacks, named in the handoff for a
+   `company-spec` session. `.cline/shared/references/data-flow.md` says why the arrow runs one way.
 
 **Never regenerate a section the user has not asked to re-open.** Every line exists because it was
 debated, either in this session or in the one that committed it.
@@ -380,7 +382,7 @@ company: <name>
 slug: <slug>
 status: draft        # draft | committed
 version: 1
-derived_from: company_specification.md @ <spec last_reviewed>
+derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
 last_reviewed: <date>
 ---
 
@@ -412,16 +414,14 @@ last_reviewed: <date>
 
 ## Phase H: settle and hand off
 
-1. **Divergence check.** Diff the decisions this session touched against the spec's §6 and §8.
-   Where they moved, propose the spec edit to the user; the spec is the evidence of record and its
-   analysis should not contradict a committed decision, but it changes only with the user's assent,
-   in a `company-spec` session.
-
-   **A divergence the user does not settle here is a concern, not a gate**: one line in the report
-   naming the document that owes the edit and what the edit is, and the user decides whether to open
-   that session. Nothing is queued and nothing is blocked. Bump `derived_from` if the spec moved during the session: `verify` compares it against the spec's
-   `last_reviewed` and warns when the two disagree, and the same warning fires on the brand
-   documents' `strategy_ref` pins, which is how a brand document learns the strategy moved.
+1. **Version and pins.** Bump `version` if this session changed a decision; a reword or a
+   trim moves `last_reviewed` only. `verify` compares every `strategy_ref` and `derived_from`
+   pin on a downstream document against that version, so a bump is how the brand documents and
+   the operating plan learn the strategy moved, and a reword stales none of them. Re-pin
+   `derived_from` to the spec's current version if you read the spec's latest evidence this
+   session. Never edit the spec to match a decision: name any evidence gap in one line for a
+   `company-spec` session, and the user decides whether to open it. Nothing is queued and nothing
+   is blocked.
 2. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
    points were adopted, deferred or declined and why, which URLs went to the wiki or the spec's
    ledger, and the participant's name. Someone who spent twenty minutes arguing with the console

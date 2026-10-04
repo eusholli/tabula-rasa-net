@@ -53,10 +53,11 @@ uv run $G blocked                             # URLs no fetch could complete, gr
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G records --doc strategy              # the records tier for strategy, brand and cmo: caps, new, demote
 uv run $G recall pricing procurement          # lens-ranked search across every artifact, by precedence
+uv run $G claims-sweep                        # live lines still carrying a figure strategy.md retired
 uv run $G render-refs strategy.md             # write the reader copy; --refs S1 S2 names them in chat
 uv run $G site-read --site website            # what the site says in public, ~3KB (--json, --write-llms)
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
-uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a wip route is reachable
+uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a link or index entry leads nowhere
 uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
 uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
@@ -68,7 +69,7 @@ Five more subcommands belong to the wiki alone and are documented in `wiki/SKILL
 `wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), and `wiki-index`. Nine
 belong to `outbound` and are documented there and in `.cline/shared/references/gtm-os.md`:
 `icp-contract`, `signal-run`, `enrich`, `hiring`, `accounts`, `score`, `score-serve` (the one live endpoint),
-`pipeline-pull` and `pipeline-digest`. That is thirty-four in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`pipeline-pull` and `pipeline-digest`. That is thirty-five in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -80,8 +81,9 @@ this repo's own files rather than to the web. `spec --sections` takes `--file <d
 The two site gates are per-company, because each reads what this company already decided.
 `design-check` reads the token contract in `website/src/app/globals.css` and the four structural
 rules in `site-architecture.md`, and fails where the source reached past them. `seo-check` stands
-to what the site *publishes*: an unfinished page a reader or crawler can reach, a nav link into a
-404, a rendered sentence reporting on our own status. Both live in
+to what the site *publishes*: a nav link, sitemap entry or llms.txt line into a page that does not
+exist, a rendered sentence reporting on our own status. What is in the source ships; an unfinished
+page stays on a branch. Both live in
 `.cline/shared/references/`, beside the judgment no check can reach (`design-floor.md`).
 
 ## Architecture — the two invariants
@@ -297,7 +299,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the fifteen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-four subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; four skills also ship a script of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

@@ -443,19 +443,23 @@ export function contentRadarDetail(): ContentRadarDetail {
 
 // --- Website ---------------------------------------------------------------
 
+// The dated audits under research/<slug>/website/: cmo's site audit and the SEO and AI
+// audit. Each is written once and never kept in step, so the newest one is the latest
+// measurement of the site. Claims are tracked in strategy.md, not here.
 export interface WebsiteDetail {
-  proofLedger: { present: boolean; updatedAt: string | null; sizeKb: number | null };
+  reports: string[];
+}
+
+export function websiteReports(): string[] {
+  if (!fs.existsSync(paths.websiteReports)) return [];
+  return fs
+    .readdirSync(paths.websiteReports)
+    .filter((f) => /\d{4}-\d{2}-\d{2}/.test(f) && f.endsWith(".md") && !f.endsWith(".reader.md"))
+    .sort((a, b) => (a.match(/\d{4}-\d{2}-\d{2}/)![0] < b.match(/\d{4}-\d{2}-\d{2}/)![0] ? -1 : 1));
 }
 
 export function websiteDetail(): WebsiteDetail {
-  const present = fs.existsSync(paths.proofPoints);
-  return {
-    proofLedger: {
-      present,
-      updatedAt: present ? new Date(fs.statSync(paths.proofPoints).mtimeMs).toISOString() : null,
-      sizeKb: present ? Math.max(1, Math.round(fs.statSync(paths.proofPoints).size / 1024)) : null,
-    },
-  };
+  return { reports: websiteReports() };
 }
 
 // --- KPI detail ------------------------------------------------------------

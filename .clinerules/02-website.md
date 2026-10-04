@@ -41,12 +41,12 @@ partner), no measurement presented as run when it was not, and the legal pages l
 request that would break the floor gets the sentence it would claim, in one line, and a decline. This
 is the only place a session refuses, and there is nothing to negotiate.
 
-**5. A page that is not finished does not ship.** The route manifest carries `status: "live" | "wip"`
-per route, and the header, the footer, `sitemap.ts`, `robots.ts` and `llms.txt` read that word rather
-than keeping lists of their own. A `wip` route returns `notFound()` in a production build, so an
-unfinished page cannot be fetched by anyone, human or crawler, whatever link points at it;
-development and the preview deployment render it with one "Work in progress" band, which never
-reaches a production build.
+**5. What is in the source ships.** No flag, environment variable or route status in the code
+decides whether a reader sees a page. An unfinished page stays on a branch, and the team looks at it
+on a preview deployment of that branch; it reaches production when the branch merges and
+production deploys. Where something shows is chosen by which branch is deployed to which
+environment, never by the source. The header, the footer, `sitemap.ts`, `robots.ts` and `llms.txt`
+read the route manifest rather than keeping lists of their own.
 
 ## The documents, and what each one is for
 
@@ -56,7 +56,7 @@ reaches a production build.
 | `company_specification.md` | the evidence: ICP, competitors, objections, the Source Ledger |
 | `research/<slug>/brand-kit/brand-contract.md` | how it sounds and what it looks like: voice, lexicon, visual direction |
 | `website/src/app/globals.css` | the colour, type and spacing contract. Not a transcription of anything: the values live here |
-| `website/src/lib/routes.ts` | the routes, their status and one sentence of purpose each. The only list of routes on the site |
+| `website/src/lib/routes.ts` | the routes and one sentence of purpose each. The only list of routes on the site |
 | `.cline/shared/references/site-architecture.md` | how the tree is laid out, and which rules `design-check` enforces |
 
 Copy written *for* the site, meaning page metadata, `llms.txt`, structured data and alt text, is

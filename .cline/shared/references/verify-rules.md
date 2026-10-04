@@ -76,13 +76,26 @@ a document, not just that `verify` runs.
   is the chain of documents behind it, not a loop. A stale pin is the cheap mechanical signal that
   a downstream document was decided against a version of an upstream one that has since moved, and
   the session that owns the pinning document is the one that has to clear it. `verify`
-  resolves each one and compares the pinned date and version against what that file now says. A
+  resolves each one. A pin that names a version, `company_specification.md @ 2026-09-08 (v3)`,
+  is compared on the version alone; a date-only pin is compared on the date. The version is the
+  better signal because the owning session moves it only when content a downstream document
+  relies on changes, while `last_reviewed` moves on every edit: comparing dates made each trim of
+  the spec stale `strategy.md`, which then needed an edit of its own, and that is how a one-way
+  chain started to behave like a loop. `gtm.py migrate --apply` adds the version to every
+  date-only pin that is still current. The spec pins nothing, and must not. A
   warning rather than a failure, deliberately: a document left pinned to an older decision is a
   session's judgment call, and failing here would force every strategy session to touch four
   documents, which is the coupling the document split exists to prevent. It must simply never be
   invisible, and for a long time it was: in the instance that found this, both brand
   specifications sat pinned to a strategy two versions ahead of them, for two days, with every
   gate green
+- a **retired figure still in a live artifact**, as a warning, checked only when the target is
+  `strategy.md`. Every near-synonym in its Terms we own table that carries a number is a retired
+  figure, and `verify` sweeps the spec, `research/` and the site for it, skipping history
+  (decision records, interviews, dated runs, archives, the spec's ledgers) and any spec line that
+  cites an `[S#]`, where the spec records what a source published. `gtm.py claims-sweep` prints
+  the full list; `--strict` exits 1. A warning because each copy belongs to the session that owns
+  its file. A figure without a number in it is the lexicon's concern (check 4c), not this one's
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
   network is not the document's fault, and so does a 429: a host that throttles or refuses the

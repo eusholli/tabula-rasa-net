@@ -19,7 +19,7 @@ src/components/primitives/    template-owned, copied from
                               .cline/skills/website-builder/primitives/. A hand-edit here is
                               lost on the next copy: a primitive that looks wrong is a token
                               value, changed in globals.css
-src/components/site/          header, footer, button, wordmark, work-in-progress band
+src/components/site/          header, footer, button, wordmark
 src/lib/routes.ts             THE route manifest. Header, footer, sitemap.ts, robots.ts and
                               llms.txt all read it; none keeps a list of its own [route-list-duplicated]
 src/lib/metadata.ts           the per-route title and description helpers
@@ -36,11 +36,10 @@ section movable between pages.
 **A section imports primitives, not other sections.** Sections are siblings. A shape two sections
 share becomes a primitive or a `components/site/` component, never an import between them.
 
-**`lib/routes.ts` is the only list of routes.** Every route carries `status: "live" | "wip"` and a
-one-sentence `purpose`. `status` is the publish contract (`.clinerules/02-website.md` rule 5):
-`wip` returns `notFound()` in production, so nav, sitemap, robots and llms.txt read the manifest
-rather than keeping parallel lists that drift. `purpose` is the whole plan for a route that has not
-been built yet.
+**`lib/routes.ts` is the only list of routes.** Every route carries a path, a label and a
+one-sentence `purpose`, and nav, sitemap, robots and llms.txt read the manifest rather than keeping
+parallel lists that drift. A route in the manifest is published: there is no release status, and an
+unfinished page stays on a branch until it is ready (`.clinerules/02-website.md` rule 5).
 
 **A component over about 120 lines is a warning, not an error.** It usually means two sections in
 one file, or markup that wanted to be a primitive. Split it or say why it stays.

@@ -46,8 +46,10 @@ not a rule about prose.
    site. Proof status cites the spec's `[A#]` or `[S#]` row instead of restating the evidence, so the
    spec stays the single record of whether a claim is true and this document stays the single list
    of what we claim.
-4. **This document governs execution.** Where it and the spec's §6 or §8 diverge, the strategy wins
-   for execution, and the spec edit is proposed to the user in the handoff rather than made here.
+4. **This document governs, and nothing it decides is copied upstream.** The spec holds evidence
+   and no decisions, so a decision changed here owes the spec nothing. What this session can owe
+   the spec is evidence: a fact a decision needs and the spec lacks, named in the handoff for a
+   `company-spec` session. `.cline/shared/references/data-flow.md` says why the arrow runs one way.
 
 **Never regenerate a section the user has not asked to re-open.** Every line exists because it was
 debated, either in this session or in the one that committed it.
@@ -273,7 +275,10 @@ the category decision means competing on price inside someone else's frame.
 
    **Terms we own** is a table of term, meaning and the near-synonyms that stand in for it, because
    that third column is what `brand-kit.json`'s `voice.lexicon` reads and what `verify` warns on. It
-   carries no pointer to a section or a date inside itself. Terms we refuse are not decided here:
+   carries no pointer to a section or a date inside itself. **It is the master of every claim's
+   wording.** When a figure changes, the old one moves into the third column, bare as well as in
+   its phrases (`40%`, `40% faster`), and `gtm.py claims-sweep` then finds every live copy of it
+   in the spec, `research/` and the site. Terms we refuse are not decided here:
    `brand-contract.md` §2.3 owns the refused list, which keeps this document to what we are saying.
 8. **Section 7, The Stakes.** Why the economic buyer cares now: the money frame, what the product
    replaces, the value ladder run three "so what" steps deep until it touches a P&L line, the four
@@ -292,8 +297,8 @@ the category decision means competing on price inside someone else's frame.
    is a recommendation still standing, and it stays here as one.
 
    **Never ask the site to hedge.** An argument whose artifact is not ready yet is still an argument
-   this company holds, so it either holds the floor at a page that makes it or it waits as a `wip`
-   route no reader reaches. `.clinerules/02-website.md` holds that doctrine: a claim published before
+   this company holds, so it either holds the floor at a page that makes it or it waits on a
+   branch until it can. `.clinerules/02-website.md` holds that doctrine: a claim published before
    its artifact exists is published at full strength, and gets stronger when the artifact lands.
 10. **Section 9, Validation & Measurement.** One line per test: what it tests, the owner, and the
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and
@@ -380,7 +385,7 @@ company: <name>
 slug: <slug>
 status: draft        # draft | committed
 version: 1
-derived_from: company_specification.md @ <spec last_reviewed>
+derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
 last_reviewed: <date>
 ---
 
@@ -412,16 +417,19 @@ last_reviewed: <date>
 
 ## Phase H: settle and hand off
 
-1. **Divergence check.** Diff the decisions this session touched against the spec's §6 and §8.
-   Where they moved, propose the spec edit to the user; the spec is the evidence of record and its
-   analysis should not contradict a committed decision, but it changes only with the user's assent,
-   in a `company-spec` session.
+1. **Version and pins.** Bump `version` if this session changed a decision; a reword or a
+   trim moves `last_reviewed` only. `verify` compares every `strategy_ref` and `derived_from`
+   pin on a downstream document against that version, so a bump is how the brand documents and
+   the operating plan learn the strategy moved, and a reword stales none of them. Re-pin
+   `derived_from` to the spec's current version if you read the spec's latest evidence this
+   session. Never edit the spec to match a decision: name any evidence gap in one line for a
+   `company-spec` session, and the user decides whether to open it. Nothing is queued and nothing
+   is blocked.
 
-   **A divergence the user does not settle here is a concern, not a gate**: one line in the report
-   naming the document that owes the edit and what the edit is, and the user decides whether to open
-   that session. Nothing is queued and nothing is blocked. Bump `derived_from` if the spec moved during the session: `verify` compares it against the spec's
-   `last_reviewed` and warns when the two disagree, and the same warning fires on the brand
-   documents' `strategy_ref` pins, which is how a brand document learns the strategy moved.
+   **If this session retired a figure,** run `uv run .cline/shared/scripts/gtm.py claims-sweep`
+   (`verify` on `strategy.md` prints the first dozen hits too). Fix nothing outside `strategy.md`:
+   list the hits in the handoff grouped by the skill that owns each file, so the user sees every
+   stale copy at once instead of finding them one session at a time.
 2. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
    points were adopted, deferred or declined and why, which URLs went to the wiki or the spec's
    ledger, and the participant's name. Someone who spent twenty minutes arguing with the console

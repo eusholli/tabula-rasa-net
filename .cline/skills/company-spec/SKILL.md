@@ -26,10 +26,13 @@ messaging *decisions* are committed there, not here. **Claims are tracked in one
 `strategy.md`:** which claims the company makes, where, and how well each is proven. This document
 keeps no claim inventory, no proof-status table and no summary of the site. It keeps the evidence a
 claim cites, the Assumption Ledger and the Source Ledger, and a claim's proof status is the status
-of the row it cites. When a strategy session contradicts §6 or §8,
-note the divergence and let the strategy skill propose the edit with the user. That deferral has no
-queue behind it: a session that finds an edit a neighbouring document owes says so in one line in its
-report, naming the document and the edit, and the user decides whether to open that session.
+of the row it cites. **The spec never restates a strategy decision**, not even to summarise it:
+where §6 or §8 touches one, it carries a one-line pointer to the `strategy.md` section that holds
+it ("decided in `strategy.md` §6, Terms we own"). A restated decision is a second copy that has to
+be edited every time the strategy moves, and before 2026-10-04 that edit staled the strategy's own
+pin and sent it round again. Information runs from this document to the strategy and never back.
+A session that finds an edit a neighbouring document owes says so in one line in its report,
+naming the document and the edit, and the user decides whether to open that session.
 
 **How to cite the strategy, which changed shape on 2026-09-14.** `strategy.md` is nine numbered
 sections on the Play Bigger framework: The Disease, The False Cures, The Category, The Cure,
@@ -109,7 +112,7 @@ Then:
    competitor is genuinely better — without which a dossier reads as marketing.
    A challenger that earns a full dossier gets its own file, `research/<slug>/battlecards/<competitor>.md`,
    and §7 keeps the tiering, the comparison table and a one-paragraph summary linking to it. The
-   card's frontmatter carries `spec_ref: company_specification.md <last_reviewed>`, its `[S#]`
+   card's frontmatter carries `spec_ref: company_specification.md <last_reviewed> (v<version>)`, its `[S#]`
    citations resolve against the spec's Source Ledger, and it runs through `verify --file` in every
    session that edits it. The split is what keeps the spec inside its prose budget and keeps the
    dossiers out of every session that reads the spec whole.
@@ -129,10 +132,10 @@ Then:
    silently pick a scope.
 2a. **Two housekeeping checks, and both are cheap.** Read `strategy.md`'s `##`
    heading list, which costs a line per section rather than the document, and confirm that every
-   `strategy.md` reference in `company_specification.md` names a section on it, that no cell cites
-   a strategy Decision Log or a strategy Open Question, and that no strategy claim quoted here in
-   the present tense has left the section it is attributed to. A reference that fails any of the
-   three is a factual correction, not a debate.
+   `strategy.md` reference in `company_specification.md` names a section on it and that no cell
+   cites a strategy Decision Log or a strategy Open Question. A reference that fails either is a
+   factual correction, not a debate. A strategy decision restated here in full is the same
+   correction: cut it to a pointer.
 3. `uv run $G harvest --pages 10` then `uv run $G diff` — re-analyse only what changed. Nothing
    changed means nothing needs rewriting, and the refresh costs approximately zero tokens.
 4. Depending on the topic, optionally re-`discover`. For the community read, use the wiki when a
@@ -194,10 +197,13 @@ Then:
     writing: edit, name up to three remaining tells, revise once (rule 10 and the
     Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to
-   `research/<slug>/spec/review-history.md` (`Date | Investigated | Sections Touched | Notes`). Name in the report anything this session
-   changed that `strategy.md` or a brand document repeats, so the user can decide whether that
-   document's session is worth opening. Moving `last_reviewed` is itself a trigger, because `gtm.py verify` warns on every document whose
-   `derived_from` or `spec_ref` still pins the old date.
+   `research/<slug>/spec/review-history.md` (`Date | Investigated | Sections Touched | Notes`).
+   **Bump `version` only when evidence a downstream document cites changed**: what a ledger row
+   says, a figure, a competitor fact, an assumption's status. A trim, a reword, a pointer fix or a
+   new source row moves `last_reviewed` alone. `gtm.py verify` compares every `derived_from` and
+   `spec_ref` pin against `version`, so a bump is the trigger that tells `strategy.md` and the
+   battlecards to look again, and an edit that changed no cited evidence stales none of them.
+   When you bump it, name in the report what moved, so the user can decide which session to open.
 9. **Retire** (day-1000 retention policy, step 6): before running `verify`, resolve anything the
    retention gate would fail on rather than letting it surprise you at the gate. For each
    `research/<slug>/spec/assumption-ledger.md` row touched this session — or overdue regardless

@@ -98,11 +98,20 @@ section without opening the file, ask for it:
 
 ## The second coupling: precedence, and which way it runs
 
-`company_specification.md` holds the evidence. `strategy.md` decides from it, and it is the one
-place claims are tracked: what the company claims, where, and each claim's proof status, cited to
-the spec's Assumption or Source Ledger row rather than restated.
-`brand-contract.md` decides how that sounds and looks. Each one wins over the next, and each
-skill writes only the document it owns. That split is what stops a brand session from quietly
+`company_specification.md` holds the evidence and no decisions. `strategy.md` decides from it,
+wins on every decision, and is the one place claims are tracked: what the company claims, where,
+and each claim's proof status, cited to the spec's Assumption or Source Ledger row rather than
+restated. The wording of each claim lives once, in its §6 Terms we own table, with the forms it
+has retired beside it; `gtm.py claims-sweep` finds any live copy of a retired figure.
+`brand-contract.md` decides how that sounds and looks. Information runs one way, from
+evidence to decision to expression, and each skill writes only the document it owns.
+
+Nothing flows back up. A strategy decision is never copied into the spec, so changing one never
+owes the spec an edit; where the spec's analysis touches a decision, it carries a one-line pointer
+to the `strategy.md` section that holds it. What a strategy session can owe the spec is evidence:
+a fact the decision needs and the spec lacks, raised as a ledger row or a research item for a
+`company-spec` session. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
+each strategy change produced a spec edit that staled the strategy's own pin, every time. That split is what stops a brand session from quietly
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring
 document raises it rather than fixing it. `cmo`'s operating plan sits below `strategy.md` on the
 same terms: it executes the strategy, and a plan that needs a strategic change says so rather
@@ -119,7 +128,10 @@ go stale.
 
 What `verify` contributes is the warning tier: a stale `derived_from`, `spec_ref` or
 `strategy_ref` pin tells you a downstream document was written against a version of an upstream
-one that has since moved, which is the cheap mechanical signal that an edit is owed.
+one that has since moved, which is the cheap mechanical signal that an edit is owed. Pins name a
+version, and an upstream session bumps `version` only when something downstream documents rely
+on changed: a decision, a figure, what a ledger row says. A reword or a new source row moves
+`last_reviewed` alone and stales nothing.
 
 This order is also what `gtm.py recall` groups its results by, rather than by score, so a hit in a
 frozen archive can never come back above the live spec. That is the property no similarity ranking

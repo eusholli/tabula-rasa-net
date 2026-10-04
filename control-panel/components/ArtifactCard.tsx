@@ -3,7 +3,7 @@ import type { ArtifactStatus } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 
 // Presentational status card for one artifact area (GEO audit, brand kit,
-// content sweeps, website proof ledger, CMO briefings). Links to the
+// content sweeps, website audits, CMO briefings). Links to the
 // drill-down page for the area.
 export function ArtifactCard({ a }: { a: ArtifactStatus }) {
   const href = a.id === "cmo" ? "/cmo" : `/artifacts/${a.id}`;

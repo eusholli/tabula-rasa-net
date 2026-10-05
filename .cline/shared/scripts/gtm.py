@@ -970,8 +970,15 @@ WIN_PAGE = re.compile(
 )
 
 
+def _same_page(a: str, b: str) -> bool:
+    """Scheme, `www.` and a trailing slash do not make a different page."""
+    pa, pb = urlparse(a), urlparse(b)
+    return (pa.netloc.lower().removeprefix("www."), pa.path.rstrip("/")) == (
+        pb.netloc.lower().removeprefix("www."), pb.path.rstrip("/"))
+
+
 def score_url(u: str, base: str) -> int:
-    if u.rstrip("/") == base.rstrip("/"):
+    if _same_page(u, base):
         return 1000  # homepage is always the anchor
     if URL_EXCLUDE.search(u) or URL_NOISE.search(u):
         return -1
@@ -1037,6 +1044,10 @@ def discover_urls(site: str, limit: int = 8) -> list[str]:
                       "/about", "/about-us", "/partners", "/compare")
         ]
 
+    # A sitemap may omit the homepage, or list it under the other `www.` spelling,
+    # and the homepage is where a rival states its position. Seed it either way.
+    if not any(_same_page(u, base) for u in locs):
+        locs = [base] + locs
     host = urlparse(base).netloc.replace("www.", "")
     scored = [
         (score_url(u, base), u)

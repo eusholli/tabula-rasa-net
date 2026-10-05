@@ -157,7 +157,8 @@ def main() -> None:
                    for c in json.loads(a.captions.read_text())), key=lambda c: c["t"])
     if not cues:
         sys.exit("review_film: the captions file holds no lines")
-    out = a.out or a.film.resolve().parent.parent / "reviews" / a.film.stem
+    # Resolved, because verify runs from the repo root and a relative path would not reach the file.
+    out = (a.out or a.film.resolve().parent.parent / "reviews" / a.film.stem).resolve()
     out.mkdir(parents=True, exist_ok=True)
 
     dur, fps, w, h = probe(a.film)
@@ -227,7 +228,9 @@ def main() -> None:
                            capture_output=True, text=True, cwd=ROOT)
         verify = "pass" if r.returncode == 0 else "FAIL"
         if r.returncode:
-            problems += [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("✗")][:10]
+            # A failure that names no line (a missing file, a crash) is still a failure.
+            problems += [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("✗")][:10] or [
+                f"caption verify exited {r.returncode}: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1]]
 
     rel = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
     span = f"  clip {fmt(a.offset)} to {fmt(a.offset + dur)}, {len(cues)} of {total} lines" if a.offset else f"  {len(cues)} lines"

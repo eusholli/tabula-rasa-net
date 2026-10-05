@@ -1,6 +1,6 @@
 # The skills — what each one owns, and where its output lands
 
-`mkt-agents` is a host for fifteen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for sixteen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map — what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -22,7 +22,7 @@ need to know which skill to reach for; a session already inside a skill does not
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
-  `brand-kit`, `geo-audit`, `cmo`, `outbound`).
+  `brand-kit`, `geo-audit`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -73,10 +73,15 @@ need to know which skill to reach for; a session already inside a skill does not
   `POST /score`) and reads results back (`pipeline-pull`); the CRM and the sequencer are rented,
   and Clay or a data vendor can replace the enrichment. It sends
   nothing. See `.cline/shared/references/gtm-os.md`.
+- **`video`** produces a code-rendered film (Remotion) from a script the user has already
+  approved, to `research/<slug>/video/<film>/`: a production brief, a shot list, stills reviewed on
+  a contact sheet before any full render, and a delivered MP4. `review_film.py` writes the review
+  sheets and fails a film whose lines land on a moving picture or whose captions fail `verify`. It
+  writes no story: the script comes from `strategy`, the colours and type from `brand-kit`.
 
 ## Nothing here runs on a schedule
 
-All fifteen are **manually invoked**. There is no cron automation, because review cadence is a
+All sixteen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. Three scheduled jobs exist, and
 none is a skill run:

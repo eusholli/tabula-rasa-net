@@ -21,7 +21,8 @@ Review only the uncommitted (staged and unstaged) tracked changes to the company
 - `company_specification.md` (the strategic twin)
 - `strategy.md` (the committed market strategy)
 - `research/<slug>/**` (findings, the wiki vault, brand-kit, geo-audit reports, content pieces,
-  and `gtm-os/`: the outbound rules, compiled contract, signal registry, messaging blocks and
+  `video/` productions (the brief, the shot list, the captions and the film's source; renders
+  in `out/` stay ignored), and `gtm-os/`: the outbound rules, compiled contract, signal registry, messaging blocks and
   pipeline counts. Before committing anything under `gtm-os/`, confirm `git status` shows nothing
   under `gtm-os/raw/` and that `icp-contract --check` passes; a file there naming a person is a
   stop, not a flag)

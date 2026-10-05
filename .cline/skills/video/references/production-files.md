@@ -26,7 +26,12 @@ Length, aspect ratio and size (1920x1080 by default), frame rate (30 by default)
 
 ## Real assets
 Every logo, screenshot and figure the film shows, with its path or source. Anything missing is
-listed here as an open question.
+listed here as an open question. An item the user ruled may be invented is marked as invented,
+with the date of the ruling and what will replace it:
+
+| Item | Source | Status |
+|---|---|---|
+| Review panel output | invented | ruled by user <YYYY-MM-DD>; replaced by a real screen at launch |
 
 ## Look
 Brand tokens used (from brand-kit), type, background, texture, camera language. What a reference
@@ -59,6 +64,7 @@ The single source for every on-screen line. The composition imports it; `review_
 ```json
 [
   {"t": 0.4, "end": 5.7, "text": "Your team ships every day."},
+  {"t": 12.0, "text": "Most of the week goes to reading code.", "source": "[S12]"},
   {"t": 31.0, "text": "Nobody can see all of it.",
    "moving_ok": "the red spreads under this line by design (user, <date>)"}
 ]
@@ -66,3 +72,9 @@ The single source for every on-screen line. The composition imports it; `review_
 
 `t` is when the line starts to appear. `end` is optional. `moving_ok` is written only by the user,
 with a reason, to accept a line that lands while the picture moves.
+
+`source` carries the evidence tag for a line that shows a figure or a claim: `[S#]` from a Source
+Ledger, `[Inferred]` or `[Assumption]`, under the same rules as any document. The screen never
+shows the tag. `review_film.py` appends it to the line it hands to `gtm.py verify`, so a figure on
+screen is held to the evidence rules without a tag in the picture. The composition must not render
+this key. Any other key on a line belongs to the composition and the review ignores it.

@@ -4,7 +4,7 @@ description: "Produce a code-rendered film (Remotion) from a script the user has
 compatibility: "Requires Node 22+, ffmpeg and ffprobe, uv (Python 3.11+) and git. Remotion is installed per film with npm. A voiceover needs OPENAI_API_KEY in .env; everything else runs offline."
 metadata:
   author: eusholli
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # video
@@ -23,10 +23,14 @@ Ground rules:
 
 - **The skill does not write the story.** It starts from a script the user has approved. If the
   script is still moving, say so in one line and offer to stay at stills until it settles; the user
-  decides. A message argument belongs in a `strategy` session, not in a re-render.
+  decides. A message argument belongs in a `strategy` session, not in a re-render. When the user
+  asks for a change to the script, the session makes it: it edits the script, raises the draft
+  number and runs `gtm.py verify` on the script. The request is the approval.
 - **Never invent the product.** Real logo, real screens, real numbers, real names, from the brand
   kit and from files the user supplied. A missing asset is a question to the user, never a drawing
-  of what it probably looks like.
+  of what it probably looks like. The user may rule that invented product output is allowed, for
+  a product not yet built or a screen not yet designed. Then the brief's Real assets section marks
+  each invented item, the date of the ruling and what will replace it.
 - **Stills before renders.** No full render until the user has seen the contact sheet for the
   current script. A changed line re-renders only the frames of its beat.
 - **A failing check beats a self-assessment.** `review_film.py` measures what can be measured and
@@ -36,8 +40,9 @@ Ground rules:
   rules in `AGENTS.md`, the same as a web page.
 - **Published audio is licensed or original.** A temp track is fine for review and is labelled
   temp in every delivery note until it is replaced.
-- **Each draft is a git commit.** No `.bak` copies of source files. `out/` keeps the last three
-  full renders.
+- **Drafts are numbered, and committed only when the user asks.** Until then `delivery.md`
+  records the draft number and says the source is uncommitted. No `.bak` copies of source files.
+  `out/` keeps the last three full renders.
 
 The company slug comes from the `slug:` frontmatter in `company_specification.md`. Load
 `references/house-rules.md` before Phase 2, and `references/production-files.md` when writing the
@@ -58,7 +63,7 @@ research/<slug>/video/<film>/
   captions.json     every on-screen line with its time: the one source the composition
                     imports and review_film.py reads
   delivery.md       the delivery note, rewritten each full render
-  src/ public/      the Remotion project (npx create-video@latest, blank template)
+  src/ public/      the Remotion project (Phase 3, step 1)
   audio/            voiceover lines, cue sheet, mix script
   reviews/<draft>/  contact.png, phone.png, strip-*.png, captions.md
   out/              full renders, the last three kept
@@ -66,6 +71,15 @@ research/<slug>/video/<film>/
 
 The approved script stays where the user wrote it, usually `research/<slug>/strategy/`. The brief
 names its path and the commit it was approved at.
+
+### Building from an earlier film
+
+A new film can start from an earlier film's code: its components, its scene layouts, its motion
+helpers. Reuse that code in place, by importing it from the earlier film's `src/` or copying it into
+the new film's, and leave the earlier film's code unchanged. A change made there to suit the new
+film would alter a film the user already approved, the next time it renders. If a shared piece
+needs to change, the new film gets its own copy and the change goes there. The brief names the
+earlier film and what the new one takes from it.
 
 ## Phase 1 — Intake
 
@@ -91,8 +105,12 @@ the same for `shotlist.md`. **Gate: show both to the user and wait for an OK.**
 
 ## Phase 3 — Build and stills
 
-1. Scaffold once with `npx create-video@latest` (blank template) into the film folder, or reuse the
-   existing project on a revision. Write a `.gitignore` in the film folder at once covering
+1. Set up the project once, or reuse it on a revision. A new film copies `package.json`,
+   `tsconfig.json` and `remotion.config.ts` from an existing film under `research/<slug>/video/`
+   and runs `npm install`, so every film builds on the same Remotion version. Only the first film
+   in a clone scaffolds with `npx create-video@latest` (blank template). That command asks
+   questions, so the user runs it at the terminal (`! npx create-video@latest` in Claude Code).
+   Write a `.gitignore` in the film folder at once covering
    `node_modules/`, `out/`, `reviews/` and generated audio: a full render runs to 100 MB and more,
    and only the source is committed. Fonts load through `@remotion/google-fonts` or local files, never
    a runtime fetch. The composition imports `captions.json`; no caption text lives in the code.
@@ -115,6 +133,10 @@ the same for `shotlist.md`. **Gate: show both to the user and wait for an OK.**
    mask: a still picture reads under 1, a slow drift 1 to 1.5, a pan or scene change 2 and up.
    Fix a failure in the picture or the timing. The user, and only the user, can accept one by adding
    `"moving_ok": "<reason>"` to that line in `captions.json`.
+   The digest also warns when a line is read over a faint picture: it measures the ink behind the
+   text on the frame where the line is read, leaving out the text's own strokes. It stays a warning,
+   not a failure, until a second film confirms the threshold, so name each warned line in the
+   delivery note and let the user judge it.
 5. One look at `contact.png` and `phone.png`, as a harsh director judging only the frames, not the
    intent. Name at most three defects, each with a timestamp, what is wrong and a local fix. Hunt for
    text that cannot be read at phone width, elements crossing the safe area, an invented asset, a
@@ -145,11 +167,13 @@ npx remotion render <id> out/draft-<n>.mp4 --codec=h264 --crf=18
 ```
 
 30 fps unless the brief says otherwise. Mux the mix in with ffmpeg, run `review_film.py` on the
-full render, export a poster frame (`npx remotion still <id> out/poster.png --frame=<n>`), commit
-the source with the draft number in the message, and prune `out/` to the last three renders.
+full render, export a poster frame (`npx remotion still <id> out/poster.png --frame=<n>`), and
+prune `out/` to the last three renders. Commit the source, with the draft number in the message,
+when the user asks.
 
-Write `delivery.md`: the render path, length, the script commit it was built from, what changed
-since the last draft, the review digest, the audio's licence status, and what still needs a human
+Write `delivery.md`: the render path, length, the draft number and whether its source is
+committed, the script commit it was built from, what changed since the last draft, the review
+digest, the audio's licence status, and what still needs a human
 eye. Another format (9:16, 1:1) is a second composition laid out for that shape, never a crop of
 the first, and gets its own contact sheet.
 

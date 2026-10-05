@@ -21,15 +21,25 @@ Two checks exit non-zero, because a failing check is what makes a rule hold:
      each line starts. Above --threshold is a failure, unless the line carries
      "moving_ok": "<reason>", which the user wrote: the exception is theirs to make, and
      the digest prints it so it is never silent.
-  2. The caption text fails `gtm.py verify` (em dashes, slop vocabulary, refused lexicon).
+  2. The caption text fails `gtm.py verify` (em dashes, slop vocabulary, refused lexicon, and a
+     figure with no evidence tag). A figure on screen carries no visible tag, so its line names
+     one in "source": "[Assumption]" or "[S12]"; the tag goes to verify and never to the screen.
+
+One check only warns, until a second film confirms its threshold:
+
+  3. A line is read over a faint picture. Ink is measured on the frame where the line is read
+     (the contact frame), as the mean grey-level distance from the frame's median, counting
+     only pixels under a contrast cap so the text's own strokes are left out. Below --faint
+     the digest prints a warning; the exit code does not change.
 
 The captions file is JSON, the one source the composition imports and this script reads:
   [{"t": 12.2, "end": 19.6, "text": "Now code ships that nobody wrote."}, ...]
-`end` and `moving_ok` are optional. A cue sheet with `start` in place of `t` is read too.
+`end`, `moving_ok` and `source` are optional; any other key is the composition's own and is ignored. A cue sheet with `start` in place of `t` is read too.
 
 Usage:
   uv run review_film.py <film.mp4> --captions <captions.json> [--out <dir>]
-         [--offset <s>] [--threshold 2.0] [--ignore TOP:BOTTOM] [--strips 3] [--no-verify]
+         [--offset <s>] [--threshold 2.0] [--faint 0.009] [--ignore TOP:BOTTOM] [--strips 3]
+         [--no-verify]
 
 A partial render (`remotion render --frames=<from>-<to>`) starts its own clock at zero. Pass
 --offset with the clip's start in film seconds; lines outside the clip are left out of the checks
@@ -54,6 +64,7 @@ GTM = ROOT / ".cline/shared/scripts/gtm.py"
 SMALL_W, SMALL_H = 160, 90  # motion is measured on this copy, cheap and blind to grain
 PRE = (0.6, 0.1)            # the window before a line starts: from t-0.6 to t-0.1 seconds
 SETTLE = 0.8                # a contact frame is taken this long after a line starts
+INK_CAP = 0.10              # contrast at or above this is text, not picture, and is left out of ink
 
 
 def probe(film: Path) -> tuple[float, float, int, int]:
@@ -81,6 +92,17 @@ def motion(film: Path, ignore: tuple[float, float] | None) -> np.ndarray:
         frames = frames[:, keep, :]
     diff = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
     return np.concatenate([[0.0], diff])
+
+
+def ink(im: Image.Image, ignore: tuple[float, float] | None) -> float:
+    """How much picture sits behind the text: mean distance from the frame's median grey (its
+    background, light or dark), over pixels below INK_CAP. Text strokes sit near full contrast
+    and fall above the cap; a faint grid or a tinted field falls below it and counts."""
+    g = np.asarray(im.convert("L"), np.float32) / 255
+    if ignore:
+        g = np.delete(g, np.s_[int(ignore[0] * len(g)):int(ignore[1] * len(g))], axis=0)
+    d = np.abs(g - np.median(g))
+    return float(np.where(d < INK_CAP, d, 0).mean())
 
 
 def frame_at(film: Path, t: float, width: int) -> Image.Image:
@@ -116,7 +138,11 @@ def main() -> None:
                     help="mean grey-level change per frame (0-255) above which the picture counts as "
                          "moving. Calibrated on a 1080p film: a still picture reads under 1, a slow "
                          "drift 1 to 1.5, a pan or a scene change 2 and up, a fast move 8 to 11")
-    ap.add_argument("--offset", type=float, default=0.0,
+    ap.add_argument("--faint", type=float, default=0.009,
+                    help="ink below which a line is read over a faint picture (warning only). "
+                         "Calibrated on one film's half-scale proxy: a faint grid behind text read "
+                         "0.006 to 0.008, picture-led beats 0.011 to 0.025, text-only cards under 0.002")
+    ap.add_argument("--offset",type=float, default=0.0,
                     help="film time, in seconds, of the clip's first frame (for a --frames partial render)")
     ap.add_argument("--ignore", metavar="TOP:BOTTOM",
                     help="band of the frame height, as fractions, left out of the motion measure. "
@@ -126,7 +152,8 @@ def main() -> None:
     ap.add_argument("--no-verify", action="store_true", help="skip the gtm.py verify pass on caption text")
     a = ap.parse_args()
 
-    cues = sorted(({"t": float(c.get("t", c.get("start"))), "text": c["text"].strip(), "ok": c.get("moving_ok")}
+    cues = sorted(({"t": float(c.get("t", c.get("start"))), "text": c["text"].strip(), "ok": c.get("moving_ok"),
+                    "source": c.get("source")}
                    for c in json.loads(a.captions.read_text())), key=lambda c: c["t"])
     if not cues:
         sys.exit("review_film: the captions file holds no lines")
@@ -138,27 +165,39 @@ def main() -> None:
     cues = [dict(c, t=c["t"] - a.offset) for c in cues if a.offset <= c["t"] < a.offset + dur]
     if not cues:
         sys.exit(f"review_film: no caption falls inside this clip ({fmt(a.offset)} to {fmt(a.offset + dur)})")
-    m = motion(a.film, tuple(float(x) for x in a.ignore.split(":")) if a.ignore else None)
+    ignore = tuple(float(x) for x in a.ignore.split(":")) if a.ignore else None
+    m = motion(a.film, ignore)
     problems: list[str] = []
+    warnings: list[str] = []
+
+    # The frame where each line is read, once it has landed: the contact sheet and check 3 use it.
+    times = [min(c["t"] + SETTLE, dur - 0.05) for c in cues]
+    contact = [frame_at(a.film, t, 480) for t in times]
 
     # Check 1: every line lands on a still or slowly drifting picture.
+    # Check 3 (warning): every line is read over a picture with some ink in it.
     rows = []
-    for c in cues:
+    for c, im in zip(cues, contact):
         lo, hi = int((c["t"] - PRE[0]) * fps), int((c["t"] - PRE[1]) * fps)
         lo, hi = max(lo, 1), max(min(hi, len(m)), 2)
         c["motion"] = float(m[lo:hi].mean()) if hi > lo else 0.0
+        c["ink"] = ink(im, ignore)
         moving = c["motion"] > a.threshold and not c["ok"]
-        mark = "✗" if moving else ("~" if c["ok"] and c["motion"] > a.threshold else "·")
+        faint = c["ink"] < a.faint
+        mark = "✗" if moving else ("~" if c["ok"] and c["motion"] > a.threshold else ("!" if faint else "·"))
         note = f"  [moving_ok: {c['ok']}]" if c["ok"] else ""
-        rows.append(f"  {mark} {fmt(c['t'] + a.offset):>6}  motion {c['motion']:5.2f}  {c['text'][:60]}{note}")
+        rows.append(f"  {mark} {fmt(c['t'] + a.offset):>6}  motion {c['motion']:5.2f}  ink {c['ink']:.4f}"
+                    f"  {c['text'][:60]}{note}")
         if moving:
             problems.append(f"line lands on a moving picture at {fmt(c['t'] + a.offset)} "
                             f"(motion {c['motion']:.2f} > {a.threshold}): {c['text'][:60]}")
+        if faint:
+            warnings.append(f"faint picture behind the line at {fmt(c['t'] + a.offset)} "
+                            f"(ink {c['ink']:.4f} < {a.faint}): {c['text'][:60]}")
 
     # Evidence: contact sheet and phone sheet, one frame per line once it has landed.
-    times = [min(c["t"] + SETTLE, dur - 0.05) for c in cues]
     labels = [f"{fmt(t + a.offset)}  {c['text'][:40]}" for t, c in zip(times, cues)]
-    sheet([frame_at(a.film, t, 480) for t in times], labels, 4).save(out / "contact.png")
+    sheet(contact, labels, 4).save(out / "contact.png")
     sheet([frame_at(a.film, t, 360) for t in times], [fmt(t + a.offset) for t in times], 5).save(out / "phone.png")
 
     # Evidence: strips around the fastest moves, at least two seconds apart.
@@ -178,7 +217,10 @@ def main() -> None:
 
     # Check 2: the caption text is deliverable prose and passes the same gate as any document.
     cap_md = out / "captions.md"
-    cap_md.write_text("# On-screen lines\n\n" + "\n\n".join(c["text"] for c in cues) + "\n")
+    # Under a section heading: verify checks figures for a tag only inside a section, and a file
+    # with no section let an on-screen percentage through untagged.
+    cap_md.write_text("# On-screen lines\n\n## Lines\n\n" + "\n\n".join(
+        c["text"] + (f" {c['source']}" if c["source"] else "") for c in cues) + "\n")
     verify = "skipped"
     if not a.no_verify:
         r = subprocess.run(["uv", "run", str(GTM), "verify", "--file", str(cap_md)],
@@ -191,9 +233,12 @@ def main() -> None:
     span = f"  clip {fmt(a.offset)} to {fmt(a.offset + dur)}, {len(cues)} of {total} lines" if a.offset else f"  {len(cues)} lines"
     print(f"review_film: {a.film.name}  {w}x{h}  {fps:g} fps  {fmt(dur)}{span}")
     print(f"  wrote {rel}/: contact.png, phone.png, captions.md, {', '.join(strips) or 'no strips'}")
-    print(f"  motion before each line (threshold {a.threshold}):")
+    print(f"  motion before each line (threshold {a.threshold}), ink where it is read (warn under {a.faint}):")
     print("\n".join(rows[:40]) + (f"\n  ... {len(rows) - 40} more" if len(rows) > 40 else ""))
     print(f"  caption verify: {verify}")
+    if warnings:
+        print(f"\n  {len(warnings)} WARNING(S), not failures (the faint check is still being calibrated):")
+        print("\n".join(f"    ! {w}" for w in warnings[:20]) + (f"\n    ... {len(warnings) - 20} more" if len(warnings) > 20 else ""))
     if problems:
         print(f"\n  {len(problems)} PROBLEM(S):")
         print("\n".join(f"    ✗ {p}" for p in problems))

@@ -73,11 +73,13 @@ need to know which skill to reach for; a session already inside a skill does not
   `POST /score`) and reads results back (`pipeline-pull`); the CRM and the sequencer are rented,
   and Clay or a data vendor can replace the enrichment. It sends
   nothing. See `.cline/shared/references/gtm-os.md`.
-- **`video`** produces a code-rendered film (Remotion) from a script the user has already
-  approved, to `research/<slug>/video/<film>/`: a production brief, a shot list, stills reviewed on
-  a contact sheet before any full render, and a delivered MP4. `review_film.py` writes the review
-  sheets and fails a film whose lines land on a moving picture or whose captions fail `verify`. It
-  writes no story: the script comes from `strategy`, the colours and type from `brand-kit`.
+- **`video`** is the user's producer and director for a code-rendered film (Remotion), written to
+  `research/<slug>/video/<film>/`. It interviews the user, pitches concepts, builds the story on the
+  Play Bigger arc from `strategy.md`, and writes the script with them draft by draft, offering new
+  ideas each round. It proves the signature moments as test clips, then builds the full cut with
+  sound and delivers the MP4. `review_film.py` writes the review sheets, including a side-by-side
+  against an earlier draft. It fails a film whose lines land on a moving picture or whose captions
+  fail `verify`. The message comes from `strategy`, the colours and type from `brand-kit`.
 
 ## Nothing here runs on a schedule
 

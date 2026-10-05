@@ -1,14 +1,69 @@
-# The production files: brief, shot list, captions
+# The production files: notebook, script, brief, shot list, captions
 
-Loaded in Phase 2. Both Markdown files pass `gtm.py verify`. Keep each number and its tag on one
-line, and do not use bare `---` rules in the body.
+Loaded when a session writes any of them. The script, the brief and the shot list pass
+`gtm.py verify`. Keep each number and its tag on one line, and do not use bare `---` rules in the
+body.
+
+## notebook.md
+
+The user's creative directions, in their words, newest last. One entry per direction, written in
+the turn it was given. It is a record, so it is not edited afterwards; a later direction that
+reverses an earlier one says so.
+
+```markdown
+# <Film name>: notebook
+
+## <YYYY-MM-DD>
+> <the user's words, verbatim>
+
+Changed: <what this changed in the story, the script or the picture, and the draft it landed in>
+```
+
+## script/draft-<n>.md
+
+One file per draft; a new draft is a new file. The script is what the user reads and edits, so it
+carries the words and the creative together.
+
+```markdown
+---
+film: <film slug>
+draft: <n>
+date: <YYYY-MM-DD>
+---
+
+# <Film name>: script, draft <n>
+
+## What changed from draft <n-1>
+Each change, and whose it was (the user's, or the session's proposal the user accepted).
+
+## The story
+The two sentences a viewer would retell, then one row per act:
+
+| Act | Job in the arc | The question it leaves open |
+|---|---|---|
+
+## Act 1. <name>
+
+**Beat 1** (0:00 to 0:06)
+- Headline: <the large line>
+- Supporting: <the smaller line, if any>
+- Voice: <what the voice says, if it differs from the screen>
+- Picture: <what the world does, where the camera goes>
+- Sound: <what the music does>
+
+## Proposals
+New ideas from the session that are not in the draft yet, each with the beat it would change.
+
+## Open for your edit
+Assets that are invented or missing, figures and their sources, the temp music.
+```
 
 ## brief.md
 
 ```markdown
 ---
 film: <film slug>
-script: <path to the approved script> @ <commit>
+script: <path to the current script draft>
 status: draft for review
 date: <YYYY-MM-DD>
 ---
@@ -17,6 +72,15 @@ date: <YYYY-MM-DD>
 
 ## The film in one sentence
 What the viewer should remember when it ends.
+
+## The story
+The arc from `story.md` in one line per act, and the villain, the turn and the hero by name.
+
+## Signature moments
+The two or three moments the film is built around, and the test clip that proved each one.
+
+## The bar
+The earlier film this one has to beat, if there is one, and what it does best.
 
 ## Audience and placement
 Who watches it, where (home page, launch post, sales call), muted or with sound.
@@ -41,7 +105,7 @@ contributes, and what it may not contribute.
 Voice (who it sounds like, how it reads) or none; music and its licence status; effects.
 
 ## What would make it unacceptable
-The two or three failures the user has named, in their words.
+The failures the user has named, in their words, copied from the notebook.
 ```
 
 ## shotlist.md

@@ -1,7 +1,25 @@
 # House rules for a code-rendered film
 
-Loaded before Phase 2. The rules on words were learned from drafts a user sent back, and they are
-the ones a model breaks first. The rest are the defaults a model falls into when nothing stops it.
+Loaded before Phase 2. The rules on words and on the picture were learned from what a user sent
+back over one film's long revision, and they are the ones a model breaks first. The rest are the defaults a model falls into when nothing stops it. A brief may overrule any of them for
+its own film, saying why.
+
+## The picture
+
+1. The picture carries the idea, and the words name what the picture shows. A list, a chart or an
+   interface card laid over the world is a diagram, not a film. Use one only where the brief asks
+   for it.
+2. Fill the frame. The world runs to the edges; a small object in a field of empty space shrinks the
+   stakes. When the film pulls back, the viewer should feel the scale, not lose it.
+3. Each act has its own lens: dive, orbit, tilt, push in, pull out, rotate the world. No two
+   consecutive beats should look alike.
+4. The villain has a visible form, such as a colour, a pressure, a tangle or a clock, that the
+   viewer can point at. The turn changes that form on screen.
+5. Order reads as control. The resolved world is structured and geometric, with direct lines moving
+   with purpose, and it keeps the same scale and complexity as the chaos it replaced. Soft, random
+   or ethereal reads as weak.
+6. A vision, not a demo, unless the brief says the film is a demo.
+7. Every film has two or three signature moments, planned first and proven in a test clip.
 
 ## Words on screen
 
@@ -21,7 +39,7 @@ the ones a model breaks first. The rest are the defaults a model falls into when
 |---|---|
 | Small controls, toggles, cursors | Quick, a hair of overshoot at most |
 | Panels, cards, containers | A controlled settle, no bounce |
-| Camera | Slow enough that the viewer never loses their place; nearly invisible |
+| Camera | A storyteller: it travels, dives and turns between lines, and settles while a line lands. Smooth enough that the viewer never loses their place |
 | Headlines | A fast entrance, then a stable hold long enough to read |
 | Characters, mascots | Visible overshoot is allowed, and should look deliberate |
 
@@ -45,5 +63,6 @@ a question to the user.
 
 ## Audio
 
-Any film published outside the team uses licensed or original audio. A temp track is labelled temp
-in the delivery note until it is replaced.
+Sound is in the first full cut. A silent cut hides what the film means, and the user judges a film
+by how it plays. Any film published outside the team uses licensed or original audio. A temp track
+is labelled temp in the delivery note until it is replaced.

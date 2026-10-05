@@ -5,12 +5,14 @@
 # ///
 """video review renderer and timing gate.
 
-Reads a rendered film and its captions file and writes the evidence a reviewer looks at,
-so no one has to watch a two-minute render ten times to judge one line:
+Reads a rendered film and its captions file and writes the evidence a reviewer looks at
+beside watching the film, so a line's timing and legibility are measured rather than guessed:
 
   contact.png   one labelled frame per caption, taken once the line has landed
   phone.png     the same frames at 360 px wide, the size most viewers will see
   strip-<t>.png twelve consecutive frames around each of the fastest moves
+  compare.png   with --against, this film beside an earlier one, frame for frame at the same
+                fraction of each film's length, so a draft is judged against the one it must beat
   captions.md   every on-screen line, checked by `gtm.py verify` like any other prose
 
 Two checks exit non-zero, because a failing check is what makes a rule hold:
@@ -39,7 +41,7 @@ The captions file is JSON, the one source the composition imports and this scrip
 Usage:
   uv run review_film.py <film.mp4> --captions <captions.json> [--out <dir>]
          [--offset <s>] [--threshold 2.0] [--faint 0.009] [--ignore TOP:BOTTOM] [--strips 3]
-         [--no-verify]
+         [--no-verify] [--against <earlier.mp4>] [--pairs 16]
 
 A partial render (`remotion render --frames=<from>-<to>`) starts its own clock at zero. Pass
 --offset with the clip's start in film seconds; lines outside the clip are left out of the checks
@@ -150,6 +152,9 @@ def main() -> None:
                          "so pass a higher --threshold with it")
     ap.add_argument("--strips", type=int, default=3, help="strips around the N fastest moves")
     ap.add_argument("--no-verify", action="store_true", help="skip the gtm.py verify pass on caption text")
+    ap.add_argument("--against", type=Path, help="an earlier draft or film to set beside this one in compare.png. Compares whole films by "
+                         "fraction of length, so pass a full render, not a --frames clip")
+    ap.add_argument("--pairs", type=int, default=16, help="frame pairs in compare.png")
     a = ap.parse_args()
 
     cues = sorted(({"t": float(c.get("t", c.get("start"))), "text": c["text"].strip(), "ok": c.get("moving_ok"),
@@ -216,6 +221,18 @@ def main() -> None:
         sheet(ims, [f"{fmt(a.offset + t0 + k / fps)}" for k in range(12)], 12).save(out / name)
         strips.append(f"{name} (motion {m[p]:.1f})")
 
+    # Evidence: this film beside the one it must beat, at the same fraction of each film's length.
+    compared = ""
+    if a.against:
+        other = probe(a.against)[0]
+        fr = [(k + 0.5) / a.pairs for k in range(a.pairs)]
+        ims, labels = [], []
+        for f in fr:
+            ims += [frame_at(a.film, f * dur, 480), frame_at(a.against, f * other, 480)]
+            labels += [f"this {fmt(a.offset + f * dur)}", f"{a.against.stem} {fmt(f * other)}"]
+        sheet(ims, labels, 4).save(out / "compare.png")
+        compared = "compare.png, "
+
     # Check 2: the caption text is deliverable prose and passes the same gate as any document.
     cap_md = out / "captions.md"
     # Under a section heading: verify checks figures for a tag only inside a section, and a file
@@ -235,7 +252,7 @@ def main() -> None:
     rel = out.relative_to(ROOT) if out.is_relative_to(ROOT) else out
     span = f"  clip {fmt(a.offset)} to {fmt(a.offset + dur)}, {len(cues)} of {total} lines" if a.offset else f"  {len(cues)} lines"
     print(f"review_film: {a.film.name}  {w}x{h}  {fps:g} fps  {fmt(dur)}{span}")
-    print(f"  wrote {rel}/: contact.png, phone.png, captions.md, {', '.join(strips) or 'no strips'}")
+    print(f"  wrote {rel}/: contact.png, phone.png, {compared}captions.md, {', '.join(strips) or 'no strips'}")
     print(f"  motion before each line (threshold {a.threshold}), ink where it is read (warn under {a.faint}):")
     print("\n".join(rows[:40]) + (f"\n  ... {len(rows) - 40} more" if len(rows) > 40 else ""))
     print(f"  caption verify: {verify}")

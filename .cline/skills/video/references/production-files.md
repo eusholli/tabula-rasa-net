@@ -77,7 +77,13 @@ What the viewer should remember when it ends.
 The arc from `story.md` in one line per act, and the villain, the turn and the hero by name.
 
 ## Signature moments
-The two or three moments the film is built around, and the test clip that proved each one.
+The two or three moments the film is built around, the test clip that proved each one, and what
+draws it: HyperFrames alone, a Blender rig, or a Blender plate (with the reason a browser cannot).
+
+## Spine and hero prop
+The one device that threads every beat, and the object the viewer meets early and sees again, with
+the beat where it returns changed. The direction rule the seams keep. The one frame held on
+purpose, and why it earns the stillness.
 
 ## The bar
 The earlier film this one has to beat, if there is one, and what it does best.
@@ -113,17 +119,24 @@ The failures the user has named, in their words, copied from the notebook.
 One table, one row per beat. A beat without a purpose is cut.
 
 ```markdown
-| # | Time | Entry state | Exit state | Purpose | On-screen line | Cue |
-|---|---|---|---|---|---|---|
-| 1 | 0:00-0:05 | Empty field | The product's home screen, settled | Show what the viewer already knows | Your team ships every day. | VO 1, music in |
+| # | Time | Entry state | Exit state | Purpose | On-screen line | Cue | Seam out | Not |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0:00-0:05 | Empty field | The product's home screen, settled | Show what the viewer already knows | Your team ships every day. | VO 1, music in | push in through the screen | no stock office |
 ```
+
+`Seam out` is how the beat hands over to the next: a cut, a dissolve, a match on shape, a camera
+move that carries on. `Not` names what the beat must not look like, for any beat that could go
+generic; leave it empty where the risk is not there. A beat drawn by Blender names the shot
+(`blender: <shot>, rig` or `plate`) in `Cue`.
 
 Time ranges are exact to a tenth of a second once the voiceover exists. Before that they are
 estimates, and the brief says so.
 
 ## captions.json
 
-The single source for every on-screen line. The composition imports it; `review_film.py` reads it.
+The single source for every on-screen line. The composition loads it through `captions.js`, which
+`npm run captions` writes from it; `review_film.py` reads it. When the voiceover exists, each `t`
+comes from the word timings `hyperframes transcribe` gives for the line.
 
 ```json
 [

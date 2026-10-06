@@ -1,0 +1,13 @@
+{
+  "repo": "heygen-com/hyperframes",
+  "url": "https://github.com/heygen-com/hyperframes",
+  "license": "Apache-2.0 (vendored alongside as LICENSE; copyright HeyGen)",
+  "pinned_sha": "6fe3c2ce94f5d2e926cc7fcf79d3e62f4e68dac7",
+  "pinned_date": "2026-10-06",
+  "cli_version": "0.8.137",
+  "files": ["hyperframes-core/", "hyperframes-animation/", "hyperframes-keyframes/", "hyperframes-audio/", "hyperframes-cli/", "LICENSE"],
+  "upstream_paths": "at this SHA the five directories live under skills/ upstream; they are vendored here with their layout unchanged",
+  "binding_digest": ".cline/skills/video/references/hyperframes.md",
+  "check_for_drift_with": ".cline/skills/update-check",
+  "note": "Reference material only. Nothing here is registered as a skill, so none of it can trigger; the video skill reads it by path. Do not hand-edit; re-vendor at a new pinned SHA, move cli_version in the same commit, and check references/hyperframes.md against the new text. The other sixteen upstream skills, including the /hyperframes router, are deliberately not vendored."
+}

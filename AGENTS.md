@@ -24,9 +24,10 @@ and the four beside it.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts. Everywhere else `.cline/shared/scripts/gtm.py`
-does nearly all the work, and four skills ship a script of their own beside it:
+does nearly all the work, and four skills ship scripts of their own beside it:
 `geo-audit/run_audit.py`, `brand-kit/extract_brand.py`, `brand-kit/contrast.py`,
-`client-update/render_email.py` and `video/review_film.py`.
+`client-update/render_email.py`, `video/review_film.py`, `video/final_render.py` and
+`video/blender_kit.py`, which runs inside Blender.
 
 **One doctrine binds every skill that writes a document or a page: the user decides.** A request is
 the approval, and a session raises a concern in one line and carries on rather than gating on it.
@@ -299,7 +300,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the sixteen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; four skills also ship a script of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; four skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

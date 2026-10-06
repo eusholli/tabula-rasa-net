@@ -49,7 +49,8 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                last-meta files, which the console's /outbound grid reads
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
-                               captions.json, delivery.md, the Remotion source and audio scripts;
+                               captions.json, storyboard.html, delivery.md, the HyperFrames
+                               source (index.html, compositions/, assets/), blender/<shot>.py;
                                reviews/ and out/ renders ignored
 research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
                                strategy/company-spec/content-radar

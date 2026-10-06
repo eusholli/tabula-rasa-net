@@ -14,6 +14,18 @@
       "on_drift": "Re-vendor SKILL.md/eval.md/LICENSE at the new SHA, refresh writing-style.md rule 9 and the gtm.py STYLE gate against the new upstream text, re-run verify on every gated doc, bump pinned_sha here and in PIN.json. One atomic commit."
     },
     {
+      "name": "hyperframes",
+      "type": "github-files",
+      "repo": "heygen-com/hyperframes",
+      "branch": "main",
+      "pinned_sha": "6fe3c2ce94f5d2e926cc7fcf79d3e62f4e68dac7",
+      "pinned_date": "2026-10-06",
+      "cli_version": "0.8.137",
+      "vendored_to": ".cline/shared/vendor/hyperframes/",
+      "check": "GET https://registry.npmjs.org/hyperframes/latest and compare version against cli_version; GET https://api.github.com/repos/heygen-com/hyperframes/commits?per_page=1 for the commit to re-vendor at",
+      "on_drift": "Report the new CLI version only; moving a film's pin is the user's call per film. On approval: re-vendor the five skill directories and LICENSE at the commit matching the new CLI release, check .cline/skills/video/references/hyperframes.md against the new text (commands, flags, the quoted motion rules), re-run one smoke render with npm run check and review_film.py, bump pinned_sha and cli_version here and in PIN.json. One atomic commit; a cherry-pick candidate for the template upstream."
+    },
+    {
       "name": "next",
       "type": "npm",
       "current": "16.3.4",

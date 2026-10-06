@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules and HyperFrames video references (pinned GitHub commits), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -66,6 +66,8 @@ own unit of work:
   newly catches), bump `pinned_sha` in both `PIN.json` and `dependencies.json`. One
   atomic commit. These files are generic, so the change is a cherry-pick candidate for
   the template upstream per the README lifecycle.
+- **Vendored references (hyperframes):** follow the manifest row's `on_drift`. A newer CLI
+  is reported, never adopted into a film: each film keeps its own pin until the user moves it.
 - **npm bumps:** go through a full website build (and lint) before reporting success.
   Next.js major-line changes require reading `website/node_modules/next/dist/docs/`
   migration material first (`.clinerules/02-website.md`) and are their own planned

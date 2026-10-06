@@ -43,7 +43,7 @@ Usage:
          [--offset <s>] [--threshold 2.0] [--faint 0.009] [--ignore TOP:BOTTOM] [--strips 3]
          [--no-verify] [--against <earlier.mp4>] [--pairs 16]
 
-A partial render (`remotion render --frames=<from>-<to>`) starts its own clock at zero. Pass
+A partial render (one beat rendered through its `test-<moment>.html` host) starts its own clock at zero. Pass
 --offset with the clip's start in film seconds; lines outside the clip are left out of the checks
 and the sheets, and the digest says how many.
 

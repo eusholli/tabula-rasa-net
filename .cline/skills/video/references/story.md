@@ -43,6 +43,16 @@ Run these on the outline and on every script draft, and tell the user which ones
 6. **The open-question test.** Every beat leaves a question the next beat answers. A beat that
    leaves nothing open is where viewers leave.
 7. **The cut test.** For every beat: what breaks if it is cut? If nothing breaks, cut it.
+8. **The early-value test.** By the second beat, does the viewer know what the company does for
+   them? A film that holds its value back for the reveal loses the viewer who scrolls past at
+   beat three.
+9. **The load-bearing test.** Delete the evidence beats (the figures, the proof, the customer):
+   the value claim should still stand, only weaker. Now delete the value beats: the film should
+   stop working. If deleting the evidence breaks it, the film is a pile of proof with no point; if
+   deleting the value changes nothing, the value was never in it.
+
+Every picture traces to a line in `strategy.md`, the brief or a file the user supplied. A picture
+that traces to nothing is decoration, and a viewer reads decoration as filler.
 
 ## The producer's moves
 

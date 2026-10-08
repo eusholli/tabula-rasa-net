@@ -126,6 +126,11 @@ container absorbs the variance and the type does not.
 This is the rule that a card grid breaks first: one card has four lines of body copy and the rest
 have two, so the grid resolves to unequal heights and someone shrinks the long one.
 
+The fix is structural. The parent grid owns the rows; each card spans the rows it has (title, body,
+footer) and takes them from the parent with subgrid (`grid-rows-subgrid` plus `row-span-N`), so
+every title, body and footer lines up across the row however long its string is. A fixed height, a
+`min-h` guess or trimmed copy treats the symptom. It is the §6.2 lanes rule applied to cards.
+
 ## 5.4 Judge the transition, not the token
 
 Do not evaluate a spacing value in isolation. Look at what sits above and below it. A generous
@@ -220,6 +225,15 @@ counted before a new one is added.
 
 **Stillness is the default.** Motion is a budget in `brand-contract.md` §5.6 and the budget is small.
 Something that moves without being asked is a cost paid on every visit.
+
+**A clickable object is one real link.** When a whole card navigates, it holds one `<a>` and that
+link's `::after` stretches over the card; any second control in the card sits above it. An `onClick`
+on a `div` is invisible to a keyboard and to a crawler, and an `<a>` wrapped round the card makes a
+screen reader read every word as the link name. A tab-like control that changes state is a
+`<button>`, not a link. Every target a finger presses reaches 44px, through padding or a
+pseudo-element, without growing what the eye sees.
+
+The subgrid rule in §5.3 and the single-link rule here adapt good-css.com (techniques 9, 27, 28).
 
 ---
 

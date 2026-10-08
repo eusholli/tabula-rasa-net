@@ -217,7 +217,12 @@ the rules no lint catches.
 
 1. Set up the project once, or reuse it. A new film copies `package.json`, `assets/vendor/` and
    `assets/fonts/` from the newest HyperFrames film under `research/<slug>/video/`, so every film
-   builds on the same pinned version. The first film in a clone scaffolds with
+   builds on the same pinned version. Then refresh `assets/vendor/` to the latest GSAP and Three.js
+   (`npm view gsap version`, `npm view three version`), because the copy inherited from the last film
+   is a snapshot and Three.js releases every month or two. Render a test frame of the signature
+   moment before building on them, since Three.js is pre-1.0 and can change between releases, and
+   keep the new versions pinned in the film for its later re-renders. An existing film keeps the
+   versions it was built with. The first film in a clone scaffolds with
    `HYPERFRAMES_SKIP_SKILLS=1 HYPERFRAMES_NO_TELEMETRY=1 npx --yes hyperframes@<version> init <film> --non-interactive`,
    then deletes the `AGENTS.md` and `CLAUDE.md` that `init` writes (they route any agent working in
    the folder to HyperFrames' own skills) and the `publish` script from `package.json`, and replaces the scripts with the pinned set in

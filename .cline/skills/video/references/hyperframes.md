@@ -155,6 +155,13 @@ rig format and how to pose a scene from it.
 A `<video class="clip">` is seeked frame-accurately (checked against burned-in frame numbers). VP9
 WebM in `yuva420p` keeps its alpha in Chrome. Give it `muted playsinline` and no wrapper timing.
 
+A plate can be blended rather than laid over: a light pass multiplied onto a canvas, a glow
+screened. Put `mix-blend-mode` on a plain wrapper `<div>` around the video, a sibling of the layer it
+blends with. A render of that wrapper came back within 1.5 levels of the same blend done offline
+(HyperFrames 0.8.137, on a lit cut). A blend set on the `<video>` itself was never tested cleanly.
+Check it in a render, not a snapshot: `render` injects pre-extracted frames, and the snapshot path is
+a separate one.
+
 ## Commands
 
 All through the film's npm scripts, so the pin and both guards always apply.
@@ -234,6 +241,13 @@ commit, Apache 2.0. That skill is not vendored; these are the rules from it that
 
 The fix for two transforms on one element is a wrapper: the entrance on the parent, the slow move
 on the child.
+
+One rule of our own, learned on a shipped film. **A canvas drawn at its layout size reads as soft,
+however high the bitrate.** A 1920x1080 backing store under a 1920x1080 frame gives fine type and
+thin lines one pixel each, and the user called every clip "lo res" while the encode ran at 52
+Mbit/s. Give the canvas twice the pixels (`width="3840" height="2160"`, CSS size 1920x1080), scale
+its drawing by 2, and render with `--resolution 4k`, which renders at device scale 2 and leaves the
+composition's layout unchanged. DOM type is sharp at 4K without help; only canvases need the change.
 
 ## Where to read deeper
 

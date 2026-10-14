@@ -2988,6 +2988,38 @@ def cmd_verify(args, paths: Paths) -> None:
         if not re.search(r"(?i)owner", body):
             warnings.append("Execution Plan names no owners")
 
+    # 3c. A bylined piece built from its author's own answers (`voice: author`, written by
+    # content-interviewer) may keep a word a house rule bans, because rewording the author to
+    # pass a rule is the one edit that piece cannot take: it raises the model-written share the
+    # piece exists to keep low. The author lists each such word under `author_exceptions:` in
+    # the frontmatter, and Appendix A must name it too, so the exception is a decision a
+    # reviewer can read rather than a silent pass. Only the style, slop and lexicon hits on a
+    # logged term turn into warnings. Citations, leaked tags, untagged statistics and every
+    # other check are untouched. An exception listed but not logged changes nothing and warns.
+    author_ok: list[str] = []
+    if str(doc_fm.get("voice", "")).strip().lower() == "author":
+        appx = re.search(r"^##\s+Appendix A\b.*", doc, re.M | re.S)
+        appx_low = appx.group(0).lower() if appx else ""
+        for t in doc_fm.get("author_exceptions") or []:
+            t = str(t).strip().lower()
+            if t and t in appx_low:
+                author_ok.append(t)
+            elif t:
+                warnings.append(f'author_exceptions lists "{t}" but Appendix A does not log it, '
+                                "so it still fails: log it there or cut it")
+
+    def _excepted(m: "re.Match[str]") -> bool:
+        # The kept term must sit inside the match. Never the reverse: a style match is often one
+        # character (an em dash), and a term containing it would except every one in the file.
+        hit = m.group(0).lower()
+        return any(t in hit for t in author_ok)
+
+    def _hit(m: "re.Match[str]", msg: str) -> None:
+        if _excepted(m):
+            warnings.append(f"{msg} (kept by the author: author_exceptions, logged in Appendix A)")
+        else:
+            problems.append(msg)
+
     # 4. Slop detector, in two tiers.
     #
     # SLOP_HARD fails the build. Every phrase here is marketing filler in every context a
@@ -3059,7 +3091,7 @@ def cmd_verify(args, paths: Paths) -> None:
 
     for pat in SLOP_HARD:
         for m in re.finditer(pat, prose):
-            problems.append(_slop_hit(m))
+            _hit(m, _slop_hit(m))
     for pat in SLOP_SOFT:
         for m in re.finditer(pat, prose):
             warnings.append(_slop_hit(m))
@@ -3108,7 +3140,7 @@ def cmd_verify(args, paths: Paths) -> None:
     ]
     for pat in STYLE:
         for m in re.finditer(pat, prose):
-            problems.append(f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
+            _hit(m, f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
 
     # 4c. The company's own lexicon (brand-contract.md 2.3, via brand-kit.json
     # voice.lexicon). Scans the same `prose` string as 4 and 4b, which is the
@@ -3138,7 +3170,7 @@ def cmd_verify(args, paths: Paths) -> None:
         for m in row["pattern"].finditer(prose):
             if any(a <= m.start() and m.end() <= b for a, b in skip):
                 continue
-            problems.append(_lex_hit(f'refused term "{row["term"]}"', m, fix))
+            _hit(m, _lex_hit(f'refused term "{row["term"]}"', m, fix))
 
     for row in lexicon["own"]:
         # A variant inside an occurrence of the canonical term is not drift: with

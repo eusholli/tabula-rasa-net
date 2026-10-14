@@ -12,7 +12,7 @@ every session buys nothing.
 
 ## What this repo is
 
-`mkt-agents` is not an application. It is a **host for sixteen manually-invoked skills that share
+`mkt-agents` is not an application. It is a **host for seventeen manually-invoked skills that share
 one engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the
 canonical detail; `.cline/skills/README.md` is the roster of what each one owns and where its
 output lands, read when you need to pick a skill rather than in every session.
@@ -24,8 +24,8 @@ and the four beside it.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts. Everywhere else `.cline/shared/scripts/gtm.py`
-does nearly all the work, and four skills ship scripts of their own beside it:
-`geo-audit/run_audit.py`, `brand-kit/extract_brand.py`, `brand-kit/contrast.py`,
+does nearly all the work, and five skills ship scripts of their own beside it:
+`content-interviewer/interview.py`, `geo-audit/run_audit.py`, `brand-kit/extract_brand.py`, `brand-kit/contrast.py`,
 `client-update/render_email.py`, `video/review_film.py`, `video/final_render.py` and
 `video/blender_kit.py`, which runs inside Blender.
 
@@ -251,6 +251,13 @@ signposts `.cline/skills/client-update/references/smart-brevity.md` names. Every
 still applies there, `verify` still gates the file, and decorative bold mid-sentence stays
 banned. If another skill wants the exception, it gets argued here first.
 
+A second, argued here 2026-10-14. A `content-interviewer` piece (`voice: author`) is built from
+its author's spoken words, and a model rewording them to pass a rule raises the model-written
+share readers and AI detectors notice. So in those pieces a rule that would change the author's
+wording becomes a flag the author resolves: say it again, cut it, or keep it. Kept terms are
+listed in `author_exceptions:` and logged in Appendix A (`verify-rules.md`), and the Smart
+Brevity labels are allowed where the author's profile uses them. Every other rule still applies.
+
 ## Chat replies, and one formatting rule
 
 Ignore all "line is too long" errors that are formatting.
@@ -298,9 +305,9 @@ through the admission test and write it forward if it still earns a place.
 |---|---|
 | `.clinerules/*.md` | the two scoped rule files, loaded on demand: `02-website.md` for website work, `04-control-panel.md` for the control panel. The always-on rules are in this file |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
-| `.cline/skills/README.md` | the roster: what each of the sixteen skills owns and where its output lands |
+| `.cline/skills/README.md` | the roster: what each of the seventeen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; four skills also ship scripts of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; five skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

@@ -19,7 +19,11 @@ research/<slug>/spec/        ← the spec's append-only tail, tracked: source-le
                                against them and `gtm.py spec --sections "<name>"` prints one
 research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
                                harvest-index.json, blocked.jsonl, spec-health.json
-research/content/<date>/     ← content-radar findings + content-writer pieces; latest/ symlinks it
+research/content/<date>/     ← content-radar findings + content-writer and content-interviewer
+                               pieces, <slug>.metrics.json once published; latest/ symlinks it
+research/<slug>/authors/<author>/ ← content-interviewer: profile.md, and interviews/<date>-<subject>/
+                               (brief.json, map.md, answers.jsonl append-only, draft.md, edit.md,
+                               gates.json). Every answers.jsonl under one author is their bank
 research/<slug>/battlecards/ ← company-spec: <competitor>.md, one concede-first dossier per
                                challenger, pinned to the spec with spec_ref and citing its ledger
 research/<slug>/strategy/    ← decisions/<id>.md, one record per decision (rationale, concessions,

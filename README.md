@@ -1,6 +1,6 @@
 # tabula-rasa
 
-An agentic marketing team for a single tech company, built as sixteen agent skills sharing one
+An agentic marketing team for a single tech company, built as seventeen agent skills sharing one
 engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -11,6 +11,9 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **content-writer** — writes one publication-ready piece from a topic you choose (blog post,
   thought-leadership article, buyer-question answer, comparison): brand voice, every claim
   evidence-tagged, `verify`-gated
+- **content-interviewer** — (experimental) builds a bylined piece (founder post, LinkedIn or X
+  article, contributed article, a series) from the author's own spoken answers, so it reads as
+  theirs to readers and AI detectors; picks the venues the operating plan names
 - **content-review** — the same plain-language, approve-then-commit review over your uncommitted
   spec/strategy/research/content changes, with verify + proof-gap flags, before you commit
 - **geo-audit** — checks whether AI search engines cite your domain for buyer queries
@@ -179,7 +182,7 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All sixteen skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
+All seventeen skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
 runs on a timer. The scheduled exceptions are deterministic jobs, never a skill run: the wiki's 0700
 `wiki-scan` launchd job, the console's hourly transcript collector, and the daily
 `pipeline-pull` (see `.cline/skills/README.md`). Synthesis stays in sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
@@ -194,6 +197,7 @@ runs on a timer. The scheduled exceptions are deterministic jobs, never a skill 
 | website-builder | the `.tsx` files it is changing, `brand-contract.md`, `design-floor.md`, `site-architecture.md`; anything further only when the change demands it | `website/`, the company's statement of record; `public/llms.txt` and `llms-full.txt`, regenerated from it |
 | content-radar | **`company_specification.md`**, `strategy.md` first when present, the wiki's `signal-report.md` when present | a dated `findings.md` under `research/content/<date>/`: ranked gaps, each a content-writer brief or an earned-media action |
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
+| content-interviewer | **`company_specification.md`**, **`strategy.md`**, the author's profile, the wiki and Source Ledger, the operating plan's Channels | interviews and the answer bank under `research/<slug>/authors/<author>/`; gated bylined pieces under `research/content/<date>/` + metrics records |
 | geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the GEO/SEO targets in `strategy.md`'s Website Direction when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
 | client-update | **`company_specification.md`** plus its Assumption Ledger and Decision Log under `research/<slug>/spec/`, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
@@ -408,7 +412,7 @@ historical trace.
 |---|---|
 | Agent rules (architecture, evidence rules, prose rules, memory, gotchas) | `AGENTS.md` (the one always-on file), plus two scoped and loaded on demand: `.clinerules/02-website.md` (website work) and `.clinerules/04-control-panel.md` (control panel work) |
 | How each client reaches them | `AGENTS.md` directly (Cline, Codex) or through `CLAUDE.md`'s single `@AGENTS.md` import (Claude Code). One file, tracked, updated in the same commit as any change to the shape of the rules or skills |
-| The sixteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
+| The seventeen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |

@@ -7,13 +7,14 @@
 
 ## Recommendation
 
-Run all sixteen skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
+Run all seventeen skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
 `content-writer` is not one of them: its prose quality is enforced by the two-pass edit audit
 and the verify gate, not by model tier [Inferred]. The review skills (`website-review`,
 `content-review`) also stay on the default: success there is plain-language clarity and an honest
 flags list, both available at medium [Inferred].
 
-1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates): Claude Opus 5
+1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates, and
+   `content-interviewer`, whose editing pass decides whether a bylined piece reads as its author's): Claude Opus 5
    at `--thinking high`. These sessions are short and infrequent, the model's judgment is the
    deliverable, and a positioning mistake costs more than the token premium.
 2. **Mechanical sessions** (`update-check`, routine `geo-audit` summary reads): DeepSeek
@@ -84,6 +85,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | brand-kit `reference` | Opus 5 | high | none | The carry/change split is an argument about which of another company's decisions transfer to a different reader, and a cheap model carries everything. An empty change list is a failed run |
 | content-radar | Sonnet 5 | medium | none | Findings, not drafts: the judgment is ranking gaps against the message house and the plan, and every brief it writes has to survive content-writer's gate |
 | content-writer | Sonnet 5 | medium | Opus 5 high for a flagship piece the category argument rests on | One finished piece against the message house, every claim tied to the ledger. Prose must pass the style gate, and cheap models cost more in retry loops |
+| content-interviewer | Opus 5 | high | none | The assemble-and-edit pass decides whether a bylined piece reads as its author's; a weaker editor rewrites more and the model-word budget fails. The interview itself needs judgment about which follow-up a reader needs |
 | content-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | Reads a bounded `gtm.py changes` digest and explains it to a non-developer. Judgment is in the flagging, not the prose |
 | website-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | The `website/` sibling of content-review, same shape: bounded digest in, visitor-visible themes out |
 | wiki | Sonnet 5 | medium | Opus 5 high for the signal report when it argues a change of market direction; Haiku 4.5 for a mechanical `expert` sweep | Bulk ingest is deterministic in `gtm.py`; the model ranks against the lens and writes the one gated page. Expert mode runs the whole loop unattended, so the ranking has to hold up without a reviewer |
@@ -94,7 +96,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
 | video | Opus 5.5 | high | none; a cheaper model is a false economy here | The session is the user's producer and director: it argues the story, pitches ideas on every round and builds the picture, and the craft shows in the build as much as in the script. A cheap-draft process on Sonnet medium produced films that passed every check with no story in them; the strongest film built on this engine came from Opus high in a long collaborative loop [Inferred]. Render time is separate from model cost: Cycles plates, motion blur and 60 fps are opt-in per film |
-| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the sixteen: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
+| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the seventeen: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
 
 ## Deviation rules
 
@@ -135,7 +137,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the sixteen skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the seventeen skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice

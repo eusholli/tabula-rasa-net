@@ -1,6 +1,6 @@
 # The skills — what each one owns, and where its output lands
 
-`mkt-agents` is a host for sixteen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for seventeen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map — what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -18,11 +18,16 @@ need to know which skill to reach for; a session already inside a skill does not
   nothing, and leaves community and X listening to the `wiki`.
 - **`content-writer`** writes one publication-ready piece from a chosen topic, in
   `strategy.md`'s voice and evidenced against the spec's Source Ledger, to
-  `research/content/<date>/`.
+  `research/content/<date>/`. Unsigned company copy only.
+- **`content-interviewer`** (experimental) builds a piece published under a person's name from
+  that person's own spoken answers: a series map, an interview briefed from the company's own
+  knowledge, assembly under a measured model-word budget, and `interview.py gates` beside
+  `verify`. Interviews and the answer bank land in `research/<slug>/authors/<author>/`, the
+  piece in `research/content/<date>/`, and the venues come from the operating plan's Channels.
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
-  writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`, `wiki`,
-  `brand-kit`, `geo-audit`, `cmo`, `outbound`, `video`).
+  writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -86,7 +91,7 @@ need to know which skill to reach for; a session already inside a skill does not
 
 ## Nothing here runs on a schedule
 
-All sixteen are **manually invoked**. There is no cron automation, because review cadence is a
+All seventeen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. Three scheduled jobs exist, and
 none is a skill run:

@@ -1,6 +1,6 @@
 ---
 name: content-review
-description: "Explain the pending changes to the company intelligence and research content in plain language a non-developer can understand, then commit them on request. Covers company_specification.md, strategy.md and everything under research/<slug>/ (findings, wiki, brand-kit, geo-audit reports, content pieces): it groups the edits by area, says what each one changes for the reader of those documents, flags anything worth a second look including gtm.py verify status, and offers to commit. Use when the user asks to review, summarise, or commit the pending spec/strategy/research changes. DO NOT USE FOR: website changes (website-review), writing content (content-writer, content-radar), or deciding what to do next (cmo)."
+description: "Explain the pending changes to the company intelligence and research content in plain language a non-developer can understand, then commit them on request. Covers company_specification.md, strategy.md and everything under research/<slug>/ (findings, wiki, brand-kit, geo-audit reports, content pieces): it groups the edits by area, says what each one changes for the reader of those documents, flags anything worth a second look including gtm.py verify status, and offers to commit. Use when the user asks to review, summarise, or commit the pending spec/strategy/research changes. DO NOT USE FOR: website changes (website-review), writing content (content-writer, content-interviewer, content-radar), or deciding what to do next (cmo)."
 compatibility: "Requires git and a company instance working tree with uncommitted changes to the company content; no API keys."
 metadata:
   author: eusholli
@@ -21,6 +21,8 @@ Review only the uncommitted (staged and unstaged) tracked changes to the company
 - `company_specification.md` (the strategic twin)
 - `strategy.md` (the committed market strategy)
 - `research/<slug>/**` (findings, the wiki vault, brand-kit, geo-audit reports, content pieces,
+  `authors/` profiles and interviews, whose `answers.jsonl` is the author's verbatim archive and is
+  never edited, only appended to,
   `video/` productions (the brief, the shot list, the captions and the film's source; renders
   in `out/` stay ignored), and `gtm-os/`: the outbound rules, compiled contract, signal registry, messaging blocks and
   pipeline counts. Before committing anything under `gtm-os/`, confirm `git status` shows nothing
@@ -56,7 +58,8 @@ For each area, say, without jargon:
 - Which session produced it.
 - What is worth a second look, in one line each: `gtm.py verify` failing on a gated document, a claim
   with nothing behind it, a citation that does not resolve against the spec's Source Ledger, any
-  style slip, and any place two documents now disagree.
+  style slip, and any place two documents now disagree. For a `voice: author` piece, also its
+  interview's `gates.json` failing, and any `answers.jsonl` line changed rather than appended.
 
 Run the gate so the report can name its state rather than guess it:
 

@@ -128,6 +128,11 @@ the user cut, reorder or rewrite. Three things to hold to while arguing:
   "Raise awareness" is not an objective until it names what would be counted.
 - A channel earns its row by reaching the buyer `strategy.md`'s The Stakes section names, with evidence. Record the
   channels considered and refused; a plan that says yes to everything decides nothing.
+- Name the publication venues for bylined content as channels in their own right: which of
+  LinkedIn and X articles, the company blog, contributed articles in other publications, Hacker
+  News and short promotion posts the company uses, under whose name, and in what order a piece
+  moves between them. `.cline/shared/references/distribution.md` profiles each venue;
+  `content-interviewer` places every piece it builds against these rows.
 - A workstream the evidence cannot support at this company's size is cut, not softened. Three
   workstreams done beat seven started.
 
@@ -259,7 +264,8 @@ Then read, in this order (all cheap):
 6. Artifact inventory, by file existence and date only: `research/<slug>/geo-audit/` (citation,
    belief, ai-referral reports), `research/<slug>/brand-kit/brand-kit.json`, the newest
    `research/<slug>/website/<date>-site-audit.md` if one exists, dated content (`research/content/<date>/` with the
-   `latest` symlink: `content-radar` findings and `content-writer` pieces), and the research wiki
+   `latest` symlink: `content-radar` findings, `content-writer` and `content-interviewer` pieces, and
+   each published piece's `<slug>.metrics.json`, read against `kpi-targets.json`), and the research wiki
    (`research/<slug>/wiki/index.md` plus the tail of `wiki/log.md`: research freshness and what
    got ingested lately, including any X-derived sources from the user's curated X Lists, a
    leading indicator of where tracked voices are moving). Grep an artifact for a specific number

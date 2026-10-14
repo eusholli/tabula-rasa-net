@@ -146,6 +146,31 @@ except a `content-writer` piece written for publication. The gate exists because
 replaced was unenforced: `content-writer` v1.0 shipped a whitepaper carrying internal tags and our
 own proof gaps in the body, and no check could see it.
 
+## A bylined piece keeps its author's words (`voice: author`)
+
+A piece written by `content-interviewer` is built from its author's spoken answers, and it declares
+`voice: author` in its frontmatter. Rewording the author to pass a house rule is the one edit such a
+piece cannot take, because it raises the model-written share the piece exists to keep low, and a
+detector reads whose wording carries a text. So the author may keep a term a rule bans, listed under
+`author_exceptions:` in the frontmatter:
+
+```yaml
+voice: author
+author_exceptions:
+  - "<the term, exactly as the author said it>"
+```
+
+Each listed term must also be named in the `## Appendix A` section, which makes the exception a
+decision a reviewer can read rather than a silent pass. Where both hold, a style, slop or refused
+lexicon hit whose matched text is that term becomes a warning marked "kept by the author". A term
+listed but not logged changes nothing and adds a warning saying so. Every other check is untouched:
+citations, dangling references, internal tags in the body, untagged statistics, the References table.
+A document without `voice: author` is unaffected, whatever its frontmatter lists.
+
+The exception is a loosening of invariant 2 for these three checks only, and it is deliberately
+narrow: a term, not a rule, and only where the author chose it. If it starts carrying model prose
+past the gate, delete it; the fallback is that the author says the line again or cuts it.
+
 ## What "prose only" excludes from matching
 
 Both slop tiers, the style gate and the lexicon read **prose only**. Table rows, blockquotes,

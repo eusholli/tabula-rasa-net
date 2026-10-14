@@ -1,10 +1,10 @@
 ---
 name: content-writer
-description: "Write a single publication-ready content piece from a topic or brief the user supplies: whitepaper, blog post, thought-leadership article, answer to a buyer or AEO question, comparison piece. The piece is written for the audience that will actually read it, speaks from strategy.md's message house, cites numbered references that resolve inside the document, keeps every internal proof gap in a not-for-external appendix, and passes gtm.py verify before being filed. Use when the user asks to write an article, post, essay, paper or piece about a specific topic, to turn a buyer question or a content-radar brief into a finished draft, or to revise a content draft. DO NOT USE FOR: finding what to write or sweeping earned media (content-radar), website page copy (website-builder), positioning or messaging decisions (strategy)."
+description: "Write a single publication-ready content piece from a topic or brief the user supplies: whitepaper, blog post, thought-leadership article, answer to a buyer or AEO question, comparison piece. The piece is written for the audience that will actually read it, speaks from strategy.md's message house, cites numbered references that resolve inside the document, keeps every internal proof gap in a not-for-external appendix, and passes gtm.py verify before being filed. Use when the user asks to write an article, post, essay, paper or piece about a specific topic, to turn a buyer question or a content-radar brief into a finished draft, or to revise a content draft. DO NOT USE FOR: a piece published under a person's name, which must read as theirs (content-interviewer), finding what to write or sweeping earned media (content-radar), website page copy (website-builder), positioning or messaging decisions (strategy)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no API keys, no new engine commands."
 metadata:
   author: eusholli
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # Content writer
@@ -29,18 +29,10 @@ A piece that reads like the internal reasoning that produced it. Version 1.0 of 
 artifact, tagged it `[S#]` against a ledger only this repo can see, argued our own proof gaps in the
 body, and called the result publication-ready. It was a strategy memo wearing a whitepaper's title.
 
-Two rules follow, and every phase below serves them.
-
-**The reader has no access to this repo.** Not to `company_specification.md`, not to its Source
-Ledger, not to `strategy.md`, not to the skill names or the file paths. Anything that only resolves
-inside this repository is invisible to them, and a citation that resolves to nothing is worse than
-no citation.
-
-**Confession is not the same as concession.** Conceding that a competitor is genuinely better at
-something earns the reader's trust and belongs in the body. Cataloguing what we have never proved is
-our own record, and it belongs in an appendix marked not for external distribution. Where the body
-would otherwise assert something we cannot back, the body states the limit in one plain sentence and
-the detail goes to the appendix.
+Two rules follow, and every phase below serves them: the reader has no access to this repo, and
+confession is not the same as concession. Both are stated in full in
+`.cline/shared/references/external-piece.md`, which this skill shares with `content-interviewer`
+and which holds the references, the shape, the appendix and the gate. Load it before Phase 3.
 
 ## Phase 0 — Preconditions and routing
 
@@ -48,7 +40,10 @@ the detail goes to the appendix.
    No MOCK fallback: a piece written without an evidence base is the exact failure mode this repo
    exists to prevent.
 2. Require a topic from the user. If the request is "what should we publish" or a media sweep,
-   route to `content-radar`. If it is website page copy, route to `website-builder`.
+   route to `content-radar`. If it is website page copy, route to `website-builder`. If the piece
+   will carry a person's byline, route to `content-interviewer`: a model-drafted piece reads as
+   machine-written to readers and to AI detectors alike, and a bylined piece has to read as its
+   author's own.
 3. Grep `research/content/` for existing pieces first. Never draft a duplicate. If a piece
    already carries this `target_query`, propose refreshing it instead of writing a new one. A
    refresh is a real revision of that file where it stands: its `version` goes up by one, and
@@ -133,15 +128,8 @@ Any source not already in the spec's Source Ledger, `research/<slug>/spec/source
 appended to that file **before** it is cited. That rule does not change with the audience: the ledger is the company's evidence base and
 every claim still resolves against it. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
-For an **external** piece, the ledger stays internal and the piece carries its own reference list:
-
-1. Number the sources `1..n` in **order of first appearance** in the finished piece. Renumber after
-   the final structural edit, never before.
-2. Every reference row names the publisher, the title, the URL and the date retrieved. A reader has
-   to be able to open it and find the claim. A reference that resolves only inside this repo, a wiki
-   page, or a research vault path, is not a reference.
-3. Record the reference-number to ledger-ID mapping in the proof file. That mapping is how a future
-   session traces a published sentence back to the evidence.
+For an **external** piece, the ledger stays internal and the piece carries its own numbered
+reference list, built per `external-piece.md` ("Evidence and references").
 
 Deliver a claims-and-proof table: claim, tag, source, status. A claim with nothing behind it gets
 cut, gets stated as a limit in one plain sentence, or moves to the appendix with a cheap validation
@@ -162,147 +150,33 @@ feelings, sentence-length variety, genuine asides. Run the two-pass edit audit b
 edit, name up to three remaining tells, revise once, then score on directness, rhythm, trust,
 authenticity and density.
 
-### The shape of an external piece
-
-Structure is not decoration here. The version-1 draft failed on flow before it failed on citations,
-because it was written as continuous argument with sentence-long headings and no way in.
-
-- **Title, then one line stating the claim.** The reader decides whether to continue on that line.
-- **A summary that stands alone.** Someone who reads only the summary knows the argument, the
-  evidence behind it and what you want them to do.
-- **Numbered sections with short declarative headings.** A heading is a claim of three to nine
-  words, not a sentence of argument. If a heading needs a comma and a subordinate clause, the
-  section is doing two jobs.
-- **Paragraphs of three to six sentences.** A table wherever a run of numbers is carrying the
-  argument; numbers read badly in prose and well in rows.
-- **Second person, addressed to the reader.** Their system, their codebase, their bill.
-- **A closing section that is an instruction, not a recap.** What the reader can run themselves,
-  this quarter, before buying anything. The offer comes after it, in one short paragraph.
-- **Numbered references in the prose**, `[7]`, resolving to the `## References` table.
-
-What never appears above the appendix: `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` tags; repo
-file paths; skill or command names; internal document names; our own proof-gap inventory.
-
-### The appendix
-
-Every external piece ends with one, headed so nobody can miss it:
-
-```markdown
-## Appendix A: not for external distribution
-```
-
-Its first line instructs the reader to cut it before the piece ships. It holds the reference-number
-to ledger-ID mapping, the proof position, the proof gaps in a table, the kill
-criteria, and what was cut or softened for lack of evidence. Internal tags are correct here and
-resolve against the spec's ledger as usual.
-
-The appendix travels with the piece rather than living only in the proof file, so a reviewer reads
-the argument and its weaknesses in one pass. It is also the single thing standing between an honest
-internal record and a document that ships with it attached, which is why the heading is a hard
-requirement and `verify` keys on it.
+An external piece takes the shape, and ends with the Appendix A, that `external-piece.md`
+specifies: a title and one-line claim, a summary that stands alone, numbered sections with short
+declarative headings, second person, a closing instruction, numbered references, and nothing
+internal above the appendix heading.
 
 ## Phase 5 — Gate
 
-Write the piece to `research/content/<date>/<slug>.md`, archive the claims-and-proof table as
-`<slug>.proof.md` beside it, and update the `latest` symlink. Then run, per piece:
+Write the piece to `research/content/<date>/<slug>.md` from the template in `external-piece.md`,
+archive the claims-and-proof table as `<slug>.proof.md` beside it, and update the `latest` symlink.
+Then run, per piece:
 
 ```bash
 uv run $G verify --file research/content/<date>/<slug>.md --links
 ```
 
-Fix what it reports before presenting anything; do not route around it.
-
-**What the gate does with `audience: external`.** The document declares its audience in frontmatter,
-and `verify` then holds it to a reader's terms rather than ours:
-
-- Every `[n]` in the document resolves to a row in its `## References` table. A dangling reference
-  fails the build exactly like a dangling `[S#]`.
-- No `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` appears above the not-for-external appendix
-  heading. A leaked internal tag fails the build. This is the check that catches the version-1
-  failure mechanically instead of trusting a writer to remember.
-- A numbered reference satisfies the untagged-statistic rule, so a number still needs a citation on
-  its own physical line; only the form changes.
-- `--links` checks every reference URL as well as every ledger URL.
-- A reference row listed but never cited warns rather than fails.
-
-**What the gate does with numbered sections**, external or not. If the piece has numbered `##`
-headings, the sequence has to be complete, and every self-referential "Section 9" in the document
-has to point at a heading that exists. Both fail the build. Cross-document references written `§N`
-are not matched, so a piece can still cite the spec's §4.
-
-This check exists because of a specific edit that gets made to every good draft. Cutting a section
-is the healthiest edit there is, and it is the one edit that breaks a document from the inside:
-the heading sequence gains a hole, and every cross-reference to the cut section, in the appendix
-tables especially, now points at nothing. Every individual line stays well formed, so no other
-check can see it. **So when a section is cut or moved: renumber the sections that follow, then
-grep the whole document, appendix included, for "Section" and re-resolve every hit.** A reference
-that survives renumbering by luck, pointing at a real heading about the wrong subject, is still
-wrong and the gate cannot catch it.
-
-The `## References` table takes the ledger's column shape, with integer ids:
-
-```markdown
-## References
-
-| # | Source | URL | Retrieved |
-| --- | --- | --- | --- |
-| 1 | Publisher, "Title of the piece" | https://example.com/path | 2026-09-02 |
-```
-
-Two gotchas apply (`AGENTS.md`): keep every number and its reference marker on the
-same physical line, and use no bare `---` rules in the body (frontmatter is fine). Tables are exempt
-from the tagging check, so the claims-and-proof table keeps its numbers untagged.
-
-Expect `--links` to report a 403 or 429 from the vendors that block scrapers (gotcha 3). Confirm the
-page is live by other means and say so in the handoff rather than dropping a good source.
-
-### Piece template
-
-```markdown
----
-title: "<Title>"
-subtitle: "<one line stating the claim>"
-date: <today>
-audience: external          # omit entirely for an internal-only piece
-status: draft               # draft | review | shipped
-version: 1
-persona: <ICP segment>
-pillar: <message-house pillar it serves>
-target_query: <buyer query from §4 or from strategy.md's Website Direction>
-derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
-internal_record: <slug>.proof.md
----
-
-# <Title>
-
-**<One line stating the claim.>**
-
-## Summary
-
-...the whole argument, standing alone, with numbered references...
-
-## 1. <Short declarative heading>
-
-...prose with [n] references...
-
-## References
-
-| # | Source | URL | Retrieved |
-| --- | --- | --- | --- |
-
-## Appendix A: not for external distribution
-
-**Cut this section before the paper leaves the building.**
-
-...mapping, proof position, proof gaps, kill criteria, what was cut...
-```
+Fix what it reports before presenting anything; do not route around it. What the gate does with
+`audience: external` and with numbered sections, and the edit that breaks a document from the
+inside (cutting a section), are in `external-piece.md` ("The gate").
 
 ## Phase 6 — Handoff
 
 Summarize the piece, its claims-and-proof table, its proof gaps, and whether it passed verify. Name
-where it ships: the company blog, a website pillar page via `website-builder`, LinkedIn, or a
-channel the spec's Ecosystem & Communities section arms. Flag anything the user should review
-before publishing.
+where it ships and in what order, from the venues the operating plan's `## Channels` names and the
+venue profiles in `.cline/shared/references/distribution.md`: the primary venue, the canonical URL,
+and the promotion posts that point at it. A website pillar page goes through `website-builder`.
+Flag anything the user should review before publishing, including a venue the operating plan has
+not yet opened.
 
 State explicitly that the appendix is cut at publication. The gated file keeps it; the published
 copy does not. If the piece becomes a marketing site page, name its tracked claims to the build

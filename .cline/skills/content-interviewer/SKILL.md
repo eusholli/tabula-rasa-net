@@ -4,7 +4,7 @@ description: "EXPERIMENTAL. Build a piece published under a person's name from t
 compatibility: "Requires uv (Python 3.11+). interview.py is deterministic and needs no key; PANGRAM_API_KEY is optional (without it the author scores the finished piece in the Pangram web UI). Voice answers need a client with dictation, such as /voice in Claude Code; typed answers work."
 metadata:
   author: eusholli
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Content interviewer
@@ -14,7 +14,8 @@ right for unsigned company copy and wrong for anything under a person's name: mo
 reads as model-drafted, to readers and to AI detectors, whatever the instructions behind it. Here the
 author talks, the session asks, records and arranges, and the model writes almost nothing.
 
-**Experimental.** The method has passed a detector once (`references/own-words.md`). It stays
+**Experimental.** The method has passed a detector on two pieces from one author, before and after
+copy-editing (`references/own-words.md`). It stays
 labelled experimental until the definition of done at the end of this file is met.
 
 ```bash
@@ -39,7 +40,7 @@ work carries on.
 | Path | What |
 | --- | --- |
 | `research/<slug>/authors/<author>/profile.md` | The author's voice: spelling convention, words they never use, formats they use (labels, headings), exemplars from their archive. Read every run |
-| `research/<slug>/authors/<author>/interviews/<date>-<subject>/` | One interview: `brief.json`, `map.md`, `answers.jsonl`, `draft.md`, `edit.md`, `edit_marked.md`, `dropped.md`, `gates.json` |
+| `research/<slug>/authors/<author>/interviews/<date>-<subject>/` | One interview: `brief.json`, `map.md`, `answers.jsonl`, `draft.md`, `edit.md`, `edit_marked.md`, `dropped.md`, `gates.json`, and `gates-<run>.json` with `edit-<run>_marked.md` for each earlier candidate |
 | `research/content/<date>/<slug>.md` and `.proof.md` | The finished piece and its claims-and-proof table, as for `content-writer` |
 | `research/content/<date>/<slug>.metrics.json` | Published-piece metrics, Phase 7 |
 
@@ -49,7 +50,8 @@ The answer bank is every `answers.jsonl` under one author's directory. Two autho
 
 1. Hard-require `company_specification.md` (missing → `company-spec`) and `strategy.md`.
 2. **Who is the author?** Their id keys everything. No profile yet: create
-   `research/<slug>/authors/<author>/profile.md` with them in five minutes (spelling, banned words,
+   `research/<slug>/authors/<author>/profile.md` with them in five minutes (spelling, which should
+   match what their dictation transcribes, banned words,
    formats, two or three pieces of theirs they think are their best). Their own published writing
    is the best exemplar; a model's summary of their style is not.
 3. **What is the starting point?**
@@ -154,6 +156,9 @@ never decides a pass.
   and edit again.
 - **The piece is too short:** another question round, never model expansion.
 
+Once the gates pass, copy-edit (`assemble-edit.md`, "Copy-edit"): read, fix with the fewest of the
+author's words, measure, and re-read until a reading finds nothing worth its cost.
+
 ## Phase 6 — Evidence, gate and author pass
 
 Resolve `[CITE: …]` placeholders and figures sparingly, from the ledger first
@@ -169,8 +174,10 @@ uv run $G verify --file research/content/<date>/<slug>.md --links
 ```
 
 Give the author `edit_marked.md` and the flags. Their pass is the last edit: they rework each `[AI]`
-sentence in their own words or accept it, resolve each flag, and may change anything. Re-run both
-gates on their version. Then score it, once:
+sentence in their own words or accept it, resolve each flag, and may change anything. If they ask
+for another copy-edit instead, run it as in Phase 5. Re-run both gates on the new version, first
+copying `gates.json` and `edit_marked.md` to `gates-<run>.json` and `edit-<run>_marked.md`:
+`gates` overwrites both, and the earlier candidate's record is what the next one is compared with. Then score each candidate once:
 
 ```bash
 uv run $I pangram research/content/<date>/<slug>.md        # dry run; --go spends one call

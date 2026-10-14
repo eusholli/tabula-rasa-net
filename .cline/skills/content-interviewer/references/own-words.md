@@ -30,6 +30,9 @@ or wrote. The worst window is the lowest coverage over any 150-word stretch, ste
 | Notes | Wrote from them freely | 458 | 9% | 3% | AI 0.85 |
 | A source paper only | Wrote the piece | 574 | 0% | 0% | AI 1.00 |
 | **Spoken interview answers** | **Assembled, then edited to a reasoning standard** | **1,444** | **77%** | **59%** | **Human 100%** |
+| Spoken interview answers, a second piece | Assembled, then edited to a reasoning standard | 1,683 | 83% | 65% | Human 100% |
+| The second piece | Copy-edited for grammar | 1,667 | 78% | 65% | Human 100% |
+| The second piece | Copy-edited again: grammar, and coherence from the author's other answers | 1,724 | 76% | 57% | Human 100% |
 
 Model-written versions of the same subject failed seven times out of seven (AI 0.81 to 1.00), across
 every instruction set tried. Fine-tuned models trained on the author's archive passed once and then
@@ -39,9 +42,16 @@ In the interview-built piece, 12% of words sat in sentences the model wrote, and
 sentences traced to something the author had said (`trace` reproduces that check). The model
 reworded; it added no ideas.
 
+The second piece's two copy-edits moved its `[AI]`-marked share from 8.0% to 9.7% and then 10.9%,
+and each scored 100% human. A first draft of the grammar pass reached 18.2%, over budget, and was
+pulled back before scoring. Restoring the transcript's spelling, which the draft had converted to
+the profile's, took it to 15.6%. Putting five over-smoothed sentences back toward the author's
+wording took it to 9.7%. It was never scored, so it shows what those edits cost on the gate, not
+where the detector's line sits.
+
 ## What this does and does not show
 
-- **n = 1 for the interview route.** Every threshold below is provisional and marked so. The
+- **One author, two interview-built pieces.** Every threshold below is provisional and marked so. The
   skill stays experimental until three pieces pass, including a deep dive and one built from
   research rather than a source paper (`SKILL.md`, "Definition of done").
 - **The gates are a floor, not a target.** Passing `ownwords` and `trace` says the piece is the
@@ -49,6 +59,22 @@ reworded; it added no ideas.
 - **Detectors drift.** Re-score a fixed set of passed pieces when a detector ships a new model.
 - **Never edit toward the detector.** Pangram runs once per finished candidate, last. A loop
   that edits, scores and edits again teaches the edit to the detector rather than to the reader.
+
+## What an edit costs
+
+`cover` lower-cases the text, drops punctuation, and counts a word as the author's when it sits
+inside a four-word run of the answers. So the kind of edit, more than its size, decides its cost:
+
+- **Punctuation and sentence breaks cost nothing**, because the words are unchanged.
+- **Cutting a word or a clause costs little.** The words left are still the author's, and only the
+  runs that crossed the cut need to be found elsewhere.
+- **Changing a word costs the runs it sits in**, which reach three words either side of it.
+- **Synonyms, reordered clauses, respelled words and new sentences cost the most.** A few of them in
+  one sentence take it under half, and `mark` flags it.
+
+So the cheapest fix that a reader would accept is usually the right one, and when a fix needs new
+wording, the author's own wording from another answer costs nothing. That follows from how `cover` counts; how far
+it can be pushed before a detector notices is one author's evidence so far, so measure each piece.
 
 ## The thresholds `interview.py` applies
 

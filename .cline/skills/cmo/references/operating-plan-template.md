@@ -60,6 +60,10 @@ Where we will be present, and why each one reaches the buyer `strategy.md`'s The
 |---|---|---|
 | <channel> | <what it does for an objective> | <evidence, tagged> |
 
+Publication venues for bylined content (LinkedIn or X articles, the company blog, contributed
+articles, Hacker News, promotion posts) are rows here too, each naming whose byline it carries.
+`.cline/shared/references/distribution.md` profiles each venue.
+
 **Not doing in this horizon:** <each channel considered and refused, with the reason>.
 
 ## Execution Plan

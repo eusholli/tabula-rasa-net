@@ -145,7 +145,9 @@ general summary of "what's happening." Each one is one of two kinds:
 
 - **A brief**: a gap our own page should fill. Name the target query, the reader, the pillar it
   serves, the evidence we hold for it and the proof gap we don't, what already answers the query
-  (when the sweep saw it), and the plan objective or workstream it serves.
+  (when the sweep saw it), and the plan objective or workstream it serves. Where the gap is better
+  answered by a person than by the company (an opinion, an experience, a founder's argument), name
+  the byline candidate: that brief goes to `content-interviewer` rather than `content-writer`.
 - **An earned-media action**: a gap that lives on someone else's page, such as an article, a
   roundup, an analyst note or a comparison that answers the query without us. Name the page, why
   it matters (it ranks, or answer engines cite it), and the honest route in: contributed data, a
@@ -160,7 +162,8 @@ directory. In this order:
 1. `## What changed`: since the last sweep, from the harvest diff, the press gap-fill and the
    signal report.
 2. `## Gaps`: a ranked table (rank, gap, kind, target query, serves, evidence), then one short
-   block per brief carrying the fields Phase 4 named, so `content-writer` can start from it
+   block per brief carrying the fields Phase 4 named, so `content-writer` (or `content-interviewer`,
+   for a brief with a byline candidate) can start from it
    without re-running the sweep.
 3. `## Earned-media actions`: one bullet per action. These are proposals for `cmo`; this skill
    never writes to `research/<slug>/cmo/`.

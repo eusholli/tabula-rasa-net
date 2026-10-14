@@ -160,7 +160,8 @@ Resolve `[CITE: …]` placeholders and figures sparingly, from the ledger first
 (`external-piece.md`, "Citing sparingly in a bylined piece"). Write the piece to
 `research/content/<date>/<slug>.md` from the template in `external-piece.md`, with `voice: author`,
 `author: <id>` and `venue:`. Appendix A carries the gates record, the dropped points, the flags the
-author resolved, any `author_exceptions` log, and the evidence available but not cited. Then:
+author resolved, any `author_exceptions` log, and the evidence available but not cited. Put the
+gates numbers in a table: `verify` reads a figure on a prose line as an untagged statistic. Then:
 
 ```bash
 uv run $I gates <dir> research/content/<date>/<slug>.md

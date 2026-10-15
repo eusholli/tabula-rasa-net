@@ -75,11 +75,11 @@ changed` and `## What this means for us` are the community read this sweep build
 drill into the pages it ranks: theme pages hold the current state of each discussion, and the
 people and companies pages hold the voices already tracked. The wiki is internal research. Claims
 that make it into the findings cite the original source recorded on the wiki's source page,
-appended to `research/<slug>/spec/source-ledger.md` per the coupling rule, never the wiki page
+added with `gtm.py ledger-add <wiki source page>` per the coupling rule, never the wiki page
 itself. The signal
 report's own `[S#]` tags resolve against its embedded ledger, not the spec's: cite a claim from it
 as `[Inferred]` with `research/<slug>/wiki/signal-report.md` named on the same physical line, or
-add its source to the spec's ledger first.
+`ledger-add` its source first.
 
 Spec sections to mine, with particular attention to:
 

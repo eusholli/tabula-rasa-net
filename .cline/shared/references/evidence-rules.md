@@ -77,6 +77,12 @@ analysts and independent experts grade B; anonymous or unverified accounts are c
 only and are never cited. A post is also never the sole source for a load-bearing number:
 corroborate against the primary it links, if any, before citing it at all.
 
+**Secondary reports of a study.** A Tier A or B public report of a study, survey or dataset is
+citable on its own: it is public record, and we take the publisher at its word. Attribute the
+figure to the reporter and the study together ("Ars Technica reports a Harvard study of 700
+firms found…"). The primary paper is an upgrade when someone finds it, never a gate before
+citing, and no skill or wiki page adds a stricter bar than this file sets.
+
 ## Confidence, stated plainly
 
 Attach to any judgement that drives a decision:

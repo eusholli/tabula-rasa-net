@@ -62,6 +62,7 @@ uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a l
 uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
 uv run $G deep-research "<brief>" --go        # deep-research: dispatch, poll, corroborate every URL it returns
+uv run $G ledger-add <wiki-page|url>          # add a Source (or --assumption) Ledger row, deduped; prints the ID
 uv run $G init                                # scaffold company_specification.md (company-spec bootstrap only)
 uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across every page
 ```
@@ -70,7 +71,7 @@ Five more subcommands belong to the wiki alone and are documented in `wiki/SKILL
 `wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), and `wiki-index`. Nine
 belong to `outbound` and are documented there and in `.cline/shared/references/gtm-os.md`:
 `icp-contract`, `signal-run`, `enrich`, `hiring`, `accounts`, `score`, `score-serve` (the one live endpoint),
-`pipeline-pull` and `pipeline-digest`. That is thirty-five in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`pipeline-pull` and `pipeline-digest`. That is thirty-six in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -139,6 +140,9 @@ channel — the full rules, non-negotiable and not restated here, are
 `.cline/shared/references/evidence-rules.md`. An external research agent (the `deep-research`
 skill) proposes findings; it never writes a Source Ledger row itself — `gtm.py` re-fetches and
 quote-checks everything first, per `.cline/shared/references/deep-research.md`.
+The two ledgers are shared registers: any skill writing a gated document adds the row it cites
+with `gtm.py ledger-add`, in its own session, and never parks evidence for a `company-spec`
+session, which owns the ledgers' hygiene rather than the right to append.
 
 ## Gotchas that have already cost time
 
@@ -307,7 +311,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the seventeen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-five subcommands, invoked with `uv run`; five skills also ship scripts of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-six subcommands, invoked with `uv run`; five skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

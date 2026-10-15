@@ -187,10 +187,11 @@ Then:
    that item's turn, which is what makes restating it structurally impossible rather than merely
    discouraged. The session ends when the user says it ends, not when the agenda is exhausted.
 7. Apply **precision edits** as each turn's decision lands, confined to the section that turn
-   discussed. If a new source is cited mid-conversation, append it to
-   `research/<slug>/spec/source-ledger.md` **before** citing it anywhere else in the document —
-   an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file. The row
-   goes in that file, never back into `company_specification.md`; `verify` FAILs on a ledger row
+   discussed. If a new source is cited mid-conversation, add it with
+   `gtm.py ledger-add <wiki source page | url>` **before** citing it anywhere else in the document —
+   an `[S#]` with no ledger row is a dangling citation and `verify` fails the whole file. Other
+   skills append to the ledgers too (`data-flow.md`); this skill owns their hygiene. The row
+   goes in `research/<slug>/spec/source-ledger.md`, never back into `company_specification.md`; `verify` FAILs on a ledger row
    that reappears in the document.
    Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
    or AI-tell vocabulary the style gate would catch. Run the two-pass edit audit before

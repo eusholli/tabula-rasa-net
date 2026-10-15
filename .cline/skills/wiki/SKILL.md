@@ -33,8 +33,11 @@ Two repo invariants apply with a wiki accent:
    One page is the exception: `signal-report.md` carries its own Source Ledger and is
    gated, because it is the page the decision skills read. Everywhere else, wiki-derived
    claims entering a gated document (spec, strategy, drafts, briefings) follow the full
-   regime there: take the original URL from the wiki's source page, append it to
-   `research/<slug>/spec/source-ledger.md`, then cite `[S#]`. Never cite a wiki page from a gated document.
+   regime there: `uv run .cline/shared/scripts/gtm.py ledger-add <source page>` reads the
+   original URL, tier and date from the page and prints the `S#` to cite. Never cite a wiki page
+   from a gated document. A source page records what the source says and, where it reports a
+   study, where the primary lives; it never sets a citation bar stricter than
+   `evidence-rules.md` (a Tier B report of a study is citable as it stands).
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
 product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,

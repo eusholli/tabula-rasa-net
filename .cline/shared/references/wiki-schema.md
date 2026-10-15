@@ -163,8 +163,8 @@ tags: [category-relevant, lowercase]
 - The origin URL and evidence tier live on the source page, once, not scattered across
   every citing page.
 - **Gated documents never cite the wiki.** When a wiki-derived claim enters the spec,
-  strategy, a draft or a briefing: take the original URL from the source page, append it
-  to `research/<slug>/spec/source-ledger.md` first, then cite `[S#]` there. Same coupling rule as
+  strategy, a draft or a briefing: `gtm.py ledger-add <source page>` adds the original URL to
+  the spec's ledger (or prints the row already there), then cite that `[S#]`. Same coupling rule as
   everywhere else in the repo.
 - Tier D sources (SEO mills, listicles) are rejected at inbox review, not cited later.
 - When a newer source supersedes an older claim, edit the citing page and note the
@@ -203,7 +203,8 @@ short verbatim quote where the wording itself matters.
 
 ## Why it matters to us
 One short paragraph judged against the interest lens. Skip the source if you cannot
-write this sentence honestly; say so in the log instead of filing a page.
+write this sentence honestly; say so in the log instead of filing a page. Say where the
+source can be used; never add a bar to citing it beyond `evidence-rules.md`.
 
 ## Entities
 - People: [[person-slug]] (role in this source)

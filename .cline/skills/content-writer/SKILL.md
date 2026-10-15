@@ -125,7 +125,7 @@ scripts cannot reach (video or audio transcripts, a paywalled analyst note, corr
 material event). Grade every source per `evidence-rules.md`; Tier D SEO mills are never citable.
 
 Any source not already in the spec's Source Ledger, `research/<slug>/spec/source-ledger.md`, is
-appended to that file **before** it is cited. That rule does not change with the audience: the ledger is the company's evidence base and
+added with `gtm.py ledger-add <wiki source page | url>` **before** it is cited. That rule does not change with the audience: the ledger is the company's evidence base and
 every claim still resolves against it. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 For an **external** piece, the ledger stays internal and the piece carries its own numbered

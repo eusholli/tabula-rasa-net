@@ -96,10 +96,23 @@ still resolves against that table and numbers from S1 independently. A `content-
 file, a `content-writer` piece, a battlecard or `strategy.md` has no ledger of its own, so its
 citations fall back to the spec's.
 
-**When you discover a new source mid-session, append it to the relevant Source Ledger before
-citing it anywhere else.** An `[S#]` with no ledger row is a dangling citation and `verify`
-fails the whole document. For the spec that append goes to the sidecar file, never back into
-`company_specification.md`: a ledger row or one of the five headings reappearing in the document
+**When you discover a new source mid-session, add it to the ledger before citing it
+anywhere else.** An `[S#]` with no ledger row is a dangling citation and `verify` fails the
+whole document. The command does the bookkeeping, so the model never copies a row by hand:
+
+```bash
+uv run .cline/shared/scripts/gtm.py ledger-add research/<slug>/wiki/sources/<page>.md   # url, tier, date from the page
+uv run .cline/shared/scripts/gtm.py ledger-add <url> --tier B --kind "trade press"
+uv run .cline/shared/scripts/gtm.py ledger-add --assumption "<claim>" --validation "<test>"
+```
+
+It dedupes by URL (a source already there prints its existing `S#`), refuses Tier D, assigns
+the next ID and prints it. **The two ledgers are shared registers, not documents one skill
+owns.** Any skill writing a gated document adds the row it needs in its own session and cites
+it there; a missing row is never a reason to hand the evidence to a `company-spec` session.
+`company-spec` owns the spec's analysis and the ledgers' hygiene: retiring a row, re-fetching a
+stale one, settling a disputed tier. A new row moves no `version` and stales no pin.
+The append goes to the sidecar file, never back into `company_specification.md`: a ledger row or one of the five headings reappearing in the document
 is a `verify` FAIL, and `gtm.py migrate --apply` moves a whole section back out. To read a tail
 section without opening the file, ask for it:
 `uv run .cline/shared/scripts/gtm.py spec --sections "Source Ledger"`.
@@ -112,13 +125,14 @@ and each claim's proof status, cited to the spec's Assumption or Source Ledger r
 restated. The wording of each claim lives once, in its §6 Terms we own table, with the forms it
 has retired beside it; `gtm.py claims-sweep` finds any live copy of a retired figure.
 `brand-contract.md` decides how that sounds and looks. Information runs one way, from
-evidence to decision to expression, and each skill writes only the document it owns.
+evidence to decision to expression, and each skill writes only the document it owns. The two
+ledgers are the exception: every skill appends to them (the first coupling, above).
 
 Nothing flows back up. A strategy decision is never copied into the spec, so changing one never
 owes the spec an edit; where the spec's analysis touches a decision, it carries a one-line pointer
-to the `strategy.md` section that holds it. What a strategy session can owe the spec is evidence:
-a fact the decision needs and the spec lacks, raised as a ledger row or a research item for a
-`company-spec` session. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
+to the `strategy.md` section that holds it. A strategy session that needs a fact
+the spec lacks adds the source with `ledger-add` and cites it; what it can owe a `company-spec`
+session is analysis, a spec section the new evidence should change, raised in one line. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
 each strategy change produced a spec edit that staled the strategy's own pin, every time. That split is what stops a brand session from quietly
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring
 document raises it rather than fixing it. `cmo`'s operating plan sits below `strategy.md` on the

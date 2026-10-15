@@ -38,6 +38,8 @@ greps the cache when it genuinely needs a detail.
   wiki-find    lens-ranked search across every wiki page
   recall       lens-ranked search across every tracked artifact, grouped by precedence
   spec         print exact spec sections instead of the whole file
+  ledger-add   append a Source or Assumption Ledger row, deduped by URL, and print its ID;
+               any skill writing a gated document adds the row it cites
   memory-check enforce the memory contract: one shared directory, an honest index, nothing
                stored that a command already answers; exits 1
   icp-contract compile gtm-os/icp-rules.yaml into the versioned ICP contract (--check gates it)
@@ -2003,6 +2005,161 @@ def cmd_spec(args, paths: Paths) -> None:
     if printed == 0:
         die(f"no section matched {args.sections} in {target}. "
             f"Run `gtm.py spec --file {target}` with no --sections to list them.")
+
+
+# ---------------------------------------------------------------- ledger-add
+
+# The two evidence ledgers are shared registers, not documents one skill owns. Any skill
+# writing a gated document appends the row it needs and cites it in the same session;
+# `company-spec` owns the spec's analysis and the ledgers' hygiene (retire, re-fetch, tier
+# disputes). Added 2026-10-15: before this, a strategy session that met a new source in the
+# wiki copied the URL, tier and date by hand, guessed the next S#, or deferred the row to a
+# company-spec session and left the evidence uncited. That is bulk bookkeeping, and it belongs
+# here rather than in a model's context.
+
+LEDGER_TIER_KIND = {"A": "primary", "B": "reputable secondary", "C": "aggregator estimate"}
+_TRACKING_PARAM = re.compile(r"^(utm_|fbclid$|gclid$|ref$|ref_src$)")
+
+
+def ledger_url_key(url: str) -> str:
+    """Normalise a URL for dedupe: host without www, no fragment, no tracking parameters,
+    no trailing slash. Two spellings of one page must find one row."""
+    u = urlparse(url.strip().strip("<>"))
+    host = u.netloc.lower()
+    host = host[4:] if host.startswith("www.") else host
+    query = "&".join(q for q in u.query.split("&")
+                     if q and not _TRACKING_PARAM.match(q.split("=", 1)[0].lower()))
+    path = u.path.rstrip("/")
+    return f"{host}{path}" + (f"?{query}" if query else "")
+
+
+def _ledger_cell(s: str) -> str:
+    return re.sub(r"\s+", " ", str(s)).replace("|", "/").strip()
+
+
+def _append_ledger_row(fp: Path, row: str, id_prefix: str) -> None:
+    """Insert `row` after the last `| <prefix>N |` row in the sidecar's table. A scaffold
+    placeholder (`| S1 | | | | |`, nothing filled in) is replaced rather than kept."""
+    text = fp.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    placeholder = re.compile(rf"^\|\s*{id_prefix}1\s*(\|\s*)+$")
+    for i, ln in enumerate(lines):
+        if placeholder.match(ln.strip()):
+            lines[i] = row
+            break
+    else:
+        last = max((i for i, ln in enumerate(lines)
+                    if re.match(rf"^\|\s*{id_prefix}\d+\s*\|", ln)), default=None)
+        if last is None:
+            sep = max((i for i, ln in enumerate(lines) if re.match(r"^\|\s*-{3}", ln)),
+                      default=None)
+            if sep is None:
+                die(f"{fp} has no ledger table to append to. Run `gtm.py migrate --apply`.")
+            last = sep
+        lines.insert(last + 1, row)
+    fp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _next_ledger_id(rows: list[dict], fp: Path, id_prefix: str) -> str:
+    # A scaffold's empty first row is replaced in place, so a fresh ledger starts at 1.
+    if not rows:
+        return f"{id_prefix}1"
+    # Count every ID in the sidecar too, filled or not, so a half-written row is never reused.
+    nums = [int(r["id"][1:]) for r in rows]
+    nums += [int(n) for n in re.findall(rf"^\|\s*{id_prefix}(\d+)\s*\|",
+                                        fp.read_text(encoding="utf-8"), re.M)]
+    return f"{id_prefix}{max(nums) + 1}"
+
+
+def cmd_ledger_add(args, paths: Paths) -> None:
+    """Append one row to the spec's Source Ledger or Assumption Ledger and print its ID.
+    Dedupes sources by normalised URL, so running it twice returns the existing row."""
+    f = parse_spec_md(paths.spec_md)
+
+    if args.assumption:
+        if not args.validation:
+            die("--assumption needs --validation: the cheapest test that would settle it.")
+        fp = spec_tail_path(paths.spec_md, f.slug, "Assumption Ledger")
+        if not fp.is_file():
+            die(f"{fp} not found. Run `gtm.py migrate --apply` to split the ledgers out.")
+        claim = _ledger_cell(args.assumption)
+        for r in f.assumptions:
+            if r["assumption"].lower() == claim.lower():
+                print(f"{r['id']} exists (renew it instead of adding a second row)")
+                return
+        new_id = _next_ledger_id(f.assumptions, fp, "A")
+        day = today()
+        _append_ledger_row(
+            fp, f"| {new_id} | {claim} | {_ledger_cell(args.validation)} | {day} | {day} | open |", "A")
+        print(f"{new_id} added to {fp.relative_to(paths.root)}")
+        return
+
+    if not args.source:
+        die("give a wiki source page or a URL, or --assumption for an A# row.")
+
+    src = args.source
+    title, tier, retrieved, url = args.title or "", (args.tier or "").upper(), "", ""
+    page = Path(src)
+    if not re.match(r"^https?://", src) and page.is_file():
+        fm, body, err = parse_frontmatter(page.read_text(encoding="utf-8"))
+        if err:
+            die(f"{page}: frontmatter does not parse ({err})")
+        url = str(fm.get("url") or "").strip()
+        if not url:
+            die(f"{page} carries no `url:` in its frontmatter; pass the URL instead.")
+        tier = tier or str(fm.get("tier") or "").strip().upper()
+        retrieved = str(fm.get("retrieved") or "").strip()
+        if not title:
+            h1 = re.search(r"^#\s+(.+)$", body, re.M)
+            title = h1.group(1).strip() if h1 else ""
+    elif re.match(r"^https?://", src):
+        url = src
+    else:
+        die(f"{src} is neither a file nor an http(s) URL.")
+
+    dom = domain_of(url)
+    if any(dom == t or dom.endswith("." + t) for t in TIER_D_DOMAINS):
+        die(f"{dom} is a Tier D market-research mill. It is never cited (evidence-rules.md).")
+    if tier == "D":
+        die("Tier D is never cited (evidence-rules.md).")
+    if tier not in LEDGER_TIER_KIND:
+        die("pass --tier A, B or C (evidence-rules.md grades them).")
+
+    key = ledger_url_key(url)
+    for r in f.sources:
+        if ledger_url_key(r["url"]) == key:
+            print(f"{r['id']} exists ({r.get('short') or r['title']})")
+            return
+
+    fp = spec_tail_path(paths.spec_md, f.slug, "Source Ledger")
+    if not fp.is_file():
+        die(f"{fp} not found. Run `gtm.py migrate --apply` to split the ledgers out.")
+
+    if not title or not retrieved:
+        # One cached fetch, at no model-token cost: it fills the title and proves the page
+        # answers today, which is what the Retrieved column claims.
+        paths.ensure()
+        with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en"},
+                          timeout=TIMEOUT, follow_redirects=True) as client:
+            pg = fetch_one(client, url, paths, force=False)
+        if not pg.ok and not title:
+            die(f"could not fetch {url} ({pg.error or pg.status}); pass --title to add it anyway.")
+        title = title or pg.title
+        retrieved = retrieved or today()
+
+    if not title:
+        die("no title found; pass --title.")
+    short = args.short or re.split(r":\s|,\s|\s[|–—-]\s", title, maxsplit=1)[0].strip()
+    short = " ".join(short.split()[:4])
+    kind = args.kind or LEDGER_TIER_KIND[tier]
+    new_id = _next_ledger_id(f.sources, fp, "S")
+    _append_ledger_row(
+        fp,
+        f"| {new_id} | {_ledger_cell(title)} (Tier {tier}, {_ledger_cell(kind)}) | {url} "
+        f"| {retrieved} | {_ledger_cell(short)} |",
+        "S",
+    )
+    print(f"{new_id} added to {fp.relative_to(paths.root)} ({short}). Cite it as [{new_id}].")
 
 
 def cmd_discover(args, paths: Paths) -> None:
@@ -11480,6 +11637,20 @@ def main() -> None:
                    help="print the frontmatter block first: the slug every output path is keyed "
                         "on, plus status, version and last_reviewed")
     p.set_defaults(fn=cmd_spec)
+
+    p = sub.add_parser("ledger-add",
+                       help="append a Source Ledger row (from a wiki source page or a URL) or an "
+                            "Assumption Ledger row, deduped, and print its ID")
+    p.add_argument("source", nargs="?",
+                   help="a wiki source page (url/tier/retrieved read from its frontmatter) or a URL")
+    p.add_argument("--tier", help="A, B or C (required for a URL; overrides a page's tier)")
+    p.add_argument("--title", help="the Source cell (default: the page's H1 or <title>)")
+    p.add_argument("--short", help="two-to-four-word name a reader sees (default: from the title)")
+    p.add_argument("--kind", help="the kind in the Source cell, e.g. 'trade press', 'vendor' "
+                                  "(default: from the tier)")
+    p.add_argument("--assumption", help="add an A# row with this claim instead of a source")
+    p.add_argument("--validation", help="with --assumption: the cheapest test that would settle it")
+    p.set_defaults(fn=cmd_ledger_add)
 
     p = sub.add_parser("records",
                        help="the records tier for strategy.md, brand-contract.md and the "

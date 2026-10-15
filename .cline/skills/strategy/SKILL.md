@@ -37,7 +37,10 @@ not a rule about prose.
 
 1. **No new facts here.** Every factual claim cites the spec's Source Ledger. This document carries
    no ledger of its own, and `verify` resolves its citations against the spec's. A fact discovered
-   mid-interview is appended to the **spec's** ledger first, then cited.
+   mid-interview is added to the **spec's** ledger by this session, then cited:
+   `uv run .cline/shared/scripts/gtm.py ledger-add <wiki source page | url>` prints the `S#`.
+   The ledgers are shared registers (`data-flow.md`), so a missing row is never a reason to park
+   evidence for a `company-spec` session.
 2. **A decision states itself.** One sentence, plus the constraint it puts on someone else's work,
    tagged per `evidence-rules.md` where it rests on evidence. No falsifier, no rationale paragraph,
    no "superseded on `<date>`". Nothing in this document points backwards.
@@ -99,7 +102,7 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    output, it says what the market is saying, and its `## What this means for us` proposes changes
    the session either adopts or declines on the record. Then `research/<slug>/wiki/index.md`, and
    drill into the pages the scope touches. A fact cited from the wiki enters this document through
-   rule 1: cite the original source, appended to the spec's ledger first.
+   rule 1: `ledger-add` the wiki's source page, then cite the `S#` it prints.
 3. **Read the decision records, then the archive.** `uv run .cline/shared/scripts/gtm.py
    records --doc strategy` prints each section's words against its cap and its record counts. When
    an agenda item opens on a section, `records --doc strategy --section N` loads that section's
@@ -114,8 +117,8 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    which section it implicates, and which points are genuinely new against the spec rather than
    restatements of it. Take nothing on trust: internal opinion is `[Assumption]` until sourced,
    whoever said it. Offer each `## References offered` URL to
-   `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> ...`, append anything that becomes
-   cited evidence to the spec's ledger, set each file to `status: ingested` with the date, and carry
+   `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> ...`, `ledger-add` anything that becomes
+   cited evidence, set each file to `status: ingested` with the date, and carry
    the list into the handoff.
 5. **Read what the site says, because the site is the source of truth.** The shipped pages in
    `website/` are what this company says in public, and they win over every document that describes

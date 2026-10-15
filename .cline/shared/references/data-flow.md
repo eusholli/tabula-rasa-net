@@ -133,7 +133,12 @@ owes the spec an edit; where the spec's analysis touches a decision, it carries 
 to the `strategy.md` section that holds it. A strategy session that needs a fact
 the spec lacks adds the source with `ledger-add` and cites it; what it can owe a `company-spec`
 session is analysis, a spec section the new evidence should change, raised in one line. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
-each strategy change produced a spec edit that staled the strategy's own pin, every time. That split is what stops a brand session from quietly
+each strategy change produced a spec edit that staled the strategy's own pin, every time.
+The strategy skill's Phase H spec sync is the second exception, and it does not bring that loop
+back. It makes only mechanical edits (a restated decision cut to a pointer, a moved pointer
+fixed, a figure swapped for one a source it ledgered that session reports), and it makes them
+before it re-pins `derived_from`, so the pin lands on the synced version in the same session.
+Before 2026-10-15 each of those edits waited for a `company-spec` session that only copied it. That split is what stops a brand session from quietly
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring
 document raises it rather than fixing it. `cmo`'s operating plan sits below `strategy.md` on the
 same terms: it executes the strategy, and a plan that needs a strategic change says so rather

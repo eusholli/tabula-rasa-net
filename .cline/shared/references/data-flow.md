@@ -125,8 +125,9 @@ and each claim's proof status, cited to the spec's Assumption or Source Ledger r
 restated. The wording of each claim lives once, in its §6 Terms we own table, with the forms it
 has retired beside it; `gtm.py claims-sweep` finds any live copy of a retired figure.
 `brand-contract.md` decides how that sounds and looks. Information runs one way, from
-evidence to decision to expression, and each skill writes only the document it owns. The two
-ledgers are the exception: every skill appends to them (the first coupling, above).
+evidence to decision to expression, and each skill writes only the document it owns. Two
+exceptions: every skill appends to the ledgers (the first coupling, above), and a strategy
+session makes the mechanical spec edits its Phase H spec sync names (below).
 
 Nothing flows back up. A strategy decision is never copied into the spec, so changing one never
 owes the spec an edit; where the spec's analysis touches a decision, it carries a one-line pointer

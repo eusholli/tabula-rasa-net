@@ -31,6 +31,10 @@ where §6 or §8 touches one, it carries a one-line pointer to the `strategy.md`
 it ("decided in `strategy.md` §6, Terms we own"). A restated decision is a second copy that has to
 be edited every time the strategy moves, and before 2026-10-04 that edit staled the strategy's own
 pin and sent it round again. Information runs from this document to the strategy and never back.
+One bounded exception: a `strategy` session closes the mechanical drift it leaves here itself, in
+its Phase H spec sync (a restated decision cut to a pointer, a broken pointer fixed, a figure
+swapped for one a source it ledgered reports) and logs it in `review-history.md` as "strategy
+sync". Read those rows as done work. What still comes here is the analysis a new fact changes.
 A session that finds an edit a neighbouring document owes says so in one line in its report,
 naming the document and the edit, and the user decides whether to open that session.
 

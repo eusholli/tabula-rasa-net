@@ -41,7 +41,7 @@ Two repo invariants apply with a wiki accent:
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
 product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,
-`company-spec` and `content-radar` read, and a vault that files sources for a month without
+`company-spec`, `content-radar` and `client-update` read, and a vault that files sources for a month without
 producing one has done no work those skills can use. Phase 6 is not the optional tidy-up at
 the end of a session. It is the reason the other phases run.
 

@@ -78,8 +78,8 @@ that reaches for one is caught at the gate rather than in review. Load the share
 
 If a research wiki exists at `research/<slug>/wiki/index.md`, read the index and drill into the
 theme pages relevant to the topic: they hold the current state of the discussion. Claims drawn from
-the wiki cite the original source its source page records, appended to
-`research/<slug>/spec/source-ledger.md` first, never the wiki page. If the piece comes from a `content-radar` brief, read that brief in
+the wiki cite the original source its source page records, added to
+`research/<slug>/spec/source-ledger.md` with `gtm.py ledger-add` first, never the wiki page. If the piece comes from a `content-radar` brief, read that brief in
 its `research/content/<date>/findings.md`: it names the gap, the target query, the evidence we
 hold and what already answers the query. Otherwise read the newest findings file, so the piece
 doesn't duplicate a gap already briefed.

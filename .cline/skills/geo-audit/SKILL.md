@@ -36,7 +36,7 @@ report shape the control panel reads.
 ## Phase 1 — Ingest context
 
 **If `company_specification.md` does not exist in the working directory, do not abort** — generate
-a clearly-labelled mock version with placeholder data for all four dimensions below (mark every
+a clearly-labelled mock version with placeholder data for every input below (mark every
 value as `MOCK` so a real run is never confused with test output), use `slug: mock-company`, and
 skip the command below, which would fail on the missing file.
 
@@ -47,12 +47,12 @@ uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 3 4 7
 ```
 
 `--frontmatter` is what carries the `slug:` field, the same field
-`.cline/shared/scripts/gtm.py` keys every other command's output path on. Four sections, one per
-dimension below: company overview and the brand's own name variants (§1), market and audience for
+`.cline/shared/scripts/gtm.py` keys every other command's output path on. Four sections, which between them
+supply every input below: company overview and the brand's own name variants (§1), market and audience for
 the regions (§3), ICP search behaviours and the query map for the terms, personas and funnel stages
 (§4), and the competitive landscape for the competitor table (§7). Nothing below reads §2, §5, §6,
 §8 or §9, and the evidence ledgers now live in `research/<slug>/spec/`, which no part of a citation
-audit opens. If a dimension turns out to be missing,
+audit opens. If an input turns out to be missing,
 `uv run .cline/shared/scripts/gtm.py recall <terms>` names the file and line that holds it: read
 those lines, not another whole document.
 
@@ -60,7 +60,8 @@ In the instance this was measured on, that is about 15KB against the 63KB the wh
 the 2026-09-27 split, and §7 alone is 6.7KB of it. The competitor table and the query map are what
 this audit measures against, so they are not the place to save further bytes.
 
-Extract four dimensions. These rules are outcome-based, not a rigid parser tied to one company's
+Extract the four query dimensions (search terms, personas, stages, regions) and the three
+scoring inputs (what the site says, brand aliases, competitors). These rules are outcome-based, not a rigid parser tied to one company's
 exact headings — a spec revision or a different company's spec will phrase things differently:
 
 - **Search terms.** If `strategy.md` exists at repo root, the "GEO/SEO targets" list in its §8
@@ -294,7 +295,7 @@ provider payloads IS gitignored (`research/*/geo-audit/raw/`).
 
 ## Reading trends: `--summarize` and the noise rule
 
-`uv run run_audit.py --output research/<slug>/geo-audit/citation-report.json --summarize
+`uv run .cline/skills/geo-audit/run_audit.py --output research/<slug>/geo-audit/citation-report.json --summarize
 [--matrix matrix.json]` reads the append-only log and prints a trend digest: per query × engine
 cited-runs across runs, overall and brand-mention rates, competitor rankings by cited domain and
 by text mention, and a trend flag per query. It handles every schema generation in the file

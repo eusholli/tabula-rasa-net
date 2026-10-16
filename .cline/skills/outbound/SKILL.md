@@ -49,7 +49,7 @@ doing anything else.
 ## Rules mode: the ICP as a contract
 
 Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `strategy.md`'s ICP and anti-ICP
-tables, which sit under Positioning: `uv run $G spec --file strategy.md --sections Positioning`.
+tables, which sit under The Stakes: `uv run $G spec --file strategy.md --sections 7`.
 
 - One segment per column of the strategy table, `strategy_column` naming the column exactly, so
   `--check` can hold the two in step. `priority` follows the order strategy works them in.

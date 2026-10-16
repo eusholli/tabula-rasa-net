@@ -143,11 +143,14 @@ through the same checks, so the three groups stand, but the user should know whe
 ## Phase 5 — Disposition
 
 Take the corroborated findings to the user one at a time. For each, the question is whether it
-earns a Source Ledger row in `company_specification.md`, with its tier graded by our own rules:
-customer-confirmed beats independent trade press beats vendor first-party beats a logo on a wall.
+earns a Source Ledger row in `research/<slug>/spec/source-ledger.md`, with its tier graded by our
+own rules: customer-confirmed beats independent trade press beats vendor first-party beats a logo
+on a wall. A finding the user accepts is added here, citing the publisher, with
+`uv run $G ledger-add <url> --tier <A|B|C>`; the ledger is a shared register, so it is never
+parked for another session.
 
-**This skill edits no document.** It proposes; `company-spec` or `strategy` makes the edit in its
-own session, where the claim gets argued. If a finding contradicts something the spec currently
+**Beyond that row, this skill edits no document.** Changing what a document claims is argued in a
+`company-spec` or `strategy` session. If a finding contradicts something the spec currently
 asserts, that is a finding in its own right and belongs in the next `company-spec` session, not in
 a quiet correction here.
 

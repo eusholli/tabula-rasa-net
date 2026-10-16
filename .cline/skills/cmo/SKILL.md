@@ -87,7 +87,7 @@ Continuity for Review mode:
 
 The operating plan is agreed with the user, not written for them. Load
 `references/operating-plan-template.md` and `.cline/shared/references/marketing-loop.md` first.
-Run this mode on Opus 5 at high effort where the client allows: the plan is the argument every
+Run this mode on the model and effort `model-selection.md` names for it: the plan is the argument every
 later review is measured against.
 
 **Load.** In this order, all cheap:
@@ -122,7 +122,7 @@ later review is measured against.
 **Debate, section by section.** Propose each section of the template in turn: Objectives, then
 Channels, then the Execution Plan, the Calendar, the review cadence and amendment triggers, and
 Risks. For each one give the evidence behind the proposal, concede what it cannot know, and let
-the user cut, reorder or rewrite. Three things to hold to while arguing:
+the user cut, reorder or rewrite. Four things to hold to while arguing:
 
 - An objective moves a number or a named manual measure, with a baseline, a target and a date.
   "Raise awareness" is not an objective until it names what would be counted.
@@ -199,35 +199,9 @@ document has no `migrate` step.
 
 ## Site audit mode
 
-The site is the company's statement of record, so this is the one report that measures it. It is
-dated, written once, and never kept in step with anything: a later audit is a new file, and the
-old one stays as the record of what the site said then.
-
-1. **Read the site.** `uv run .cline/shared/scripts/gtm.py site-read --site website`, about 3KB.
-   That is the claim list: every heading, every body claim, every call to action, per live route.
-2. **Read what we intend.** `strategy.md`'s Positioning, Messaging and Website Direction sections.
-   Website Direction is a recommendation, not a blueprint: where the site has gone another way, the
-   site is the decision and Website Direction is what owes the edit.
-3. **Read what the ground looks like.** The spec's competitive section, and the harvest cache for
-   what competitors say on the same claims. `uv run .cline/shared/scripts/gtm.py diff` names the
-   competitor pages that moved since the last harvest; grep the cache rather than re-fetching.
-4. **Write `research/<slug>/website/<date>-site-audit.md`**, four sections and nothing else:
-
-   - **What the site claims.** One row per claim, with the route it is made on.
-   - **What backs each claim.** The artifact, or `[Assumption]` when there is none. A claim with
-     no artifact is the most valuable row in the table and is never softened into a maybe.
-   - **What competitors say on the same ground.** Where they are genuinely better, say so. A
-     comparison we win on every axis is not an audit.
-   - **Where we are weak against what we intend.** An argument `strategy.md` commits to that the
-     site never makes; an argument the site makes that the strategy does not support; a claim an
-     answer engine cannot repeat because nothing on the page states it plainly.
-
-5. **Gate it.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/website/<date>-site-audit.md`.
-6. **Report the weaknesses first**, then the claim table. Each weakness names the session that
-   would fix it: a website session for the page, a `strategy` session for Website Direction, a
-   `content-writer` session for the proof that does not exist yet.
-
-Nothing in this mode edits the site, `strategy.md` or any other document. It measures.
+One dated report, `research/<slug>/website/<date>-site-audit.md`, measuring the site against what
+we intend and what competitors say on the same ground. It edits nothing. The steps are in
+`references/site-audit.md`; load it now.
 
 ## Phase 1: Load the status (script-first, zero API cost)
 
@@ -288,8 +262,8 @@ Then read, in this order (all cheap):
    the lens, before anything is built on what the report says. **And its `[S#]` tags
    resolve against its own embedded Source Ledger, not the spec's.** Citing one straight
    through would silently point at a different source with the same number. To use a
-   signal-report claim here, either add its original source to
-   `research/<slug>/spec/source-ledger.md` in a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
+   signal-report claim here, either add its original source with
+   `uv run .cline/shared/scripts/gtm.py ledger-add <url> --tier <A|B|C>` and cite the `S#` it prints, or tag it `[Inferred]` and name
    `research/<slug>/wiki/signal-report.md` on the same physical line. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 8. `research/<slug>/gtm-os/pipeline.json`, when it exists: the outbound loop's counts, read

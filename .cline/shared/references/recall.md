@@ -29,7 +29,7 @@ index to rebuild, no key, no daemon, no new dependency. Two reasons, and either 
   produces text that fails `verify` and has no row to append.
 
 `wiki/SKILL.md` already records when that changes: real search once the vault outgrows index-first
-retrieval at several hundred pages. The vault is at 91.
+retrieval at several hundred pages.
 
 ## Scoring
 

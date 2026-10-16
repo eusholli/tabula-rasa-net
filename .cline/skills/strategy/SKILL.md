@@ -1,10 +1,10 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, website direction and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy or direction, or to \"challenge my assumptions\". Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
+description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, website direction and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy or direction, or to \"challenge my assumptions\" or explore options without deciding. Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Strategy: the committed market strategy
@@ -152,7 +152,8 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    session's agenda. A session that skips it re-derives what the user already argued once.
 7. **Branch, and this is the whole shape of the run.**
    - **No `strategy.md`: bootstrap.** Walk sections 1 to 9 in order, interviewing as you go.
-   - **`strategy.md` exists: revisit.** Build the agenda, then open the first item.
+   - **`strategy.md` exists: revisit.** Build the agenda, settle the mode, then open the first
+     item.
 
 ### The agenda
 
@@ -162,7 +163,7 @@ questions carried forward, a contradiction between the site and the document, a 
 test whose result landed. A section nothing has disturbed does not appear, because putting it on
 the agenda invites work that has no reason to happen.
 
-One plain-language line each, no section numbers, and then the first item. Not the whole agenda
+One plain-language line each, no section numbers, then the mode question. Not the whole agenda
 argued in one turn:
 
 ```
@@ -172,13 +173,34 @@ Here is what I think is live, most expensive to be wrong about first:
 2. <...>
 3. <...>
 
-Starting with the first unless you want a different order.
+Do you want to explore these or decide them? I'll start with the first unless you want a
+different order.
 ```
 
-Then open item 1 and stop. The user may reorder, add, or delete.
+Then stop. The user may reorder, add, or delete, and their answer sets the mode (below). If their
+own framing already set it ("let's think through", "we need to settle"), name the mode in the
+agenda's first line instead of asking, and open item 1 in the same turn.
 
 **If nothing is live, say so and close.** A session with an empty agenda runs the gate, reports, and
 ends. Finding work to justify the session is the failure this rule exists to prevent.
+
+### Two modes: explore and decide
+
+A revisit runs in one of two modes, and the user picks it. There is no default, because the cost
+of the wrong one is high either way: a decide session forces a choice the company is not ready to
+make, and an explore session leaves open what the user came to close.
+
+- **Decide.** Each item closes on a recommendation and one question, and the user's answer is a
+  decision.
+- **Explore.** Each item opens up. Lay out the options, more than two where they exist, the
+  trade-off of each, and which way you lean and why. Argue the counter-case as a consideration to
+  weigh, never as a verdict. End on an open question, never a forced choice. An idea the user
+  relays from a colleague is one more option to develop beside the others, not a proposal to rule
+  on. Nothing is settled until the user says it is.
+
+The mode holds for the session. The user switches it with one word ("explore", "decide") at any
+turn, and the next turn takes the new shape. The bootstrap is not moded: it walks the framework to
+a first set of decisions, and a section the user wants left open goes to `open-questions.md`.
 
 ### How each turn runs
 
@@ -194,7 +216,8 @@ One issue per turn. The turn has four parts and then it stops:
    the whole value of the session. A turn that agrees with the current decision and stops has
    wasted the user's time; if the decision genuinely still holds, say what would have to change for
    it not to.
-4. **A recommendation and one question.** Then wait.
+4. **The close the mode asks for.** Decide: a recommendation and one question. Explore: the
+   options with their trade-offs, a leaning, and an open question. Then wait.
 
 **No turn opens a second issue.** Each finding belongs to exactly one agenda item and is argued in
 that item's turn, which is what makes restating it impossible rather than discouraged. Where a
@@ -228,7 +251,8 @@ This is what makes it an interview rather than a questionnaire.
 
 1. **The contradiction check.** Test every answer against the spec's evidence and say the collision
    out loud: "You want to lead with X; the spec's win evidence says Y [S#]. Reconcile." Never smooth
-   it over.
+   it over. In explore mode, state both readings and what each would mean, and leave the weighing
+   to the user rather than asking for a reconciliation.
 2. **The devil's-advocate pass.** Once per section, argue the strongest opposing case: the closest
    competitor's pitch, the DIY build, and doing nothing.
 3. **The concede-first rule.** Every pillar and every frame choice names where the alternative
@@ -286,6 +310,8 @@ the category decision means competing on price inside someone else's frame.
    its phrases (`40%`, `40% faster`), and `gtm.py claims-sweep` then finds every live copy of it
    in the spec, `research/` and the site. Terms we refuse are not decided here:
    `brand-contract.md` §2.3 owns the refused list, which keeps this document to what we are saying.
+   Nor does a session push one there because a rival uses a word: a term the whole market uses is
+   part of the landscape.
 8. **Section 7, The Stakes.** Why the economic buyer cares now: the money frame, what the product
    replaces, the value ladder run three "so what" steps deep until it touches a P&L line, the four
    ICP layers, the trigger events, the anti-ICP with the answer to give an inbound one, and what the
@@ -313,10 +339,11 @@ the category decision means competing on price inside someone else's frame.
 
 ## Revisit: the agenda, one item at a time
 
-1. Build the agenda and open item 1 (Phase 0 step 7).
+1. Build the agenda, settle the mode, and open item 1 (Phase 0 step 7).
 2. Run each item as its own turn, in the shape "How each turn runs" sets out, pulling that item's
    framework questions from the bootstrap list above and arguing the strongest case against the
-   standing decision. Then let the user decide.
+   standing decision. In decide mode, the user then decides. In explore mode, the item stays open
+   unless the user announces a decision.
 3. Anything not on the agenda is not opened, not read aloud and not edited.
 4. Archive each exchange as it happens.
 5. Continue until the user stops the session. Then Phase W and the handoff below.
@@ -331,7 +358,9 @@ to justify it.
 decision under `research/<slug>/strategy/decisions/<id>.md`, and `strategy.md` is what the active
 records render to. Size follows the number of live decisions, not the number of sessions.
 
-1. **Write or supersede a record for every decision the session settled.** Frontmatter: `id`,
+1. **Write or supersede a record for every decision the session settled.** A decision is settled
+   when the user states it as theirs; a leaning they did not object to is not one, and an explore
+   session that settled nothing writes no record. Frontmatter: `id`,
    `section` (the `##` number), `status` (`active`, `background` or `superseded`), `supersedes`
    (the old id, when it replaces one), `date`, and `anchor`, a short verbatim phrase the rendered
    decision must contain. Body: the decision as a paragraph `strategy.md` can use nearly verbatim,
@@ -383,43 +412,8 @@ Two gotchas that apply directly (`AGENTS.md`): keep every number and its tag on 
 and avoid bare `---` rules in section bodies because they fragment which heading a failure is
 attributed to.
 
-### The strategy.md template
-
-```markdown
----
-company: <name>
-slug: <slug>
-status: draft        # draft | committed
-version: 1
-derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
-last_reviewed: <date>
----
-
-# <company>: Market Strategy
-
-> Decision document. It states the latest agreed decisions and nothing else: no history, no
-> argument. Evidence lives in `company_specification.md`, and citations here resolve against its
-> Source Ledger. The reasoning behind a decision, including what it replaced, is in
-> `research/<slug>/strategy/interviews/`.
-
-## 1. The Disease
-## 2. The False Cures
-## 3. The Category
-### The blueprint: is / is not / rules
-### The lightning strike
-## 4. The Cure
-## 5. Positioning
-## 6. Messaging
-### The roof
-### The bridge
-### Pillars: proof artifact and proof gap each
-### Per-persona renders
-### Terms we own
-### What the fold must satisfy
-## 7. The Stakes
-## 8. Website Direction
-## 9. Validation & Measurement
-```
+The document's frontmatter, preamble and heading tree are in `references/strategy-template.md`.
+Load it at bootstrap and whenever a render has to rebuild the skeleton.
 
 ## Phase H: settle and hand off
 
@@ -465,8 +459,9 @@ last_reviewed: <date>
    any commit, and `website-review` gates site output later. Repeat any stale-spec flag from Phase 0.
 5. **Carry the open questions forward.** Write `research/<slug>/strategy/open-questions.md`: every
    agenda item the session opened and did not settle, every item it never reached, and anything the
-   conversation raised that needs evidence before it can be argued. Drift the spec sync closed
-   never lands here. One or two lines each, in the
+   conversation raised that needs evidence before it can be argued. An item explored rather than
+   decided carries its options and the leaning, so the next session starts from them. Drift the
+   spec sync closed never lands here. One or two lines each, in the
    same plain language the conversation used, with the date it was raised and what would settle it.
    Delete what this session closed. Phase 0 step 6 reads this file first, which is what makes
    stopping early safe rather than lossy.

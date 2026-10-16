@@ -55,9 +55,17 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
   "watch": {
     "people": ["names the spec already tracks (analysts, founders, standards voices)"],
     "companies": ["competitors, partners, adjacents from §7/§5"]
+  },
+  "press": {
+    "queries": ["optional: the trade-press searches, worded for a news index"],
+    "exclude_domains": ["optional: hosts whose results are always noise"]
   }
 }
 ```
+
+`press` is curated like `pinned` and a refresh never touches it. Without `queries` the
+sweep's press channel searches the pinned terms and then the terms, which works but spends
+credits on wording written for a gate rather than for a news index.
 
 `generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran
 against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check

@@ -189,20 +189,20 @@ never run it on verbatim source quotes.
 ## Phase 3 — Sweep (manual; it is external traffic)
 
 ```bash
-uv run $G wiki-sweep                  # HN + Reddit + X Lists + competitor-page changes, lens-ranked
+uv run $G wiki-sweep                  # HN + Reddit + X Lists + trade press + competitor-page changes, lens-ranked
 uv run $G wiki-inbox --pick 2 5       # materialize approved candidates into raw/inbox/
 uv run $G wiki-inbox --urls <url...>  # or explicit URLs the user pastes
 ```
 
 The sweep proposes; nothing enters the vault without Phase 1 approval. It uses the free
 APIs (HN needs no key; Reddit public JSON works, creds raise the limit), the user's
-curated **X Lists** (`GET /2/lists/:id/tweets`, Developer API v2), and reads the harvest
-diff state for changed competitor pages, but it IS external traffic, which is why
+curated **X Lists** (`GET /2/lists/:id/tweets`, Developer API v2), the trade press
+through Serper's news search (one credit per query), and reads the harvest diff state for changed competitor pages, but it IS external traffic, which is why
 it runs only when the user asks and never on the 0700 job. An empty sweep is a finding,
 not a failure (same doctrine as `voices`): report the quiet channels plainly.
 
 **A switched-off channel is not a quiet one.** `SKIP_CHANNELS` in `.env` (comma-separated:
-`reddit`, `hn`, `x`) drops a channel from both `wiki-sweep` and `voices`. The sweep prints a
+`reddit`, `hn`, `x`, `press`) drops a channel from both `wiki-sweep` and `voices`. The sweep prints a
 skip notice and names the switched-off channels in the digest, and a report must not count
 one of them as an empty channel or fold it into a channel count. Switch a channel off when
 its results are noise rather than when they are thin: thin is the finding, noise is the
@@ -217,6 +217,19 @@ text-only posts must clear the same lens-term bar as HN/Reddit hits. Multiple li
 members linking the same article produce one candidate. Posts surface in the signal
 report and theme pages like any other source, which makes the weekly **agreement map**
 possible: where the voices on these lists converge, split, and why (Phase 6).
+
+**The press channel.** Gated on `SERPER_API_KEY`: without it the channel prints a skip
+notice. It runs each query through Serper's news endpoint (Google News) over the last week
+by default (`--press-window d|w|m|y`), one credit per query, capped by `--press-max`
+(default 30). This is the channel for a market whose buyers never post in public: operators
+and vendors announce through press releases and trade titles, and the forum channels were
+measured empty for exactly those markets. The queries are the lens's `press.queries` when
+the instance curated them, otherwise its pinned terms then its terms. Every result clears
+the same lens gate as the other channels, on headline plus snippet; Tier D domains and the
+lens's `press.exclude_domains` are dropped before the gate, and what fails the gate is
+kept as chatter under the publication's name. Company names and acronyms with a second
+meaning are what make a press query noisy, so quote the distinctive part and pair it with
+a word from the market: `"<vendor>" <product> <market word>`, not `<vendor> <acronym>`.
 
 **Chatter: the wide end of the funnel.** A single sweep proposes a handful of candidates
 and sees several hundred posts. Everything that does not clear the proposal bar is kept,

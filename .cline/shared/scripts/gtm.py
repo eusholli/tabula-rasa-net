@@ -4513,13 +4513,18 @@ class LensGate:
         return None
 
 
+_GENERATION = re.compile(r"[2-6]g")
+
+
 def lens_gate(lens: dict, category: str) -> LensGate:
     """Build the gate from the lens's curated terms plus the spec category.
 
     A phrase keeps only its distinctive words, in order: parenthetical
     disambiguators are dropped ("blast radius (software)" is written that way
     for a human reader, not to be matched), as are GENERIC_TECH words and
-    anything under three characters.
+    anything under three characters except a network generation ("2G", "5G"):
+    "3G sunset" without its "3G" is the word "sunset", and a telecom lens loses its
+    whole switch-off vocabulary to the length rule.
 
     A phrase the curator wrote as several words has to contribute at least two
     of them. "software understanding platform" reduces to "understanding", one
@@ -4536,7 +4541,8 @@ def lens_gate(lens: dict, category: str) -> LensGate:
             continue
         bare = re.sub(r"\([^)]*\)", " ", label.lower())
         words = [w for w in re.split(r"[^a-z0-9+]+", bare) if w]
-        toks = dedupe([t for t in words if len(t) > 2 and t not in GENERIC_TECH])
+        toks = dedupe([t for t in words
+                       if (len(t) > 2 or _GENERATION.fullmatch(t)) and t not in GENERIC_TECH])
         if not toks or (len(words) > 1 and len(toks) < 2):
             continue
         key = tuple(toks)

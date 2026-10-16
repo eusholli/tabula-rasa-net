@@ -136,6 +136,10 @@ fewer findings came back than were asked for and the agent listed nothing it cou
 run is incomplete, and the gap is not evidence that the material does not exist. Re-brief the
 missing part or go get it another way.
 
+If the digest printed `READ FROM AN ATTACHMENT`, the agent put its findings in an attached file
+rather than the structured output and the collector parsed them from it. Say so: the rows went
+through the same checks, so the three groups stand, but the user should know where they came from.
+
 ## Phase 5 — Disposition
 
 Take the corroborated findings to the user one at a time. For each, the question is whether it

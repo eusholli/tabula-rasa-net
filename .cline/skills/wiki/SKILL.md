@@ -159,7 +159,10 @@ to batch processing only when the user asks. Per source:
    interest lens, what it contradicts or strengthens in the existing wiki. Let the user
    steer emphasis. The user directs; the skill files.
 3. Write and update per `wiki-schema.md`:
-   - `sources/<date>-<slug>.md`: summary, key claims, entities, URL + evidence tier.
+   - `sources/<date>-<slug>.md`: summary, key claims, entities, URL + evidence tier, and
+     `raw:` naming the file in `raw/` it was filed from. That field is what takes the file
+     off the ingest queue: `wiki-scan` keeps an entry queued, scan after scan, until a source
+     page or a `log.md` entry names its `raw/` path.
    - `people/` and `companies/`: create or update pages for the actors that matter;
      record follow-worthiness against the lens.
    - `themes/`: the discussions this source speaks to; update state, momentum, key
@@ -174,7 +177,7 @@ to batch processing only when the user asks. Per source:
 4. One source may touch 10-15 pages. That is normal: cross-referencing is the product.
    A claim that contradicts an existing page never silently overwrites it (schema rule 4).
 5. If a source has no honest lens relevance, do not file a page. Log the skip
-   (`ingest | SKIPPED`) and tell the user why.
+   (`ingest | SKIPPED: <name> (raw/<file>) | reason`) and tell the user why.
 
 In expert mode: process the queue in one batch, skip step 2's per-source take entirely
 (nobody is reading it), and add `ingested_by: auto` to the frontmatter of every page the

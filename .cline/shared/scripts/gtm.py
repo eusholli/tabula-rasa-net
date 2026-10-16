@@ -4587,6 +4587,21 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             prev_files = json.loads(d["state"].read_text()).get("files", {})
         except json.JSONDecodeError:
             prev_files = {}
+    # The previous queue carries forward. Hashing a file is not filing it: an
+    # entry leaves the queue only once log.md or a page under sources/ names
+    # its raw/ path, which every ingest and every logged skip does. Without
+    # this, a file scanned by the 0700 job and not ingested before the next
+    # scan dropped off the queue for good.
+    prev_pending: dict[str, dict] = {}
+    if d["pending"].exists():
+        try:
+            prev_pending = {it["relpath"]: it for it in json.loads(d["pending"].read_text()).get("pending", [])}
+        except (json.JSONDecodeError, KeyError, TypeError):
+            prev_pending = {}
+    filed_text = ""
+    if prev_pending:
+        parts = [d["root"] / "log.md", *sorted((d["root"] / "sources").glob("*.md"))]
+        filed_text = "\n".join(q.read_text(encoding="utf-8", errors="replace") for q in parts if q.is_file())
 
     cur_files: dict[str, dict] = {}
     pending: list[dict] = []
@@ -4609,6 +4624,9 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
         old = prev_files.get(rel)
         if old and old.get("hash") == fhash:
             entry["extracted"] = old.get("extracted", "")
+            waiting = prev_pending.get(f"raw/{rel}")
+            if waiting and waiting.get("hash") == fhash and f"raw/{rel}" not in filed_text:
+                pending.append({**waiting, "queued_at": waiting.get("queued_at") or today()})
             continue
         text, needs_vision = _wiki_extract(src, kind)
         d["extracted"].mkdir(parents=True, exist_ok=True)
@@ -4633,6 +4651,7 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             "status": "changed" if old else "new",
             "hash": fhash, "extracted": ext_rel,
             "chars": len(text), "needs_vision": needs_vision,
+            "queued_at": today(),
         })
 
     removed = sorted(set(prev_files) - set(cur_files))
@@ -4652,9 +4671,14 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
     lines = [f"# Wiki scan — {f.company} — {today()}", ""]
     if pending:
         lines.append(f"## Queued for ingest ({len(pending)})")
+        waiting_n = sum(1 for it in pending if it.get("queued_at", today()) < today())
+        if waiting_n:
+            lines.append(f"{waiting_n} carried from an earlier scan: still unfiled, because nothing in log.md or sources/ names their raw/ path.")
         for it in pending[:30]:
             vis = "  [image: vision pass needed]" if it["needs_vision"] else ""
-            lines.append(f"- [{it['status']}] {it['relpath']} ({it['kind']}, ~{est_tokens('x' * it['chars']):,} tokens){vis}")
+            q = it.get("queued_at", today())
+            status = it["status"] if q >= today() else f"waiting since {q}"
+            lines.append(f"- [{status}] {it['relpath']} ({it['kind']}, ~{est_tokens('x' * it['chars']):,} tokens){vis}")
             lines.append(f"    extracted: {it['extracted']}")
         if len(pending) > 30:
             lines.append(f"  …and {len(pending) - 30} more (full list: work/pending.json)")

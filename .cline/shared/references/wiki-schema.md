@@ -22,6 +22,10 @@ regenerable staging.
    `extracted/`, `lens.json`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
    `wiki-accepted.json`, `wiki-scan.log`.
 
+   `pending.json` is the ingest queue, and an entry stays in it across scans until it is
+   filed: until a `sources/` page's `raw:` field or a `log.md` entry names its `raw/` path.
+   Hashing a file in `wiki-state.json` is not filing it.
+
 ## The interest lens
 
 Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) is judged
@@ -197,6 +201,7 @@ created: 2026-07-26
 updated: 2026-07-26
 url: https://origin.example/article
 retrieved: 2026-07-26
+raw: raw/<file in raw/ this page was filed from>
 tier: B
 tags: [voice, fraud]
 ---
@@ -565,7 +570,8 @@ frontmatter conventions above are Dataview-ready either way.
 4. A claim that contradicts an existing page never silently overwrites it: edit the page
    AND record the disagreement on both the old and new source pages' Corrections sections.
 5. Skip bad sources honestly: if a source has no lens relevance, do not file a page. Note
-   the skip in the log (`## [date] ingest | SKIPPED: <name> | reason`) and move on.
+   the skip in the log (`## [date] ingest | SKIPPED: <name> (raw/<file>) | reason`) and move
+   on. The raw path in the line is what takes the file off the ingest queue.
 6. A source that raises a question the vault cannot answer from its own pages gets a
    `questions/` page (status: open), linked from the raising source's page. Never guess at
    an answer inside an entity or theme page. When a later source or a filed analysis

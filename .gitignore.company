@@ -13,8 +13,11 @@
 research/.cache/
 research/*/work/
 # wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
-# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked
-research/*/wiki/work/
+# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked.
+# lens.json is the exception inside work/: its pinned terms and press block are the user's
+# curation and no command derives them again. The /* form is what lets the ! re-include it.
+research/*/wiki/work/*
+!research/*/wiki/work/lens.json
 # outbound: raw CRM pulls and batch review sheets name people. Only counts are tracked
 # (research/*/gtm-os/pipeline.json); see .cline/shared/references/gtm-os.md
 research/*/gtm-os/raw/

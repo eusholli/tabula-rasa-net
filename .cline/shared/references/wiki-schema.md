@@ -6,8 +6,9 @@ skill loads it before writing any page. It co-evolves with use: when a conventio
 the work, propose a change to this file and make it an engine commit of its own.
 
 The vault lives at `research/<slug>/wiki/` in each company instance and opens directly as
-an Obsidian vault. It is instance-tracked company data; `work/` inside it is gitignored
-regenerable staging.
+an Obsidian vault. It is instance-tracked company data. `work/` inside it is gitignored
+regenerable staging, with one exception: `work/lens.json` is tracked, because its `pinned`
+terms and `press` block are the user's curation and no command can derive them again.
 
 ## The three layers
 
@@ -19,8 +20,13 @@ regenerable staging.
    entirely: creates pages, updates them on every ingest, maintains cross-references,
    keeps the index and log current. The user reads; the skill writes.
 3. **work/** — gitignored staging the scripts own: `wiki-state.json`, `pending.json`,
-   `extracted/`, `lens.json`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
-   `wiki-accepted.json`, `wiki-scan.log`.
+   `extracted/`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
+   `wiki-accepted.json`, `wiki-scan.log`. `lens.json` lives here too and is the one tracked
+   file (the instance `.gitignore` re-includes it).
+
+   `pending.json` is the ingest queue, and an entry stays in it across scans until it is
+   filed: until a `sources/` page's `raw:` field or a `log.md` entry names its `raw/` path.
+   Hashing a file in `wiki-state.json` is not filing it.
 
 ## The interest lens
 
@@ -121,7 +127,7 @@ research/<slug>/wiki/
   questions/             # one page per open question the reading has surfaced
   signals/               # dated signal reports: what the market said, and what moved
   raw/                   # user drops (immutable); raw/inbox/ approval queue; raw/assets/
-  work/                  # gitignored staging (scripts own this)
+  work/                  # gitignored staging (scripts own this); lens.json is tracked
 ```
 
 ## Naming and frontmatter
@@ -197,6 +203,7 @@ created: 2026-07-26
 updated: 2026-07-26
 url: https://origin.example/article
 retrieved: 2026-07-26
+raw: raw/<file in raw/ this page was filed from>
 tier: B
 tags: [voice, fraud]
 ---
@@ -565,7 +572,8 @@ frontmatter conventions above are Dataview-ready either way.
 4. A claim that contradicts an existing page never silently overwrites it: edit the page
    AND record the disagreement on both the old and new source pages' Corrections sections.
 5. Skip bad sources honestly: if a source has no lens relevance, do not file a page. Note
-   the skip in the log (`## [date] ingest | SKIPPED: <name> | reason`) and move on.
+   the skip in the log (`## [date] ingest | SKIPPED: <name> (raw/<file>) | reason`) and move
+   on. The raw path in the line is what takes the file off the ingest queue.
 6. A source that raises a question the vault cannot answer from its own pages gets a
    `questions/` page (status: open), linked from the raising source's page. Never guess at
    an answer inside an entity or theme page. When a later source or a filed analysis

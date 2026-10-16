@@ -4587,6 +4587,21 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             prev_files = json.loads(d["state"].read_text()).get("files", {})
         except json.JSONDecodeError:
             prev_files = {}
+    # The previous queue carries forward. Hashing a file is not filing it: an
+    # entry leaves the queue only once log.md or a page under sources/ names
+    # its raw/ path, which every ingest and every logged skip does. Without
+    # this, a file scanned by the 0700 job and not ingested before the next
+    # scan dropped off the queue for good.
+    prev_pending: dict[str, dict] = {}
+    if d["pending"].exists():
+        try:
+            prev_pending = {it["relpath"]: it for it in json.loads(d["pending"].read_text()).get("pending", [])}
+        except (json.JSONDecodeError, KeyError, TypeError):
+            prev_pending = {}
+    filed_text = ""
+    if prev_pending:
+        parts = [d["root"] / "log.md", *sorted((d["root"] / "sources").glob("*.md"))]
+        filed_text = "\n".join(q.read_text(encoding="utf-8", errors="replace") for q in parts if q.is_file())
 
     cur_files: dict[str, dict] = {}
     pending: list[dict] = []
@@ -4609,6 +4624,9 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
         old = prev_files.get(rel)
         if old and old.get("hash") == fhash:
             entry["extracted"] = old.get("extracted", "")
+            waiting = prev_pending.get(f"raw/{rel}")
+            if waiting and waiting.get("hash") == fhash and f"raw/{rel}" not in filed_text:
+                pending.append({**waiting, "queued_at": waiting.get("queued_at") or today()})
             continue
         text, needs_vision = _wiki_extract(src, kind)
         d["extracted"].mkdir(parents=True, exist_ok=True)
@@ -4633,6 +4651,7 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             "status": "changed" if old else "new",
             "hash": fhash, "extracted": ext_rel,
             "chars": len(text), "needs_vision": needs_vision,
+            "queued_at": today(),
         })
 
     removed = sorted(set(prev_files) - set(cur_files))
@@ -4652,9 +4671,14 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
     lines = [f"# Wiki scan — {f.company} — {today()}", ""]
     if pending:
         lines.append(f"## Queued for ingest ({len(pending)})")
+        waiting_n = sum(1 for it in pending if it.get("queued_at", today()) < today())
+        if waiting_n:
+            lines.append(f"{waiting_n} carried from an earlier scan: still unfiled, because nothing in log.md or sources/ names their raw/ path.")
         for it in pending[:30]:
             vis = "  [image: vision pass needed]" if it["needs_vision"] else ""
-            lines.append(f"- [{it['status']}] {it['relpath']} ({it['kind']}, ~{est_tokens('x' * it['chars']):,} tokens){vis}")
+            q = it.get("queued_at", today())
+            status = it["status"] if q >= today() else f"waiting since {q}"
+            lines.append(f"- [{status}] {it['relpath']} ({it['kind']}, ~{est_tokens('x' * it['chars']):,} tokens){vis}")
             lines.append(f"    extracted: {it['extracted']}")
         if len(pending) > 30:
             lines.append(f"  …and {len(pending) - 30} more (full list: work/pending.json)")
@@ -8483,6 +8507,8 @@ discarded on sight.
 as estimates.
 - Report what you could not find in `not_found`. An honest gap is worth more than a \
 thin finding.
+- Every finding goes in the structured output itself. Do not move findings into an \
+attached report or file and leave the structured output short.
 
 The brief:
 """
@@ -8620,6 +8646,206 @@ def manus_structured(events: list[dict]) -> dict | None:
     return out
 
 
+def manus_attachments(events: list[dict]) -> list[dict]:
+    """Files the agent attached to its own messages, oldest first. The user's
+    pasted brief also arrives as an attachment and is skipped: only what the
+    assistant produced can hold findings."""
+    out: list[dict] = []
+    for e in events:
+        if (e.get("type") or e.get("event_type")) != "assistant_message":
+            continue
+        for a in (e.get("assistant_message") or {}).get("attachments") or []:
+            if isinstance(a, dict) and a.get("url"):
+                out.append({"filename": str(a.get("filename") or "attachment"),
+                            "url": str(a["url"]),
+                            "content_type": str(a.get("content_type") or "")})
+    return out
+
+
+_ATTACH_TEXT = (".md", ".markdown", ".txt", ".json", ".csv")
+_ATTACH_MAX = 5_000_000
+
+
+def manus_fetch_attachments(atts: list[dict], dest: Path, key: str | None) -> list[dict]:
+    """Download the text attachments into the raw sidecar directory, which is
+    gitignored and never read into a model context. Returns one record per
+    attachment, with `path` set when it landed."""
+    got: list[dict] = []
+    for a in atts:
+        rec = {**a, "path": "", "error": ""}
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", a["filename"])[:120] or "attachment"
+        texty = name.lower().endswith(_ATTACH_TEXT) or a["content_type"].startswith(
+            ("text/", "application/json"))
+        if not texty:
+            rec["error"] = "not a text file"
+            got.append(rec)
+            continue
+        try:
+            r = httpx.get(a["url"], timeout=60.0, follow_redirects=True)
+            if r.status_code in (401, 403) and key:
+                r = httpx.get(a["url"], timeout=60.0, follow_redirects=True,
+                              headers={"x-manus-api-key": key})
+        except httpx.HTTPError as ex:
+            rec["error"] = f"{type(ex).__name__}"
+            got.append(rec)
+            continue
+        if r.status_code >= 400:
+            rec["error"] = f"HTTP {r.status_code}"
+        elif len(r.content) > _ATTACH_MAX:
+            rec["error"] = "over 5 MB"
+        else:
+            dest.mkdir(parents=True, exist_ok=True)
+            out = dest / name
+            out.write_bytes(r.content)
+            rec["path"] = str(out)
+        got.append(rec)
+    return got
+
+
+_MD_URL = re.compile(r"https?://[^\s<>()\[\]\"'`]+")
+_MD_LABEL = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*\*{0,2}([A-Za-z][^:*]{0,40}?)\*{0,2}\s*:\s*\*{0,2}\s*(.*)$")
+_MD_START = re.compile(r"^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)")
+_MD_NOTFOUND = re.compile(r"not[\s_-]*found|could not (?:find|locate)|gaps?\b", re.I)
+_MD_EMPTY = re.compile(r"^(?:not (?:shown|stated|given|available)|n/?a|none|unknown|-)$", re.I)
+
+
+def _md_plain(s: str) -> str:
+    s = re.sub(r"^\s*(?:#{1,6}|[-*+]|\d+[.)])\s*", "", s)
+    return re.sub(r"\s+", " ", s.replace("**", "").replace("`", "")).strip(" *_")
+
+
+def findings_from_markdown(md: str) -> dict:
+    """Recover findings from a report the agent attached instead of returning.
+
+    Generic on purpose: a block is a heading or a top-level list item, and a
+    block counts as a finding only when it carries both a URL and a blockquote.
+    The claim is the block's first line, the URL the one on a line labelled
+    "url" (else the first outside the quote), the quote the blockquote. A
+    mispairing here cannot manufacture evidence: every row still goes through
+    the same fetch and quote check, and a quote that is not on its page is a
+    lead. Items under a "not found" heading become `not_found`.
+    """
+    blocks: list[tuple[str, list[str]]] = []
+    section = ""
+    for ln in md.splitlines():
+        if re.match(r"^#{1,6}\s", ln):
+            section = _md_plain(ln)
+            blocks.append((section, [ln]))
+        elif _MD_START.match(ln):
+            blocks.append((section, [ln]))
+        elif blocks:
+            blocks[-1][1].append(ln)
+    findings: list[dict] = []
+    not_found: list[str] = []
+    for sec, lines in blocks:
+        head = lines[0]
+        # Each quoted paragraph is its own span of the page: a blank quote line
+        # or a line between blockquotes may stand for text the agent left out.
+        # Joined with an ellipsis, quote_found matches them as parts, in order.
+        groups: list[list[str]] = []
+        open_q = False
+        for l in lines:
+            t = l.strip()
+            if t.startswith(">") and t[1:].strip():
+                if not open_q:
+                    groups.append([])
+                groups[-1].append(t[1:].strip())
+                open_q = True
+            elif t:
+                open_q = False
+        quote = " … ".join(" ".join(x for x in g if x) for g in groups if any(g)).strip()
+        if not quote:
+            if _MD_NOTFOUND.search(sec) and not head.startswith("#"):
+                text = _md_plain(" ".join(l.strip() for l in lines))
+                if text:
+                    not_found.append(text)
+            continue
+        fields: dict[str, str] = {}
+        for l in lines[1:]:
+            m = _MD_LABEL.match(l)
+            if m and not l.strip().startswith(">"):
+                fields.setdefault(m.group(1).strip().lower(), m.group(2).strip())
+        url = ""
+        for k, v in fields.items():
+            if "url" in k or k in ("link", "page"):
+                hit = _MD_URL.search(v)
+                if hit:
+                    url = hit.group(0)
+                    break
+        if not url:
+            for l in lines:
+                if not l.strip().startswith(">"):
+                    hit = _MD_URL.search(l)
+                    if hit:
+                        url = hit.group(0)
+                        break
+        url = url.rstrip(".,;:*_")
+        if not url:
+            continue
+
+        def field(*names: str) -> str:
+            for n in names:
+                v = _md_plain(fields.get(n, ""))
+                if v and not _MD_EMPTY.match(v):
+                    return v
+            return ""
+        findings.append({
+            "claim": _md_plain(head),
+            "url": url,
+            "quote": quote,
+            "publisher": field("source", "publisher"),
+            "published": field("source date", "published", "publication date", "date published"),
+            "tier": field("tier")[:1],
+        })
+    return {"findings": findings, "not_found": not_found}
+
+
+def recover_from_attachments(result: dict, events: list[dict], expect: int,
+                             dest: Path, key: str | None) -> tuple[dict, dict]:
+    """When the structured output came back short, read what the agent attached.
+
+    Returns (result, record). The result is replaced only when an attachment
+    yields more findings than the structured output did; the record says what
+    was attached, what was read and which one was used, and goes into the
+    payload's _meta so a re-score and a reader both see where the rows came from.
+    """
+    atts = manus_attachments(events)
+    rec: dict = {"attachments": [], "findings_source": "structured_output"}
+    if not atts:
+        return result, rec
+    have = len([x for x in (result.get("findings") or []) if isinstance(x, dict)])
+    short = have == 0 or (expect and have < expect)
+    got = manus_fetch_attachments(atts, dest, key) if short else []
+    rec["attachments"] = [{k: a[k] for k in ("filename", "path", "error") if k in a}
+                          for a in (got or atts)]
+    best, best_n, best_name = None, have, ""
+    for a in got:
+        if not a.get("path"):
+            continue
+        text = Path(a["path"]).read_text(encoding="utf-8", errors="replace")
+        parsed = None
+        if a["path"].lower().endswith(".json"):
+            try:
+                j = json.loads(text)
+                if isinstance(j, dict) and isinstance(j.get("findings"), list):
+                    parsed = j
+            except json.JSONDecodeError:
+                parsed = None
+        if parsed is None:
+            parsed = findings_from_markdown(text)
+        n = len(parsed.get("findings") or [])
+        if n > best_n:
+            best, best_n, best_name = parsed, n, a["filename"]
+    if best is None:
+        return result, rec
+    rec["findings_source"] = f"attachment:{best_name}"
+    rec["structured_findings"] = have
+    merged = {**result, "findings": best["findings"],
+              "not_found": (result.get("not_found") or []) + [
+                  x for x in best.get("not_found") or [] if x not in (result.get("not_found") or [])]}
+    return merged, rec
+
+
 def deep_dirs(paths: Paths, when: str) -> dict[str, Path]:
     root = paths.out / "deep-research" / when
     return {"root": root, "raw": root / "raw"}
@@ -8676,13 +8902,17 @@ def cmd_deep_research(args, paths: Paths) -> None:
                 die(f"task {task_id} is still running. Re-run --collect when it stops.", 2)
             events = manus_messages(task_id, key)
             result = manus_structured(events) or {}
+            result, att = recover_from_attachments(
+                result, events, args.expect or 0,
+                deep_dirs(paths, today())["raw"] / f"{task_id}.attachments", key)
             meta = {"task_id": task_id, "status": status,
                     "task_url": detail.get("task_url", ""),
                     "credit_usage": detail.get("credit_usage"),
                     "agent_profile": detail.get("agent_profile", ""),
-                    "collected_at": now_iso()}
+                    "collected_at": now_iso(), "brief": brief, **att}
             payload = {"_meta": meta, "result": result, "events": len(events)}
-        score_and_write(args, paths, f, result, meta, brief, elapsed=0.0, payload=payload)
+        score_and_write(args, paths, f, result, meta, brief or str(meta.get("brief") or ""),
+                        elapsed=0.0, payload=payload)
         return
 
     # --- the key gate --------------------------------------------------------
@@ -8754,11 +8984,14 @@ def cmd_deep_research(args, paths: Paths) -> None:
 
     events = manus_messages(task_id, key)
     result = manus_structured(events) or {}
+    result, att = recover_from_attachments(
+        result, events, args.expect or 0,
+        deep_dirs(paths, today())["raw"] / f"{task_id}.attachments", key)
     meta = {"task_id": task_id, "status": status, "task_url": task_url,
             "share_url": created.get("share_url", ""),
             "credit_usage": detail.get("credit_usage"),
             "agent_profile": detail.get("agent_profile", profile),
-            "collected_at": now_iso()}
+            "collected_at": now_iso(), "brief": brief, **att}
     payload = {"_meta": meta, "result": result, "events": len(events)}
     score_and_write(args, paths, f, result, meta, brief, elapsed, payload)
 
@@ -8844,6 +9077,9 @@ def score_and_write(args, paths: Paths, f: Facts, result: dict, meta: dict,
         "unquoted": n_unq,
         "unreachable": n_unr,
         "silent_shortfall": short,
+        "findings_source": str(meta.get("findings_source") or "structured_output"),
+        "structured_findings": meta.get("structured_findings"),
+        "attachments": [a.get("filename") for a in meta.get("attachments") or []],
         "findings": rows,
         "rejected": rejected,
         "not_found": not_found,
@@ -8860,6 +9096,19 @@ def score_and_write(args, paths: Paths, f: Facts, result: dict, meta: dict,
           + (f" of {expect} asked" if expect else ""))
     print(f"{n_ok} corroborated · {n_unq} unquoted · {n_unr} unreachable · "
           f"{len(rejected)} rejected before fetching")
+    src = out["findings_source"]
+    if src.startswith("attachment:"):
+        print(f"\n  !! READ FROM AN ATTACHMENT: the structured output held "
+              f"{out['structured_findings']} finding(s); these {len(raw_findings)} were parsed")
+        print(f"     from the agent's attached file {src.split(':', 1)[1]}. Every one went "
+              "through the same fetch")
+        print("     and quote check. A parse slip can only demote a finding to a lead, "
+              "never promote one.")
+    elif out["attachments"] and (short or not raw_findings):
+        print(f"\n  !! The agent attached {len(out['attachments'])} file(s) "
+              f"({', '.join(out['attachments'][:3])}) and none yielded findings.")
+        print("     The run may hold more than the structured output shows: "
+              "open the task before re-briefing.")
     if short:
         print(f"\n  !! SHORT RETURN: {len(raw_findings)} findings against {expect} asked, "
               "with `not_found` empty.")
@@ -8937,8 +9186,12 @@ def deep_findings_md(out: dict) -> str:
         f"| Quote did not match | {out['unquoted']} |",
         f"| Page unreachable | {out['unreachable']} |",
         f"| Rejected before fetching | {len(out['rejected'])} |",
-        "",
     ]
+    src = out.get("findings_source") or "structured_output"
+    if src.startswith("attachment:"):
+        L.append(f"| Read from | the agent's attached `{src.split(':', 1)[1]}`; the structured "
+                 f"output held {out.get('structured_findings')} |")
+    L.append("")
     if out["silent_shortfall"]:
         L += [
             "**Short return.** Fewer findings came back than were asked for, and the agent",

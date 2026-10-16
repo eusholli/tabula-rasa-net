@@ -89,6 +89,21 @@ short return with an empty `not_found` is the exact shape of the 104/104 report,
 reads like a complete answer unless something says otherwise. The digest and `findings.md`
 both say otherwise, loudly.
 
+**A short structured output is not always a short run.** On 2026-10-16 a manus-1.6 run
+returned one finding in its structured output and put the other 38 in a markdown report it
+attached to its final message. When the structured output comes back short of `--expect`,
+or empty, the collector downloads the agent's text attachments into the gitignored
+`raw/<task_id>.attachments/` and reads findings out of them: a JSON attachment with a
+`findings` list as it stands, a markdown one block by block, where a block that carries a
+URL and a blockquote is a finding and items under a "not found" heading are `not_found`.
+Separate quoted paragraphs are matched as ordered parts, as an ellipsis is. The larger set
+wins. A parse slip can only demote a finding to a lead, because every row still meets the
+same fetch and quote check. The digest says when it happened, `findings.md` carries a
+"Read from" row, and an attachment that yields nothing is still named, since the run may
+hold more than the structured output shows. The preamble now tells the agent to keep every
+finding in the structured output, which is the fix; reading attachments is the backstop.
+The brief is stored in the payload's `_meta`, so a re-score keeps it.
+
 **Money has two gates in front of it.** `--go` is required to dispatch: without it the
 command assembles the prompt, prints it with the profile and credit estimate, and exits
 having called nothing. The skill's Phase 2 makes showing that plan and waiting for a yes a

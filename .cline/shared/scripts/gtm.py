@@ -4588,20 +4588,27 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
         except json.JSONDecodeError:
             prev_files = {}
     # The previous queue carries forward. Hashing a file is not filing it: an
-    # entry leaves the queue only once log.md or a page under sources/ names
-    # its raw/ path, which every ingest and every logged skip does. Without
-    # this, a file scanned by the 0700 job and not ingested before the next
-    # scan dropped off the queue for good.
+    # entry leaves the queue only once a new log.md entry or sources/ page names
+    # its raw/ path, which every ingest and every logged skip does. "New" is
+    # counted, not dated: each entry records how many entries and pages named
+    # its path when it was queued, so an older mention (the page filed from a
+    # file before it was re-clipped, a logged deletion of the same name) never
+    # counts. Without this, a file scanned by the 0700 job and not ingested
+    # before the next scan dropped off the queue for good.
     prev_pending: dict[str, dict] = {}
     if d["pending"].exists():
         try:
             prev_pending = {it["relpath"]: it for it in json.loads(d["pending"].read_text()).get("pending", [])}
         except (json.JSONDecodeError, KeyError, TypeError):
             prev_pending = {}
-    filed_text = ""
-    if prev_pending:
-        parts = [d["root"] / "log.md", *sorted((d["root"] / "sources").glob("*.md"))]
-        filed_text = "\n".join(q.read_text(encoding="utf-8", errors="replace") for q in parts if q.is_file())
+    filed_marks: list[str] = []  # each log entry and each source page
+    log_md = d["root"] / "log.md"
+    if log_md.is_file():
+        filed_marks += re.split(r"(?m)^(?=## \[)", log_md.read_text(encoding="utf-8", errors="replace"))
+    filed_marks += [q.read_text(encoding="utf-8", errors="replace") for q in sorted((d["root"] / "sources").glob("*.md"))]
+
+    def _marks(relpath: str) -> int:
+        return sum(1 for t in filed_marks if relpath in t)
 
     cur_files: dict[str, dict] = {}
     pending: list[dict] = []
@@ -4625,8 +4632,10 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
         if old and old.get("hash") == fhash:
             entry["extracted"] = old.get("extracted", "")
             waiting = prev_pending.get(f"raw/{rel}")
-            if waiting and waiting.get("hash") == fhash and f"raw/{rel}" not in filed_text:
-                pending.append({**waiting, "queued_at": waiting.get("queued_at") or today()})
+            if waiting and waiting.get("hash") == fhash:
+                base = waiting.get("marks_at_queue", 0)
+                if _marks(f"raw/{rel}") <= base:
+                    pending.append({**waiting, "queued_at": waiting.get("queued_at") or today(), "marks_at_queue": base})
             continue
         text, needs_vision = _wiki_extract(src, kind)
         d["extracted"].mkdir(parents=True, exist_ok=True)
@@ -4651,7 +4660,7 @@ def cmd_wiki_scan(args, paths: Paths) -> None:
             "status": "changed" if old else "new",
             "hash": fhash, "extracted": ext_rel,
             "chars": len(text), "needs_vision": needs_vision,
-            "queued_at": today(),
+            "queued_at": today(), "marks_at_queue": _marks(f"raw/{rel}"),
         })
 
     removed = sorted(set(prev_files) - set(cur_files))

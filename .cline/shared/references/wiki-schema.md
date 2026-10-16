@@ -25,7 +25,9 @@ terms and `press` block are the user's curation and no command can derive them a
    file (the instance `.gitignore` re-includes it).
 
    `pending.json` is the ingest queue, and an entry stays in it across scans until it is
-   filed: until a `sources/` page's `raw:` field or a `log.md` entry names its `raw/` path.
+   filed: until a `log.md` entry or `sources/` page that did not exist when it was queued names
+   its `raw/` path (a page's `raw:` field does). The scan counts those mentions at queue time,
+   so an older page or log line naming the same path never takes a re-clipped file off.
    Hashing a file in `wiki-state.json` is not filing it.
 
 ## The interest lens

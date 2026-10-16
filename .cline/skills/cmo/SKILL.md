@@ -1,6 +1,6 @@
 ---
 name: cmo
-description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the plan with the user section by section (objectives, channels, workstreams with owners and kill criteria, calendar, amendment triggers), and every launch or campaign plan the same way, until the user approves it; it is amended only through the same debate. Review mode, the default once a plan is approved, measures the current status across all skills and tools against that plan: GEO citation metrics vs targets, spec/strategy freshness, content and brand artifacts, competitor cache changes, the committed strategy, and a state-of-belief read (what we believe, what is open, what the standing concerns are) that catches a belief contradicted by evidence nobody has applied yet. Site audit mode writes one dated report measuring the website, the company's statement of record, against what we intend and what competitors say on the same ground. It refreshes stale loop stages in-session, produces a prioritized, evidence-tagged next-actions briefing traced to plan workstreams, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, to prioritize marketing work, or how strong or weak the website is. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
+description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the operating plan, or a launch or campaign plan, with the user section by section, and amends it only the same way. Review mode, the default once a plan exists, measures every skill's output against the plan (GEO citations, artifact freshness, competitor changes, beliefs against new evidence), writes an evidence-tagged next-actions briefing, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next. Site audit mode writes one dated report measuring the website against what we intend and what competitors say. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, to prioritize marketing work, or how strong or weak the website is. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
 compatibility: "Requires uv (Python 3.11+). Plan and review read local repo artifacts only and need no network or API keys; the refresh steps it offers to run inherit each command's own requirements."
 metadata:
   author: eusholli
@@ -55,7 +55,11 @@ paths below use `<slug>`.
 
 ## Phase 0: Which mode, and continuity
 
-Read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if it exists, and pick the mode:
+If `company_specification.md` does not exist, this is a fresh instance and there is nothing to
+plan or measure yet. Give the user the first-run order from `.cline/shared/references/marketing-loop.md`
+("First run on a fresh instance") and route them to `company-spec`, which comes first. Stop there.
+
+Otherwise, read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if it exists, and pick the mode:
 
 - **Plan mode** when no approved operating plan exists, when its `horizon` has ended, when the
   user asks for a plan or a launch or campaign plan, or when a review's proposed amendment has
@@ -87,7 +91,7 @@ Continuity for Review mode:
 
 The operating plan is agreed with the user, not written for them. Load
 `references/operating-plan-template.md` and `.cline/shared/references/marketing-loop.md` first.
-Run this mode on Opus 5 at high effort where the client allows: the plan is the argument every
+Run this mode on the model and effort `model-selection.md` names for it: the plan is the argument every
 later review is measured against.
 
 **Load.** In this order, all cheap:
@@ -122,7 +126,7 @@ later review is measured against.
 **Debate, section by section.** Propose each section of the template in turn: Objectives, then
 Channels, then the Execution Plan, the Calendar, the review cadence and amendment triggers, and
 Risks. For each one give the evidence behind the proposal, concede what it cannot know, and let
-the user cut, reorder or rewrite. Three things to hold to while arguing:
+the user cut, reorder or rewrite. Four things to hold to while arguing:
 
 - An objective moves a number or a named manual measure, with a baseline, a target and a date.
   "Raise awareness" is not an objective until it names what would be counted.
@@ -199,35 +203,9 @@ document has no `migrate` step.
 
 ## Site audit mode
 
-The site is the company's statement of record, so this is the one report that measures it. It is
-dated, written once, and never kept in step with anything: a later audit is a new file, and the
-old one stays as the record of what the site said then.
-
-1. **Read the site.** `uv run .cline/shared/scripts/gtm.py site-read --site website`, about 3KB.
-   That is the claim list: every heading, every body claim, every call to action, per live route.
-2. **Read what we intend.** `strategy.md`'s Positioning, Messaging and Website Direction sections.
-   Website Direction is a recommendation, not a blueprint: where the site has gone another way, the
-   site is the decision and Website Direction is what owes the edit.
-3. **Read what the ground looks like.** The spec's competitive section, and the harvest cache for
-   what competitors say on the same claims. `uv run .cline/shared/scripts/gtm.py diff` names the
-   competitor pages that moved since the last harvest; grep the cache rather than re-fetching.
-4. **Write `research/<slug>/website/<date>-site-audit.md`**, four sections and nothing else:
-
-   - **What the site claims.** One row per claim, with the route it is made on.
-   - **What backs each claim.** The artifact, or `[Assumption]` when there is none. A claim with
-     no artifact is the most valuable row in the table and is never softened into a maybe.
-   - **What competitors say on the same ground.** Where they are genuinely better, say so. A
-     comparison we win on every axis is not an audit.
-   - **Where we are weak against what we intend.** An argument `strategy.md` commits to that the
-     site never makes; an argument the site makes that the strategy does not support; a claim an
-     answer engine cannot repeat because nothing on the page states it plainly.
-
-5. **Gate it.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/website/<date>-site-audit.md`.
-6. **Report the weaknesses first**, then the claim table. Each weakness names the session that
-   would fix it: a website session for the page, a `strategy` session for Website Direction, a
-   `content-writer` session for the proof that does not exist yet.
-
-Nothing in this mode edits the site, `strategy.md` or any other document. It measures.
+One dated report, `research/<slug>/website/<date>-site-audit.md`, measuring the site against what
+we intend and what competitors say on the same ground. It edits nothing. The steps are in
+`references/site-audit.md`; load it now.
 
 ## Phase 1: Load the status (script-first, zero API cost)
 
@@ -288,8 +266,8 @@ Then read, in this order (all cheap):
    the lens, before anything is built on what the report says. **And its `[S#]` tags
    resolve against its own embedded Source Ledger, not the spec's.** Citing one straight
    through would silently point at a different source with the same number. To use a
-   signal-report claim here, either add its original source to
-   `research/<slug>/spec/source-ledger.md` in a `company-spec` session and cite the new row, or tag it `[Inferred]` and name
+   signal-report claim here, either add its original source with
+   `uv run .cline/shared/scripts/gtm.py ledger-add <url> --tier <A|B|C>` and cite the `S#` it prints, or tag it `[Inferred]` and name
    `research/<slug>/wiki/signal-report.md` on the same physical line. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
 8. `research/<slug>/gtm-os/pipeline.json`, when it exists: the outbound loop's counts, read

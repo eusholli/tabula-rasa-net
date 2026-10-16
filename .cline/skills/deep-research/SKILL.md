@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: "Commission one research brief from an external deep-research agent (Manus today), then verify everything it returns by fetching each URL through gtm.py and checking each quote against the text we extracted ourselves. Corroborated findings can become Source Ledger rows; everything else is a lead. Use when the user asks for deep research on a market, a competitor, a buyer, an acquisition or a claim we cannot source from the page cache, harvest or a plain web search — and never on your own initiative, because every run costs the user real money. DO NOT USE FOR: sweeps the local scripts already do (content-radar), ingesting sources into the research vault (wiki)."
+description: "Commission one research brief from an external deep-research agent, then verify everything it returns by fetching each URL through gtm.py and checking each quote against the text we extracted ourselves. Corroborated findings can become Source Ledger rows; everything else is a lead. Use when the user asks for deep research on a market, a competitor, a buyer, an acquisition or a claim we cannot source from the page cache, harvest or a plain web search — and never on your own initiative, because every run costs the user real money. DO NOT USE FOR: sweeps the local scripts already do (content-radar), ingesting sources into the research vault (wiki)."
 compatibility: "Requires uv (Python 3.11+), outbound network access, and MANUS_API_KEY."
 metadata:
   author: eusholli
@@ -143,11 +143,14 @@ through the same checks, so the three groups stand, but the user should know whe
 ## Phase 5 — Disposition
 
 Take the corroborated findings to the user one at a time. For each, the question is whether it
-earns a Source Ledger row in `company_specification.md`, with its tier graded by our own rules:
-customer-confirmed beats independent trade press beats vendor first-party beats a logo on a wall.
+earns a Source Ledger row in `research/<slug>/spec/source-ledger.md`, with its tier graded by our
+own rules: customer-confirmed beats independent trade press beats vendor first-party beats a logo
+on a wall. A finding the user accepts is added here, citing the publisher, with
+`uv run $G ledger-add <url> --tier <A|B|C>`; the ledger is a shared register, so it is never
+parked for another session.
 
-**This skill edits no document.** It proposes; `company-spec` or `strategy` makes the edit in its
-own session, where the claim gets argued. If a finding contradicts something the spec currently
+**Beyond that row, this skill edits no document.** Changing what a document claims is argued in a
+`company-spec` or `strategy` session. If a finding contradicts something the spec currently
 asserts, that is a finding in its own right and belongs in the next `company-spec` session, not in
 a quiet correction here.
 

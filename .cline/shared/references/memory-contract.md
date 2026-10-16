@@ -35,10 +35,11 @@ Three questions before writing a memory. Any yes means it is not a memory.
 3. **Did it change a rule or a skill?** Then the lesson belongs in that file, which is also what
    travels upstream to every other clone. A memory is per-machine and per-repo; a rule is the engine.
 
-If the answer to all three is no and the fact is non-obvious, it is a memory. Two of the three
-memories that existed when this contract was written failed question 3: the shape of a strategy
-session was already written into `.cline/skills/strategy/SKILL.md`, so keeping it in memory as well
-was the bank's duplication failure in miniature.
+If the answer to all three is no and the fact is non-obvious, it is a memory. Question 3 catches
+the commonest mistake: a lesson about how a skill's session should run belongs in that skill's
+`SKILL.md`, where every clone gets it, and keeping it in memory as well is the duplication failure
+in miniature. When a feedback memory turns out to be that kind of lesson, move it into the skill
+and delete the memory in the same change.
 
 Company state is never a memory. A company session's continuity lives in its artifacts, which is
 where the precedence order and the gates already reach. **What the company knows is not in

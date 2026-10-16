@@ -67,7 +67,7 @@ ours? `import` replaces our site with it. `reference` never touches `website/` a
 verbatim, once:
 
 > This is a long adversarial interview and it needs the strongest model available, at the highest
-> reasoning effort — Opus 5 at high effort is the target, and `model-selection.md` records why.
+> reasoning effort — `model-selection.md` names the model and effort, and records why.
 > Switch to it before we start; the command differs by client (Claude Code: `/model opus` then
 > `/effort high`). On a smaller model I will agree with you too easily, and an interview I agree
 > with produces a brand indistinguishable from every other AI-designed site.
@@ -129,6 +129,8 @@ a statistic, and `evidence-rules.md` bans it for the same reason.
 
 Scripted, no judgment. This is evidence gathering, and it is also the first half of
 `import <website-url>`.
+Against a site you have not run on before, read `references/known-gaps.md` first: what
+extraction cannot recover, and how each failure degrades.
 
 ```bash
 uv run .cline/skills/brand-kit/extract_brand.py \
@@ -381,77 +383,8 @@ interview, not a palette that goes into the CSS.
 3. **Never becomes a Source Ledger row.** A reference is taste, not market evidence. Nothing
    observed here is cited as `[S#]` anywhere, in this document or any other.
 
-### R1 — capture
-
-**A website URL.** The same script `extract` runs, capped lower: we want the vocabulary, not the
-sitemap. **`--out` must point inside `references/`.** The script always writes a file called
-`brand-kit.json`, so an `--out` of `research/<slug>/brand-kit` would overwrite our own projection
-with another company's palette, and the control panel reads that exact path.
-
-```bash
-uv run .cline/skills/brand-kit/extract_brand.py \
-  --url "<reference url>" --slug "<slug>" --out "research/<slug>/brand-kit/references/<name>" \
-  --structure --max-pages 6
-```
-
-**A git URL.** Shallow-clone to a temporary directory, read **only the website directory**, and
-delete the clone:
-
-```bash
-git clone --depth 1 "<https url>" <tmpdir>
-uv run .cline/shared/scripts/gtm.py site-read --site <tmpdir>/website
-rm -rf <tmpdir>
-```
-
-The rest of the repository is never read. A repo can hold anything, and none of it says what the
-buttons look like. `site-read` accepts a path outside the repo, which is what makes the temporary
-directory usable and keeps the clone out of the working tree. Default to `website/`; if there is no
-such directory, ask which one holds the web app rather than guessing or widening the read. Public
-HTTPS only, as in `import`.
-
-Both paths keep bulk I/O in the scripts, per the project's first invariant. The digest enters
-context; the bytes do not.
-
-### R2 — the analysis
-
-Write `research/<slug>/brand-kit/references/<name>.md`. Three lists, all three mandatory:
-
-| List | Every row states |
-|---|---|
-| Carry across | the idea, what in the capture evidences it, **the contract token or type role it lands on**, and why it suits our reader |
-| Change | what the reference does, what we do instead, and the `strategy.md` or spec line that decides it |
-| Cannot extract | the spacing ramp, the type scale, motion, and whatever the fetch missed |
-
-**An empty Change list means the analysis failed, and it is rejected and rerun.** This is the
-too-soft-interview rule in another costume: a reference we agree with on every axis was not read,
-it was admired. The reference sells a different product to a different reader, and the places that
-matters are the finding.
-
-**The contract-token column is what stops this becoming a rename.** Every real site uses its own
-variable names, never ours. A row that says "carry `--brand-navy`" carries a foreign name into our
-CSS and produces exactly the `ramp-shadowed` and `contract-missing` defects `design-check` exists
-to catch. A row that says "the reference leads with a near-black surface behind the claim; that
-lands on `--color-surface-contrast`" carries a decision about role, which is the only thing that
-survives the move.
-
-**Cannot extract is not an apology.** Under "Known gaps" below, this skill already refuses to
-extract type and spacing scales, because real-site CSS is too fragmented across component scopes,
-breakpoints and minified bundles for a regex to recover a ramp. That refusal is what structurally
-keeps a reference from turning into a clone: the scale is always decided in the interview. Say so
-in the document. A reference supplies a vocabulary; it does not supply a copy of somebody's
-distinctive product, and the parts of it that are distinctive are theirs.
-
-### R3 — into the interview
-
-Reference documents are pre-filled input to `interview-guide.md` Phase A5, which already handles
-competing references and already requires that when two pull in opposite directions, one is named
-as losing. No new phase, and no separate approval step: the carry rows are argued in A5 like every
-other proposal, and the ones that lose are logged as decisions.
-
-Run this mode on the same model `init` and `import` want. The carry/change split is an argument,
-and a cheap model agrees.
-
----
+The steps, capture, analysis and the hand-off into the interview, are in
+`.cline/skills/brand-kit/references/reference-mode.md`. Load it now.
 
 ## Records, and rendering the contract
 
@@ -494,29 +427,6 @@ all, which in that instance was `# 8. Open decisions` at 262 prose and 389 table
 keyed by the `##` number, so a contract that numbers its sections differently matches none of them
 and reports nothing over cap: read that list before trusting a clean run.
 
-## Known gaps (read before running against an unfamiliar site)
-
-- **Scraper-blocking sites.** Some hosts return 403 or redirect-loop `httpx`. Expect zero extraction
-  from bot-defended marketing sites, degrade with a warning, and never fabricate a fallback palette.
-- **JS-rendered sites.** `httpx` fetches server HTML only, with no headless browser. A client-side
-  SPA with CSS-in-JS yields a legitimately empty extraction and an empty structure manifest. This is
-  a ceiling of the approach, not a bug. When it happens, say so and fall back to the interview.
-- **SVG logos with no explicit fill** (`fill="currentColor"`, external classes) sample zero colours.
-- **Ambiguous logo candidates.** Header mark, favicon and `og:image` often disagree, especially with
-  a dark-mode variant or a social crop. Every candidate is downloaded and kept; only the top-scored
-  is `primary`.
-- **Favicon-only fallback.** A site with no header logo and no `og:image` leaves a 32×32 icon as
-  primary, too small to sample reliably. Flagged in `logo.warnings`.
-- **Type and spacing scales are never extracted.** The typography pass finds `font-family` names and
-  nothing else: real-site CSS is too fragmented across component scopes, breakpoints and minified
-  bundles for a regex to recover a numeric ramp. A scale is always a decision made in the interview,
-  recorded as one, and never described as extracted.
-- **Structure crawl is capped** at `--max-pages` (default 12) and skips non-HTML routes. A large
-  site's long tail is deliberately out of scope: a specification for 200 blog posts is a template
-  decision, not 200 section lists.
-- **Voice depends on a harvest cache.** With none for the domain, say so rather than skipping the
-  voice section silently.
-
 ## Reporting back
 
 For `extract`: logo pick and alternate count, palette size and how many independent sources
@@ -532,3 +442,7 @@ recommendation lost, then the open decisions and which of them block a build, th
 contract found it cannot render honestly, then the file paths. Close with the one thing
 that most needs a human: usually a logo that needs a designer and a trademark search, or a claim
 with no artifact behind it.
+
+Every mode leaves its files uncommitted. Name `content-review` for what landed under
+`research/<slug>/`, and `website-review` as well when this session changed `globals.css` or
+anything else under `website/`.

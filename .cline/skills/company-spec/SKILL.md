@@ -199,8 +199,8 @@ Then:
    that reappears in the document.
    Edits follow `.cline/shared/references/writing-style.md`: never reintroduce an em-dash splice
    or AI-tell vocabulary the style gate would catch. Run the two-pass edit audit before
-    writing: edit, name up to three remaining tells, revise once (rule 10 and the
-    Editing self-check).
+   writing: edit, name up to three remaining tells, revise once (rule 10 and the
+   Editing self-check).
 8. Update `last_reviewed` in the frontmatter and append one row to
    `research/<slug>/spec/review-history.md` (`Date | Investigated | Sections Touched | Notes`).
    **Bump `version` only when evidence a downstream document cites changed**: what a ledger row
@@ -237,6 +237,7 @@ Then:
    raised but did not argue becomes, or stays, an `## Open Questions` row: date raised, what would
    settle it. Nothing this session surfaced gets silently dropped, and the next revisit's step 5
    reads `## Open Questions` first when it builds its agenda.
+
 ## Generate / Update
 
 Always a direct in-place edit to the single file. There is no `work/sections/*.md` + assemble
@@ -283,4 +284,5 @@ The conversation already carried the per-issue analysis; this summary states out
 the arguments again. Tell the user, concretely: what changed and why, any new `[Assumption]`s that
 need validating and how cheaply, which neighbouring documents now owe an edit, whether `verify`
 passed (naming any cross-document freshness warning it raised and which document owes the edit),
-and the measured token saving from the harvest stderr if a harvest ran — not an estimate.
+and the measured token saving from the harvest stderr if a harvest ran — not an estimate. The
+changes stay uncommitted; `content-review` explains and commits them.

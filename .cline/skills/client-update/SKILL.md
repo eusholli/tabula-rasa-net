@@ -160,7 +160,7 @@ Compare today's Assumption Ledger against the prior report's snapshot table, per
 - **new** — an ID with no row in the prior snapshot
 - **renewed** — same status, `Renewed` bumped. We re-confirmed the belief. Not a validation.
 - **status changed** — `open` → `validated`, `retired`, `invalidated`. This is the real news.
-- **overdue** — `Renewed` plus 180 days is in the past (`STALE_ASSUMPTION_DAYS`, `gtm.py:869`).
+- **overdue** — `Renewed` plus 180 days is in the past (`STALE_ASSUMPTION_DAYS` in `gtm.py`).
   An assumption nobody has revisited in six months is a finding whether or not it still holds.
 - **contested** — the signal report reached a verdict against the row and no `company-spec`
   session has applied it. The ledger still reads `open`; the evidence says otherwise. Report it as

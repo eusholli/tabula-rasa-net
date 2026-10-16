@@ -80,6 +80,7 @@ own unit of work:
   trend comparability, and a trend line nobody flagged is worse than a gap.
 - **template-upstream:** merge per the README lifecycle, outside this skill unless the
   user asks.
+
 Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date.
 
 Then run the memory gate: `uv run .cline/shared/scripts/gtm.py memory-check`. It exits non-zero

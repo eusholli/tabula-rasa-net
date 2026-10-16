@@ -215,9 +215,9 @@ The signature moments decide whether the film is good, so they are built first a
 motion, at full size. `references/hyperframes.md` holds the composition contract, the commands and
 the rules no lint catches.
 
-1. Set up the project once, or reuse it. A new film copies `package.json`, `assets/vendor/` and
-   `assets/fonts/` from the newest HyperFrames film under `research/<slug>/video/`, so every film
-   builds on the same pinned version. Then refresh `assets/vendor/` to the latest GSAP and Three.js
+1. Set up the project once, or reuse it. A new film copies `package.json`, `<film>/assets/vendor/` and
+   `<film>/assets/fonts/` from the newest HyperFrames film under `research/<slug>/video/`, so every film
+   builds on the same pinned version. Then refresh `<film>/assets/vendor/` to the latest GSAP and Three.js
    (`npm view gsap version`, `npm view three version`), because the copy inherited from the last film
    is a snapshot and Three.js releases every month or two. Render a test frame of the signature
    moment before building on them, since Three.js is pre-1.0 and can change between releases, and
@@ -231,7 +231,7 @@ the rules no lint catches.
    guards. Write a
    `.gitignore` covering `node_modules/`, `out/`, `reviews/`, `snapshots/`, `captions.js`,
    `*.blend`, Blender's PNG frames and generated audio. Fonts are local woff2 files with an
-   `@font-face` in the composition; GSAP and Three.js are local copies under `assets/vendor/`. A
+   `@font-face` in the composition; GSAP and Three.js are local copies under `<film>/assets/vendor/`. A
    render fetches nothing from the network. The composition loads `captions.js`, which
    `npm run captions` writes from `captions.json`; no caption text lives in the code.
 2. Before building a move by hand, search the catalogue:
@@ -334,7 +334,9 @@ can start it whenever the machine is free; give them the command and the time it
 when `plates.json` lists none. Without Docker, say in the delivery note that it rendered locally on
 the pinned version. Read the digest, then export a poster frame
 (`npm run hf -- snapshot --at <s> --no-end --describe false`, moved to `out/poster.png`), and
-prune `out/` to the last three full renders. Redraw `storyboard.html` from the final frames. Commit the source, with the draft number in the message, when the user asks.
+prune `out/` to the last three full renders. Redraw `storyboard.html` from the final frames. When the user wants the source committed, offer
+`content-review` for it rather than committing here, and give it the draft number for the commit
+message.
 
 Write `delivery.md`: the render path, the length, the draft number and whether its source is
 committed, the script draft it was built from, what changed since the last draft, the review digest,

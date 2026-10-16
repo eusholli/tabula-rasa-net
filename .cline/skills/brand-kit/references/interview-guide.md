@@ -114,7 +114,9 @@ precedence rule exists to stop.
    only what we say, so the retired vocabulary is this document's to decide and to justify against
    real competitor copy. What the interview adds to the owned table is the copy column — where each
    term does the most work — and the confirmation that the variants column names the paraphrases
-   this company actually produces. If `strategy.md` has no owned-terms table, that is a strategy
+   this company actually produces. Refuse lightly: a term goes on the refused list when it would
+   mislead a reader about this company, never just because a rival also uses it, since a word the
+   whole market uses is part of the landscape. If `strategy.md` has no owned-terms table, that is a strategy
    session, not a question for this one: say so and leave §2.3's owned half marked open.
 7. The reader's nouns, feeding `brand-contract.md` §2.4. Ask for the words a buyer used in a real call, and
    push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the

@@ -170,7 +170,7 @@ directory. In this order:
 4. `## Empty channels`: every channel that came back with nothing, as findings.
 
 Any source discovered mid-sweep that isn't already in the spec's Source Ledger,
-`research/<slug>/spec/source-ledger.md`, gets appended to that file **before** it's cited, the same
+`research/<slug>/spec/source-ledger.md`, is added with `gtm.py ledger-add <url> --tier <A|B|C>` **before** it's cited, the same
 coupling discipline as everywhere else in this repo. The findings file carries no embedded ledger; its citations resolve against the spec's. It is
 internal research with no `audience` key, so its prose follows `writing-style.md`'s craft rules
 like any research document, and none of the company-voice layer applies.

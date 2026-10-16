@@ -6,8 +6,9 @@ skill loads it before writing any page. It co-evolves with use: when a conventio
 the work, propose a change to this file and make it an engine commit of its own.
 
 The vault lives at `research/<slug>/wiki/` in each company instance and opens directly as
-an Obsidian vault. It is instance-tracked company data; `work/` inside it is gitignored
-regenerable staging.
+an Obsidian vault. It is instance-tracked company data. `work/` inside it is gitignored
+regenerable staging, with one exception: `work/lens.json` is tracked, because its `pinned`
+terms and `press` block are the user's curation and no command can derive them again.
 
 ## The three layers
 
@@ -19,8 +20,9 @@ regenerable staging.
    entirely: creates pages, updates them on every ingest, maintains cross-references,
    keeps the index and log current. The user reads; the skill writes.
 3. **work/** — gitignored staging the scripts own: `wiki-state.json`, `pending.json`,
-   `extracted/`, `lens.json`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
-   `wiki-accepted.json`, `wiki-scan.log`.
+   `extracted/`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
+   `wiki-accepted.json`, `wiki-scan.log`. `lens.json` lives here too and is the one tracked
+   file (the instance `.gitignore` re-includes it).
 
    `pending.json` is the ingest queue, and an entry stays in it across scans until it is
    filed: until a `sources/` page's `raw:` field or a `log.md` entry names its `raw/` path.
@@ -125,7 +127,7 @@ research/<slug>/wiki/
   questions/             # one page per open question the reading has surfaced
   signals/               # dated signal reports: what the market said, and what moved
   raw/                   # user drops (immutable); raw/inbox/ approval queue; raw/assets/
-  work/                  # gitignored staging (scripts own this)
+  work/                  # gitignored staging (scripts own this); lens.json is tracked
 ```
 
 ## Naming and frontmatter

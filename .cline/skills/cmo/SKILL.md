@@ -55,7 +55,11 @@ paths below use `<slug>`.
 
 ## Phase 0: Which mode, and continuity
 
-Read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if it exists, and pick the mode:
+If `company_specification.md` does not exist, this is a fresh instance and there is nothing to
+plan or measure yet. Give the user the first-run order from `.cline/shared/references/marketing-loop.md`
+("First run on a fresh instance") and route them to `company-spec`, which comes first. Stop there.
+
+Otherwise, read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if it exists, and pick the mode:
 
 - **Plan mode** when no approved operating plan exists, when its `horizon` has ended, when the
   user asks for a plan or a launch or campaign plan, or when a review's proposed amendment has

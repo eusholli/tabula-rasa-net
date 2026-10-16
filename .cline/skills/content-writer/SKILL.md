@@ -171,8 +171,7 @@ inside (cutting a section), are in `external-piece.md` ("The gate").
 
 ## Phase 6 — Handoff
 
-Summarize the piece, its claims-and-proof table, its proof gaps, and whether it passed verify. Name
-where it ships and in what order, from the venues the operating plan's `## Channels` names and the
+Name where it ships and in what order, from the venues the operating plan's `## Channels` names and the
 venue profiles in `.cline/shared/references/distribution.md`: the primary venue, the canonical URL,
 and the promotion posts that point at it. A website pillar page goes through `website-builder`.
 Flag anything the user should review before publishing, including a venue the operating plan has
@@ -189,4 +188,5 @@ and a request from the user is the approval.
 
 Report the audience the piece was written for, the claims-and-proof table compactly, what was cut or
 softened for lack of evidence, whether `verify` passed, the file path, and the owning skill for the
-next step. Never report a piece as publish-ready that has not passed the gate.
+next step. Never report a piece as publish-ready that has not passed the gate. The piece stays
+uncommitted; `content-review` commits it.

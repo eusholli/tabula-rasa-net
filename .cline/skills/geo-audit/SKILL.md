@@ -35,10 +35,12 @@ report shape the control panel reads.
 
 ## Phase 1 — Ingest context
 
-**If `company_specification.md` does not exist in the working directory, do not abort** — generate
-a clearly-labelled mock version with placeholder data for every input below (mark every
-value as `MOCK` so a real run is never confused with test output), use `slug: mock-company`, and
-skip the command below, which would fail on the missing file.
+**If `company_specification.md` does not exist, stop and route the user to `company-spec`.** An
+audit of a company with no spec spends API budget on queries nobody can act on. Only when the user
+explicitly asks for a dry run of the pipeline, generate a clearly-labelled mock version with
+placeholder data for every input below (mark every value as `MOCK` so a real run is never confused
+with test output), use `slug: mock-company`, and skip the command below, which would fail on the
+missing file.
 
 Otherwise read the frontmatter and the sections this audit acts on, not the file whole:
 
@@ -406,4 +408,5 @@ remind the user that Microsoft Copilot is never included in this automated sweep
 check against copilot.microsoft.com (its referrals do show up passively in the Plausible layer).
 Read single-run changes as sampling noise per the Reading trends section: trends come only from the
 frozen spine across runs. There is no `gtm.py verify` gate for this output —
-`citation-report.json` is structured data, not prose with claims to tag.
+`citation-report.json` is structured data, not prose with claims to tag. The report stays
+uncommitted; `content-review` commits it.

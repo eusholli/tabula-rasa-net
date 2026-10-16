@@ -442,3 +442,7 @@ recommendation lost, then the open decisions and which of them block a build, th
 contract found it cannot render honestly, then the file paths. Close with the one thing
 that most needs a human: usually a logo that needs a designer and a trademark search, or a claim
 with no artifact behind it.
+
+Every mode leaves its files uncommitted. Name `content-review` for what landed under
+`research/<slug>/`, and `website-review` as well when this session changed `globals.css` or
+anything else under `website/`.

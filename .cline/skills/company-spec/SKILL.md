@@ -284,4 +284,5 @@ The conversation already carried the per-issue analysis; this summary states out
 the arguments again. Tell the user, concretely: what changed and why, any new `[Assumption]`s that
 need validating and how cheaply, which neighbouring documents now owe an edit, whether `verify`
 passed (naming any cross-document freshness warning it raised and which document owes the edit),
-and the measured token saving from the harvest stderr if a harvest ran — not an estimate.
+and the measured token saving from the harvest stderr if a harvest ran — not an estimate. The
+changes stay uncommitted; `content-review` explains and commits them.

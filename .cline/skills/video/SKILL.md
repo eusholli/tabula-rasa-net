@@ -334,7 +334,9 @@ can start it whenever the machine is free; give them the command and the time it
 when `plates.json` lists none. Without Docker, say in the delivery note that it rendered locally on
 the pinned version. Read the digest, then export a poster frame
 (`npm run hf -- snapshot --at <s> --no-end --describe false`, moved to `out/poster.png`), and
-prune `out/` to the last three full renders. Redraw `storyboard.html` from the final frames. Commit the source, with the draft number in the message, when the user asks.
+prune `out/` to the last three full renders. Redraw `storyboard.html` from the final frames. When the user wants the source committed, offer
+`content-review` for it rather than committing here, and give it the draft number for the commit
+message.
 
 Write `delivery.md`: the render path, the length, the draft number and whether its source is
 committed, the script draft it was built from, what changed since the last draft, the review digest,

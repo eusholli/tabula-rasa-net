@@ -9450,8 +9450,10 @@ MC_TYPES = {"user", "feedback", "project", "reference"}
 # the first that sets the key wins. `projectSettings` (.claude/settings.json) is deliberately absent
 # here because the binary ignores the key there for security. _mc_project_trap reports a value
 # sitting in that file instead, since it looks configured and is not.
+MC_POLICY_SETTINGS = ("/Library/Application Support/ClaudeCode/managed-settings.json"
+                      if sys.platform == "darwin" else "/etc/claude-code/managed-settings.json")
 MC_SETTINGS_CHAIN: list[tuple[str, str]] = [
-    ("policySettings", "/Library/Application Support/ClaudeCode/managed-settings.json"),
+    ("policySettings", MC_POLICY_SETTINGS),
     ("localSettings", ".claude/settings.local.json"),
     ("userSettings", "~/.claude/settings.json"),
 ]
@@ -9541,8 +9543,8 @@ def _mc_effective(root: Path, findings: list[MCFinding]) -> dict:
     """Which directory Claude Code will actually write memories to.
 
     Walks MC_SETTINGS_CHAIN in Claude Code's own order and takes the first source that sets the key,
-    reporting a relative value as a failure on the way. Returns {"source", "raw", "path"}, with
-    path None when nothing usable sets it.
+    reporting a relative value as a failure on the way. Returns {"source", "file", "raw", "path"},
+    file being the settings file that set the key, and path None when nothing usable sets it.
     """
     for source, loc in MC_SETTINGS_CHAIN:
         p = Path(loc).expanduser() if loc.startswith(("~", "/")) else root / loc
@@ -9565,9 +9567,9 @@ def _mc_effective(root: Path, findings: list[MCFinding]) -> dict:
                 f"{source} sets autoMemoryDirectory to {raw!r}, which is relative. Claude Code "
                 f"normalises it without joining a base directory, so it resolves against whatever "
                 f"directory the session started in. Use an absolute path."))
-            return {"source": source, "raw": raw, "path": None}
-        return {"source": source, "raw": raw, "path": path}
-    return {"source": None, "raw": None, "path": None}
+            return {"source": source, "file": _mc_rel(root, p), "raw": raw, "path": None}
+        return {"source": source, "file": _mc_rel(root, p), "raw": raw, "path": path}
+    return {"source": None, "file": None, "raw": None, "path": None}
 
 
 def _mc_frontmatter(text: str) -> "tuple[dict | None, str]":
@@ -9599,7 +9601,8 @@ def _mc_check_files(mem: Path, root: Path, findings: list[MCFinding]) -> dict:
     else:
         for n, line in enumerate(index.read_text(encoding="utf-8").splitlines(), 1):
             for m in re.finditer(r"\]\(([^)]+\.md)\)", line):
-                linked.setdefault(m.group(1), n)
+                # `./foo.md` and `foo.md` name the same file; compare the normalised form.
+                linked.setdefault(os.path.normpath(m.group(1)), n)
 
     for target, n in linked.items():
         if not (mem / target).is_file():
@@ -9690,7 +9693,7 @@ def cmd_memory_check(args, paths: Paths) -> None:
             f'"{expected}", "autoDreamEnabled": false}}'))
     elif eff["path"] is not None and eff["path"] != expected:
         findings.append(MCFinding(
-            "FAIL", "points-elsewhere", str(Path(eff["raw"])), 0,
+            "FAIL", "points-elsewhere", eff["file"], 0,
             f'{eff["source"]} points memory at {eff["path"]}, not {expected}. Claude would write '
             f'where nothing reads. Set it to "{expected}".'))
 

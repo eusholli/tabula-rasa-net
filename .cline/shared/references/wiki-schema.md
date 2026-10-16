@@ -55,9 +55,17 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
   "watch": {
     "people": ["names the spec already tracks (analysts, founders, standards voices)"],
     "companies": ["competitors, partners, adjacents from §7/§5"]
+  },
+  "press": {
+    "queries": ["optional: the trade-press searches, worded for a news index"],
+    "exclude_domains": ["optional: hosts whose results are always noise"]
   }
 }
 ```
+
+`press` is curated like `pinned` and a refresh never touches it. Without `queries` the
+sweep's press channel searches the pinned terms and then the terms, which works but spends
+credits on wording written for a gate rather than for a news index.
 
 `generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran
 against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check
@@ -75,7 +83,8 @@ not strings a post would contain.
 Two consequences for anyone writing or refreshing the list:
 
 - **A term keeps only its distinctive words.** Words in `GENERIC_TECH` (software,
-  platform, data, cloud, api and the rest), anything under three characters, and any
+  platform, data, cloud, api and the rest), anything under three characters other than a
+  network generation (`2G` to `6G` are kept), and any
   parenthetical qualifier are stripped before matching, so "blast radius (software)"
   matches on "blast radius". A term left with fewer than two distinctive words is dropped
   from the gate entirely, because one ordinary English word standing in for a three-word

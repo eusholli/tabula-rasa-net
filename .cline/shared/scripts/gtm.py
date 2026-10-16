@@ -1136,6 +1136,54 @@ def web_search(query: str, n: int = 8) -> list[dict]:
     return []
 
 
+# Serper's news results carry a relative date ("3 weeks ago") or, for older items, a
+# calendar date ("Sep 4, 2026"). The sweep sorts candidates on ISO dates, so both are
+# turned into one; anything unparseable becomes "" and sorts last rather than first.
+_REL_UNITS = {"minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30, "year": 365}
+
+
+def news_date(raw: str) -> str:
+    s = (raw or "").strip().lower()
+    m = re.match(r"(\d+)\s+(minute|hour|day|week|month|year)s?\s+ago", s)
+    if m:
+        return (date.today() - timedelta(days=int(m.group(1)) * _REL_UNITS[m.group(2)])).isoformat()
+    for fmt in ("%b %d, %Y", "%d %b %Y", "%B %d, %Y"):
+        try:
+            return datetime.strptime(raw.strip(), fmt).date().isoformat()
+        except ValueError:
+            continue
+    return ""
+
+
+NEWS_WINDOWS = {"d": "qdr:d", "w": "qdr:w", "m": "qdr:m", "y": "qdr:y"}
+
+
+def news_search(query: str, n: int = 10, window: str = "w") -> list[dict] | None:
+    """News results for one query, newest window first. Serper only: its /news endpoint is
+    Google News, which indexes the trade press the forum channels never reach. Returns
+    None when no SERPER_API_KEY is set, so the caller can say the channel did not run
+    rather than report it quiet."""
+    key = os.environ.get("SERPER_API_KEY")
+    if not key:
+        return None
+    try:
+        r = httpx.post(
+            "https://google.serper.dev/news",
+            json={"q": query, "num": n, "tbs": NEWS_WINDOWS.get(window, "qdr:w")},
+            headers={"X-API-KEY": key}, timeout=TIMEOUT,
+        )
+        r.raise_for_status()
+        return [
+            {"title": w.get("title", ""), "url": w.get("link", ""),
+             "snippet": w.get("snippet", ""), "source": w.get("source", ""),
+             "date": news_date(w.get("date", ""))}
+            for w in r.json().get("news", [])
+        ]
+    except Exception as e:
+        eprint(f"  press '{query[:40]}': {type(e).__name__}: {e}")
+        return []
+
+
 def query_pack(f: Facts) -> list[str]:
     """Deterministic. The model should not spend tokens brainstorming these."""
     c, cat = f.company, f.category or "software"
@@ -4465,13 +4513,18 @@ class LensGate:
         return None
 
 
+_GENERATION = re.compile(r"[2-6]g")
+
+
 def lens_gate(lens: dict, category: str) -> LensGate:
     """Build the gate from the lens's curated terms plus the spec category.
 
     A phrase keeps only its distinctive words, in order: parenthetical
     disambiguators are dropped ("blast radius (software)" is written that way
     for a human reader, not to be matched), as are GENERIC_TECH words and
-    anything under three characters.
+    anything under three characters except a network generation ("2G", "5G"):
+    "3G sunset" without its "3G" is the word "sunset", and a telecom lens loses its
+    whole switch-off vocabulary to the length rule.
 
     A phrase the curator wrote as several words has to contribute at least two
     of them. "software understanding platform" reduces to "understanding", one
@@ -4488,7 +4541,8 @@ def lens_gate(lens: dict, category: str) -> LensGate:
             continue
         bare = re.sub(r"\([^)]*\)", " ", label.lower())
         words = [w for w in re.split(r"[^a-z0-9+]+", bare) if w]
-        toks = dedupe([t for t in words if len(t) > 2 and t not in GENERIC_TECH])
+        toks = dedupe([t for t in words
+                       if (len(t) > 2 or _GENERATION.fullmatch(t)) and t not in GENERIC_TECH])
         if not toks or (len(words) > 1 and len(toks) < 2):
             continue
         key = tuple(toks)
@@ -5173,6 +5227,54 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                     eprint(f"  x '{src}': {type(e).__name__}")
             eprint(f"--- x channel: {len(list_ids)} list(s), {x_posts} posts fetched, "
                    f"{x_arts} article-linked, {x_below} text-only below lens threshold")
+
+    # --- Trade press (Serper /news, i.e. Google News). The forum channels cannot see a
+    # market whose buyers do not post in public; operators and vendors announce through
+    # press releases and trade titles instead. Queries are the lens's `press.queries`
+    # when the instance curated them, else its pinned terms then its terms. Results
+    # clear the same LensGate as every other channel, on headline plus snippet, and the
+    # rest is kept as chatter under the publication's name.
+    press_cfg = lens.get("press") or {}
+    press_q = dedupe(press_cfg.get("queries") or [
+        *((lens.get("pinned") or {}).get("terms") or []), *(lens.get("terms") or [])])
+    press_q = press_q[: args.press_max]
+    press_skip = {d.lower() for d in (press_cfg.get("exclude_domains") or [])}
+    if "press" in skip:
+        eprint("  press: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+               "not a quiet one")
+    elif not os.environ.get("SERPER_API_KEY"):
+        eprint("  press skipped: SERPER_API_KEY not set (see .env.example)")
+    elif not press_q:
+        eprint("  press skipped: the lens has no terms or press.queries to search")
+    else:
+        p_hits = p_on = p_drop = 0
+        for q in press_q:
+            for h in news_search(q, n=args.press_n, window=args.press_window) or []:
+                url, title = h["url"], (h["title"] or "").strip()
+                if not url or url in seen:
+                    continue
+                dom = domain_of(url)
+                if (any(dom == t or dom.endswith("." + t) for t in TIER_D_DOMAINS)
+                        or any(dom == t or dom.endswith("." + t) for t in press_skip)):
+                    p_drop += 1
+                    continue
+                p_hits += 1
+                txt = re.sub(r"\s+", " ", f"{title} {h['snippet']}").strip()
+                src = f"press:{h['source'] or dom}"[:60]
+                if dpat and not dpat.search(txt):
+                    keep_chatter("press", txt, url, h["date"], 0, author=h["source"] or dom,
+                                 reason="off-lens")
+                    continue
+                if url in proposed:
+                    continue
+                proposed.add(url)
+                p_on += 1
+                cands.append({
+                    "source": src, "term": q, "title": title or txt[:80], "url": url,
+                    "date": h["date"], "points": 0, "excerpt": txt[:400],
+                })
+        eprint(f"--- press channel: {len(press_q)} quer(ies), window {args.press_window}, "
+               f"{p_hits} result(s), {p_on} on-lens, {p_drop} dropped by domain rule")
 
     # --- Competitor pages that changed since the last harvest (read-only peek at
     # the diff state; cmd_diff stays the owner of rotating harvest-index.prev.json).
@@ -11813,11 +11915,16 @@ def main() -> None:
                    help="macOS notification with the queue count (the 0700 launchd job)")
     p.set_defaults(fn=cmd_wiki_scan)
 
-    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, X lists, competitor changes)")
+    p = sub.add_parser("wiki-sweep", help="propose wiki source candidates (HN, Reddit, X lists, trade press, competitor changes)")
     p.add_argument("--terms", nargs="*", help="extra search terms beyond spec + lens")
     p.add_argument("--limit", type=int, default=25)
     p.add_argument("--x-max", type=int, default=100,
                    help="max posts pulled per X list per run (paginated, capped at ~300)")
+    p.add_argument("--press-window", choices=sorted(NEWS_WINDOWS), default="w",
+                   help="trade-press look-back: d, w (default, the weekly sweep), m or y")
+    p.add_argument("--press-max", type=int, default=30,
+                   help="max press queries per run; each is one Serper credit")
+    p.add_argument("--press-n", type=int, default=10, help="results per press query")
     p.set_defaults(fn=cmd_wiki_sweep)
 
     p = sub.add_parser("wiki-inbox", help="write approved candidates/URLs into raw/inbox/")

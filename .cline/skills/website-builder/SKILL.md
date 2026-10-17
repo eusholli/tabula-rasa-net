@@ -35,13 +35,14 @@ decided, or speaks to a buyer §8 does not hold, has left the guardrails. Do the
 line: "strategy change, or page choice?" The user answers, and only a strategy change opens a
 `strategy` session.
 
-**Record a choice when its reason is worth keeping.** "The film sits above the fold because a visitor
-who never presses play still gets the argument" is a record; a reworded subheadline is not. One file
+**Record a choice when its reason is worth keeping.** "The customer result sits above the fold because
+a visitor who reads nothing else still sees what changed for someone like them" is a record; a
+reworded subheadline is not. One file
 per choice in `research/<slug>/website/decisions/<id>.md`, plain markdown, no rendered document:
 
 ```
 ---
-id: home-fold-film
+id: home-fold-proof
 route: /
 serves: company
 status: active          # active | superseded

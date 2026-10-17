@@ -49,7 +49,7 @@ the findings, not a reason to widen the read every session.
 
 If `strategy.md` exists at repo root, read it first: it is the committed category POV,
 positioning and message house every gap is judged against. Judge gaps against its Category and
-Messaging sections, and treat the GEO/SEO targets in Website Direction as the query list that matters.
+Messaging sections, and treat the queries we must win in its Buyers section (§8) as the query list that matters.
 The spec remains the evidence base for citations and proof. If it doesn't exist yet, say in the
 findings that gaps were judged against the spec's uncommitted §6 derivation.
 
@@ -62,8 +62,9 @@ uv run .cline/shared/scripts/gtm.py site-read --site website     # ~3KB
 
 A gap is a gap against the site, not against the strategy: an argument `strategy.md` commits to
 and the site never makes is a real hole, and an argument the site makes that no content supports
-is the other kind. Where the two disagree, the site is right and `strategy.md` is what owes the
-edit, which is a line in the findings rather than a change made here.
+is the other kind. How the site words an argument is its
+own choice. Where a page makes a claim `strategy.md` has not decided, that is one line in the
+findings ("strategy change, or page choice?") rather than a change made here.
 
 If `research/<slug>/cmo/operating-plan.md` exists with `status: approved`, read its Objectives and
 Execution Plan. A gap is ranked by the objective it would move, and one that moves none is still

@@ -66,8 +66,8 @@ Extract the four query dimensions (search terms, personas, stages, regions) and 
 scoring inputs (what the site says, brand aliases, competitors). These rules are outcome-based, not a rigid parser tied to one company's
 exact headings — a spec revision or a different company's spec will phrase things differently:
 
-- **Search terms.** If `strategy.md` exists at repo root, the "GEO/SEO targets" list in its §8
-  Website Direction (`spec --sections 8 --file strategy.md`)
+- **Search terms.** If `strategy.md` exists at repo root, the "queries we must win" table in its §8
+  Buyers (`spec --sections 8 --file strategy.md`)
   supersedes everything below — those are the committed queries to win; pull them verbatim.
   Otherwise prefer an explicit buyer-question / search-behavior table if the spec has one
   (§4's "AI-search query map" and "Tracked metric" sections are exactly this — their verbatim
@@ -77,9 +77,10 @@ exact headings — a spec revision or a different company's spec will phrase thi
 - **What the site actually says.** Run `uv run .cline/shared/scripts/gtm.py site-read --site
   website` and read the digest, about 3KB. The site is the company's statement of record, so its
   headings and claims are what an engine has to work from, and a query the site gives an engine
-  nothing to answer is a finding in its own right. Where `strategy.md`'s targets and the site
-  disagree about what we claim, the site is right and the strategy is what owes an edit: note it
-  for the digest rather than fixing it here.
+  nothing to answer is a finding in its own right. A page worded differently from `strategy.md`
+  is an execution choice and owes nothing. Where a page makes a claim the strategy has not decided,
+  or no page answers one of its queries we must win, note it for the digest rather than fixing it
+  here.
 - **Brand aliases.** The name variants a model might use in prose (e.g. "Acme-Corp", "Acme Corp",
   "AcmeCorp"). They drive mention scoring in Phase 4; if absent, the matrix defaults to the target
   domain.
@@ -108,7 +109,7 @@ Combine the four extracted dimensions into natural-language questions, e.g.:
 Fold in any verbatim spec-authored queries found in Phase 1 alongside the synthesized ones.
 
 Tag every query with its role via an optional `"kind"` field. The **trend spine** is the fixed set
-of verbatim tracked queries (the GEO/SEO targets in strategy.md's Website Direction plus the spec's own tracked-metric
+of verbatim tracked queries (the queries we must win in strategy.md's Buyers section plus the spec's own tracked-metric
 questions) that runs identically every sweep and is the only legitimate basis for trend claims.
 The **exploration set** (the synthesized persona × stage × region matrix) may rotate freely.
 Entries without `"kind"` default to `"exploration"`. This split exists because single-run citation

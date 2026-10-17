@@ -87,7 +87,7 @@ graded, current and the company's own; the web only fills what it lacks.
 | --- | --- |
 | `uv run $G wiki-find "<subject>"` and `recall <terms>` | The current state of each discussion, people and company pages |
 | The wiki's `signal-report.md` | What the market is saying now |
-| `strategy.md` §5, §6, §8 | Where the piece should land, and the owned terms |
+| `strategy.md` §5, §6, §8 | Where the piece should land, the owned terms, and the buyer it serves |
 | The Source Ledger and `research/.cache/pages/` | Proof the company has already graded |
 | Battlecards and earlier pieces in `research/content/` | What has been said, so the piece does not repeat it |
 | `interview.py bank <author dir> <term>` | What this author has already said on the subject |

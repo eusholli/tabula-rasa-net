@@ -9,7 +9,7 @@ need to know which skill to reach for; a session already inside a skill does not
   debated with the user session over session and never regenerated from scratch.
 - **`strategy`** turns the spec's evidence into `strategy.md`, nine decision sections built on the
   Play Bigger category framework (the disease, the false cures, the category, the cure, positioning,
-  messaging, the stakes, website direction, validation) that `cmo` plans against and
+  messaging, the stakes, the buyers, validation) that `cmo` plans against and
   `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
   decisions only, never their history; a later session re-opens only what the user names.
 - **`content-radar`** sweeps press, earned media and competitor and own-site changes against
@@ -40,7 +40,9 @@ need to know which skill to reach for; a session already inside a skill does not
 - **`website-builder`** builds and iterates the real marketing site in `website/` (Next.js App
   Router, Tailwind 4, shadcn/ui). The user decides: a request is the approval, and a session flags
   concerns rather than gating them. The site is the statement of record, so a document that
-  disagrees with it is the thing that gets corrected (`.clinerules/02-website.md`).
+  disagrees with it is the thing that gets corrected (`.clinerules/02-website.md`), except
+  `strategy.md`, which the site executes. It decides every page choice and records the ones worth a
+  reason in `research/<slug>/website/decisions/`.
 - **`website-review`** explains uncommitted `website/` changes in plain language and commits on
   request — the sister review skill to `website-builder`.
 - **`update-check`** checks every external dependency (vendored writing rules, npm packages,

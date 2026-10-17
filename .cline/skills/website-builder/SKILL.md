@@ -1,10 +1,10 @@
 ---
 name: website-builder
-description: "Build and iterate on the company's marketing website in website/ (Next.js App Router, Tailwind 4, shadcn/ui). Use when the user asks to build the website, update the site, change site copy, add or finish a page, launch a dev preview, or work on the company's marketing site. The site is the company's statement of record: the user's request is the approval, the change is made in-session, and no document is reconciled to it afterwards. On an empty repo it scaffolds, following references/v0-method.md. DO NOT USE FOR: the brand contract itself (brand-kit), or reviewing and committing pending site changes (website-review)."
+description: "Build and iterate on the company's marketing website in website/ (Next.js App Router, Tailwind 4, shadcn/ui). Use when the user asks to build the website, update the site, change site copy, add or finish a page, launch a dev preview, or work on the company's marketing site. The site is the company's statement of record: the user's request is the approval, the change is made in-session, and no document is reconciled to it afterwards. This skill decides every execution choice on the site (the fold, page order, which argument holds which page, the ask per buyer) and records the ones worth a reason. On an empty repo it scaffolds, following references/v0-method.md. DO NOT USE FOR: the brand contract itself (brand-kit), or reviewing and committing pending site changes (website-review)."
 compatibility: "Requires Node.js 20+, npm or pnpm, outbound network access for installs, and a verified Playwright browser lane for the visual check: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'."
 metadata:
   author: eusholli
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # website-builder
@@ -20,6 +20,40 @@ not a chain of specifications describing the page.
 this is its short form. The user asks, the session builds. No approval step first, no re-asking. A
 session that disagrees says so in one line beside the work and does the work anyway. A concern is
 never a gate.
+
+## What this skill decides
+
+`strategy.md` holds the one story (§6) and the buyers (§8). The site is the execution of them, and
+every execution choice is decided here, in a website session, not in a strategy one: the headline
+and the fold, the order of a page, which argument holds which page and for which buyer, the emotion
+a page carries, the ask, the fix-first page and how a stealth site is built (whether there is a
+stealth phase at all is strategy §3's). Those choices are meant to change as the work goes, and
+none of them flows back into `strategy.md`.
+
+One thing does. A page that makes a claim, leads on a pillar or uses a term `strategy.md` has not
+decided, or speaks to a buyer §8 does not hold, has left the guardrails. Do the work, then say in one
+line: "strategy change, or page choice?" The user answers, and only a strategy change opens a
+`strategy` session.
+
+**Record a choice when its reason is worth keeping.** "The film sits above the fold because a visitor
+who never presses play still gets the argument" is a record; a reworded subheadline is not. One file
+per choice in `research/<slug>/website/decisions/<id>.md`, plain markdown, no rendered document:
+
+```
+---
+id: home-fold-film
+route: /
+serves: company
+status: active          # active | superseded
+supersedes:
+date: <today>
+---
+The choice in one or two sentences. Then why, and what it gives up.
+```
+
+A changed choice is a new record whose `supersedes:` names the old one, which is set to
+`superseded`. `uv run $G recall <terms>` finds them. Read the active records for a route before
+changing that route's structure, so a choice argued once is not re-argued by accident.
 
 ## What to read
 
@@ -37,6 +71,8 @@ Only when the change demands it:
 | Trigger | Pull |
 |---|---|
 | A new page, or restructuring an existing one | `.cline/shared/references/design-composition.md` |
+| A page's structure, fold or ask changes | the active records for that route in `research/<slug>/website/decisions/` |
+| A page serves a buyer | that buyer's profile in `strategy.md` §8, via `uv run $G spec --sections 8 --file strategy.md` |
 | The change asserts or moves a claim | `strategy.md` §5–§6, via `uv run $G spec`. A figure stays a literal in the copy: `site-read` reads literals and drops an imported value, so `llms.txt` would lose it. `claims-sweep` lists every copy when `strategy.md` retires a figure |
 | A claim needs evidence behind it | `company_specification.md` §N, via `uv run $G spec` |
 | Colour, type or spacing | `website/src/app/globals.css` — it is the token contract |
@@ -60,7 +96,9 @@ Read nothing else. A document that describes the site is not an input to changin
   template-owned and re-copied from `.cline/skills/website-builder/primitives/`, so a hand-edit
   there disappears on the next copy. Change the value in `globals.css`.
 - **A route belongs in `src/lib/routes.ts` and nowhere else.** The header, the footer, `sitemap.ts`,
-  `robots.ts` and `llms.txt` all read it.
+  `robots.ts` and `llms.txt` all read it. Each route names who it `serves`: `company` for a page that
+  renders the one story to everyone, as the home page does, or a buyer id from `strategy.md` §8.
+  `seo-check` warns on a route with none, or one naming a buyer §8 does not hold.
 
 Copy follows `.cline/shared/references/writing-style.md` and `brand-contract.md` §2's voice and
 lexicon. Run the two-pass edit audit on every block written: edit, name up to three remaining tells,
@@ -89,8 +127,10 @@ uv run $G site-read --site website --write-llms
 file keeps its hand-written opening block, down to the first `## ` heading; everything below it is
 rewritten from the tree. Run this after any copy, heading, route or CTA change.
 
-**5. Report.** In plain language: what changed, what it now says, and any concern in one line each.
-Then hand off to `website-review` for the walkthrough and the commit. Never auto-commit.
+**5. Record and report.** Write a decision record for any choice worth its reason (above). Then, in
+plain language: what changed, what it now says, any concern in one line each, and the "strategy
+change, or page choice?" line if a page left the guardrails. Hand off to `website-review` for the
+walkthrough and the commit. Never auto-commit.
 
 ## Unfinished pages stay on a branch
 
@@ -134,6 +174,11 @@ abstract. "Any feedback?" gets "looks good".
 - Walk the routes and ask, per page, what it is failing to do.
 - Name what you would change first if it were your site, and why. A proposal gets a real answer; an
   open question gets a shrug.
+- Ask the questions that decide a site's shape. Which page actively damages trust today, and goes
+  first? Which pages exist to be cited by answer engines, and which to convert people? Confusing the
+  two produces pages that do neither. Which of `strategy.md` §8's queries we must win has no page to
+  land on? Does each buyer reach a page that serves them, and is its ask the one the sales motion
+  wants?
 - Where the user asks for something the brand contract rules out (a sixth hue, a claim that invents
   a customer), say which rule it breaks and what it costs, then do what they decide. They own the
   brand. Say in the report that the departure happened.

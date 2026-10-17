@@ -19,8 +19,10 @@ output lands, read when you need to pick a skill rather than in every session.
 
 The company's website is its **statement of record**. It is what every reader and every crawler
 understands about the company, so it is the thing that gets iterated on, and a document that
-disagrees with it is the document that gets corrected. `.clinerules/02-website.md` holds that rule
-and the four beside it.
+disagrees with what it says is the document that gets corrected. `strategy.md` is not one of those:
+it holds the one story and the buyers that every channel executes, and the site is one execution, so
+only a page leaving its claims, pillars, terms or buyers sends a question back.
+`.clinerules/02-website.md` holds that rule and the four beside it.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts. Everywhere else `.cline/shared/scripts/gtm.py`

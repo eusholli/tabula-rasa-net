@@ -54,7 +54,8 @@ and which holds the references, the shape, the appendix and the gate. Load it be
 
 Read `strategy.md` first, and by section rather than whole:
 `spec --sections 5 6 8 --file strategy.md`. §5 positioning and §6 messaging decide what the piece
-says, and §8's GEO/SEO targets decide which buyer queries it should be findable for. A claim's
+says, and §8 Buyers decides who it is for (the piece's `serves:`) and which queries it should be
+findable for. A claim's
 wording and figure come from §6's Terms we own and nowhere else: never from an older piece, the
 brand kit or a plan, which are copies. Then, instead of reading
 `company_specification.md` whole, print its evidence sections plus the ledger (day-1000 retention
@@ -96,7 +97,8 @@ citation form and the file's whole shape:
   founder or the team is internal, carries no `audience` key, and keeps inline `[S#]` tags. If the
   answer is not obvious, ask. Getting this wrong is the failure named at the top of this file.
 - Which pillar does the piece serve, and which persona hears it?
-- Which buyer query does it answer (spec §4, or the GEO/SEO targets in `strategy.md`'s Website Direction)?
+- Which buyer query does it answer (spec §4, or the queries we must win in `strategy.md`'s Buyers section)? And which buyer does it
+serve: `company`, or a buyer id from §8?
 - What answers that query today? Read the rows whose `query_text` matches it in
   `research/<slug>/geo-audit/citation-report.json` (their `extracted_urls` and `answer_excerpt`
   cost nothing to read), then run one web search for the query. Name the format that wins (a

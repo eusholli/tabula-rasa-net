@@ -40,7 +40,8 @@ naming the document and the edit, and the user decides whether to open that sess
 
 **How to cite the strategy, which changed shape on 2026-09-14.** `strategy.md` is nine numbered
 sections on the Play Bigger framework: The Disease, The False Cures, The Category, The Cure,
-Positioning, Messaging, The Stakes, Website Direction, and Validation & Measurement. It records
+Positioning, Messaging, The Stakes, Buyers (Website Direction until 2026-10-17), and Validation &
+Measurement. It records
 decisions only, which means it holds no Decision Log, no Open Questions, no falsifiers and no dates
 inside a section: the argument behind a decision lives in
 `research/<slug>/strategy/interviews/<date>.md`, and the rows its retired log carried are frozen in

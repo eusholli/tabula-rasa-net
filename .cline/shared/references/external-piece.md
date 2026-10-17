@@ -172,7 +172,8 @@ status: draft               # draft | review | shipped
 version: 1
 persona: <ICP segment>
 pillar: <message-house pillar it serves>
-target_query: <buyer query from §4 or from strategy.md's Website Direction>
+serves: <company, or a buyer id from strategy.md §8 Buyers>
+target_query: <buyer query from §4 or from strategy.md's queries we must win>
 venue: <primary venue from distribution.md>
 derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
 internal_record: <slug>.proof.md

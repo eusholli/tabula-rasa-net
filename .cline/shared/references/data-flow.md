@@ -35,7 +35,9 @@ research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/,
                                from, same contract as strategy/decisions/
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
-                               describes the site: the site describes itself
+                               describes the site: the site describes itself.
+                               decisions/<id>.md from 2026-10-17, written by website-builder:
+                               why a page is built as it is (fold, order, ask), one per choice
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
 research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md;
                                decisions/<id>.md from 2026-09-27, keyed by heading slug rather
@@ -149,7 +151,9 @@ table into weights, and a segment it adds or redefines is a `strategy` decision 
 One arrow runs the other way, and since 2026-09-14 it runs first. `website/` is the master:
 rule 2 of `.clinerules/02-website.md` gives it the words and the claims alike. A document that
 disagrees with the shipped site is the document that gets corrected, in the session that finds
-the disagreement, with no approval cycle and no queue in between. Nothing transcribes the site,
+the disagreement, with no approval cycle and no queue in between. Since 2026-10-17 `strategy.md`
+is the exception: the site executes its story and buyers rather than restating them, so a page
+corrects it only by leaving its claims, pillars, terms or buyers, and then as a question. Nothing transcribes the site,
 so nothing has to be kept in step with it: what the site says is read out of the site, with
 `uv run .cline/shared/scripts/gtm.py site-read --site website`, which costs about 3KB and cannot
 go stale.

@@ -114,6 +114,7 @@ One file per segment and channel: `research/<slug>/gtm-os/messaging/<segment>-<c
 Built from `strategy.md`'s Messaging section and the brand contract's voice, and written for one
 reader at one company. Each block holds:
 
+- `serves:`, the `strategy.md` §8 buyer the block is written for;
 - the trigger line, keyed to a `signals.yaml` id: what we saw and why it matters to them;
 - the problem in the buyer's words (`gtm.py voices` and the wiki's signal report);
 - the one claim, at the proof status `strategy.md` gives it, and no stronger;

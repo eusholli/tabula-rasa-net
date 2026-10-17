@@ -31,7 +31,9 @@ strategy session.
 
 The site sits above all of them. `website/` is the statement of record, so a document that
 disagrees with what shipped is the document that gets corrected, in the session that finds the
-disagreement (`.clinerules/02-website.md` rule 2). Nothing transcribes the site: what it says is
+disagreement (`.clinerules/02-website.md` rule 2). `strategy.md` is the exception: it holds the
+story and the buyers the site executes, so only a page that leaves its claims, pillars, terms or
+buyers sends it a question. Nothing transcribes the site: what it says is
 read out of it with `gtm.py site-read --site website`, which costs about 3KB.
 
 ## First run on a fresh instance
@@ -40,7 +42,7 @@ read out of it with `gtm.py site-read --site website`, which costs about 3KB.
 2. `wiki`: bootstrap the vault. Once a sweep or your clipped sources have filled it, produce the
    first signal report, so the first strategy session argues from what the market is saying and
    not from the spec alone.
-3. `strategy`: category, positioning, message house, website direction, and the §4 query targets
+3. `strategy`: category, positioning, message house, the buyers and the queries we must win
    the measurement skills use.
 4. `geo-audit`: a baseline spine run against the public domain as it stands today. It measures
    the site before anything changes and gives the plan's first objectives a real baseline.
@@ -69,7 +71,7 @@ review's findings feed the next round of sensing and debate. The triggers:
 | The signal report argues the market changed direction | `company-spec` adopts or declines its ledger proposals; `strategy` if a test's kill criterion has been met or the report contradicts a committed decision; then `cmo` Plan mode if the plan's pin went stale |
 | `gtm.py diff` shows competitor pages changed | `company-spec` §7 touch-up; `strategy` if an assumption broke; `content-radar` turns the change into gaps and briefs; `content-writer` takes the brief the plan ranks first |
 | A harvest or sweep reports pages it could not fetch | `gtm.py blocked` shows the queue grouped by host. Incumbents that refuse every scraper are expected and get sourced from trade press; say so in the document rather than leaving the gap silent |
-| `strategy.md` revised | `cmo` Plan mode, because the plan's `derived_from` pin is now stale; then the execution skills run the amended plan. If the GEO/SEO targets in Website Direction changed, geo-audit's spine changes too and trend continuity restarts |
+| `strategy.md` revised | `cmo` Plan mode, because the plan's `derived_from` pin is now stale; then the execution skills run the amended plan. If the queries we must win in Buyers changed, geo-audit's spine changes too and trend continuity restarts |
 | An amendment trigger in the operating plan fires | `cmo` Plan mode, on your agreement |
 | New site ships or a redesign lands | `geo-audit` to measure citation movement, and `gtm.py site-read --site website --write-llms` to regenerate the answer-engine files. No `brand-kit` re-run is needed unless the brand itself changed |
 | Someone edited the site by hand | nothing: the site is the record. The next session that needs to know what it says runs `gtm.py site-read --site website` |

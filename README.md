@@ -5,7 +5,7 @@ engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
 - **strategy** — turns the spec's evidence into `strategy.md`, the committed category/positioning/
-  messaging/website strategy, via an interview that challenges your assumptions
+  messaging strategy and the buyers it targets, via an interview that challenges your assumptions
 - **content-radar** — sweeps press and competitors against the spec and the wiki's signal
   report; writes ranked content gaps as briefs for content-writer and earned-media actions for cmo
 - **content-writer** — writes one publication-ready piece from a topic you choose (blog post,
@@ -198,7 +198,7 @@ runs on a timer. The scheduled exceptions are deterministic jobs, never a skill 
 | content-radar | **`company_specification.md`**, `strategy.md` first when present, the wiki's `signal-report.md` when present | a dated `findings.md` under `research/content/<date>/`: ranked gaps, each a content-writer brief or an earned-media action |
 | content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
 | content-interviewer | **`company_specification.md`**, **`strategy.md`**, the author's profile, the wiki and Source Ledger, the operating plan's Channels | interviews and the answer bank under `research/<slug>/authors/<author>/`; gated bylined pieces under `research/content/<date>/` + metrics records |
-| geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the GEO/SEO targets in `strategy.md`'s Website Direction when present | `research/<slug>/geo-audit/` reports (append-only) |
+| geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the queries we must win in `strategy.md`'s Buyers section when present | `research/<slug>/geo-audit/` reports (append-only) |
 | cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
 | client-update | **`company_specification.md`** plus its Assumption Ledger and Decision Log under `research/<slug>/spec/`, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |

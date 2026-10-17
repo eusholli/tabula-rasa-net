@@ -30,11 +30,24 @@ last_reviewed: <date>
 ## 6. Messaging
 ### The roof
 ### The bridge
+### The spine
 ### Pillars: proof artifact and proof gap each
-### Per-persona renders
 ### Terms we own
-### What the fold must satisfy
 ## 7. The Stakes
-## 8. Website Direction
+## 8. Buyers
+### <Buyer, e.g. CTO / Head of Engineering>
+| Field | |
+| --- | --- |
+| Who | |
+| The moment | |
+| Forces | |
+| What they must believe | |
+| How we work with them | |
+### The queries we must win
+| Query, as the buyer types it | Serves | Argument that answers it |
+| --- | --- | --- |
 ## 9. Validation & Measurement
 ```
+
+Section 8 repeats the `###` buyer block once per buyer. The slug of each buyer heading is the id an
+execution names in `serves:`, and `serves: company` names the one story in section 6.

@@ -1345,6 +1345,8 @@ STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, th
 # keeps it on disk.
 #
 # strategy.md's were set 2026-09-21 and sum to its global budget.
+# Section 8 kept its 350 when it became Buyers on 2026-10-17: the profiles are tables, which
+# prose_words does not count, so the cap bounds only the prose around them.
 STRATEGY_SECTION_CAPS = {"1": 600, "2": 100, "3": 550, "4": 250, "5": 350, "6": 1000,
                          "7": 550, "8": 350, "9": 250}
 # brand-contract.md's and operating-plan.md's were set 2026-09-27, when the caps mechanism
@@ -3506,6 +3508,16 @@ def cmd_verify(args, paths: Paths) -> None:
                 )
 
     if role == "strategy":
+        # 2026-10-17: section 8 moved from Website Direction to Buyers, and page decisions moved
+        # to website-builder. Detection only: what leaves the section is judgment, so there is
+        # no migrate step, and a strategy session does the move.
+        for head, _ in split_sections(strip_frontmatter(doc)):
+            if re.match(r"8\.\s*Website Direction\b", head, re.I):
+                warnings.append(
+                    "section 8 is still Website Direction. It is Buyers now: one profile per "
+                    "buyer and the queries we must win, with page decisions recorded by "
+                    "website-builder in research/<slug>/website/decisions/. Restructure it in a "
+                    "strategy session")
         # Advisory by design, 2026-09-14. The strategy is a decision sheet the user reads and
         # debates, not the evidence twin: an overage costs readability, and a gate that blocks
         # the commit over it pushes a session into shaving prose to pass, which is the failure
@@ -7651,7 +7663,8 @@ def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
                 continue
             if _sc_field(block, "status") or _sc_field(block, "built"):
                 legacy += 1
-            routes.append({"path": _sc_norm(path), "label": _sc_field(block, "label")})
+            routes.append({"path": _sc_norm(path), "label": _sc_field(block, "label"),
+                           "serves": _sc_field(block, "serves")})
         if legacy:
             warnings.append(
                 f"{legacy} route(s) still carry a `status` or `built` field. It is no longer "
@@ -7661,7 +7674,7 @@ def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
         app = _sc_app_root(site)
         if app is not None:
             for page in sorted(app.rglob("page.tsx")):
-                routes.append({"path": _sc_app_route(site, page), "label": ""})
+                routes.append({"path": _sc_app_route(site, page), "label": "", "serves": ""})
             routes = [r for r in routes if r["path"]]
     return routes, manifest, warnings
 
@@ -7839,6 +7852,40 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
     return out, stats
 
 
+def _sc_strategy_buyers(strategy_md: Path) -> set[str] | None:
+    """The buyer ids strategy.md §8 holds: the slug of each `###` heading under `## 8.`, less
+    the queries table. None when there is no strategy.md, or its §8 is not Buyers yet."""
+    if not strategy_md.is_file():
+        return None
+    for head, text in split_sections(strip_frontmatter(strategy_md.read_text(encoding="utf-8"))):
+        if re.match(r"8\.\s*Buyers\b", head, re.I):
+            return {heading_slug(ln[4:]) for ln in text.splitlines()
+                    if ln.startswith("### ") and "queries" not in ln.lower()}
+    return None
+
+
+def _sc_check_serves(site: Path, strategy_md: Path, out: list[SCFinding]) -> None:
+    """Each route names who it serves: `company`, or a buyer strategy.md §8 holds. A warning and
+    never a failure: a page serving no one is a planning gap, not a defect a visitor meets."""
+    buyers = _sc_strategy_buyers(strategy_md)
+    if buyers is None:
+        return
+    routes, manifest, _ = _sc_read_routes(site)
+    if manifest is None:
+        return
+    rel = _sa_rel(site, manifest)
+    for r in routes:
+        serves = r.get("serves", "")
+        if not serves:
+            out.append(SCFinding("WARN", "route-serves", rel, 0,
+                                 f"{r['path']} names no `serves`: give it `company` or a buyer "
+                                 f"id from strategy.md §8"))
+        elif serves != "company" and serves not in buyers:
+            out.append(SCFinding("WARN", "route-serves", rel, 0,
+                                 f"{r['path']} serves `{serves}`, which strategy.md §8 does not "
+                                 f"hold (it holds: {', '.join(sorted(buyers)) or 'none'})"))
+
+
 
 def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None:
     """Per-route source scan: a manifest route with no page, and the status sentences.
@@ -7990,6 +8037,7 @@ def cmd_seo_check(args, paths: Paths) -> None:
         die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
 
     findings, stats = _sc_run_static(site)
+    _sc_check_serves(site, paths.root / "strategy.md", findings)
     served = None
     if args.serve:
         routes, _, _ = _sc_read_routes(site)

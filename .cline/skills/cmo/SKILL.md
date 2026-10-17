@@ -105,9 +105,9 @@ later review is measured against.
    The category (§3), the cure (§4), positioning (§5), messaging (§6), the stakes (§7) and
    validation and measurement (§9), which is where the gates and the metrics the objectives carry
    are decided. §1 and §2 are the diagnosis and the false cures: they argue why the strategy is
-   right, and a plan executes it rather than re-deciding it. §8 is website direction, which
-   `website-builder` owns against the site itself; its GEO/SEO target queries reach this plan
-   through the `geo-audit` report in step 4. Read a further section when an objective turns on it,
+   right, and a plan executes it rather than re-deciding it. §8 is the buyers: every objective
+   names the buyer it serves (or `company`), and the plan reports any buyer no execution serves.
+   Its queries we must win reach this plan through the `geo-audit` report in step 4. Read a further section when an objective turns on it,
    and `gtm.py records --doc strategy --section N` gives the argument behind any decision without
    re-reading the document. If `strategy.md` does not exist, stop and point the user at the
    `strategy` skill: a plan with no committed strategy to execute is a list of activities.

@@ -1,10 +1,10 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, website direction and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, website strategy or direction, or to \"challenge my assumptions\" or explore options without deciding. Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer)."
+description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, the buyers and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, buyers or personas, or to \"challenge my assumptions\" or explore options without deciding. Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer), page copy, page structure or which page argues what (website-builder)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
-  version: "3.1.0"
+  version: "4.0.0"
 ---
 
 # Strategy: the committed market strategy
@@ -72,9 +72,9 @@ works and so a cross-document reference can name either the number or the sectio
 | 3 | The Category | the name, the create-or-win verdict with its price, the blueprint is / is not / rules, the lightning strike | phase 3 |
 | 4 | The Cure | what it is, the mechanism, unique attributes with true?/durable? verdicts | phase 4 |
 | 5 | Positioning | the positioning statement, the one-liner, the market frame and what it costs | Dunford 5 |
-| 6 | Messaging | roof, bridge, pillars with proof artifact and proof gap, persona renders, terms we own, the fold constraints, the elevator pitch | Play Bigger messaging |
+| 6 | Messaging | the one story every channel executes: roof, bridge, spine, pillars with proof artifact and proof gap, terms we own | Play Bigger messaging |
 | 7 | The Stakes | the economics, what it replaces, the four ICP layers, triggers, anti-ICP, the value ladder | phase 5 |
-| 8 | Website Direction | the arguments and when each publishes, the buyer-query map, GEO/SEO targets, conversion decisions, the fix-first list | handoff contract |
+| 8 | Buyers | one profile per buying role we target, and the queries we must win | messaging matrix, four forces |
 | 9 | Validation & Measurement | every test on one line with owner and kill criterion, plus the review cadence | measurement loop |
 
 Dunford's positioning half feeds sections 5 and 7 and is not repeated: the alternatives in 2 are the
@@ -123,10 +123,9 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> ...`, `ledger-add` anything that becomes
    cited evidence, set each file to `status: ingested` with the date, and carry
    the list into the handoff.
-5. **Read what the site says, because the site is the source of truth.** The shipped pages in
-   `website/` are what this company says in public, and they win over every document that describes
-   them (`.clinerules/02-website.md`). Read them before building the agenda, against the decisions this
-   document holds:
+5. **Read what the site says.** The shipped pages in `website/` are what this company says in
+   public, and on what is said they win over every document (`.clinerules/02-website.md`). Read them
+   before building the agenda, against the decisions this document holds:
 
    ```bash
    uv run .cline/shared/scripts/gtm.py site-read --site website      # what the site says, ~3KB
@@ -137,11 +136,13 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    one readable block. It is the site's own words, not a document describing them, which is the
    whole reason it is the input here.
 
-   Where the site and `strategy.md` diverge, **`strategy.md` is what gets corrected**, in this
-   session, without an approval cycle. That is rule 2 of `.clinerules/02-website.md`, and it is the
-   reverse of how this document used to be treated. Where the site says something this document has
-   never decided, that is a decision to record rather than a page to change. A strategy session reads
-   the site and writes documents; it does not edit the site.
+   This document holds the story and the buyers, not the site, so **a page that words things
+   differently corrects nothing here.** Wording, emotion, order and which page argues what belong to
+   `website-builder`, and they are meant to vary by buyer and by occasion. The site raises a strategy
+   question only when a page leaves the guardrails: it makes a claim, leads on a pillar or uses a term
+   this document has not decided, or speaks to a buyer section 8 does not hold. That is one agenda
+   line, "strategy change, or page choice?", and the user decides. A strategy session reads the site
+   and writes this document; it never edits the site and never records a page decision.
 
    Anything the site raises that is not this session's to settle (a claim drifting on a page, a
    link into a 404, a page whose argument no longer lands) is a concern: one line in the report,
@@ -291,17 +292,23 @@ the category decision means competing on price inside someone else's frame.
    neither is a lie, and lies are cut.
 6. **Section 5, Positioning.** The statement in `positioning.md`'s shape, the one-liner, and the
    frame decision with the rivals it puts us against and what it costs.
-7. **Section 6, Messaging.** The roof, the bridge that disqualifies each alternative, three pillars
-   each with its proof artifact and its proof gap, the persona renders, the terms we own, and the
-   constraints any fold has to satisfy. `desire-mechanism.md` supplies the ladder, the mechanism
-   block and the grunt test.
+7. **Section 6, Messaging.** The one story, which every channel executes and the home page renders
+   for everyone: the roof, the bridge that disqualifies each alternative, the spine, three pillars
+   each with its proof artifact and its proof gap, and the terms we own. `desire-mechanism.md`
+   supplies the ladder, the mechanism block and the grunt test.
+
+   **The spine** is the order of the argument, as the beliefs a stranger has to come to hold, one
+   line each: the shift, the problem it opens, why the fixes on offer fall short, what we do, what
+   changes. It is never a script. A spokesperson, a page and a film each say it in their own words.
 
    **Claims and constraints, never strings.** No H1, no subheadline, no button label, no route, no
-   navigation item belongs in this document or any other section of it. Those live in the site, which
-   is the statement of record and the only place a string is decided. A string written here would sit
-   above the page that renders it, so every later wording change would become a positioning question
-   by construction. What section 6 commits is the constraint the rendering has to satisfy, which
-   survives a rewrite.
+   navigation item, no fold rule and no per-persona line belongs in this document or any other
+   section of it. Those are executions, and they live in the channel that renders them: the site is
+   the statement of record for what it says, and the only place a page string is decided. A string
+   written here would sit above the page that renders it, so every later wording change would become
+   a positioning question by construction. What section 6 commits is the claim and the order of the
+   argument, which survive any rewrite. How a fold or a page puts them for a buyer is
+   `website-builder`'s, recorded in `research/<slug>/website/decisions/`.
 
    **Terms we own** is a table of term, meaning and the near-synonyms that stand in for it, because
    that third column is what `brand-kit.json`'s `voice.lexicon` reads and what `verify` warns on. It
@@ -316,22 +323,33 @@ the category decision means competing on price inside someone else's frame.
    replaces, the value ladder run three "so what" steps deep until it touches a P&L line, the four
    ICP layers, the trigger events, the anti-ICP with the answer to give an inbound one, and what the
    chosen frame costs us.
-9. **Section 8, Website Direction.** A recommendation, and it says so. The site is the statement of
-   record, so this section holds no strings, no routes and no section orders. It says which arguments
-   we think have earned a public surface, what evidence would support each, the query map naming the
-   argument that answers each query, and the GEO/SEO targets `geo-audit` measures. The site is free to
-   disagree with all of it, and when it does, §8 is what gets corrected.
+9. **Section 8, Buyers.** The people the company sells to, one profile per buying role it
+   targets. Section 7 says which companies; this section says which people inside them, and what has
+   to happen for each to want us. Every execution in every channel declares the buyer it serves
+   (`serves: <buyer-id>`), or `serves: company` when it renders the one story to everyone, as the home
+   page does. Start with one buyer when the evidence supports one: a buyer added to fill out a matrix
+   is a demographic, not a decision.
 
-   **Read the site first.** `uv run .cline/shared/scripts/gtm.py site-read --site website` prints what
-   the pages say. Compare the recommendation against it. An argument the site already makes, in better
-   words than this section describes, is the site winning: §8 adopts the shipped version. An argument
-   the site contradicts is a recommendation to re-argue with the user. An argument nowhere on the site
-   is a recommendation still standing, and it stays here as one.
+   Each buyer is a `### <Buyer>` heading, whose slug (lower case, hyphenated) is the id `serves:`
+   names, then a two-column table with these five rows. `buyer-questions.md` holds the four forces.
 
-   **Never ask the site to hedge.** An argument whose artifact is not ready yet is still an argument
-   this company holds, so it either holds the floor at a page that makes it or it waits on a
-   branch until it can. `.clinerules/02-website.md` holds that doctrine: a claim published before
-   its artifact exists is published at full strength, and gets stronger when the artifact lands.
+   | Field | What it holds |
+   | --- | --- |
+   | Who | the role, and their job in the deal: decides, signs, champions or blocks |
+   | The moment | the struggling moment that starts the search, and the triggers that bring it on |
+   | Forces | the push of today, the pull of the new, the anxiety about switching, the habit that holds |
+   | What they must believe | the pillar that leads for them, the proof they need, and its proof gap |
+   | How we work with them | what we offer this buyer, and the one thing we ask them to do |
+
+   Then **one table of the queries we must win**: the query as the buyer types it, who it `serves`
+   (a buyer id, or `company` for a category query), and the argument that answers it. That table is
+   the GEO/SEO target list `geo-audit` measures; name beside it any query never to optimise for
+   alone, such as a brand name another referent owns. It names arguments, never pages, so a later
+   slug or title change obliges no edit here.
+
+   No page, route, section order, fold or button belongs in this section. Which page carries which
+   argument for which buyer is `website-builder`'s call, and a page that says it better than this
+   section describes owes this section nothing.
 10. **Section 9, Validation & Measurement.** One line per test: what it tests, the owner, and the
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and
     the measurement loop. Then the cadence: how often this document is reviewed, and which event
@@ -451,9 +469,9 @@ Load it at bootstrap and whenever a render has to rebuild the skeleton.
    ledger, and the participant's name. Someone who spent twenty minutes arguing with the console
    should read one paragraph and see where their argument landed, including when the answer is no.
 4. **Handoff note.** Which skills consume what: `website-builder` reads Positioning, Messaging and
-   Website Direction; `content-radar` and `content-writer` read The Disease, The False Cures and
-   Messaging; `geo-audit` measures the GEO/SEO targets in Website Direction; `cmo` plans against all
-   of it. A session that changed a decision left the operating plan's `derived_from` pin stale, which
+   the buyer each page serves; `content-radar` and `content-writer` read The Disease, The False
+   Cures, Messaging and Buyers; `geo-audit` measures the queries we must win in Buyers; `cmo` plans
+   against all of it and reports any buyer no execution serves. A session that changed a decision left the operating plan's `derived_from` pin stale, which
    is an amendment trigger, so name a `cmo` Plan-mode session as the next step whenever one changed.
    Name the two review gates: `content-review` gates the `strategy.md` and `research/` changes before
    any commit, and `website-review` gates site output later. Repeat any stale-spec flag from Phase 0.

@@ -36,8 +36,11 @@ section movable between pages.
 **A section imports primitives, not other sections.** Sections are siblings. A shape two sections
 share becomes a primitive or a `components/site/` component, never an import between them.
 
-**`lib/routes.ts` is the only list of routes.** Every route carries a path, a label and a
-one-sentence `purpose`, and nav, sitemap, robots and llms.txt read the manifest rather than keeping
+**`lib/routes.ts` is the only list of routes.** Every route carries a path, a label, a
+one-sentence `purpose` and `serves`: `"company"` for a page that renders the one story to everyone
+(the home page always does), or the id of a buyer in `strategy.md` §8, the slug of that buyer's
+`###` heading. `seo-check` warns, never fails, on a route without one or naming a buyer §8 does not
+hold. Nav, sitemap, robots and llms.txt read the manifest rather than keeping
 parallel lists that drift. A route in the manifest is published: there is no release status, and an
 unfinished page stays on a branch until it is ready (`.clinerules/02-website.md` rule 5).
 

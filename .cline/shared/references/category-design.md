@@ -89,9 +89,10 @@ Rules:
 - **No foundation, no pillar.** Every pillar lists its proof artifact — and its *proof gap*, the
   claim with nothing behind it yet. A pillar without a stated proof gap is a pillar nobody
   audited.
-- **The roof survives contact with every persona.** Economic buyer, technical buyer, and the
-  champion justifying alone in a meeting you're not in (see `buyer-questions.md`) each get a
-  rendering — the pillar order and proof emphasis change, the roof does not.
+- **The roof survives contact with every buyer.** Each buyer the strategy targets (its Buyers
+  section; `buyer-questions.md` for the roles) gets the pillar that leads for them and the proof
+  they need. The pillar order and proof emphasis change, the roof does not, and the words are each
+  channel's execution rather than part of the house.
 - **What we stopped saying is part of the house.** Every message house names the retired claims
   explicitly, or the old copy survives in the wild and contradicts the new.
 
@@ -137,13 +138,19 @@ present it, then challenge the user's reaction — never arrive with a blank for
   champion?
 - What do we stop saying, starting today — and where is the old claim still published?
 
-### Stage 4 — Website direction
-- Which buyer questions (the spec's §4 query map) have no page to land on?
-- What is the fix-first list — the page whose current state actively damages trust?
-- Which pages exist to be cited by answer engines, and which exist to convert humans? (Both are
-  legitimate; confusing them produces pages that do neither.)
-- What does the site ask the visitor to do, per segment — and is that ask the same one the sales
-  motion actually wants?
+### Stage 4 — Buyers
+- Who decides, who signs, who champions, who blocks? Which of them do we target now, and is one
+  enough? (Start with one when the evidence names one; add a buyer when a deal shows a second.)
+- What is each buyer's struggling moment, and which trigger brings it on?
+- Push, pull, anxiety, habit (`buyer-questions.md`): which force is strongest against us, and what
+  answers it?
+- Which pillar leads for this buyer, what proof would they accept, and where is the gap?
+- What do we offer this buyer, and what is the one thing we ask them to do? Is that the ask the
+  sales motion actually wants?
+- Which queries does each buyer type, and which category queries does the company need to own?
+
+Which page answers a query, and in what words, is not a strategy question: `website-builder` and
+the content skills decide it per execution.
 
 ## The challenge patterns — apply in every stage
 

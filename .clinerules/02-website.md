@@ -25,10 +25,14 @@ make it. Do not run an approval step first, do not re-ask for what was already a
 hold one item pending the next. Say what you did in the same pass, in plain language, so the user can
 see it and change it. Iteration on a page is how this site improves, not an exception to be governed.
 
-**2. The site is the truth.** Where the site and a document disagree, the site is right. The document
-is corrected, in the session that owns it, without an approval cycle. Never quietly rewrite a page to
-match a document. No document transcribes the site: what the site says is read out of the site, with
-`uv run $G site-read --site website`, which costs about 3KB and cannot go stale.
+**2. The site is the truth about what we say.** Where the site and a document disagree on what the
+company says in public, the site is right. Never quietly rewrite a page to match a document. No
+document transcribes the site: what the site says is read out of the site, with
+`uv run $G site-read --site website`, which costs about 3KB and cannot go stale. `strategy.md` is not
+a description of the site. It holds the one story and the buyers, and the site is one execution of
+them, so a page worded, ordered or pitched differently corrects nothing in it. A page that leaves its
+guardrails (a claim, pillar or term it has not decided, a buyer it does not hold) gets one line,
+"strategy change, or page choice?", and the user answers.
 
 **3. Concerns are flagged, never enforced.** A session that notices something, whether a claim
 drifting from `strategy.md`, a page whose argument no longer lands, a link into a 404, a sentence a
@@ -52,7 +56,8 @@ read the route manifest rather than keeping lists of their own.
 
 | Document | What it is |
 |---|---|
-| `strategy.md` | the decisions: category, positioning, messaging, website direction. Read it for what the company decided, never for copy |
+| `strategy.md` | the one story and the buyers: category, positioning, messaging (§6), who we sell to (§8). Read it for the claims a page may make and the buyer it serves, never for copy |
+| `research/<slug>/website/decisions/` | why the site is built as it is: the fold, page order, which argument holds which page, the ask per buyer. `website-builder` writes one record per choice worth its reason |
 | `company_specification.md` | the evidence: ICP, competitors, objections, the Source Ledger |
 | `research/<slug>/brand-kit/brand-contract.md` | how it sounds and what it looks like: voice, lexicon, visual direction |
 | `website/src/app/globals.css` | the colour, type and spacing contract. Not a transcription of anything: the values live here |

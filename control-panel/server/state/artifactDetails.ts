@@ -24,7 +24,7 @@ interface CitationRow {
   pipeline_stage?: string;
   region?: string;
   query_text?: string;
-  query_kind?: string; // v3+: "trend" | "exploration"
+  query_kind?: string; // v3+: "trend" | "exploration" | "entity"
   citation_success?: boolean;
   extracted_urls?: string[];
   brand_mentioned?: boolean; // v3+
@@ -101,7 +101,8 @@ export function geoAuditDetail(): GeoAuditDetail {
     for (const r of allRows) {
       if (r.timestamp && (!newest || r.timestamp > newest)) newest = r.timestamp;
     }
-    const rows = trailingWindowRows(allRows);
+    // Entity rows stay out of the rates, matching skills/artifacts.ts.
+    const rows = trailingWindowRows(allRows.filter((r) => r.query_kind !== "entity"));
     for (const r of rows) {
       const engine = rowEngine(r);
       const agg = byEngine.get(engine) ?? { rows: 0, cited: 0, brandRows: 0, brand: 0 };

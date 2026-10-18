@@ -116,6 +116,16 @@ Entries without `"kind"` default to `"exploration"`. This split exists because s
 rates are unstable: prompt wording alone can move measured share of voice by double digits (see
 "Reading trends" below), so only a stable spine supports run-over-run comparison.
 
+A third kind, **`entity`**, asks about the company by name: a fixed handful of branded queries
+such as "What is <brand>?", "Who founded <brand>?", "<brand> vs <top competitor>" and "How much
+does <brand> cost?", built from the Phase 1 brand aliases and kept verbatim run to run. They test
+whether an engine describes the company correctly, not whether it finds it, so a branded query
+always naming the brand would inflate the headline rates: `--summarize` keeps `entity` rows out of
+every rate and lists their latest `mention_excerpt` per engine instead. Read each against the About
+page's key facts (`website-builder/references/geo-seo-and-analytics.md`, "The About page"). A wrong
+founder, category or price is a finding. They are the About page's kill criterion: if the answers
+are no more accurate two spine runs after the page goes live, the page gets no more effort.
+
 `matrix.json` may also carry `"brand_aliases"` and `"competitors"` (both from Phase 1) plus
 `"probes"`. A probe is a persona, an optional region, and an ordered list of turns: open with the
 buyer's category question, then add the constraints the strategy says decide the deal (strategy.md's
@@ -274,7 +284,7 @@ Each new entry in the JSON array must match exactly:
   "region_localized": true,
   "persona": "<persona>",
   "query_text": "<the exact query sent>",
-  "query_kind": "trend|exploration",
+  "query_kind": "trend|exploration|entity",
   "citation_success": true,
   "extracted_urls": ["https://..."],
   "brand_mentioned": true,

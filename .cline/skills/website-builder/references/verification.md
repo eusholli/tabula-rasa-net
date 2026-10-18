@@ -35,8 +35,10 @@ for; the second is the floor.
 ## 2. The answer-engine pass
 
 `curl` the touched pages and confirm each carries the entity-level JSON-LD its page type requires
-(a service page a `Service` block, a definitional page a `FAQPage`, every indexable page a
-`BreadcrumbList`), not merely some `ld+json`. Then `curl localhost:3000/llms.txt`,
+(a service page a `Service` block, a definitional page a `FAQPage`, the About page an `AboutPage`
+whose `Organization` names its `founder`, an article a `BlogPosting` with a `Person` author, every
+indexable page a `BreadcrumbList`), not merely some `ld+json`. Every `sameAs` and `url` in those
+blocks resolves to a live page. Then `curl localhost:3000/llms.txt`,
 `/llms-full.txt`, `/sitemap.xml`, `/robots.txt` and confirm each returns 200 and names only
 routes that have a page. The generation rules are `references/geo-seo-and-analytics.md`.
 

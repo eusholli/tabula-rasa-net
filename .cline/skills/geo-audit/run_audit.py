@@ -53,7 +53,7 @@ matrix.json shape:
     "competitors": [{"name": "Contoso", "aliases": ["contoso"], "domains": ["contoso.com"]}],
     "queries": [
       {"query_text": "...", "persona": "...", "pipeline_stage": "...",
-       "region_label": "...", "region_iso": "DE", "kind": "trend|exploration"}
+       "region_label": "...", "region_iso": "DE", "kind": "trend|exploration|entity"}
     ],
     "probes": [
       {"persona": "...", "region_label": "...", "region_iso": "DE",
@@ -65,6 +65,8 @@ matrix.json shape:
   brand_aliases defaults to the --domain value; "kind" defaults to "exploration".
   Trend claims may only be made from "trend"-kind queries repeated verbatim across runs
   (SKILL.md "Reading trends").
+  "entity" queries ask about the brand by name; --summarize keeps them out of every rate
+  and lists their latest answers for reading against the About page's key facts.
 
 Target domain resolution: --domain > GEO_AUDIT_TARGET_DOMAIN env var > hard-fail.
 
@@ -824,6 +826,21 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
     rows = json.loads(report_path.read_text())
     if not rows:
         return {"error": f"{report_path} is empty"}
+    # A branded query always names the brand, so entity rows would inflate every rate.
+    # They are read for accuracy instead: the latest answer per query x engine.
+    entity_rows = [r for r in rows if r.get("query_kind") == "entity"]
+    rows = [r for r in rows if r.get("query_kind") != "entity"]
+    entity_latest: dict[tuple[str, str], dict] = {}
+    for r in entity_rows:
+        key = (r["query_text"], row_engine(r))
+        if key not in entity_latest or r["timestamp"] > entity_latest[key]["timestamp"]:
+            entity_latest[key] = r
+    entity_answers = [{"query": q, "engine": e, "run": r["timestamp"][:10],
+                       "mention_excerpt": r.get("mention_excerpt", "")}
+                      for (q, e), r in sorted(entity_latest.items())]
+    if not rows:
+        return {"report": str(report_path), "entity_answers": entity_answers,
+                "error": "no trend or exploration rows to rate"}
 
     runs = sorted({r["timestamp"][:10] for r in rows})
     per_qe: dict[tuple[str, str], dict[str, list[bool]]] = {}
@@ -921,6 +938,7 @@ def summarize(report_path: Path, comps: list[Competitor]) -> dict:
         "competitors_by_text_mention":
             sorted(comp_mentioned.items(), key=lambda kv: -kv[1])[:10],
         "citation_sources_where_absent": absent_rows[:10],
+        "entity_answers": entity_answers,
         "noise_rule": ("single-run shifts are sampling noise (prompt wording alone moves "
                        "measured share-of-voice by up to ~17pp); act only on SUSTAINED "
                        "trends across runs"),

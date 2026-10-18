@@ -8,7 +8,8 @@ in.
 
 ## Schema, llms.txt and metadata
 
-- `SchemaInjector` (RSC) — `Organization` JSON-LD once in root `layout.tsx` from `siteSettings`;
+- `SchemaInjector` (RSC) — `Organization` JSON-LD once in root `layout.tsx` from `siteSettings`,
+  with `sameAs` listing the company's own public profiles (LinkedIn, X, GitHub), each one live;
   per-page `WebPage` JSON-LD from `pages.<slug>.seo`; `FAQPage` JSON-LD auto-built by walking a
   page's `content` document for every `AnswerSnippetBlock`/`FAQ` item.
 - **Schema by page type.** Every page ships at least one entity-level JSON-LD beyond a bare
@@ -21,8 +22,19 @@ in.
   | Service page (a thing the company runs/sells) | `Service` (+ `BusinessAudience`) + `FAQPage` + `BreadcrumbList` |
   | Segment / solution page | `FAQPage` + `BreadcrumbList` |
   | Comparison page | `WebPage` (+ `ItemList` where it honestly fits) |
+  | About page | `AboutPage` whose `mainEntity` is the site `Organization`, carrying `founder` as `Person` (with `sameAs`), and `foundingDate` and `address` where the spec has them |
+  | Article / blog post | `BlogPosting` with `headline`, `datePublished`, `dateModified`, `image`, `publisher` (the site `Organization`) and `author` as a `Person`: `name`, `sameAs` to that person's live profiles, `url` to their entry on the About page |
   | Every indexable page | `BreadcrumbList` |
 
+- **An article names its author.** The byline is visible on the page, matches the `Person` markup,
+  and is the real author: a `voice: author` piece's author, never a placeholder. Google asks whether
+  a byline leads to "further information about the author" and calls a fabricated creator profile
+  "a form of deception" ([Creating helpful content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)).
+  Links into the site's own pages carry anchor text that names the target. The `Person` and
+  `sameAs` fields are the ones Google recommends for
+  [Article](https://developers.google.com/search/docs/appearance/structured-data/article) and
+  [Organization](https://developers.google.com/search/docs/appearance/structured-data/organization)
+  markup.
 - **Answer-nugget rule.** Every page's H1 is immediately followed by a self-contained, quotable
   definition of ~40–60 words (the unit AI answer engines lift). Write every heading as a direct
   topic or a buyer's question — never a vague fragment ("The service outline", "Overview") — and
@@ -69,6 +81,33 @@ in.
   claim that page argues. `gtm.py seo-check` fails a `Planned` heading in the file, warns on a
   path it names that no page implements, and a file shorter than a title with nothing under it warns, because a table of
   contents that lists nothing gives an answer engine nothing to cite.
+
+## The About page
+
+Every company site ships one. Google's guidance names "a site's About page" as a place a reader
+finds the "background about the author or the site that publishes it"
+([Creating helpful content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)),
+and it is where an answer engine asked who the company is finds the facts in one place. The same
+page says E-E-A-T "isn't a specific ranking factor", so the case is trust and accurate answers,
+not a score. The shape, each part held to the rules that already govern the site:
+
+1. The answer nugget: "<Company> is a <category> that <does what> for <whom>", from `strategy.md`.
+2. What the company does, one H3 per offering, two or three sentences on what each produces.
+3. What makes it different, competitors named. Every contrast is sourced per `evidence-rules.md`,
+   and at least one concedes where a competitor is better (`writing-style.md`, "Concede").
+4. Who it is for: the buyers in `strategy.md` §8, in the words a buyer would use.
+5. The team: each founder and author by name, a two-sentence background, links to their live
+   profiles. Each person has an anchor an article's `author.url` can point at.
+6. Key facts as an HTML `<dl>`: name, category, founded, founders, headquarters, offering, pricing
+   model, competitors, profiles. Every row is a fact from `company_specification.md`. A row with no
+   fact is left out, never filled with "none yet" or "coming soon": `seo-check` fails a rendered
+   sentence about our own status, and `.clinerules/02-website.md` rule 4 rules out anything
+   presented as real that is not. A company with no clients has no "notable clients" row.
+7. FAQ, through the existing `AnswerSnippetBlock`/`FAQ` pattern.
+
+Nothing on it is invented. A missing fact is a question for the user, not a gap to fill. Whether
+the page changes what answer engines say is measured, not assumed: `geo-audit`'s `entity` probes
+read what each engine says about the company against the key facts.
 
 ## Analytics & measurement
 

@@ -8,6 +8,7 @@ import { latestMetrics, recordMetric } from "../state/metrics";
 interface CitationRow {
   timestamp: string;
   model_used?: string;
+  query_kind?: string;
   citation_success?: boolean;
   brand_mentioned?: boolean;
 }
@@ -24,7 +25,7 @@ const TRAILING_RUNS = 3;
 // formula change alone would leave the stale all-time value in the projection
 // until the next real sweep. Gating on both means a formula change self-heals
 // on the very next sync with no manual data/control.db deletion required.
-const FORMULA_VERSION = 2;
+const FORMULA_VERSION = 3;
 
 function runDate(ts: string): string {
   return ts.slice(0, 10);
@@ -76,7 +77,9 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
   };
   const keys: string[] = [];
   const allRows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
-  const rows = trailingWindowRows(allRows);
+  // A branded "entity" query always names the brand, so it is kept out of every rate
+  // (geo-audit SKILL.md Phase 2), the same as run_audit.py --summarize.
+  const rows = trailingWindowRows(allRows.filter((r) => r.query_kind !== "entity"));
   const byEngine = new Map<string, { rows: number; cited: number; brand: number; brandRows: number }>();
 
   for (const r of rows) {

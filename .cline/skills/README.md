@@ -52,7 +52,7 @@ need to know which skill to reach for; a session already inside a skill does not
   with the user section by section before it is written to `research/<slug>/cmo/`. It then runs
   the loop against the plan: reviews GEO metrics, spec/strategy freshness, content/brand
   artifacts and competitor changes, writes a dated, verify-gated briefing, keeps an action
-  ledger it closes on evidence, and queues the sessions to run next. Its site audit mode writes
+  ledger it closes on evidence, and offers to run the next session in place, queuing what the user defers. Its site audit mode writes
   one dated `research/<slug>/website/<date>-site-audit.md` measuring the site against what we
   intend and what competitors say. The loop doctrine is
   `.cline/shared/references/marketing-loop.md`.

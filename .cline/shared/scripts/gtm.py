@@ -2883,7 +2883,8 @@ def cmd_claims_sweep(args, paths: Paths) -> None:
     print(f"{len(hits)} live line(s) still carry one:\n")
     for rel, i, syn, own in hits:
         print(f"  {rel}:{i}  '{syn}' -> say '{own}'")
-    print("\nWarning tier. The session that owns each file fixes it; strategy.md is the master.")
+    print("\nWarning tier. Fix each in this session under the owning skill's rules, or raise it "
+          "with the user; strategy.md is the master.")
     if args.strict:
         sys.exit(1)
 
@@ -3608,11 +3609,12 @@ def cmd_verify(args, paths: Paths) -> None:
             warnings.append(f"frontmatter {field} points at {name}, which does not exist")
             continue
         ref_fm = read_doc_frontmatter(ref_path)
-        # The stale document is the one doing the pinning, so the session that has to
-        # run is the one owning `target`, not the one owning what it points at.
+        # The stale document is the one doing the pinning, so the rules to load are those of
+        # the skill owning `target`, not the one owning what it points at. The session that
+        # reads this warning reconciles it, or raises it with the user; it is not handed on.
         owner = DOC_OWNERS.get(target.name)
-        where = (f"{target.name} in a {owner} session" if owner
-                 else f"{target.name} in the session that owns it")
+        where = (f"{target.name} now, under {owner}'s rules, or raise it with the user" if owner
+                 else f"{target.name} now, or raise it with the user")
         cur_date = parse_iso_date(str(ref_fm.get("last_reviewed", "")))
         cur_ver = doc_version(ref_fm)
         # A pin that names a version is checked on the version alone. The version moves
@@ -3636,9 +3638,9 @@ def cmd_verify(args, paths: Paths) -> None:
 
     # 6c. Stale copies of a retired figure, swept across the repo when the master itself is
     #     checked. A strategy session changing a figure sees every copy it left behind at once,
-    #     instead of the user finding them file by file. Warning tier: each copy belongs to the
-    #     session that owns its file, and failing here would block the strategy commit on edits
-    #     this session is not entitled to make.
+    #     instead of the user finding them file by file, and fixes them there under each owning
+    #     skill's rules. Warning tier because concerns are flagged, never enforced: the user may
+    #     choose to keep a copy, and that choice should not block the strategy commit.
     if target.name == "strategy.md":
         stale = claims_sweep(paths.root)
         for rel, i, syn, own in stale[:12]:
@@ -3827,7 +3829,7 @@ def repin_by_version(paths: Paths, dry: bool) -> list[str]:
             if cur_date != pinned_date:
                 out.append(
                     f"report only, {rel}: {field} pins {name} at {pinned_date.isoformat()}, stale by "
-                    f"date; reconcile it in its owning session, then pin `(v{ver.lstrip('v')})`"
+                    f"date; reconcile it now under its owner's rules, then pin `(v{ver.lstrip('v')})`"
                 )
                 continue
             pin = f"{m.group(1)} (v{ver.lstrip('v')})"
@@ -8119,11 +8121,11 @@ SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
 def _sr_base_url(site: Path) -> str:
     """The site's own origin, read from wherever it declares it rather than assumed.
 
-    `layout.tsx` and `sitemap.ts` both hold it as a constant, so the first absolute origin either
-    one declares is the answer. A site that declares none gets an empty prefix and relative paths,
+    `lib/site.ts`, `layout.tsx` or `sitemap.ts` holds it as a constant, so the first absolute origin
+    any of them declares is the answer. A site that declares none gets an empty prefix and relative paths,
     which is wrong in llms.txt but is at least not another company's domain.
     """
-    for rel in ("src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
+    for rel in ("src/lib/site.ts", "lib/site.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
         p = site / rel
         if not p.is_file():
             continue

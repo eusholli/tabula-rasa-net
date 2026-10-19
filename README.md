@@ -30,7 +30,7 @@ engine (`.cline/shared/scripts/gtm.py`):
 - **cmo** — owns the marketing operating plan and every launch or campaign plan, agreed with you
   section by section; then reviews the same status the control panel displays (shared artifacts +
   `kpi-targets.json`) against that plan, debates what to do next, writes a dated verified
-  briefing, keeps an action ledger, and queues the sessions to run next
+  briefing, keeps an action ledger, and offers to run the next session in place, queuing what you defer
 - **client-update** — writes the client-facing executive summary of where your assumptions stand
   and what changed since the last one, in Axios Smart Brevity: a verified dated record plus a
   paste-ready plain-text copy for email. Internal to the engine; never promoted on a managed

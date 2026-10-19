@@ -149,10 +149,10 @@ on a wall. A finding the user accepts is added here, citing the publisher, with
 `uv run $G ledger-add <url> --tier <A|B|C>`; the ledger is a shared register, so it is never
 parked for another session.
 
-**Beyond that row, this skill edits no document.** Changing what a document claims is argued in a
-`company-spec` or `strategy` session. If a finding contradicts something the spec currently
-asserts, that is a finding in its own right and belongs in the next `company-spec` session, not in
-a quiet correction here.
+**Beyond that row, this skill edits no document.** Changing what a document claims is argued
+with the user under `company-spec`'s or `strategy`'s rules. If a finding contradicts something the
+spec currently asserts, that is a finding in its own right: raise it with the user and, on their
+go, load `company-spec`'s `SKILL.md` and argue it in this session. Never a quiet correction.
 
 Optionally hand the corroborated findings to the research vault:
 

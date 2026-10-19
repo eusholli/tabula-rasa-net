@@ -53,8 +53,9 @@ not a rule about prose.
    and no decisions, so a decision changed here owes the spec nothing. Where the spec has drifted
    anyway, this session closes the mechanical part itself in Phase H's spec sync: a restated
    decision cut to a pointer, a broken pointer fixed, a figure swapped for the one a source this
-   session ledgered reports. What it hands a `company-spec` session is only the analysis: a spec
-   argument the new evidence changes. `.cline/shared/references/data-flow.md` says why the arrow
+   session ledgered reports. What remains is the analysis, a spec argument the new evidence
+   changes: raise it in one line and, on the user's go, make it in this session under
+   `company-spec`'s rules. `.cline/shared/references/data-flow.md` says why the arrow
    runs one way and why the sync does not reverse it.
 
 **Never regenerate a section the user has not asked to re-open.** Every line exists because it was
@@ -97,9 +98,11 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    ```
 
    A retention failure (stale `last_reviewed`, an overdue `[A#]`, a stale-and-cited `[S#]`, the word
-   budget) means the evidence this session would decide from is out of date. Do not fix it here.
-   Route to a `company-spec` Retire pass first, or proceed only on the user's explicit sign-off that
-   the specific evidence this session needs still holds.
+   budget) means the evidence this session would decide from is out of date. Fix it here, before
+   deciding anything: load `company-spec`'s `SKILL.md` and run its Retire pass over the evidence
+   this session needs, in this session. Tell the user in one line that you are doing so and what
+   it covers; if they would rather defer it, proceed only on their explicit sign-off that the
+   specific evidence still holds.
 2. **Read the spec in full**, then the shared references the session's scope needs (list above). If
    `research/<slug>/wiki/signal-report.md` exists, read it first and in full: it is the vault's one
    output, it says what the market is saying, and its `## What this means for us` proposes changes
@@ -451,19 +454,25 @@ Load it at bootstrap and whenever a render has to rebuild the skeleton.
    sync" in the Investigated column, and run `verify --file company_specification.md`. The test is
    whether the edit is "replace X with Y" with both already on record. When the new figure changes
    the argument around it (a verdict, a competitor's tier, a ranking), the swap is still made here
-   and the argument goes to `company-spec` in one line. Ledger hygiene and the Retire pass stay
-   with `company-spec` too.
+   and the argument is raised with the user in one line; on their go, load `company-spec`'s
+   `SKILL.md` and make it in this session. Ledger hygiene and the Retire pass follow
+   `company-spec`'s rules wherever they run.
 2. **Version and pins.** Bump `version` if this session changed a decision; a reword or a
    trim moves `last_reviewed` only. `verify` compares every `strategy_ref` and `derived_from`
    pin on a downstream document against that version, so a bump is how the brand documents and
    the operating plan learn the strategy moved, and a reword stales none of them. Re-pin
    `derived_from` to the spec's current version, which now includes the sync, so this document
-   never leaves the session pinned behind its own edit. Nothing is queued and nothing is blocked.
+   never leaves the session pinned behind its own edit. A bump stales the brand contract's
+   `strategy_ref` and the operating plan's `derived_from`; this session knows it, so it offers to
+   reconcile each now (step 4 says how) rather than leaving the warning for whoever runs `verify`
+   next. Nothing is blocked.
 
    **If this session retired a figure,** run `uv run .cline/shared/scripts/gtm.py claims-sweep`
    (`verify` on `strategy.md` prints the first dozen hits too). A hit in the spec is fixed by the
-   sync above. Fix nothing else outside `strategy.md`: list the remaining hits in the handoff grouped by the skill that owns each file, so the user sees every
-   stale copy at once instead of finding them one session at a time.
+   sync above. Fix the rest here too, each under the rules of the skill that owns its file (the
+   brand contract's lexicon under `brand-kit`, a plan under `cmo`, a page under
+   `.clinerules/02-website.md`). Where a fix is more than "replace X with Y", show the user the
+   hits grouped by file and let them say which to make now and which to defer.
 3. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
    points were adopted, deferred or declined and why, which URLs went to the wiki or the spec's
    ledger, and the participant's name. Someone who spent twenty minutes arguing with the console
@@ -472,7 +481,9 @@ Load it at bootstrap and whenever a render has to rebuild the skeleton.
    the buyer each page serves; `content-radar` and `content-writer` read The Disease, The False
    Cures, Messaging and Buyers; `geo-audit` measures the queries we must win in Buyers; `cmo` plans
    against all of it and reports any buyer no execution serves. A session that changed a decision left the operating plan's `derived_from` pin stale, which
-   is an amendment trigger, so name a `cmo` Plan-mode session as the next step whenever one changed.
+   is an amendment trigger. Whenever one changed, offer to run the amendment now, loading `cmo`'s
+   `SKILL.md` in Plan mode, and the brand contract's re-pin under `brand-kit`'s divergence check.
+   Name either as a next session only if the user chooses to defer it.
    Name the two review gates: `content-review` gates the `strategy.md` and `research/` changes before
    any commit, and `website-review` gates site output later. Repeat any stale-spec flag from Phase 0.
 5. **Carry the open questions forward.** Write `research/<slug>/strategy/open-questions.md`: every
@@ -490,7 +501,7 @@ Short, and mostly already said. The conversation carried the analysis, so the cl
 it: name what was settled, what stands, and what went to `open-questions.md`, each once. Add only
 the things the conversation had no turn for: whether `verify` passed and whether the advisory word
 budget was exceeded, what the spec sync changed (one line, as done, not as a handoff), any
-analysis a `company-spec` session still owes, any divergence another document owes, what became of each console transcript,
+analysis or divergence the user chose to defer (and to which skill), what became of each console transcript,
 and which review gate runs next (`content-review` before committing, `website-review` once
 `website-builder` has changed the site).
 

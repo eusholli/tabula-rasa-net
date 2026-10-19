@@ -127,15 +127,17 @@ and each claim's proof status, cited to the spec's Assumption or Source Ledger r
 restated. The wording of each claim lives once, in its §6 Terms we own table, with the forms it
 has retired beside it; `gtm.py claims-sweep` finds any live copy of a retired figure.
 `brand-contract.md` decides how that sounds and looks. Information runs one way, from
-evidence to decision to expression, and each skill writes only the document it owns. Two
+evidence to decision to expression, and each document is written only under the rules of the
+skill that owns it, by whichever session finds the edit. Two
 exceptions: every skill appends to the ledgers (the first coupling, above), and a strategy
 session makes the mechanical spec edits its Phase H spec sync names (below).
 
 Nothing flows back up. A strategy decision is never copied into the spec, so changing one never
 owes the spec an edit; where the spec's analysis touches a decision, it carries a one-line pointer
 to the `strategy.md` section that holds it. A strategy session that needs a fact
-the spec lacks adds the source with `ledger-add` and cites it; what it can owe a `company-spec`
-session is analysis, a spec section the new evidence should change, raised in one line. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
+the spec lacks adds the source with `ledger-add` and cites it; what it can owe the spec is
+analysis, a spec section the new evidence should change, raised in one line and made in the same
+session under `company-spec`'s rules on the user's go. The spec in turn pins nothing. Before 2026-10-04 both arrows existed, and
 each strategy change produced a spec edit that staled the strategy's own pin, every time.
 The strategy skill's Phase H spec sync is the second exception, and it does not bring that loop
 back. It makes only mechanical edits (a restated decision cut to a pointer, a moved pointer
@@ -143,7 +145,8 @@ fixed, a figure swapped for one a source it ledgered that session reports), and 
 before it re-pins `derived_from`, so the pin lands on the synced version in the same session.
 Before 2026-10-15 each of those edits waited for a `company-spec` session that only copied it. That split is what stops a brand session from quietly
 rewriting a strategic position, and it is why a session that finds a problem in a neighbouring
-document raises it rather than fixing it. `cmo`'s operating plan sits below `strategy.md` on the
+document raises it with the user before fixing it under that document's own rules, never quietly
+under its own. `cmo`'s operating plan sits below `strategy.md` on the
 same terms: it executes the strategy, and a plan that needs a strategic change says so rather
 than making the change. `gtm-os/icp-rules.yaml` sits below `strategy.md` too: it turns the ICP
 table into weights, and a segment it adds or redefines is a `strategy` decision first.

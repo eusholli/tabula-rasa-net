@@ -36,6 +36,12 @@ the approval, and a session raises a concern in one line and carries on rather t
 It is stated in full in `.clinerules/02-website.md` for the site and in each skill for its own
 document. `content-review` and `website-review` report and commit; neither approves.
 
+**What a session finds out of date, it fixes there.** A stale pin, a retired figure, a document
+behind the one it derives from: the session that finds it fixes it, loading the owning skill's
+`SKILL.md` for the rules over that file, or raises the concern with the user then and there. It
+waits for another session only when the user chooses to defer it. Owning a document means its
+rules, not a monopoly on edits.
+
 ## Commands
 
 Everything runs through one CLI, shared across the skills. `uv` auto-installs deps from PEP 723

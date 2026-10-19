@@ -18,16 +18,17 @@ mode and in Review mode Phase 1b; any session that needs to know what runs next 
 | Measure | `geo-audit`; the control panel | `research/<slug>/geo-audit/citation-report.json`; `kpi-targets.json` | a spine run inside the plan's review cadence |
 | Review | `cmo` | `cmo/<date>.md` briefings; the `cmo/actions.md` ledger | a briefing inside the plan's review cadence |
 
-`gtm.py verify` already reports every stale pin in this table as a warning and names the session
-that owes the edit. The freshness column adds no new check. It lists what `cmo` reads, so a stage
+`gtm.py verify` already reports every stale pin in this table as a warning and names the skill
+whose rules govern the fix. The session that sees the warning makes the fix, or raises it with the
+user there; it waits for another session only when the user defers it. The freshness column adds no new check. It lists what `cmo` reads, so a stage
 nobody has run lately shows up in the next briefing instead of in hindsight.
 
 Precedence among the documents does not change: `company_specification.md`, then `strategy.md`,
 then `brand-contract.md`, each winning over the next. The operating plan sits below `strategy.md`,
 beside the brand contract. It chooses what we do in the next ninety days inside the committed
 strategy and never revises it. When the plan needs a decision `strategy.md` does not hold, or
-contradicts one it does, `cmo` says so in the briefing and that part of the plan waits for the
-strategy session.
+contradicts one it does, `cmo` says so in the briefing and offers to settle it under
+`strategy`'s rules in the same session; that part of the plan waits only if the user defers it.
 
 The site sits above all of them. `website/` is the statement of record, so a document that
 disagrees with what shipped is the document that gets corrected, in the session that finds the
@@ -97,11 +98,12 @@ inside a session you started.
 |---|---|---|
 | A, mechanical | free: `gtm.py validate`, `diff`, `blocked`, `changes`, `wiki-signals`, `wiki-index --check`, `verify` pin warnings, `run_audit.py --summarize`. Paid: `harvest`, the geo-audit spine sweep | Runs the free ones inline. Offers the paid ones with a cost flag and runs them only on your explicit go |
 | B, delegable | `wiki` expert mode; `content-radar` | Offers them. On your go, loads that skill's `SKILL.md` and follows it in the same session. They write vault pages or findings and never commit |
-| C, human-gated | `company-spec`, `strategy`, `brand-kit`, `cmo` Plan mode, `website-builder`, `outbound`, publishing anything, sending any outbound batch or touch, `client-update`, the review commits | Never runs them. Names each in the Next sessions queue, with the action it serves, for you to start |
+| C, human-gated | `company-spec`, `strategy`, `brand-kit`, `cmo` Plan mode, `website-builder`, `outbound`, publishing anything, sending any outbound batch or touch, `client-update`, the review commits | Never runs them unasked. Names each in the Next sessions queue, with the action it serves, and once the briefing is written offers to start the first in the same session, loading that skill's `SKILL.md` on your go |
 
 The line between B and C is the decision of record. A class B run produces material a later
 decision reads. A class C run is the decision, or ships it, and that stays with a person in the
-room.
+room. The person is already in the room, so a class C run waits for their go, not for another
+session.
 
 ## Rules of thumb
 

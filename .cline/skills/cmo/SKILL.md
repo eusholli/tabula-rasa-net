@@ -1,6 +1,6 @@
 ---
 name: cmo
-description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the operating plan, or a launch or campaign plan, with the user section by section, and amends it only the same way. Review mode, the default once a plan exists, measures every skill's output against the plan (GEO citations, artifact freshness, competitor changes, beliefs against new evidence), writes an evidence-tagged next-actions briefing, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next. Site audit mode writes one dated report measuring the website against what we intend and what competitors say. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, to prioritize marketing work, or how strong or weak the website is. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
+description: "Own the marketing operating plan and run the marketing loop against it. Plan mode agrees the operating plan, or a launch or campaign plan, with the user section by section, and amends it only the same way. Review mode, the default once a plan exists, measures every skill's output against the plan (GEO citations, artifact freshness, competitor changes, beliefs against new evidence), writes an evidence-tagged next-actions briefing, keeps an action ledger it closes on evidence, and ends with an ordered queue of the sessions to run next, offering to run the first in place. Site audit mode writes one dated report measuring the website against what we intend and what competitors say. Use when the user asks what to do next, for a status briefing, a CMO readout, a marketing plan, a launch or campaign plan, to prioritize marketing work, or how strong or weak the website is. DO NOT USE FOR: a client-facing report or executive summary meant to be sent outside the team (client-update), or revising strategy itself (strategy)."
 compatibility: "Requires uv (Python 3.11+). Plan and review read local repo artifacts only and need no network or API keys; the refresh steps it offers to run inherit each command's own requirements."
 metadata:
   author: eusholli
@@ -165,7 +165,8 @@ the user cut, reorder or rewrite. Four things to hold to while arguing:
 **Amending.** Run the same debate over the sections the amendment touches, then the same four
 steps. The horizon stays unless the amendment renews it. An amendment makes every sub-plan pinned
 to the old version show a stale pin in `verify`: check each against the amended plan in the same
-session, and re-pin it or queue its amendment in the next briefing.
+session, and re-pin it or amend it there. Queue an amendment for the next briefing only when the
+user chooses to defer it.
 
 **A launch or campaign plan** is Plan mode scoped to one workstream, written from the sub-plan
 template to `research/<slug>/cmo/plans/<date>-<name>.md`, with `serves:` naming the workstream
@@ -279,8 +280,9 @@ Then read, in this order (all cheap):
    attribution leak, which makes every other number unreliable), and accounts scored under an old
    contract version. Compare conversion only within one contract version, and divide by
    `accounts_contacted`, never `accounts_attributed`, which also counts companies not yet written
-   to. The `outbound.*` targets in `kpi-targets.json` are the ones `/outbound` flags against. A divergence is a
-   Next sessions entry for an `outbound` re-tune, never an edit here. The doctrine is
+   to. The `outbound.*` targets in `kpi-targets.json` are the ones `/outbound` flags against. A divergence is an
+   `outbound` re-tune, never an edit made under this skill's rules: offer it at Phase 6 to run in
+   this session, and queue it only if the user defers it. The doctrine is
    `.cline/shared/references/gtm-os.md`.
 
 If a channel turns up nothing (no belief report, no content sweep yet, empty cache diff),
@@ -299,8 +301,9 @@ already read. Then act by class:
 - **Class B:** a `wiki` expert run or a `content-radar` sweep, when the stage it feeds is stale.
   Offer it. On the user's go, load that skill's `SKILL.md` and follow it in this session. Its
   output stays uncommitted and goes into the briefing as evidence.
-- **Class C:** never run here. Every stale stage owed a class C session goes into the Next
-  sessions queue in Phase 4.
+- **Class C:** never run without the user's go, and never before the briefing is written, so
+  the briefing measures what it found. Every stale stage owed a class C session goes into the Next
+  sessions queue in Phase 4, and Phase 6 offers to run it in this session.
 
 A stage nobody refreshed stays stale in the briefing, with the reason. The point is that the
 briefing never measures a stale stage as though it were current.
@@ -399,14 +402,16 @@ So ask both questions of every Assumption Ledger row:
 
 Report a disagreement between `strategy.md` and `company_specification.md` the same way. The
 strategy is the decision of record and the spec is the evidence twin; a contradiction between them
-tells you which session needs to run and is not something to settle here.
+tells you which skill's rules settle it. It is not settled under this skill's rules, but it is
+offered at Phase 6 for settling in this session.
 
 One mechanism records such a disagreement rather than leaving it to be rediscovered, and it is
 cheap to read. `gtm.py verify` warns when a document's `derived_from`, `spec_ref`, `strategy_ref`
 or `brand_kit_ref` no longer matches what those files say, which catches the disagreement nobody
 wrote a row for. Run it across every document that carries a pin, the operating plan and its
-sub-plans included, and report what it says: an unqueued stale pin is worse than a queued one,
-because nobody has decided anything about it yet.
+sub-plans included, and report what it says. A stale pin that is only a re-pin, because the
+upstream change touched nothing the pinning document relies on, is offered at Phase 6 as a quick
+fix rather than queued as a session.
 
 Present all three reads in chat before moving on, and let the user challenge them.
 
@@ -494,9 +499,10 @@ commit.
 
 ## Phase 6: Handoff
 
-Close with the Next sessions queue and ask the user which to start. The first entry is usually
-the one to run: the order exists because a later session built on a stale earlier one repeats
-work. Changes to `kpi-targets.json` are never made silently: propose them explicitly, because the
+Close with the Next sessions queue and offer to start the first entry now, in this session: on
+the user's go, load that skill's `SKILL.md` and follow it, then offer the next. The order exists
+because a later session built on a stale earlier one repeats work. What the user chooses to defer
+is what stays queued. Changes to `kpi-targets.json` are never made silently: propose them explicitly, because the
 dashboard's flags change the moment the file does, and outside Plan mode they wait for it.
-Strategy-level disagreements go to a strategy session and spec gaps to a company-spec session,
-each through the queue.
+Strategy-level disagreements are settled under `strategy`'s rules and spec gaps under
+`company-spec`'s, in this session when the user says go, through the queue when they defer.

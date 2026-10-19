@@ -89,9 +89,10 @@ record which model ran the interview, so a later reader knows how hard the argum
 - Where `brand-contract.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
   corrected. Never the reverse. A brand session has no authority over what the company claims, and
   its own falsifiers firing does not license an exception. When a render exposes a contradiction
-  between a committed claim and what a page can honestly say, say it out loud, leave the page alone,
-  and name a `strategy` session as the next step. The user decides in a room that has authority over
-  the claim.
+  between a committed claim and what a page can honestly say, say it out loud and leave the page
+  alone. Then ask the user whether to settle the claim now: on their go, load `strategy`'s
+  `SKILL.md` and decide it in this session, under its rules, which is where the authority over the
+  claim sits. Name a `strategy` session as the next step only if they choose to defer it.
 - **Read what the site says**, with `uv run .cline/shared/scripts/gtm.py site-read --site website`.
   About 3KB, and it is the company's statement of record: the voice this contract describes is the
   voice already shipping. Where the contract and the site disagree on how something sounds, the site
@@ -235,9 +236,11 @@ the same idea shipping across four pieces over six months.
 
 **Gate 3, the divergence check.** The contract pins the documents it was derived from in its
 frontmatter (`strategy_ref`, `spec_ref`), and `gtm.py verify` warns when a pin no longer matches.
-Re-pin every ref this session moved past, and name a `strategy` session as the next step for any
-committed claim this room found it cannot render. A brand kit that is internally perfect and two
-versions behind the strategy is the failure mode.
+Re-pin every ref this session moved past, and for any committed claim this room found it cannot
+render, offer to settle it now under `strategy`'s rules (the bullet above). A brand kit that is
+internally perfect and two versions behind the strategy is the failure mode, and so is any session,
+of any skill, that sees the stale pin and leaves it for a brand-kit session: reconcile it where it
+is found.
 
 **Re-running `init` against an existing contract is a revisit, not a rebuild** — the same doctrine
 `company-spec` follows: debated forward, never regenerated, over a short ranked agenda instead of a

@@ -433,8 +433,8 @@ A manual run writes it when something was borderline.
 Implications for `strategy.md`'s Category and Messaging sections and the spec's Assumption Ledger,
 phrased as proposed
 changes with the ledger IDs they touch. This report proposes. `strategy` and
-`company-spec` dispose, in their own sessions, argued with the user. Nothing here edits
-either document.
+`company-spec` dispose, under their own rules, argued with the user, in the session that reads
+the report if the user says go. Nothing under the wiki's rules edits either document.
 
 ## Source Ledger
 

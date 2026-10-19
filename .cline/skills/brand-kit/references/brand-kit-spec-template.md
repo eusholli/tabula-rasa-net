@@ -45,7 +45,7 @@ website` fails a build that reaches past it. Positioning, the category and the m
 `strategy.md`'s decisions and are read there. This document adds the two things neither can carry.
 
 **The site is the truth** (`.clinerules/02-website.md` rule 2). Where a page and this document
-disagree, the page is right and this document gets corrected, in the session that owns it, without
+disagree, the page is right and this document gets corrected, in the session that finds it, without
 an approval cycle. What survives here is a standing preference, not a page blueprint.
 
 ---

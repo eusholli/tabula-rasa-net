@@ -91,7 +91,9 @@ One thing does travel back up, and this phase is where it surfaces: writing a he
 first time a committed position gets rendered at the size a stranger reads it, and that is the
 first moment the position can be shown to fail. That no longer reopens anything: a brand session
 has no authority over a claim. Name the contradiction before the user chooses, leave the wording
-as it is, report it as an edit `strategy.md` owes, and name a `strategy` session as the next step. Reopening from this room was retired on
+as it is, report it as an edit `strategy.md` owes, and offer to make that edit now by loading
+`strategy`'s `SKILL.md` in this session; a `strategy` session is the next step only if the user
+defers it. Reopening the claim under the brand kit's own rules was retired on
 2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
 precedence rule exists to stop.
 
@@ -292,8 +294,9 @@ never a silently invented answer.
    one is a warning somebody else has to chase.
 
    *Did this room change something `strategy.md` had committed?* Name each one. That no longer
-   happens from here: this document cannot change a claim, so a contradiction is reported as an
-   edit `strategy.md` owes, and a `strategy` session is the next step. Precedence has not moved:
+   happens under this document's rules: it cannot change a claim, so a contradiction is reported
+   as an edit `strategy.md` owes, and the user chooses whether to make it now, by loading
+   `strategy`'s `SKILL.md` in this session, or to defer it to a `strategy` session. Precedence has not moved:
    when the room empties, this document and the strategy may not disagree about what the company
    claims.
 
@@ -301,7 +304,8 @@ never a silently invented answer.
    --site website` and read the ~3KB digest. Where the contract and the shipped site disagree
    about voice or vocabulary, the site is the statement of record and the contract is what gets
    corrected. Where the disagreement is one the user wants resolved the other way, that is a
-   website change, made in a website session.
+   website change: make it now under `.clinerules/02-website.md` and `website-builder`'s rules,
+   unless the user chooses to defer it.
 
 6. Show the user this session's interview record and the open-decisions list first, before the full
    document. Those two are where the disagreements live, and they are what the user actually needs

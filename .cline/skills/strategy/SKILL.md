@@ -53,8 +53,9 @@ not a rule about prose.
    and no decisions, so a decision changed here owes the spec nothing. Where the spec has drifted
    anyway, this session closes the mechanical part itself in Phase H's spec sync: a restated
    decision cut to a pointer, a broken pointer fixed, a figure swapped for the one a source this
-   session ledgered reports. What it hands a `company-spec` session is only the analysis: a spec
-   argument the new evidence changes. `.cline/shared/references/data-flow.md` says why the arrow
+   session ledgered reports. What remains is the analysis, a spec argument the new evidence
+   changes: raise it in one line and, on the user's go, make it in this session under
+   `company-spec`'s rules. `.cline/shared/references/data-flow.md` says why the arrow
    runs one way and why the sync does not reverse it.
 
 **Never regenerate a section the user has not asked to re-open.** Every line exists because it was
@@ -500,7 +501,7 @@ Short, and mostly already said. The conversation carried the analysis, so the cl
 it: name what was settled, what stands, and what went to `open-questions.md`, each once. Add only
 the things the conversation had no turn for: whether `verify` passed and whether the advisory word
 budget was exceeded, what the spec sync changed (one line, as done, not as a handoff), any
-analysis a `company-spec` session still owes, any divergence another document owes, what became of each console transcript,
+analysis or divergence the user chose to defer (and to which skill), what became of each console transcript,
 and which review gate runs next (`content-review` before committing, `website-review` once
 `website-builder` has changed the site).
 

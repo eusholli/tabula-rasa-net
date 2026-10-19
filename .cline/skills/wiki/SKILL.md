@@ -392,8 +392,8 @@ any signal that missed the evidence bar. If nothing was marginal, write that.
 **Hard stops, not negotiable.** Expert mode:
 - writes nothing outside `research/<slug>/wiki/`;
 - never edits `strategy.md` or `company_specification.md`, and never touches the spec's
-  ledgers. The report proposes; those skills dispose, argued with the user in their own
-  sessions;
+  ledgers. The report proposes; those skills dispose, argued with the user under their own
+  rules, after the expert run and in the same session if the user says go;
 - never resolves a contradiction or closes a question;
 - never deletes a page;
 - never commits. `content-review` commits the vault as it does for every writing skill,

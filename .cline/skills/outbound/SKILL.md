@@ -171,11 +171,11 @@ Run when `cmo` queues one or the user asks why a segment or signal is or is not 
    deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
 3. Edit `icp-rules.yaml`, write the decision record (`strategy/decisions/<id>.md` for a change of
    segment, a dated decision-log row for a weight), set `decision` to its id, recompile.
-4. Where the evidence moves an assumption, propose the Assumption Ledger change for a
-   `company-spec` session to apply.
+4. Where the evidence moves an assumption, propose the Assumption Ledger change and, on the
+   user's go, apply it in this session under `company-spec`'s rules.
 
 ## Handoff
 
-Report in two or three lines: what changed, the contract version now, and the next session owed
-(a batch to approve, a re-tune, a `strategy` decision). Leave everything uncommitted for
+Report in two or three lines: what changed, the contract version now, and the next step owed
+(a batch to approve, a re-tune, a `strategy` decision), offering to take it now in this session. Leave everything uncommitted for
 `content-review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.

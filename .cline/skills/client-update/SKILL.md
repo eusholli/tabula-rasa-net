@@ -23,7 +23,7 @@ Ground rules:
   means we re-confirmed we still believe it, not that we validated it. Say which one happened.
 - **Never report a belief the market has already contradicted.** The spec's ledger is the spine,
   and it lags on purpose: `wiki` reaches verdicts about the category and writes them into the
-  signal report, and only a `company-spec` session applies them. So the ledger can be fresh by
+  signal report, and only `company-spec`'s rules apply them. So the ledger can be fresh by
   date and wrong by evidence, and this report is one of the consumers that would carry the stale
   side outward, to the one reader who cannot check it. Phase 2's market check exists to catch that.
 - Never invent numbers. Every figure comes from an artifact named on the same line.
@@ -164,9 +164,11 @@ Compare today's Assumption Ledger against the prior report's snapshot table, per
   An assumption nobody has revisited in six months is a finding whether or not it still holds.
 - **contested** — the signal report reached a verdict against the row and no `company-spec`
   session has applied it. The ledger still reads `open`; the evidence says otherwise. Report it as
-  contested rather than as renewed, name the signal report as what contradicts it, and put closing
-  the gap in `What's next:` as a `company-spec` session. Never quietly downgrade the row's wording
-  to split the difference: this skill reports the registers, it does not edit them.
+  contested rather than as renewed and name the signal report as what contradicts it. Before the
+  report goes out, offer to close the gap now, in this session under `company-spec`'s rules; if
+  the user defers it, put closing it in `What's next:`. Never quietly downgrade the row's wording
+  to split the difference: under this skill's rules the report reads the registers and edits
+  nothing.
 - **unchanged** — everything else. Counted, not listed.
 
 Then take the `## Decision Log` rows dated after `<since>`. That table is where a resolved Open
@@ -250,8 +252,8 @@ Show the rendered `.txt` in chat for a final read before the user sends it.
 
 Two routes out:
 
-- An appendix line the user has kept across two or more reports has earned an ID. Name it and route
-  it to a `company-spec` session, where it becomes an `[A#]` row with a validation path and a
-  renewal date. That is how untracked prose graduates into something that can be diffed.
+- An appendix line the user has kept across two or more reports has earned an ID. Name it and
+  offer to add it now with `gtm.py ledger-add --assumption`, under `company-spec`'s rules, as an
+  `[A#]` row with a validation path and a renewal date. That is how untracked prose graduates into something that can be diffed.
 - The report and its `.txt` are uncommitted artifacts under `research/<slug>/`. Route the commit to
   `content-review`.

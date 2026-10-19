@@ -386,8 +386,8 @@ concerns has three.
 `spec.assumptions_due_renewal` already flags a row nobody has looked at in 180 days, and the
 dashboard shows the same flag. The failure that target cannot see is a row that is **fresh by date
 and wrong by evidence**: newer research reaches a verdict against it and the ledger still reads
-`open`, because applying the verdict was correctly deferred to a `company-spec` session that has
-not run yet.
+`open`, because nobody has yet applied the verdict under `company-spec`'s rules. Offer to do it
+at Phase 6.
 
 So ask both questions of every Assumption Ledger row:
 

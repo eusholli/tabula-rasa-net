@@ -35,8 +35,10 @@ One bounded exception: a `strategy` session closes the mechanical drift it leave
 its Phase H spec sync (a restated decision cut to a pointer, a broken pointer fixed, a figure
 swapped for one a source it ledgered reports) and logs it in `review-history.md` as "strategy
 sync". Read those rows as done work. What still comes here is the analysis a new fact changes.
-A session that finds an edit a neighbouring document owes says so in one line in its report,
-naming the document and the edit, and the user decides whether to open that session.
+A session that finds an edit a neighbouring document owes says so in one line, naming the
+document and the edit, and offers to make it now: on the user's go, load the owning skill's
+`SKILL.md` and make it in this session under that skill's rules. It is reported as owed only when
+the user defers it.
 
 **How to cite the strategy, which changed shape on 2026-09-14.** `strategy.md` is nine numbered
 sections on the Play Bigger framework: The Disease, The False Cures, The Category, The Cure,
@@ -283,7 +285,8 @@ better- or worse-evidenced, any new open questions. Then end every session, verb
 
 The conversation already carried the per-issue analysis; this summary states outcomes once, not
 the arguments again. Tell the user, concretely: what changed and why, any new `[Assumption]`s that
-need validating and how cheaply, which neighbouring documents now owe an edit, whether `verify`
-passed (naming any cross-document freshness warning it raised and which document owes the edit),
+need validating and how cheaply, which neighbouring edits this session made and which the user
+deferred, whether `verify` passed (naming any cross-document freshness warning it raised and
+whether it was reconciled here or deferred),
 and the measured token saving from the harvest stderr if a harvest ran — not an estimate. The
 changes stay uncommitted; `content-review` explains and commits them.

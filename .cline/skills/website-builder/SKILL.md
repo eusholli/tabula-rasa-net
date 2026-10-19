@@ -32,8 +32,8 @@ none of them flows back into `strategy.md`.
 
 One thing does. A page that makes a claim, leads on a pillar or uses a term `strategy.md` has not
 decided, or speaks to a buyer §8 does not hold, has left the guardrails. Do the work, then say in one
-line: "strategy change, or page choice?" The user answers, and only a strategy change opens a
-`strategy` session.
+line: "strategy change, or page choice?" The user answers. A strategy change is made under
+`strategy`'s rules, in this session if the user says go.
 
 **Record a choice when its reason is worth keeping.** "The customer result sits above the fold because
 a visitor who reads nothing else still sees what changed for someone like them" is a record; a

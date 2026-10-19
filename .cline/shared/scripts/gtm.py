@@ -8119,11 +8119,11 @@ SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
 def _sr_base_url(site: Path) -> str:
     """The site's own origin, read from wherever it declares it rather than assumed.
 
-    `layout.tsx` and `sitemap.ts` both hold it as a constant, so the first absolute origin either
-    one declares is the answer. A site that declares none gets an empty prefix and relative paths,
+    `lib/site.ts`, `layout.tsx` or `sitemap.ts` holds it as a constant, so the first absolute origin
+    any of them declares is the answer. A site that declares none gets an empty prefix and relative paths,
     which is wrong in llms.txt but is at least not another company's domain.
     """
-    for rel in ("src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
+    for rel in ("src/lib/site.ts", "lib/site.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
         p = site / rel
         if not p.is_file():
             continue

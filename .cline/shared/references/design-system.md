@@ -442,6 +442,23 @@ once where headings, paragraphs and lists each had their own padding rule and th
 not, so every list on the site sat flush against the paragraph above it, and nobody saw it for a
 month because each individual rule was correct.
 
+### `SectionIntro`
+
+The eyebrow, heading and lede that open a section, with any further text at the measure.
+
+```tsx
+<SectionIntro eyebrow?="…" heading="…" level?={1 | 2 | 3 | 4} lede?="…" layout?="split | stacked">
+  {more paragraphs, a short list, a definition list}
+</SectionIntro>
+```
+
+`split`, the default, puts the eyebrow and heading in five of twelve columns and the lede and
+children in seven, capped at the measure, stacking below the large breakpoint. `stacked` is one
+measured column. It exists because every section on the first site to ship hand-rolled the intro
+as a reading-width `Stack` left-aligned in a page-width `Container`, which left a third of each row
+empty on one side (design-floor.md §5.5). It holds no brand value, only a layout that shares the
+row, so it was added to the template without a `brand-kit` session.
+
 ## 4.2 Evidence
 
 ### `EvidenceTable`

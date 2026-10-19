@@ -88,7 +88,7 @@ Read nothing else. A document that describes the site is not an input to changin
 **1. Read.** The files above. Then the file being changed, in full, before editing a line of it.
 
 **2. Make the change.** Compose from the primitives: `Section`, `Container`, `Stack`, `Grid`,
-`Heading`, `Text`, `Prose`, `EvidenceTable`, `Stat`, `StatStrip`, `Bar`, `BarComparison`, `Figure`,
+`Heading`, `Text`, `SectionIntro` (every section's opening heading and lede), `Prose`, `EvidenceTable`, `Stat`, `StatStrip`, `Bar`, `BarComparison`, `Figure`,
 `Chip`, `Callout`. Three rules hold, and `design-check` enforces all three:
 
 - **A primitive that does not exist is a brand decision**, not a local invention. Take it to

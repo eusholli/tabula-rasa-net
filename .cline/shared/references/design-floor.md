@@ -145,6 +145,13 @@ enforces it. Wide prose is not a stylistic preference, it is a line the eye lose
 The cap applies to prose. It does not apply to tables, which take the evidence width they need
 (§6.1).
 
+The measure caps the line, not the row. A section intro capped at the measure and left-aligned in a
+page-width container, above content that runs the full page, leaves its spare width as a gap on one
+side, and the page reads lopsided. `SectionIntro` shares the row instead: the heading takes five
+columns and the lede seven, stacking on a narrow screen. Its `stacked` layout keeps one measured
+column, for a section whose content below is measured too. `design-check` warns
+(`intro-one-sided`) on a reading-width block that has a heading in it and no grid column.
+
 ---
 
 # 6. Evidence discipline
@@ -257,7 +264,8 @@ Each of these is a default a generative build reaches for unprompted.
 6. Three-column grid of icon, title, one sentence. The universal "features" reflex.
 7. Everything centred. Centred H1, centred paragraph, centred buttons, all the way down.
 8. Wall of cards: four or more consecutive sections whose shape is the same card grid.
-9. Symmetric two-column split where the material is not symmetric.
+9. Symmetric two-column split where the material is not symmetric, and its mirror: a
+   reading-width intro left-aligned above full-width content, its spare width a one-sided gap (§5.5).
 10. A hero that states the category, then explains the category.
 11. Filling the viewport because it is there, rather than because the content reaches.
 

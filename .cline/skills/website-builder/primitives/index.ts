@@ -27,3 +27,6 @@ export type { FigureProps } from './figure'
 
 export { Callout, Chip } from './chip'
 export type { CalloutProps, ChipProps, StatusTone } from './chip'
+
+export { SectionIntro } from './section-intro'
+export type { SectionIntroLayout, SectionIntroProps } from './section-intro'

@@ -7160,6 +7160,40 @@ def _dc_architecture(site: Path) -> list[DCFinding]:
     return out
 
 
+DC_INTRO_LOOKAHEAD = 8
+
+
+def _dc_one_sided_intro(site: Path) -> list[DCFinding]:
+    """A section intro capped at the reading measure but not given a column, design-floor.md 5.5.
+
+    Hand-rolled, an intro is a max-w-reading Stack left-aligned in a page-width Container. Above
+    content that runs the full page, that leaves a third of the row empty on one side, and every
+    section after the first copied it. SectionIntro shares the row instead. A capped block that
+    already sits in a grid column is placed and passes; one with no heading inside it is a closing
+    line, not an intro, and passes too. A warning, because a column measured on purpose exists.
+    """
+    out: list[DCFinding] = []
+    src = site / "src" if (site / "src").is_dir() else site
+    sections = src / "components" / "sections"
+    if not sections.is_dir():
+        return out
+    for p in sorted(sections.rglob("*.tsx")):
+        text = _sa_read(p)
+        lines = text.splitlines()
+        for line, raw in _dc_class_strings(text):
+            classes = raw.split()
+            if "max-w-reading" not in classes or any("col-span" in c for c in classes):
+                continue
+            ahead = "\n".join(lines[line - 1:line - 1 + DC_INTRO_LOOKAHEAD])
+            if "<Heading" in ahead:
+                out.append(DCFinding("WARN", "intro-one-sided", _sa_rel(site, p), line,
+                                     "a reading-width intro with no column leaves its spare "
+                                     "width as a gap on one side. Use SectionIntro, or "
+                                     "layout=\"stacked\" where the content below is measured "
+                                     "too."))
+    return out
+
+
 def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
     out: list[DCFinding] = []
     stats: dict = {}
@@ -7376,6 +7410,7 @@ def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
                              f"specification already took."))
 
     out.extend(_dc_architecture(site))
+    out.extend(_dc_one_sided_intro(site))
 
     prim = site / "components" / "primitives"
     if not prim.is_dir():

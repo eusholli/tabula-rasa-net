@@ -47,7 +47,7 @@ unfinished page stays on a branch until it is ready (`.clinerules/02-website.md`
 **A component over about 120 lines is a warning, not an error.** It usually means two sections in
 one file, or markup that wanted to be a primitive. Split it or say why it stays.
 
-**The primitives are the vocabulary.** `Section`, `Container`, `Stack`, `Grid`, `Heading`, `Text`,
+**The primitives are the vocabulary.** `Section`, `Container`, `Stack`, `Grid`, `Heading`, `Text`, `SectionIntro`,
 `Prose`, `EvidenceTable`, `Stat`, `StatStrip`, `Bar`, `BarComparison`, `Figure`, `Chip`, `Callout`.
 `Section` owns vertical rhythm and surface tone; `Container` owns width; `Stack` and `Grid` own the
 gaps between children. A gap has exactly one owner, so a child never sets its own outer margin. The

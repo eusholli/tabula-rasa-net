@@ -60,6 +60,10 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
     "terms": ["never dropped by a refresh, attended or expert"],
     "themes": ["same"]
   },
+  "voice": {
+    "terms": ["buyer-worded phrases mined by wiki-voice and chosen with the user"],
+    "chosen": "2026-10-20"
+  },
   "watch": {
     "people": ["names the spec already tracks (analysts, founders, standards voices)"],
     "companies": ["competitors, partners, adjacents from §7/§5"]
@@ -103,6 +107,27 @@ Two consequences for anyone writing or refreshing the list:
 - **A term worded as the market words it gates well; a term worded as a category label
   gates badly.** "comprehension debt" and "regression test selection" are things people
   write. "software intelligence" is a label, and it buys nothing at the gate.
+
+### `voice.terms`: the market's words beside ours
+
+`terms` are re-derived from the spec, so they name the market the way we name it. People post
+in other words. On 2026-10-20 the sweep missed a 559-point Ask HN thread, "How to deal with
+shipping AI-written code you don't understand?", because no term carried its words and no
+phrase in the gate matched it. `voice.terms` holds phrases taken from what people actually
+wrote: `gtm.py wiki-voice` mines phrases that recur across the clips in `raw/` and are rare
+in the week's chatter, and the user picks from that list. The sweep searches them and the gate
+passes on them exactly as it does for `terms`. A spec refresh does not touch them, because the
+spec is not where they came from. Like `pinned`, the block is the user's choice.
+
+Adding a phrase because one post was missed fits the lens to that post and says nothing about
+the next one. So a voice term is chosen from the mined list, never written from the missed
+post, and it is measured first: `gtm.py wiki-recall --try "<phrase>" ...` scores the lens with
+and without it on every known on-lens post (the clips found by hand, which by definition the
+sweep did not bring, plus the held-out posts in `work/recall-set.json`) and prices it as the
+chatter rows it would let through. A phrase earns its place when recall rises and the rows it
+admits read as signal. To keep a missed post as a fair test, add it with
+`wiki-recall --add <url> --note "<why>"` and mine with `wiki-voice --holdout <its id>`.
+`recall-set.json` is tracked, like `lens.json`, because it is the user's judgment too.
 
 The gate is deliberately strict, and the cost is real: a post that argues the category
 without naming it lands in chatter rather than in candidates. That is the right trade,

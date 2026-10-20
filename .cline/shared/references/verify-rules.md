@@ -99,7 +99,7 @@ a document, not just that `verify` runs.
   session that sees a hit fixes it under the owning skill's rules or raises it there. A figure without a number in it is the lexicon's concern (check 4c), not this one's
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
   refused `HEAD` as a `GET`. A connection error or timeout warns instead of failing, since the
-  network is not the document's fault, and so does a 429: a host that throttles or refuses the
+  network is not the document's fault, and so does a 403 or 429: a host that throttles or refuses the
   checker's user agent has said nothing about whether the page exists. The warning names the URL,
   and the checker never disguises its user agent to get past one
 

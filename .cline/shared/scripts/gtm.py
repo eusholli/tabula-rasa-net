@@ -3767,10 +3767,12 @@ def cmd_verify(args, paths: Paths) -> None:
                     r = c.head(u)
                     if r.status_code >= 400:
                         r = c.get(u)  # some hosts refuse HEAD
-                    if r.status_code == 429:
+                    if r.status_code in (403, 429):
                         # Throttled or bot-refused, not dead: the page may be fine for a
-                        # reader. Warn like a timeout; never disguise the UA to get past it.
-                        warnings.append(f"source refused the checker (429), not verified live: {u}")
+                        # reader. A WAF answers the honest research UA with 403 as often as
+                        # 429 (undo.io, 2026-10-20), and fetch_one already files both under
+                        # BLOCK_STATUSES. Warn like a timeout; never disguise the UA to get past it.
+                        warnings.append(f"source refused the checker ({r.status_code}), not verified live: {u}")
                     elif r.status_code >= 400:
                         problems.append(f"dead source link ({r.status_code}): {u}")
                 except Exception as e:

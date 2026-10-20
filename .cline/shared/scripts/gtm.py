@@ -7803,6 +7803,36 @@ def _sc_internal_hrefs(html_text: str) -> list[str]:
 
 
 
+def _sc_post_emphasis(text: str, rel: str, out: list[SCFinding]) -> None:
+    """Hold a post's bold and pull quote to the budget in website-builder/references/blog.md.
+
+    A warning, never a failure: the author decides what to stress. The check catches the two ways
+    the emphasis pass goes wrong, a post left as one unbroken column and a post bolded so widely
+    that nothing stands out, and the References list is left out of the count.
+    """
+    _, body, _ = parse_frontmatter(text)
+    body = re.split(r"(?m)^##\s+References\s*$", body)[0]
+    prose = [ln for ln in body.splitlines() if not ln.lstrip().startswith("#")]
+    words = len(" ".join(prose).replace("**", "").split())
+    spans = re.findall(r"\*\*(.+?)\*\*", body, re.S)
+    bold = sum(len(s.split()) for s in spans)
+    quotes = len(re.findall(r"(?m)(?:\A|\n\s*\n)>", body))
+    def warn(msg: str) -> None:
+        out.append(SCFinding("WARN", "post-emphasis", rel, 0, msg))
+    if words > 600 and not spans:
+        warn(f"{words} words and no bold. Run the emphasis pass so a skimmer has a path through it")
+    # The pass aims at a tenth; the warning sits at a fifth because an author's own emphasis runs
+    # higher (the first post carried its LinkedIn bold at 17%) and that is the author's call.
+    if words and bold > 0.2 * words:
+        warn(f"bold covers {bold} of {words} words ({bold * 100 // words}%). Past a fifth, "
+             f"nothing stands out")
+    for span in spans:
+        if len(span.split()) == 1:
+            warn(f'"**{span}**" bolds one word. A span is a whole clause or sentence')
+    if quotes > 1:
+        warn(f"{quotes} blockquotes. A post carries one pull quote at most")
+
+
 def _sc_scan_phrases(text: str, rel: str, out: list[SCFinding]) -> None:
     """Flag every sentence that reports the company's own status, and the softer tells with it.
 
@@ -7983,6 +8013,7 @@ def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None
             _sc_scan_phrases(_sc_strip_comments(_sa_read(p)), _sa_rel(site, p), out)
     for post in _blog_posts(site):
         _sc_scan_phrases(_sa_read(post["file"]), _sa_rel(site, post["file"]), out)
+        _sc_post_emphasis(_sa_read(post["file"]), _sa_rel(site, post["file"]), out)
 
 
 

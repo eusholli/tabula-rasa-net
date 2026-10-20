@@ -270,6 +270,12 @@ wording becomes a flag the author resolves: say it again, cut it, or keep it. Ke
 listed in `author_exceptions:` and logged in Appendix A (`verify-rules.md`), and the Smart
 Brevity labels are allowed where the author's profile uses them. Every other rule still applies.
 
+A third, argued here 2026-10-20. A blog post on screen is one long column, and readers skim it. So
+the post file under `website/content/blog/` carries bold on the statements a skimmer must not miss
+and one pull quote, chosen from the piece's own sentences and never reworded. The budget is in
+`website-builder/references/blog.md`, "Emphasis"; `seo-check` warns past it, and the gated source
+stays plain.
+
 ## Chat replies, and one formatting rule
 
 Ignore all "line is too long" errors that are formatting.

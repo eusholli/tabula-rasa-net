@@ -194,6 +194,12 @@ venue carries the canonical copy, which republish and when. Each promotion post 
 highest own-words passage plus one question, run through `gates` like any piece. State that Appendix
 A is cut at publication. `content-review` commits.
 
+**Publish to the blog.** When the canonical copy goes on the company blog, or a piece that went
+out elsewhere first is added to it, hand the gated file's path to `website-builder`, which writes
+`website/content/blog/<slug>.md` to `.cline/skills/website-builder/references/blog.md`: Appendix A
+and the internal frontmatter cut, `first_published` set for a piece that went out elsewhere first.
+Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
+
 After publication, the author or `cmo` records what each venue reports in
 `research/content/<date>/<slug>.metrics.json`:
 

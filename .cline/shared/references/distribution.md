@@ -35,8 +35,9 @@ what decides which copy ranks; check it on the company's own pieces.
 ### Company blog
 
 - **Format:** the full piece, from `external-piece.md`'s template, with Appendix A cut. Built
-  through `website-builder` where the blog is part of the company site; `.clinerules/02-website.md`
-  governs from there.
+  through `website-builder` where the blog is part of the company site, to the contract in
+  `.cline/skills/website-builder/references/blog.md`; `.clinerules/02-website.md` governs from
+  there.
 - **Use for:** the canonical copy of anything aimed at the company's buyers or target queries.
 - **Promotion:** a LinkedIn and an X post from the author linking to it; the company page reshares.
 

@@ -67,7 +67,8 @@ training data.
 | `src/lib/metadata.ts` | an article helper beside the page one: canonical, `og:type` article, the cover as share image, published and modified times |
 
 The body renders through `react-markdown` with `remark-gfm`, inside the `Prose` primitive, which
-already styles headings, lists, links, quotes and tables. No MDX: a post is prose, and plain
+styles headings, lists, links, bold as a highlight band and a blockquote as the pull quote. It does
+not style tables yet. No MDX: a post is prose, and plain
 Markdown stays portable to LinkedIn and X.
 
 A minimal loader, which is all most sites need:
@@ -88,6 +89,29 @@ export function allPosts(): Post[] {
 
 Synchronous reads keep every post prerendered. gray-matter hands a YAML date back as a `Date`, so
 `toPost` normalises `published` and `updated` to `YYYY-MM-DD` strings.
+
+## Emphasis: what a skimmer reads
+
+A post on screen is a long column of one weight, and most readers skim it. So when `website-builder`
+writes the post file it reads the piece and marks what a skimmer should not miss. A reader who reads
+only the bold should still come away with the argument. The pass marks two things:
+
+- **Bold spans.** The thesis in the opening, then per section the claim that section exists to
+  make, and any line a buyer would repeat to a colleague. One to three per `##` or `###` section, and no more than
+  about a tenth of the body's words. A span is a whole clause or sentence on word boundaries: never
+  a lone word, a heading, a link, a bare figure or a reference.
+- **One pull quote at most.** The sentence that best stands alone becomes its own `>` paragraph
+  where it already sits, unbolded. It is never repeated elsewhere in the post.
+
+The pass selects; it never rewords. It may split a paragraph at a sentence boundary so a marked
+line stands alone, and it never adds, changes or cuts a word, which keeps it within the rules for a
+`voice: author` piece. Where the author already marked emphasis, in a piece that went out elsewhere
+first or in bold in the gated source, that emphasis is carried over as it is and the pass adds
+nothing. The emphasis lives in the post file only: the gated source keeps the form `verify` checks.
+
+The user decides. The session lists the spans it chose in chat, one line each, and carries on; the
+author strikes or adds any. `seo-check` warns (`post-emphasis`) on a post over 600 words with no
+bold, on bold over a fifth of its words (an author's own emphasis runs above the pass's tenth), on a one-word span, and on more than one pull quote.
 
 ## What every post carries
 
@@ -116,6 +140,8 @@ carries `/blog`:
 - `seo-check` runs its status-sentence scan over each post file, and with `--serve` fetches every
   `/blog/<slug>` beside the manifest routes, so a post is held to the H1, answer-nugget, canonical
   and OpenGraph checks and, out of stealth, must be in the served sitemap.
+- `seo-check` also warns (`post-emphasis`) when a post's bold and pull quote leave the budget in
+  "Emphasis" above. A warning only: the author decides what to stress.
 - `design-check` ignores the dynamic segment's URL (`_sc_app_route` drops it) and holds
   `[slug]/page.tsx` to the same composition rules as every page.
 

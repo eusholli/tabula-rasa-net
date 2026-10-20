@@ -192,7 +192,9 @@ Often-empty phrases: "it's worth noting", "at the end of the day", "when it come
   restates the piece. End on the last concrete point, takeaway, or next action.
 - **Formatting slop.** Emoji in headings, decorative bold mid-sentence, bullets where
   two sentences of prose read better, headers over two-sentence sections. (On the
-  website, the visual-composition rules in website-builder already enforce this.)
+  website, the visual-composition rules in website-builder already enforce this.) Bold a blog
+  post's emphasis pass chose is not decorative: it is bounded by the budget in
+  `website-builder/references/blog.md`, "Emphasis", and lives in the post file only.
 
 ### Signs of human writing: preserve these
 

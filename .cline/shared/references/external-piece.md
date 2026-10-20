@@ -66,7 +66,10 @@ no way in.
 - **A summary that stands alone**, or in a bylined piece an opening that gives the bottom line first.
 - **Numbered sections with short declarative headings**: a claim of three to nine words.
 - **Paragraphs of three to six sentences.** A table wherever a run of numbers carries the argument.
-- **Second person, addressed to the reader.** Their system, their codebase, their bill.
+- **The reader is "you".** Their system, their codebase, their bill. Who "I" and "we" are, and
+  which tense each kind of sentence takes, is `writing-style.md` rule 12: "we" is the company in an
+  unsigned piece, and a bylined piece takes its author's `stance`. Rule 12 binds any piece that
+  carries a byline, whichever skill wrote it.
 - **A closing section that is an instruction, not a recap.** What the reader can run themselves,
   before buying anything. The offer comes after it, in one short paragraph.
 - **Numbered references in the prose**, `[7]`, resolving to the `## References` table.
@@ -77,13 +80,16 @@ file paths; skill or command names; internal document names; our own proof-gap i
 ### What a `voice: author` piece does with the shape
 
 A piece built from the author's own answers keeps the author's wording, because the method depends
-on it (`content-interviewer/references/own-words.md`). Four house rules would rewrite that wording
+on it (`content-interviewer/references/own-words.md`). Five house rules would rewrite that wording
 if a model applied them as edits, so in a `voice: author` piece each one becomes a **flag the author
-resolves**, never a model edit:
+resolves**, never a free model edit. Person and tense is the one exception: a pronoun swap moves so
+few of the author's words that it is made, measured, and turned into a flag only when it costs a
+sentence its own-words standing:
 
 | Rule | In a `voice: author` piece |
 | --- | --- |
-| Numbered sections, second person, a closing instruction | Optional. Headings and Smart Brevity labels the author's answers support are fine; the piece may speak as "we" and close on the author's open question |
+| Numbered sections, a closing instruction | Optional. Headings and Smart Brevity labels the author's answers support are fine, and the piece may close on the author's open question |
+| Person and tense (`writing-style.md` rule 12) | Held to the author's `stance` and `we_means`, by a measured edit that falls back to a flag (`assemble-edit.md`, "Person and tense") |
 | The two-pass edit audit in `writing-style.md` | Not run as a rewrite. Its tells are listed for the author |
 | Bolded lead-ins | Smart Brevity labels are permitted, at most one per section |
 | A refused lexicon term or a style/slop hit in the author's words | Flagged. The author re-says it, cuts it, or keeps it as a logged exception (`author_exceptions`, below) |
@@ -168,6 +174,8 @@ date: <today>
 audience: external          # omit entirely for an internal-only piece
 voice: author               # bylined pieces built by content-interviewer only
 author: <author id>         # with voice: author
+stance: analyst             # bylined only, from the author's profile: analyst | practitioner | company
+we_means: industry          # bylined only, from the profile: industry | company | none
 status: draft               # draft | review | shipped
 version: 1
 persona: <ICP segment>

@@ -20,6 +20,7 @@ The session is an editor of transcribed speech, not a writer.
 - Insert a fact-sheet item (a number, a name, a defined term) **only where the author referred to it**.
 - A title, and headings or Smart Brevity labels where the author's profile allows them, at most one
   label per section.
+- Fix person and tense to the author's stance, under "Person and tense" below.
 
 **Forbidden:** any new sentence of argument, explanation, example, cause or claim; synonyms for the
 author's words; smoothing the author's phrasing into something more polished. Where the piece needs a
@@ -78,10 +79,49 @@ under "Forbidden" and "Hard limits" still holds: the copy-edit repairs sentences
 3. **Re-read the revised text from the top** and repeat until a reading finds nothing worth its cost.
    One reading does not catch everything: a fix changes how its neighbours read, and quieter faults
    show only once the louder ones are gone.
-4. **Tell the author what was left alone, and why.** Each pass reports what it changed and what it
+4. **Check person and tense** against the author's stance, as "Person and tense" below sets out.
+   One pass, at the end, so an earlier fix does not reintroduce a drift.
+5. **Tell the author what was left alone, and why.** Each pass reports what it changed and what it
    chose not to change, so the author can ask for more or put any line back.
 
 Then run `gates` on the result as for any edit, and score the candidate with the detector once.
+
+## Person and tense
+
+Spoken answers drift. The author says "we" for themselves, for the industry and for the company in
+one breath, and slips tense mid-story. `writing-style.md` rule 12 sets the target, and the author's
+profile sets the stance (`stance`, `we_means`). A pronoun swap moves one or two of the author's words,
+so it is the one house rule applied as an edit rather than a flag, under three limits.
+
+**What gets fixed:**
+
+- A judgment in "we" that is the author's own view becomes "I": "We do not believe" → "I do not
+  believe".
+- Under `we_means: industry`, a "we" or "our" meaning the company becomes the company's name, and
+  under `we_means: company`, a "we" meaning the industry becomes the industry's name ("software
+  teams", "the industry").
+- A "we" that already means what `we_means` says stays.
+- Tense agreement is grammar: one tense from the start of an anecdote to its end, present for a
+  claim the author states as standing.
+
+**The three limits:**
+
+1. **Measure each fix.** Run `mark` on a scratch copy. A fix that tips a sentence to `[AI]` is
+   undone and becomes a flag. How many words change decides the cost (`own-words.md`, "What an
+   edit costs"). On the first two pieces, "We do not believe" → "I do not believe" changed one word
+   and cost nothing. "We are seeing" → "I am seeing" changed two adjacent words and tipped a
+   thirteen-word sentence, and "join us" → the company's name rebuilt a sentence and tipped
+   it. Expect most fixes beyond a one-word swap to come back as flags: the questions
+   (`interviewer.md`, "Asking for the author's stance") do more of the work than the edit can.
+2. **Never add an experiential "I".** A claim of hands-on work the author did not make stays out.
+   One the author made is theirs and stays in. Under `analyst` it is flagged for the author to
+   confirm, never removed by the model.
+3. **A drift a swap cannot fix is a flag or a question**, never a rewrite: a "we" whose referent the
+   session cannot tell, or a view stated as fact that the author may have meant as a judgment. The
+   end sweep can re-ask it (`interviewer.md`).
+
+List every fix made and every flag raised in the copy-edit report, so the author can put any line
+back.
 
 ## The budget
 

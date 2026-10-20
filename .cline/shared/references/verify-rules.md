@@ -172,6 +172,27 @@ The exception is a loosening of invariant 2 for these three checks only, and it 
 narrow: a term, not a rule, and only where the author chose it. If it starts carrying model prose
 past the gate, delete it; the fallback is that the author says the line again or cuts it.
 
+## Person and stance (warnings, external pieces)
+
+`writing-style.md` rule 12 decides who "I" and "we" are. `verify` checks the half a pattern can
+see, on an `audience: external` document only, above the Appendix A heading, and never fails on
+it. It reads prose with headings, tables, blockquotes, fenced and inline code, link text, the
+byline line and quoted spans removed (straight or curly quotes, across one line break), so a
+quotation never counts as the writer's voice.
+
+| The piece | What warns |
+| --- | --- |
+| `format: press-release` | "I", "my", "me", "we", "our" or "us" outside a quote |
+| Unsigned (no `voice: author`, no `By <Name>` line) | "I", "my" or "me" |
+| Bylined (`voice: author`, or a `By <Name>` line) | no `stance:` among `analyst`, `practitioner`, `company`; a `we_means:` outside `industry`, `company`, `none` |
+| Bylined, `stance: analyst` | a judgment in "we": "we believe", "we think", "we argue", "we expect", "we feel", "we are seeing", "we see that", "in our view/opinion/experience" |
+| Bylined, `we_means: industry` | "our product", "our platform", "our customers", "our team", "our company", "join us" |
+| Bylined, `we_means: none` | any "we", "our" or "us" |
+
+Each kind reports its first three lines and a count of the rest. Tense is not checked: no pattern
+tells a dated anecdote from a slipped claim. They stay warnings because a referent is a reading,
+not a match. "We are seeing" can be the industry, and only the writer knows which.
+
 ## What "prose only" excludes from matching
 
 Both slop tiers, the style gate and the lexicon read **prose only**. Table rows, blockquotes,

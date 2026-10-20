@@ -4,7 +4,7 @@ description: "Build and iterate on the company's marketing website in website/ (
 compatibility: "Requires Node.js 20+, npm or pnpm, outbound network access for installs, and a verified Playwright browser lane for the visual check: Cline ships the browser tool built in, Claude Code/Cursor/other MCP clients use Microsoft's @playwright/mcp server. Setup and the one-time verification probe are in README.md, 'Verify the agent browser (every client)'."
 metadata:
   author: eusholli
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # website-builder
@@ -103,7 +103,9 @@ Read nothing else. A document that describes the site is not an input to changin
   `seo-check` warns on a route with none, or one naming a buyer §8 does not hold.
 
 Copy follows `.cline/shared/references/writing-style.md` and `brand-contract.md` §2's voice and
-lexicon. Run the two-pass edit audit on every block written: edit, name up to three remaining tells,
+lexicon. Rule 12's website row sets person on page copy: "we" is the company, the visitor is "you",
+no "I", and the About boilerplate and press page name the company in the third person. A blog post
+keeps the person of the gated piece it copies, so a bylined post keeps its author's `stance`. Run the two-pass edit audit on every block written: edit, name up to three remaining tells,
 revise once.
 
 **3. Check.** All four are mechanical and cost no model tokens:

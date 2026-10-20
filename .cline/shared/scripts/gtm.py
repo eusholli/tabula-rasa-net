@@ -2955,6 +2955,102 @@ def read_doc_frontmatter(p: Path) -> dict:
         return {}
 
 
+# Person and stance (writing-style.md rule 12). Who "I" and "we" are depends on the piece: a
+# bylined piece takes its author's `stance` and `we_means` from their profile, an unsigned piece
+# speaks as the company, a press release in the third person. These only warn: quoted speech and
+# a referent a regex cannot read make false positives certain, and tense is not checked at all.
+STANCES = ("analyst", "practitioner", "company")
+WE_MEANS = ("industry", "company", "none")
+PERSON_JUDGMENT_WE = re.compile(
+    r"(?i)\bwe\s+(?:do\s+not\s+|don't\s+|really\s+|strongly\s+)?"
+    r"(?:believe|think|argue|expect|feel|are\s+seeing|see\s+that)\b"
+    r"|\bin\s+our\s+(?:view|opinion|experience)\b"
+)
+PERSON_COMPANY_WE = re.compile(
+    r"(?i)\bour\s+(?:product|platform|customers|team|company)\b|\bjoin\s+us\b"
+)
+PERSON_ANY_WE = re.compile(r"\b(?:[Ww]e|[Oo]urs?|us)\b")
+PERSON_FIRST_SINGULAR = re.compile(r"\b(?:I|I'm|I've|my|me|mine)\b")
+PERSON_FIRST_ANY = re.compile(r"\b(?:I|I'm|I've|my|me|we|We|our|Our|us)\b")
+# A byline is a whole line of its own: "By" and at least two capitalised name words, then an
+# optional ", Title". "By March, I think…" is a sentence, and must not make a piece bylined.
+BYLINE_RE = re.compile(
+    r"^\s*\**By\s+[A-Z][\w.'-]+(?:\s+[A-Z][\w.'-]+)+\**(?:,[^\n]*)?\s*$", re.M
+)
+
+
+def person_prose(body: str) -> list[tuple[int, str]]:
+    """Prose lines of a published body, numbered, with what is not the writer's own voice
+    removed: frontmatter, fenced code, tables, blockquotes, headings, the byline, inline code
+    and quoted spans (straight or curly, across one line break). A quotation is someone
+    speaking, which is exactly where a press release keeps its "we"."""
+    lines = body.splitlines()
+    start = 0
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                start = i + 1
+                break
+    out: list[tuple[int, str]] = []
+    in_fence = False
+    for i in range(start, len(lines)):
+        ln = lines[i]
+        if ln.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or ln.lstrip().startswith(("|", ">", "#")) or BYLINE_RE.match(ln):
+            continue
+        ln = re.sub(r"`[^`]*`", " ", ln)
+        ln = re.sub(r"\[[^\]]*\]\([^)]*\)", " ", ln)
+        out.append((i + 1, ln))
+    # Quotes are paired over the joined text so a quotation wrapping one line break is
+    # removed too; line numbers survive because only quoted characters are blanked.
+    joined = "\n".join(t for _, t in out)
+    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))
+    joined = re.sub(r'"[^"\n]*(?:\n[^"\n]*)?"', blank, joined)
+    joined = re.sub(r"\u201c[^\u201d\n]*(?:\n[^\u201d\n]*)?\u201d", blank, joined)
+    return [(n, t) for (n, _), t in zip(out, joined.split("\n"))]
+
+
+def person_warnings(fm: dict, body: str) -> list[str]:
+    """Rule 12's checkable half, for an external piece. Returns warnings, never problems."""
+    warns: list[str] = []
+    prose = person_prose(body)
+    bylined = (str(fm.get("voice", "")).strip().lower() == "author"
+               or bool(BYLINE_RE.search(strip_frontmatter(body))))
+    release = str(fm.get("format", "")).strip().lower() == "press-release"
+
+    def scan(rx: "re.Pattern[str]", msg: str, cap: int = 3) -> None:
+        hits = [(n, " ".join(t.split())) for n, t in prose if rx.search(t)]
+        for n, t in hits[:cap]:
+            m = rx.search(t)
+            warns.append(f'{msg}, line {n}: "{m.group(0)}" in {t[:70]}…')
+        if len(hits) > cap:
+            warns.append(f"{msg}: {len(hits) - cap} more line(s)")
+
+    if release:
+        scan(PERSON_FIRST_ANY, "person: a press release speaks in the third person outside quotes")
+        return warns
+    if not bylined:
+        scan(PERSON_FIRST_SINGULAR, 'person: an unsigned piece has no "I"; "we" is the company')
+        return warns
+    stance = str(fm.get("stance", "")).strip().lower()
+    we_means = str(fm.get("we_means", "")).strip().lower()
+    if stance not in STANCES:
+        warns.append("person: declare the author's stance in this bylined piece's frontmatter, `stance:` "
+                     f"({' | '.join(STANCES)}), copied from the author's profile")
+    if we_means and we_means not in WE_MEANS:
+        warns.append(f"person: `we_means: {we_means}` is not one of {' | '.join(WE_MEANS)}")
+    if stance == "analyst":
+        scan(PERSON_JUDGMENT_WE, 'person: under stance analyst a judgment is the author\'s, so "I"')
+    if we_means == "industry":
+        scan(PERSON_COMPANY_WE, "person: we_means is industry, so name the company rather than "
+                                '"our"/"us"')
+    elif we_means == "none":
+        scan(PERSON_ANY_WE, 'person: we_means is none, so name each actor rather than "we"')
+    return warns
+
+
 def cmd_verify(args, paths: Paths) -> None:
     """The quality gate. Exits non-zero so it can't be politely ignored."""
     f = parse_spec_md(paths.spec_md)
@@ -3219,6 +3315,10 @@ def cmd_verify(args, paths: Paths) -> None:
             elif t:
                 warnings.append(f'author_exceptions lists "{t}" but Appendix A does not log it, '
                                 "so it still fails: log it there or cut it")
+
+    # 3d. Person and stance, external pieces only (writing-style.md rule 12). Warnings.
+    if external:
+        warnings.extend(person_warnings(doc_fm, published_body))
 
     def _excepted(m: "re.Match[str]") -> bool:
         # The kept term must sit inside the match. Never the reverse: a style match is often one

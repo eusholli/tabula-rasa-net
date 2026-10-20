@@ -4,7 +4,7 @@ description: "Write a single publication-ready content piece from a topic or bri
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no API keys, no new engine commands."
 metadata:
   author: eusholli
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Content writer
@@ -43,7 +43,8 @@ and which holds the references, the shape, the appendix and the gate. Load it be
    route to `content-radar`. If it is website page copy, route to `website-builder`. If the piece
    will carry a person's byline, route to `content-interviewer`: a model-drafted piece reads as
    machine-written to readers and to AI detectors alike, and a bylined piece has to read as its
-   author's own.
+   author's own. A piece that will carry a line such as "By <Name>" is bylined, whatever the
+   request calls it: route it there too.
 3. Grep `research/content/` for existing pieces first. Never draft a duplicate. If a piece
    already carries this `target_query`, propose refreshing it instead of writing a new one. A
    refresh is a real revision of that file where it stands: its `version` goes up by one, and
@@ -142,7 +143,9 @@ a piece that wins on every axis gets laughed out of the room.
 
 Draft in the company voice per `writing-style.md`: `strategy.md`'s Messaging section decides what we say,
 `brand-kit.json`'s voice descriptors decide how it sounds, its `voice.lexicon` decides which words,
-the craft rules decide how clean the prose is. Load `desire-mechanism.md` for the draft: grunt test
+the craft rules decide how clean the prose is. Person and tense follow `writing-style.md` rule 12's
+unsigned row: "we" is the company, the reader is "you", "I" never appears, and a view is marked as
+the company's rather than stated as a universal fact. Load `desire-mechanism.md` for the draft: grunt test
 on the title and summary, mechanism block per section (never the promise alone), concede-first on
 any cost-of-inaction paragraph. Write an owned term as written, character for
 character, and prefer the reader's noun from `readers_nouns` in body copy and headings.
@@ -154,7 +157,7 @@ authenticity and density.
 
 An external piece takes the shape, and ends with the Appendix A, that `external-piece.md`
 specifies: a title and one-line claim, a summary that stands alone, numbered sections with short
-declarative headings, second person, a closing instruction, numbered references, and nothing
+declarative headings, the reader addressed as "you", a closing instruction, numbered references, and nothing
 internal above the appendix heading.
 
 ## Phase 5 — Gate

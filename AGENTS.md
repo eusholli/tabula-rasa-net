@@ -270,6 +270,9 @@ share readers and AI detectors notice. So in those pieces a rule that would chan
 wording becomes a flag the author resolves: say it again, cut it, or keep it. Kept terms are
 listed in `author_exceptions:` and logged in Appendix A (`verify-rules.md`), and the Smart
 Brevity labels are allowed where the author's profile uses them. Every other rule still applies.
+One narrowing, argued here 2026-10-20: person and tense (`writing-style.md` rule 12) is applied as
+an edit, because a pronoun swap moves few words, and it falls back to a flag whenever `mark` shows
+the swap cost the sentence its own-words standing.
 
 A third, argued here 2026-10-20. A blog post on screen is one long column, and readers skim it. So
 the post file under `website/content/blog/` carries bold on the statements a skimmer must not miss

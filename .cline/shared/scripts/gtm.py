@@ -7841,7 +7841,7 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
         out.append(SCFinding("WARN", "route-manifest", _sa_rel(site, manifest) if manifest else "",
                              0, w))
 
-    by_path = {r["path"]: r for r in routes}
+    by_path = {r["path"]: r for r in _blog_routes(site, routes)}
     for rel, path, line in _sc_collect_links(site):
         target = by_path.get(_sc_norm(path))
         if target is None and _sc_page_file(site, path) is None:
@@ -8185,6 +8185,8 @@ SR_SKIP_FIELDS = {"href", "className", "class", "key", "id", "icon", "variant", 
 SR_HEADING_RE = re.compile(
     r"<h([1-6])\b[^>]*>(.*?)</h\1>"
     r"|<(Heading)\b[^>]*\blevel=\{(\d)\}[^>]*>(.*?)</Heading>", re.S)
+# SectionIntro takes its heading and lede as props, so the tag regexes above never see them.
+SR_INTRO_RE = re.compile(r"""<SectionIntro\b((?:[^>"{}]|"[^"]*"|\{[^{}]*\})*)>""", re.S)
 SR_BODY_RE = re.compile(r"<(?:p|Text|Prose)\b[^>]*>(.*?)</(?:p|Text|Prose)>", re.S)
 SR_CTA_RE = re.compile(
     r"<(?:a|[A-Za-z]*(?:Button|Cta|CTA|Link))\b([^>]*)>(.*?)"
@@ -8257,15 +8259,25 @@ def _sr_section_files(page: Path, site: Path) -> list[Path]:
     return out
 
 
+def _sr_intro_prop(attrs: str, name: str) -> str:
+    m = re.search(rf"""\b{name}=(?:"([^"]*)"|\{{\s*["'`]([^"'`]*)["'`]\s*\}})""", attrs)
+    return " ".join((m.group(1) or m.group(2) or "").split()) if m else ""
+
+
 def _sr_headings(text: str) -> list[tuple[int, str]]:
-    out: list[tuple[int, str]] = []
+    found: list[tuple[int, int, str]] = []
     for m in SR_HEADING_RE.finditer(text):
         level, inner = (int(m.group(1)), m.group(2)) if m.group(1) \
             else (int(m.group(4)), m.group(5))
         value = _sa_jsx_visible(inner)
         if value:
-            out.append((level, value))
-    return out
+            found.append((m.start(), level, value))
+    for m in SR_INTRO_RE.finditer(text):
+        value = _sr_intro_prop(m.group(1), "heading")
+        if value:
+            lvl = re.search(r"\blevel=\{(\d)\}", m.group(1))
+            found.append((m.start(), int(lvl.group(1)) if lvl else 2, value))
+    return [(level, value) for _, level, value in sorted(found)]
 
 
 def _sr_data_items(text: str) -> list[str]:
@@ -8327,6 +8339,11 @@ def _sr_component(path: Path, site: Path, *, is_page: bool) -> dict:
     items = [] if is_page else _sr_data_items(text)
     seen = {lead, *items}
     body: list[str] = []
+    for m in SR_INTRO_RE.finditer(text):
+        lede = _sr_intro_prop(m.group(1), "lede")
+        if len(lede) >= SR_MIN_BODY and lede not in seen:
+            seen.add(lede)
+            body.append(lede)
     for m in SR_BODY_RE.finditer(text):
         value = _sa_jsx_visible(m.group(1))
         if len(value) >= SR_MIN_BODY and value not in seen:

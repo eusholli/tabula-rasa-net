@@ -7924,6 +7924,47 @@ def _sc_check_serves(site: Path, strategy_md: Path, out: list[SCFinding]) -> Non
 
 
 
+BLOG_ROUTE = "/blog"
+BLOG_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+BLOG_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+
+
+def _blog_posts(site: Path) -> list[dict]:
+    """The posts in `content/blog/*.md`, newest first (website-builder/references/blog.md).
+
+    A post is data, not a route: the manifest names `/blog` once and a dynamic segment serves every
+    post, so neither the route list nor the module-tree scans would see one. This is how they do.
+    Nothing here decides visibility. A file in the directory is a published post.
+    """
+    root = site / "content" / "blog"
+    if not root.is_dir():
+        return []
+    posts: list[dict] = []
+    for p in sorted(root.glob("*.md")):
+        fm, body, _ = parse_frontmatter(_sa_read(p))
+        paras: list[str] = []
+        for chunk in re.split(r"\n\s*\n", body):
+            text = BLOG_MD_LINK_RE.sub(r"\1", BLOG_MD_IMAGE_RE.sub("", chunk))
+            text = " ".join(text.replace("**", "").replace("*", "").split()).lstrip("#> ").strip()
+            if text and not text.startswith(("|", "```", "<")):
+                paras.append(text)
+        posts.append({"slug": p.stem, "file": p, "path": f"{BLOG_ROUTE}/{p.stem}",
+                      "title": str(fm.get("title", "")).strip(),
+                      "subtitle": str(fm.get("subtitle", "")).strip(),
+                      "published": str(fm.get("published", "")),
+                      "body": paras})
+    posts.sort(key=lambda post: post["published"], reverse=True)
+    return posts
+
+
+def _blog_routes(site: Path, routes: list[dict]) -> list[dict]:
+    """The manifest's routes plus one per post, when the manifest carries the blog."""
+    if not any(r["path"] == BLOG_ROUTE for r in routes):
+        return routes
+    return routes + [{"path": post["path"], "label": post["title"], "serves": ""}
+                     for post in _blog_posts(site)]
+
+
 def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None:
     """Per-route source scan: a manifest route with no page, and the status sentences.
 
@@ -7940,6 +7981,8 @@ def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None
     for page in sorted(app.rglob("page.tsx")) if app else []:
         for p in _sc_module_tree(site, page):
             _sc_scan_phrases(_sc_strip_comments(_sa_read(p)), _sa_rel(site, p), out)
+    for post in _blog_posts(site):
+        _sc_scan_phrases(_sa_read(post["file"]), _sa_rel(site, post["file"]), out)
 
 
 
@@ -8078,6 +8121,7 @@ def cmd_seo_check(args, paths: Paths) -> None:
     served = None
     if args.serve:
         routes, _, _ = _sc_read_routes(site)
+        routes = _blog_routes(site, routes)
         served = _sc_run_serve(args.serve, routes, findings)
         _sc_serve_index(site, args.serve.rstrip("/"), routes, findings)
 
@@ -8341,6 +8385,9 @@ def _sr_read_site(site: Path, root: Path) -> dict:
             "routes_total": len(routes),
             "manifest": _sa_rel(site, manifest) if manifest else "none",
             "pages": pages,
+            "posts": [{k: v for k, v in post.items() if k != "file"}
+                      for post in _blog_posts(site)]
+            if any(r["path"] == BLOG_ROUTE for r in routes) else [],
             "warnings": warnings}
 
 
@@ -8366,6 +8413,13 @@ def _sr_digest(data: dict) -> str:
                 out.append(f"[ {cta['label']} ] -> {cta['href']}" if cta["href"]
                            else f"[ {cta['label']} ]")
             out.append("")
+    if data["posts"]:
+        out.append(f"## {BLOG_ROUTE} posts")
+        for post in data["posts"]:
+            out.append(f"- {post['published']}  {post['path']}  {post['title']}")
+            if post["subtitle"]:
+                out.append(f"  {post['subtitle']}")
+        out.append("")
     for w in data["warnings"]:
         out.append(f"warning: {w}")
     return "\n".join(out).rstrip() + "\n"
@@ -8402,7 +8456,14 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
                              indent="  "))
     short = public / "llms.txt"
     head = _sa_read(short).split("\n## ")[0].rstrip() if short.is_file() else "# Site"
-    short.write_text(f"{head}\n\n## Pages\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    blog = ""
+    if data["posts"]:
+        blog = "\n## Blog\n\n" + "\n".join(
+            _sr_wrap(f"- [{post['title']}]({base}{post['path']}): "
+                     f"{(post['subtitle'] or post['published']).rstrip('.')}.", indent="  ")
+            for post in data["posts"]) + "\n"
+    short.write_text(f"{head}\n\n## Pages\n\n" + "\n".join(rows) + "\n" + blog,
+                     encoding="utf-8")
     written.append(short)
 
     body: list[str] = []
@@ -8415,6 +8476,11 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
                 body.append(f"\n{_sr_wrap(para)}")
             for cta in sec["ctas"]:
                 body.append(f"\n[ {cta['label']} ]")
+    for post in data["posts"]:
+        body.append(f"\n## {post['title']} ({base}{post['path']})")
+        body.append(f"\nPublished {post['published']}.")
+        for para in post["body"]:
+            body.append(f"\n{_sr_wrap(para)}")
     full = public / "llms-full.txt"
     fhead = _sa_read(full).split("\n## ")[0].rstrip() if full.is_file() else "# Site"
     full.write_text(f"{fhead}\n\n" + "\n".join(body).strip() + "\n", encoding="utf-8")

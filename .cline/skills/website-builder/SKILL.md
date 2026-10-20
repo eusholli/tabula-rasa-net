@@ -78,6 +78,7 @@ Only when the change demands it:
 | A claim needs evidence behind it | `company_specification.md` §N, via `uv run $G spec` |
 | Colour, type or spacing | `website/src/app/globals.css` — it is the token contract |
 | A new page, or JSON-LD, `llms.txt`, sitemap, metadata, analytics | `references/geo-seo-and-analytics.md` |
+| Adding the blog, publishing a post, or changing how posts render | `references/blog.md` |
 | A primitive's exact props | `.cline/shared/references/design-system.md` §4 |
 | No `website/` yet — a fresh clone | the scaffold branch at the bottom of this file |
 

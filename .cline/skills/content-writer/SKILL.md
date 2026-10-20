@@ -184,6 +184,12 @@ copy does not. If the piece becomes a marketing site page, name its tracked clai
 session, and note that `.clinerules/02-website.md` governs from that point: the site is the master,
 and a request from the user is the approval.
 
+**Publish to the blog.** When the canonical copy goes on the company blog, or a piece that went
+out elsewhere first is added to it, hand the gated file's path to `website-builder`, which writes
+`website/content/blog/<slug>.md` to `.cline/skills/website-builder/references/blog.md`: Appendix A
+and the internal frontmatter cut, `first_published` set for a piece that went out elsewhere first.
+Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
+
 ---
 
 ## Reporting back

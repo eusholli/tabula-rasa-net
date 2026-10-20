@@ -23,6 +23,9 @@ src/components/site/          header, footer, button, wordmark
 src/lib/routes.ts             THE route manifest. Header, footer, sitemap.ts, robots.ts and
                               llms.txt all read it; none keeps a list of its own [route-list-duplicated]
 src/lib/metadata.ts           the per-route title and description helpers
+src/app/blog/                 the blog index, [slug] and rss.xml: one manifest route, posts as
+                              data (website-builder/references/blog.md)
+content/blog/<slug>.md        one blog post. A file here is published
 public/llms.txt               generated: `gtm.py site-read --site website --write-llms`
 ```
 

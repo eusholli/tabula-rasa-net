@@ -129,11 +129,36 @@ admits read as signal. To keep a missed post as a fair test, add it with
 `wiki-recall --add <url> --note "<why>"` and mine with `wiki-voice --holdout <its id>`.
 `recall-set.json` is tracked, like `lens.json`, because it is the user's judgment too.
 
+Clips are a poor source of buyer wording: most are a vendor or analyst writing. With
+`--threads`, `wiki-voice` reads HN comments instead. The foreground is every comment under the
+HN threads the vault links, plus the HN discussions of the vault's sources (found by URL,
+five comments or more). The background is the comments under the best-read HN threads the gate
+turned away into chatter (`--bg-threads`, default 60). Threads cache under `work/threads/`. On
+2026-10-20 it found 17 on-lens threads, too few for buyer phrases to recur: the top of the
+list was conversation ("come back", "learn something"), and none raised recall. It improves
+as the vault grows, and `wiki-recall` keeps a weak phrase out meanwhile.
+
 The gate is deliberately strict, and the cost is real: a post that argues the category
 without naming it lands in chatter rather than in candidates. That is the right trade,
 because chatter is still counted by `wiki-signals`, while a candidate list full of noise
 gets skimmed and then ignored. If the sweep starts proposing nothing, widen the lens
 rather than the gate.
+
+### `wiki-judge`: a model for what the gate cannot read
+
+A phrase gate passes a post only when it carries one of our phrases. A post that makes the
+lens's argument in other words fails, and no list of phrases fixes that without letting
+noise in. `gtm.py wiki-judge` hands the posts a sweep term found and the gate turned away
+(chatter rows with reason `below-bar` or `off-lens`, newest file by default) to a model, in
+batches of 40, with the lens's themes as the brief. It keeps the ones on a theme and says
+which. Without `--go` it prints the request count and a price and spends nothing; a session
+offers that price to the user and runs only on a yes. `--cases` runs the same judge on the
+recall set, which is how the judge is measured. On 2026-10-20 it kept 6 of 8 known on-lens
+posts, both held-out threads among them, for two cents. A full pass over one sweep's 839
+turned-away posts priced at about $0.76 on `claude-opus-5-5` (`WIKI_JUDGE_MODEL` overrides
+it). Kept posts are written to `work/judged-<date>.json` and reach the vault only through
+`wiki-inbox --urls`. The judge reads only what a search term returned, so a post no term
+finds stays missed: on 2026-10-20 neither held-out thread was returned by a sweep term.
 
 ## Layout
 

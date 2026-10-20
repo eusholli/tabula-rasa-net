@@ -75,12 +75,12 @@ uv run $G init                                # scaffold company_specification.m
 uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across every page
 ```
 
-Seven more subcommands belong to the wiki alone and are documented in `wiki/SKILL.md`: `wiki-scan`,
-`wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), `wiki-index`, `wiki-voice`
-and `wiki-recall`. Nine
+Eight more subcommands belong to the wiki alone and are documented in `wiki/SKILL.md`: `wiki-scan`,
+`wiki-sweep`, `wiki-inbox`, `wiki-signals` (with its `--promote` flag), `wiki-index`, `wiki-voice`,
+`wiki-recall` and `wiki-judge`. Nine
 belong to `outbound` and are documented there and in `.cline/shared/references/gtm-os.md`:
 `icp-contract`, `signal-run`, `enrich`, `hiring`, `accounts`, `score`, `score-serve` (the one live endpoint),
-`pipeline-pull` and `pipeline-digest`. That is thirty-eight in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`pipeline-pull` and `pipeline-digest`. That is thirty-nine in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -326,7 +326,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the seventeen skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-eight subcommands, invoked with `uv run`; five skills also ship scripts of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, thirty-nine subcommands, invoked with `uv run`; five skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

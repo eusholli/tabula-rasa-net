@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21,<1.0", "pyyaml>=6.0", "pypdf>=4.0", "python-dotenv>=1.0"]
+# dependencies = ["anthropic>=0.111", "httpx>=0.27", "trafilatura>=1.12", "selectolax>=0.3.21,<1.0", "pyyaml>=6.0", "pypdf>=4.0", "python-dotenv>=1.0"]
 # ///
 """gtm.py — shared local I/O engine for the mkt-agents skills.
 
@@ -38,6 +38,7 @@ greps the cache when it genuinely needs a detail.
   wiki-find    lens-ranked search across every wiki page
   wiki-voice   mine buyer-worded phrases from the clips for the lens's voice.terms
   wiki-recall  score the lens on known on-lens posts and price it on chatter (--try, --add)
+  wiki-judge   a model reads the posts the lens turned away (prices only; --go spends)
   recall       lens-ranked search across every tracked artifact, grouped by precedence
   spec         print exact spec sections instead of the whole file
   ledger-add   append a Source or Assumption Ledger row, deduped by URL, and print its ID;
@@ -5000,6 +5001,92 @@ def _by_hand(raw: str) -> bool:
     return not re.search(r"(?m)^proposed_by:", raw[:1500])
 
 
+def _hn_thread(c: httpx.Client, item: str, cache: Path) -> tuple[str, str]:
+    """(title, every comment's text) for one HN thread, cached under work/threads/."""
+    cp = cache / f"{item}.json"
+    if cp.exists():
+        got = json.loads(cp.read_text())
+        return got["title"], got["text"]
+    r = c.get(f"https://hn.algolia.com/api/v1/items/{item}")
+    r.raise_for_status()
+    it = r.json()
+    parts: list[str] = []
+    stack = list(it.get("children") or [])
+    while stack:
+        ch = stack.pop()
+        if ch.get("text"):
+            parts.append(re.sub(r"<[^>]+>", " ", html.unescape(ch["text"])))
+        stack.extend(ch.get("children") or [])
+    title, text = it.get("title") or "", "\n".join(parts)
+    cp.write_text(json.dumps({"title": title, "text": text}, ensure_ascii=False))
+    return title, text
+
+
+def _voice_threads(d: dict[str, Path], gate: LensGate, hold: list[str],
+                   n_bg: int) -> tuple[list[tuple[str, str]], list[str]]:
+    """Comment threads, on-lens and off. A clip is mostly a vendor or analyst writing;
+    the people the lens is for write in the comments underneath. On-lens threads are
+    the HN threads the vault links, plus the HN discussions of every source the vault
+    holds. Off-lens threads are the best-read HN stories the gate turned away into
+    chatter, so comments are weighed against comments, not against headlines."""
+    cache = d["work"] / "threads"
+    cache.mkdir(parents=True, exist_ok=True)
+    held = lambda *xs: any(h in x.lower() for h in hold for x in xs)  # noqa: E731
+    on: set[str] = set()
+    urls: list[str] = []
+    for p in [*sorted(d["raw"].glob("*.md")), *sorted((d["root"] / "sources").glob("*.md"))]:
+        head = p.read_text(encoding="utf-8", errors="replace")[:1500]
+        for u in re.findall(r"(?m)^(?:url|source|thread):\s*\"?([^\s\"]+)", head):
+            if held(p.name, u):
+                continue
+            m = re.search(r"news\.ycombinator\.com/item\?id=(\d+)", u)
+            if m:
+                on.add(m.group(1))
+            elif u.startswith("http"):
+                urls.append(u)
+    by_url_p = cache / "by-url.json"
+    by_url: dict[str, list[str]] = json.loads(by_url_p.read_text()) if by_url_p.exists() else {}
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as c:
+        for u in dedupe(urls):
+            if u not in by_url:
+                try:
+                    r = c.get("https://hn.algolia.com/api/v1/search", params={
+                        "query": u, "restrictSearchableAttributes": "url", "tags": "story"})
+                    hits = sorted(r.json().get("hits", []), key=lambda h: -(h.get("num_comments") or 0))
+                    by_url[u] = [h["objectID"] for h in hits[:2] if (h.get("num_comments") or 0) >= 5]
+                except Exception as e:  # one failed lookup costs one source, not the run
+                    eprint(f"  hn lookup {u[:60]}: {type(e).__name__}")
+                    continue
+            on.update(i for i in by_url[u] if not held(i))
+        by_url_p.write_text(json.dumps(by_url, indent=1))
+
+        off: list[tuple[int, str]] = []
+        for cf in sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else []:
+            for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                m = re.search(r"news\.ycombinator\.com/item\?id=(\d+)", str(row.get("url") or ""))
+                if (row.get("channel") == "hn" and m and m.group(1) not in on
+                        and not gate.search(html.unescape(str(row.get("text") or "")))):
+                    off.append((row.get("points") or 0, m.group(1)))
+        off_ids = dedupe(i for _, i in sorted(off, reverse=True))[:n_bg]
+
+        def get(i: str):
+            try:
+                return i, _hn_thread(c, i, cache)
+            except Exception as e:
+                eprint(f"  hn thread {i}: {type(e).__name__}")
+                return i, None
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            got = dict(ex.map(get, sorted(on | set(off_ids))))
+    fg = [(f"hn {i}: {got[i][0][:50]}", _voice_text(got[i][1])) for i in sorted(on)
+          if got.get(i) and got[i][1].strip() and not held(got[i][0])]
+    bg = [_voice_text(got[i][1]) for i in off_ids if got.get(i) and got[i][1].strip()]
+    return fg, bg
+
+
 def cmd_wiki_voice(args, paths: Paths) -> None:
     """Mine buyer-worded phrases for the lens's `voice.terms`: phrases that recur
     across the clips the user chose and are rare in the week's off-lens chatter.
@@ -5018,40 +5105,48 @@ def cmd_wiki_voice(args, paths: Paths) -> None:
     gate = lens_gate(lens, "")
     hold = [h.lower() for h in (args.holdout or [])]
 
+    if args.threads:
+        fg_docs, bg_docs = _voice_threads(d, gate, hold, args.bg_threads)
+    else:
+        fg_docs = []
+        for p in sorted(d["raw"].glob("*.md")):
+            raw = p.read_text(encoding="utf-8", errors="replace")
+            if hold and any(h in p.name.lower() or h in _raw_url(raw).lower() for h in hold):
+                continue
+            fg_docs.append((p.name, _voice_text(raw)))
+        bg_docs = []
+        for cf in sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else []:
+            for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    bg_docs.append(_voice_text(str(json.loads(line).get("text") or "")))
+                except json.JSONDecodeError:
+                    continue
+
     # Rates are per word, not per document: a clip is a whole article and a chatter
     # row is capped at 600 characters, so counting documents makes every common
     # phrase ("come back") look rare in chatter and therefore on-lens.
     fg: dict[str, set[str]] = {}
     fg_n: dict[str, int] = {}
-    nfg = fg_words = 0
-    for p in sorted(d["raw"].glob("*.md")):
-        raw = p.read_text(encoding="utf-8", errors="replace")
-        if hold and any(h in p.name.lower() or h in _raw_url(raw).lower() for h in hold):
-            continue
-        nfg += 1
-        text = _voice_text(raw)
+    fg_words = 0
+    for name, text in fg_docs:
         fg_words += len(_voice_words(text))
         for g in _voice_grams(text):
-            fg.setdefault(g, set()).add(p.name)
+            fg.setdefault(g, set()).add(name)
             fg_n[g] = fg_n.get(g, 0) + 1
+    nfg = len(fg_docs)
     cands = {g: docs for g, docs in fg.items() if len(docs) >= args.min_docs}
 
     bg: dict[str, int] = {g: 0 for g in cands}
-    nbg = bg_words = 0
-    for cf in sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else []:
-        for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            nbg += 1
-            text = _voice_text(str(row.get("text") or ""))
-            bg_words += len(_voice_words(text))
-            for g in _voice_grams(text):
-                if g in bg:
-                    bg[g] += 1
+    bg_words = 0
+    for text in bg_docs:
+        bg_words += len(_voice_words(text))
+        for g in _voice_grams(text):
+            if g in bg:
+                bg[g] += 1
+    nbg = len(bg_docs)
     if not nbg:
-        eprint("  ! no chatter yet: run wiki-sweep once so phrases common everywhere can be told apart")
+        eprint("  ! nothing to compare against: run wiki-sweep once so phrases common everywhere "
+               "can be told apart")
 
     rows = []
     for g, docs in cands.items():
@@ -5078,9 +5173,11 @@ def cmd_wiki_voice(args, paths: Paths) -> None:
          "chatter_rows": nbg, "candidates": rows}, indent=2, ensure_ascii=False))
 
     print(f"# Voice candidates — {f.company} — {date.today().isoformat()}\n")
-    print(f"{nfg} clip(s) against {nbg} chatter row(s)"
+    what = (("on-lens HN thread(s)", "off-lens HN thread(s)") if args.threads
+            else ("clip(s)", "chatter row(s)"))
+    print(f"{nfg} {what[0]} against {nbg} {what[1]}"
           + (f", holding out: {', '.join(hold)}" if hold else "") + ".")
-    print("Recur across the clips, rare in chatter, not yet gated by the lens. "
+    print(f"Recur across the {what[0][:-3]}s, rare in the {what[1][:-3]}s, not yet gated by the lens. "
           "Pick with the user; none enters lens.json unasked.\n")
     for i, r in enumerate(rows, 1):
         print(f"{i:>2}. \"{r['phrase']}\"  clips {r['clips']}, chatter {r['chatter']}, "
@@ -5190,6 +5287,11 @@ def cmd_wiki_recall(args, paths: Paths) -> None:
                          for name, (fo, ke) in ((n, scored[n][i]) for n, _ in variants))
         print(f"  {cols}   {c['name'][:70]}")
     print()
+    missed = sum(1 for fo, ke in scored["lens"] if fo and not ke)
+    if missed:
+        print(f"{missed} known post(s) a sweep term finds and the lens gate drops. A model "
+              "judge reads exactly those: price it with `wiki-judge --cases`, and ask the user "
+              "before `--go`.\n")
     for name, _ in variants:
         both = sum(1 for fo, ke in scored[name] if fo and ke)
         print(f"{name}: recall {both}/{len(cases)} "
@@ -5227,6 +5329,152 @@ def cmd_wiki_recall(args, paths: Paths) -> None:
         for r in sorted(newly, key=lambda r: -(r.get("points") or 0))[:args.show]:
             t = html.unescape(str(r.get("text") or ""))
             print(f"    [{r.get('channel')}, {r.get('points') or 0} pts] ({gate.search(t)}) {t[:90]}")
+
+
+# The chatter reasons that mean "a search term found it and the lens gate said no".
+# over-limit rows passed the gate and lost on room; link-seen rows are already in hand.
+JUDGE_REASONS = ("below-bar", "off-lens")
+JUDGE_PRICE = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0),
+               "claude-haiku-5-5": (0.10, 0.50)}  # $ per million tokens, in and out
+
+
+def _judge_system(f: Facts, lens: dict) -> str:
+    themes = [*(lens.get("themes") or []), *((lens.get("pinned") or {}).get("themes") or [])]
+    terms = [*(lens.get("terms") or [])[:30], *((lens.get("pinned") or {}).get("terms") or [])]
+    return (
+        f"You screen forum posts and press items for {f.company}'s market watch. "
+        "A phrase filter already turned every one of them away; your job is to catch the "
+        "ones it was wrong about, because they say the same thing in other words.\n\n"
+        "The watch covers these themes:\n" + "\n".join(f"- {t}" for t in themes) +
+        "\n\nThe filter's own phrases, for reference: " + "; ".join(terms) + ".\n\n"
+        "Keep a post only when it argues, reports evidence on, or asks about one of the "
+        "themes. A launch or tool that merely uses AI coding, a general AI story, and anything "
+        "about another field are not on-lens. When unsure, leave it out. Return the index of "
+        "each post you keep and, in under fifteen words, which theme it speaks to."
+    )
+
+
+def _judge_rows(d: dict[str, Path], cases: bool, files: int) -> list[dict]:
+    if cases:
+        return [{"channel": "recall-set", "url": c["url"], "points": 0, "case": c["name"],
+                 "text": re.sub(r"\s+", " ", c["text"])[:600]} for c in _recall_cases(d)]
+    rows: dict[str, dict] = {}
+    for cf in (sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else [])[-files:]:
+        for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            t = html.unescape(str(r.get("text") or ""))
+            if r.get("reason") in JUDGE_REASONS and r.get("url") and len(t) >= 40:
+                rows[r["url"]] = {**r, "text": t[:600]}
+    return sorted(rows.values(), key=lambda r: -(r.get("points") or 0))
+
+
+def cmd_wiki_judge(args, paths: Paths) -> None:
+    """A model reads the posts a sweep term found and the lens gate turned away, and
+    keeps the ones that make the lens's argument in other words. The gate matches
+    phrases, so a post saying "AI-written code you don't understand" passes nothing
+    the lens wrote. Without --go this prices the run and spends nothing: the session
+    puts that price to the user and runs it only on a yes. --cases runs the same
+    judge on the recall set first, which is how to tell whether it is worth paying for.
+    Proposes only: kept posts reach the vault through `wiki-inbox --urls`."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    d = wiki_dirs(paths)
+    if not d["root"].is_dir():
+        die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+    lens: dict = {}
+    if (d["work"] / "lens.json").exists():
+        lens = json.loads((d["work"] / "lens.json").read_text())
+    if not lens.get("themes"):
+        die("lens.json has no themes for the judge to read: regenerate the lens with /wiki first")
+    rows = _judge_rows(d, args.cases, args.chatter_files)
+    if args.min_points:
+        rows = [r for r in rows if (r.get("points") or 0) >= args.min_points]
+    rows = rows[: args.limit]
+    if not rows:
+        die("nothing to judge: run wiki-sweep first" if not args.cases else
+            "no recall cases: clip on-lens posts into raw/ by hand, or wiki-recall --add <url>")
+
+    model = args.model or os.environ.get("WIKI_JUDGE_MODEL") or "claude-opus-5-5"
+    system = _judge_system(f, lens)
+    batches = [rows[i:i + args.batch] for i in range(0, len(rows), args.batch)]
+    est_in = len(system) // 3 * len(batches) + sum(len(r["text"]) // 3 + 8 for r in rows)
+    est_out = 40 * len(rows) // 4 + 300 * len(batches)  # a quarter kept, plus thinking slack
+    pin, pout = JUDGE_PRICE.get(model, (4.0, 20.0))
+    cost = (est_in * pin + est_out * pout) / 1e6
+    what = "recall-set case(s)" if args.cases else "post(s) the lens turned away"
+    print(f"# Wiki judge — {f.company} — {date.today().isoformat()}\n")
+    print(f"{len(rows)} {what}, {len(batches)} request(s) to {model}: "
+          f"about {est_in:,} tokens in, {est_out:,} out, roughly ${cost:.2f}.")
+    if not args.go:
+        print("\nNothing spent. Ask the user, then rerun with --go.")
+        return
+
+    import anthropic
+    client = anthropic.Anthropic()
+    schema = {"type": "object", "additionalProperties": False, "required": ["keep"],
+              "properties": {"keep": {"type": "array", "items": {
+                  "type": "object", "additionalProperties": False, "required": ["i", "why"],
+                  "properties": {"i": {"type": "integer"}, "why": {"type": "string"}}}}}}
+
+    def judge(batch: list[dict]) -> tuple[list[tuple[dict, str]], int, int]:
+        posts = "\n\n".join(f"[{i}] ({r.get('channel')}) {r['text']}" for i, r in enumerate(batch))
+        try:
+            resp = client.beta.messages.create(
+                model=model, max_tokens=4000,
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content": posts}],
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            )
+        except anthropic.RateLimitError:
+            eprint("  judge: rate-limited; that batch is skipped")
+            return [], 0, 0
+        except anthropic.APIStatusError as e:
+            eprint(f"  judge: HTTP {e.status_code}; that batch is skipped")
+            return [], 0, 0
+        except anthropic.APIConnectionError:
+            eprint("  judge: connection failed; that batch is skipped")
+            return [], 0, 0
+        if resp.stop_reason in ("refusal", "max_tokens"):
+            eprint(f"  judge: batch stopped ({resp.stop_reason}); skipped")
+            return [], resp.usage.input_tokens, resp.usage.output_tokens
+        text = next((b.text for b in resp.content if b.type == "text"), "{}")
+        kept = [(batch[k["i"]], k["why"]) for k in json.loads(text).get("keep", [])
+                if 0 <= k["i"] < len(batch)]
+        u = resp.usage
+        used_in = u.input_tokens + (u.cache_read_input_tokens or 0) + (u.cache_creation_input_tokens or 0)
+        return kept, used_in, u.output_tokens
+
+    kept: list[tuple[dict, str]] = []
+    tin = tout = 0
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
+        for k, i_, o_ in ex.map(judge, batches):
+            kept.extend(k)
+            tin, tout = tin + i_, tout + o_
+    print(f"Spent {tin:,} tokens in, {tout:,} out, about ${(tin * pin + tout * pout) / 1e6:.2f}.\n")
+
+    if args.cases:
+        print(f"Judge kept {len(kept)}/{len(rows)} known on-lens post(s):")
+        got = {r["url"] for r, _ in kept}
+        for r in rows:
+            why = next((w for x, w in kept if x["url"] == r["url"]), "")
+            print(f"  {'kept' if r['url'] in got else '----'}  {r['case'][:70]}"
+                  + (f"  ({why})" if why else ""))
+        return
+    out = d["work"] / f"judged-{date.today().isoformat()}.json"
+    out.write_text(json.dumps({"generated": now_iso(), "model": model, "judged": len(rows),
+                               "kept": [{**r, "why": w} for r, w in kept]},
+                              indent=2, ensure_ascii=False))
+    print(f"Kept {len(kept)} of {len(rows)}, highest engagement first. Each is a post the lens "
+          "missed or a judge mistake; the user decides. Take one in with "
+          "`gtm.py wiki-inbox --urls <url>`.\n")
+    for n, (r, why) in enumerate(sorted(kept, key=lambda x: -(x[0].get("points") or 0)), 1):
+        print(f"{n}. [{r.get('channel')}, {r.get('date', '')}, {r.get('points') or 0} pts] "
+              f"{r['text'][:90]}\n   {r['url']}\n   {why}")
+    print(f"\nWritten to {out.relative_to(paths.root) if out.is_relative_to(paths.root) else out}.")
 
 
 def cmd_wiki_sweep(args, paths: Paths) -> None:
@@ -5710,6 +5958,13 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             + ", ".join(f"{k} {v}" for k, v in sorted(by_ch.items(), key=lambda kv: -kv[1])[:6])
             + ". Read them only through `gtm.py wiki-signals`, never file by file."
         )
+        turned = sum(1 for rec in chatter if rec["reason"] in JUDGE_REASONS)
+        if turned:
+            lines.append(
+                f"{turned} of them a search term found and the lens turned away. "
+                "`gtm.py wiki-judge` prices a model pass over them; it spends only on `--go`, "
+                "and only when the user says so."
+            )
         lines.append("")
     if not cands:
         lines.append(
@@ -12715,6 +12970,10 @@ def main() -> None:
     p = sub.add_parser("wiki-voice",
                        help="mine buyer-worded phrases from the clips for the lens's voice.terms")
     p.add_argument("--holdout", nargs="*", help="leave out clips whose file name or URL contains this")
+    p.add_argument("--threads", action="store_true",
+                   help="mine HN comment threads (the vault's, and its sources' discussions) instead of clips")
+    p.add_argument("--bg-threads", type=int, default=60,
+                   help="off-lens HN threads from chatter to compare against (default 60)")
     p.add_argument("--min-docs", type=int, default=3, help="clips a phrase must recur in (default 3)")
     p.add_argument("--min-lift", type=float, default=3.0,
                    help="how much likelier in the clips than in chatter (default 3)")
@@ -12731,6 +12990,19 @@ def main() -> None:
                    help="newest chatter files to price against (default 3)")
     p.add_argument("--show", type=int, default=10, help="newly passing chatter rows to print")
     p.set_defaults(fn=cmd_wiki_recall)
+
+    p = sub.add_parser("wiki-judge",
+                       help="a model reads the posts the lens turned away (prices only; --go spends)")
+    p.add_argument("--go", action="store_true", help="spend: call the model (ask the user first)")
+    p.add_argument("--cases", action="store_true",
+                   help="judge the recall set instead, to measure the judge before paying for it")
+    p.add_argument("--chatter-files", type=int, default=1,
+                   help="newest chatter files to judge (default 1, the last sweep)")
+    p.add_argument("--min-points", type=int, default=0, help="skip posts below this engagement")
+    p.add_argument("--limit", type=int, default=2000, help="most-engaged posts to judge")
+    p.add_argument("--batch", type=int, default=40, help="posts per request (default 40)")
+    p.add_argument("--model", help="default WIKI_JUDGE_MODEL, else claude-opus-5-5")
+    p.set_defaults(fn=cmd_wiki_judge)
 
     p = sub.add_parser("wiki-find", help="lens-ranked search across every wiki page")
     p.add_argument("query", nargs="+", help="search terms")

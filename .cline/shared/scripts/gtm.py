@@ -36,6 +36,8 @@ greps the cache when it genuinely needs a detail.
   wiki-signals assemble the last N days of chatter + vault activity into a signal bundle
   wiki-index   regenerate index.md deterministically from page frontmatter
   wiki-find    lens-ranked search across every wiki page
+  wiki-voice   mine buyer-worded phrases from the clips for the lens's voice.terms
+  wiki-recall  score the lens on known on-lens posts and price it on chatter (--try, --add)
   recall       lens-ranked search across every tracked artifact, grouped by precedence
   spec         print exact spec sections instead of the whole file
   ledger-add   append a Source or Assumption Ledger row, deduped by URL, and print its ID;
@@ -59,6 +61,7 @@ import functools
 import hashlib
 import html
 import json
+import math
 import os
 import random
 import re
@@ -4426,7 +4429,7 @@ def lens_status(d: dict[str, Path], spec_last_reviewed: str) -> dict:
         return out
     out["generated"] = str(lens.get("generated", "")).strip()
     out["spec_reviewed"] = str(lens.get("spec_reviewed", "")).strip()
-    out["terms"] = len(lens.get("terms") or [])
+    out["terms"] = len(lens_phrases(lens))
     pinned = lens.get("pinned") or {}
     out["pinned"] = len(pinned.get("terms") or []) + len(pinned.get("themes") or [])
     spec_d = parse_iso_date(spec_last_reviewed)
@@ -4530,6 +4533,16 @@ class LensGate:
 _GENERATION = re.compile(r"[2-6]g")
 
 
+def lens_phrases(lens: dict) -> list[str]:
+    """The lens's phrases: the spec-derived `terms` plus the buyer-worded
+    `voice.terms`. The spec names the market in our words and the voice block in
+    the words people post with; a sweep that knew only the first missed a 559-point
+    Ask HN thread that said "AI-written code you don't understand". Both search
+    and gate, so every reader of the lens's phrases goes through here."""
+    return dedupe([*(lens.get("terms") or []),
+                   *((lens.get("voice") or {}).get("terms") or [])])
+
+
 def lens_gate(lens: dict, category: str) -> LensGate:
     """Build the gate from the lens's curated terms plus the spec category.
 
@@ -4549,7 +4562,7 @@ def lens_gate(lens: dict, category: str) -> LensGate:
     """
     seen: set[tuple[str, ...]] = set()
     out: list[tuple[str, re.Pattern]] = []
-    for raw in [*(lens.get("terms") or []), category or ""]:
+    for raw in [*lens_phrases(lens), category or ""]:
         label = str(raw).strip()
         if not label:
             continue
@@ -4924,6 +4937,298 @@ def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
                 eprint(f"  reddit '{t}': {type(e).__name__}")
 
 
+def sweep_terms(f: Facts, lens: dict, extra: list[str] | None = None) -> list[str]:
+    """What wiki-sweep searches each channel for. `wiki-recall` asks the same
+    question of its test set, so both read it from here."""
+    terms = dedupe([f.company, *(f.competitors[:5]), *lens_phrases(lens), *(extra or [])])
+    if f.category:
+        terms.append(f.category.split("/")[0].strip())
+    return terms
+
+
+# Words that cannot start or end a buyer phrase, and words that mark page chrome
+# rather than anything a person wrote ("3 points by x 5 hours ago | hide | past").
+_VOICE_STOP = set("""
+a about above after again against all also am an and any are as at be because been before
+being below between both but by can could did do does doing down during each even every few
+for from further get got had has have having he her here hers him his how i if in into is it
+its itself just let like lot me more most much my no nor not now of off on once one only or
+other our ours out over own really same she should so some still such than that the their
+them then there these they this those through to too under until up us very was way we were
+what when where which while who whom why will with would yes yet you your yours
+""".split())
+_VOICE_CHROME = {"hn", "points", "ago", "hide", "past", "favorite", "reply", "comments",
+                 "http", "https", "www", "com", "html", "retrieved", "proposed", "url",
+                 "status", "pending", "approval", "clippings", "tags", "title", "author",
+                 "sweep", "excerpt"}
+
+
+def _voice_text(raw: str) -> str:
+    """A raw clip as prose: frontmatter, URLs and table pipes gone, entities unescaped."""
+    body = html.unescape(strip_frontmatter(raw)).lower().replace("\u2019", "'")
+    body = re.sub(r"https?://\S+|\[[^\]]*\]\([^)]*\)", " ", body)
+    body = re.sub(r"(?m)^.*\|\s*(?:hide|past|ask|show|jobs|submit|login)\s*\|.*$", " ", body)
+    return re.sub(r"[|>*#`_\\]", " ", body)
+
+
+def _voice_words(text: str) -> list[str]:
+    return [w for w in (w.strip("'-") for w in re.split(r"[^a-z0-9+'\-]+", text)) if w]
+
+
+def _voice_grams(text: str, lo: int = 2, hi: int = 3) -> list[str]:
+    words = _voice_words(text)
+    out: list[str] = []
+    for n in range(lo, hi + 1):
+        for i in range(len(words) - n + 1):
+            g = words[i:i + n]
+            if g[0] in _VOICE_STOP or g[-1] in _VOICE_STOP:
+                continue
+            if any(w in _VOICE_CHROME or w.isdigit() for w in g):
+                continue
+            out.append(" ".join(g))
+    return out
+
+
+def _raw_url(raw: str) -> str:
+    m = re.search(r"(?m)^(?:url|source):\s*\"?([^\s\"]+)", raw[:1500])
+    return m.group(1) if m else ""
+
+
+def _by_hand(raw: str) -> bool:
+    """A clip the user found, rather than one a sweep proposed and they accepted.
+    Sweep inbox files carry `proposed_by:`; the web clipper's never do."""
+    return not re.search(r"(?m)^proposed_by:", raw[:1500])
+
+
+def cmd_wiki_voice(args, paths: Paths) -> None:
+    """Mine buyer-worded phrases for the lens's `voice.terms`: phrases that recur
+    across the clips the user chose and are rare in the week's off-lens chatter.
+    The clips are the foreground because a person judged every one on-lens; the
+    chatter is the background because it is what the same channels say about
+    everything else. Proposes only. The session picks with the user and writes the
+    chosen phrases into work/lens.json; `wiki-recall --try` measures them first."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    d = wiki_dirs(paths)
+    if not d["raw"].is_dir():
+        die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+    lens: dict = {}
+    if (d["work"] / "lens.json").exists():
+        lens = json.loads((d["work"] / "lens.json").read_text())
+    gate = lens_gate(lens, "")
+    hold = [h.lower() for h in (args.holdout or [])]
+
+    # Rates are per word, not per document: a clip is a whole article and a chatter
+    # row is capped at 600 characters, so counting documents makes every common
+    # phrase ("come back") look rare in chatter and therefore on-lens.
+    fg: dict[str, set[str]] = {}
+    fg_n: dict[str, int] = {}
+    nfg = fg_words = 0
+    for p in sorted(d["raw"].glob("*.md")):
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        if hold and any(h in p.name.lower() or h in _raw_url(raw).lower() for h in hold):
+            continue
+        nfg += 1
+        text = _voice_text(raw)
+        fg_words += len(_voice_words(text))
+        for g in _voice_grams(text):
+            fg.setdefault(g, set()).add(p.name)
+            fg_n[g] = fg_n.get(g, 0) + 1
+    cands = {g: docs for g, docs in fg.items() if len(docs) >= args.min_docs}
+
+    bg: dict[str, int] = {g: 0 for g in cands}
+    nbg = bg_words = 0
+    for cf in sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else []:
+        for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            nbg += 1
+            text = _voice_text(str(row.get("text") or ""))
+            bg_words += len(_voice_words(text))
+            for g in _voice_grams(text):
+                if g in bg:
+                    bg[g] += 1
+    if not nbg:
+        eprint("  ! no chatter yet: run wiki-sweep once so phrases common everywhere can be told apart")
+
+    rows = []
+    for g, docs in cands.items():
+        if gate.search(g):
+            continue  # the lens already gates on it
+        if not lens_gate({"terms": [g]}, ""):
+            continue  # nothing distinctive left once generic words come off: it cannot gate
+        lift = (fg_n[g] / max(fg_words, 1)) / ((bg[g] + 1) / (bg_words + 1))
+        if lift < args.min_lift:
+            continue
+        rows.append({"phrase": g, "clips": len(docs), "chatter": bg[g],
+                     "lift": round(lift, 1), "example": sorted(docs)[0]})
+    # A longer phrase found in no more clips than a shorter one inside it says
+    # nothing the shorter does not, and the shorter one generalises.
+    kept = {r["phrase"]: r for r in rows}
+    for r in rows:
+        if any(o != r["phrase"] and f" {o} " in f" {r['phrase']} " and kept[o]["clips"] >= r["clips"]
+               for o in kept):
+            kept.pop(r["phrase"], None)
+    rows = sorted(kept.values(), key=lambda r: (-r["clips"] * math.log(r["lift"] + 1), r["phrase"]))
+    rows = rows[: args.limit]
+    (d["work"] / "voice-candidates.json").write_text(json.dumps(
+        {"generated": date.today().isoformat(), "holdout": hold, "clips": nfg,
+         "chatter_rows": nbg, "candidates": rows}, indent=2, ensure_ascii=False))
+
+    print(f"# Voice candidates — {f.company} — {date.today().isoformat()}\n")
+    print(f"{nfg} clip(s) against {nbg} chatter row(s)"
+          + (f", holding out: {', '.join(hold)}" if hold else "") + ".")
+    print("Recur across the clips, rare in chatter, not yet gated by the lens. "
+          "Pick with the user; none enters lens.json unasked.\n")
+    for i, r in enumerate(rows, 1):
+        print(f"{i:>2}. \"{r['phrase']}\"  clips {r['clips']}, chatter {r['chatter']}, "
+              f"lift {r['lift']}  (e.g. {r['example'][:60]})")
+    if rows:
+        print(f"\nMeasure before adding: uv run $G wiki-recall --try "
+              + " ".join(f'"{r["phrase"]}"' for r in rows[:3]))
+
+
+def _recall_cases(d: dict[str, Path]) -> list[dict]:
+    """The recall test set: every clip the user found by hand, plus the held-out
+    cases in work/recall-set.json. A hand clip is by definition a post the sweep did
+    not bring, which is what makes it a fair test of the sweep."""
+    cases = []
+    for p in sorted(d["raw"].glob("*.md")) if d["raw"].is_dir() else []:
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        if not _by_hand(raw) or not _raw_url(raw).startswith("http"):
+            continue  # a sweep can only find what is on the web
+        fm = re.search(r"(?m)^title:\s*\"?(.*?)\"?\s*$", raw[:1500])
+        body = strip_frontmatter(raw).split("\n## Comments")[0]
+        cases.append({"name": p.name, "url": _raw_url(raw),
+                      "text": html.unescape(f"{fm.group(1) if fm else ''} {body}")[:3000]})
+    rs = d["work"] / "recall-set.json"
+    if rs.exists():
+        for c in json.loads(rs.read_text()).get("cases", []):
+            if any(c.get("url") and c["url"] == x["url"] for x in cases):
+                continue
+            cases.append({"name": c.get("title") or c.get("url"), "url": c.get("url", ""),
+                          "text": f"{c.get('title', '')} {c.get('text', '')}"[:3000],
+                          "note": c.get("note", "")})
+    return cases
+
+
+def _found_by(terms: list[str], text: str) -> str | None:
+    """The first search term whose every word the text carries. HN search matches
+    that way (all words, any order), so this is the question "would a sweep term
+    have returned it at all". It does not model how many results a sweep reads."""
+    have = set(re.findall(r"[a-z0-9+]+", text.lower().replace("'", "")))
+    for t in terms:
+        words = re.findall(r"[a-z0-9+]+", t.lower().replace("'", ""))
+        if words and all(w in have for w in words):
+            return t
+    return None
+
+
+def cmd_wiki_recall(args, paths: Paths) -> None:
+    """Measure the lens before changing it: of the posts we know are on-lens, how many
+    would a sweep find (a search term returns it) and keep (the gate passes it)? And
+    the price: how many off-lens chatter rows the same gate would now let through.
+    `--try` scores phrases as if they were in `voice.terms`, beside the current lens,
+    so a lens change is argued from both numbers rather than from the one post that
+    prompted it. Deterministic and offline except `--add`."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    d = wiki_dirs(paths)
+    if not d["root"].is_dir():
+        die(f"no vault at {d['root']} — bootstrap it first with the /wiki skill (Phase 0)")
+    rs = d["work"] / "recall-set.json"
+
+    if args.add:
+        data = json.loads(rs.read_text()) if rs.exists() else {"cases": []}
+        with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT, follow_redirects=True) as c:
+            for url in args.add:
+                if any(x.get("url") == url for x in data["cases"]):
+                    print(f"already in the set: {url}")
+                    continue
+                m = re.search(r"news\.ycombinator\.com/item\?id=(\d+)", url)
+                if m:
+                    it = c.get(f"https://hn.algolia.com/api/v1/items/{m.group(1)}").json()
+                    title = it.get("title") or ""
+                    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(it.get("text") or "")))
+                else:
+                    pg = fetch_one(c, url, paths, False)
+                    if not pg.ok:
+                        eprint(f"  could not fetch {url}: {pg.error or pg.status}")
+                        continue
+                    title, text = pg.title, pg.text
+                data["cases"].append({"url": url, "title": title.strip(), "text": text.strip()[:3000],
+                                      "note": args.note or "", "added": date.today().isoformat()})
+                print(f"added: {title.strip()[:80] or url}")
+        rs.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+
+    lens: dict = {}
+    lp = Path(args.lens) if args.lens else d["work"] / "lens.json"
+    if lp.exists():
+        lens = json.loads(lp.read_text())
+    variants = [("lens", lens)]
+    if args.try_terms:
+        tried = json.loads(json.dumps(lens))
+        tried.setdefault("voice", {})["terms"] = dedupe(
+            [*((tried.get("voice") or {}).get("terms") or []), *args.try_terms])
+        variants.append(("+try", tried))
+
+    cases = _recall_cases(d)
+    if not cases:
+        die("no test cases: clip on-lens posts into raw/ by hand, or add one with --add <url>")
+    print(f"# Lens recall — {f.company} — {date.today().isoformat()}\n")
+    print(f"{len(cases)} known on-lens post(s): hand clips in raw/ plus work/recall-set.json. "
+          "found = a sweep term carries every word; kept = the lens gate passes it.\n")
+    scored = {}
+    for name, lv in variants:
+        terms, gate = sweep_terms(f, lv), lens_gate(lv, f.category)
+        scored[name] = [(_found_by(terms, c["text"]), gate.search(c["text"])) for c in cases]
+    for i, c in enumerate(cases):
+        cols = "   ".join(f"{name}: {'found' if fo else '-----'} {'kept' if ke else '----'}"
+                         for name, (fo, ke) in ((n, scored[n][i]) for n, _ in variants))
+        print(f"  {cols}   {c['name'][:70]}")
+    print()
+    for name, _ in variants:
+        both = sum(1 for fo, ke in scored[name] if fo and ke)
+        print(f"{name}: recall {both}/{len(cases)} "
+              f"(found {sum(1 for fo, _ in scored[name] if fo)}, "
+              f"kept {sum(1 for _, ke in scored[name] if ke)})")
+
+    # The price side: of the chatter the current lens turns away, every row a variant
+    # passes is either signal the lens missed or noise the variant lets in. Chatter
+    # also holds rows the gate passed and the run had no room for, so the current
+    # lens is re-applied rather than trusting each row's recorded reason.
+    files = sorted(d["chatter"].glob("*.jsonl")) if d["chatter"].is_dir() else []
+    files = files[-args.chatter_files:]
+    rows = []
+    for cf in files:
+        for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    rows = list({str(r.get("url") or id(r)): r for r in rows}.values())  # one post, many terms
+    base = lens_gate(lens, f.category)
+    away = [r for r in rows if not base.search(html.unescape(str(r.get("text") or "")))]
+    if not away:
+        print("\nno chatter to price against: run wiki-sweep first")
+        return
+    print(f"\nPrice: {len(away)} chatter row(s) the lens turns away "
+          f"({', '.join(p.stem for p in files)}).")
+    if len(variants) == 1:
+        print("Score candidate phrases against it with --try.")
+    for name, lv in variants[1:]:
+        gate = lens_gate(lv, f.category)
+        newly = [r for r in away if gate.search(html.unescape(str(r.get("text") or "")))]
+        print(f"{name} lets {len(newly)} of them through, highest engagement first. "
+              "Each is signal the lens missed or noise it would add:")
+        for r in sorted(newly, key=lambda r: -(r.get("points") or 0))[:args.show]:
+            t = html.unescape(str(r.get("text") or ""))
+            print(f"    [{r.get('channel')}, {r.get('points') or 0} pts] ({gate.search(t)}) {t[:90]}")
+
+
 def cmd_wiki_sweep(args, paths: Paths) -> None:
     """Propose candidate sources for the wiki inbox. Writes ONLY the candidates
     file; nothing enters the vault until the user approves (wiki-inbox, then the
@@ -4944,9 +5249,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # this run is about to rank are ranked against a superseded read of the category.
     for ln in lens_notice(lens_status(d, f.last_reviewed)):
         print(f"  ! {ln}", file=sys.stderr)
-    terms = dedupe([f.company, *(f.competitors[:5]), *(lens.get("terms") or []), *(args.terms or [])])
-    if f.category:
-        terms.append(f.category.split("/")[0].strip())
+    terms = sweep_terms(f, lens, args.terms)
     # The gate is the lens's curated phrases, not the category's loose tokens: see
     # LensGate. An empty gate means nothing distinctive survived, which is a lens
     # problem, and it is said out loud rather than letting every post through silently.
@@ -6344,7 +6647,7 @@ def cmd_wiki_find(args, paths: Paths) -> None:
     if lens_path.exists():
         try:
             lens = json.loads(lens_path.read_text(encoding="utf-8"))
-            lens_terms = {str(t).lower() for t in lens.get("terms", [])}
+            lens_terms = {str(t).lower() for t in lens_phrases(lens)}
             lens_terms |= {str(t).lower() for t in lens.get("themes", [])}
         except (json.JSONDecodeError, OSError):
             pass
@@ -6525,7 +6828,7 @@ def cmd_recall(args, paths: Paths) -> None:
     if lens_path.exists():
         try:
             lens = json.loads(lens_path.read_text(encoding="utf-8"))
-            lens_terms = {str(t).lower() for t in lens.get("terms", [])}
+            lens_terms = {str(t).lower() for t in lens_phrases(lens)}
             lens_terms |= {str(t).lower() for t in lens.get("themes", [])}
         except (json.JSONDecodeError, OSError):
             pass
@@ -12408,6 +12711,26 @@ def main() -> None:
     p.add_argument("--check", action="store_true",
                    help="exit 1 if index.md is stale instead of rewriting it")
     p.set_defaults(fn=cmd_wiki_index)
+
+    p = sub.add_parser("wiki-voice",
+                       help="mine buyer-worded phrases from the clips for the lens's voice.terms")
+    p.add_argument("--holdout", nargs="*", help="leave out clips whose file name or URL contains this")
+    p.add_argument("--min-docs", type=int, default=3, help="clips a phrase must recur in (default 3)")
+    p.add_argument("--min-lift", type=float, default=3.0,
+                   help="how much likelier in the clips than in chatter (default 3)")
+    p.add_argument("--limit", type=int, default=25)
+    p.set_defaults(fn=cmd_wiki_voice)
+
+    p = sub.add_parser("wiki-recall",
+                       help="score the lens on known on-lens posts and price it on chatter")
+    p.add_argument("--try", dest="try_terms", nargs="*", help="phrases scored as if in voice.terms")
+    p.add_argument("--lens", help="score this lens file instead of work/lens.json")
+    p.add_argument("--add", nargs="*", help="add held-out on-lens URLs to work/recall-set.json")
+    p.add_argument("--note", help="why the --add cases belong in the set")
+    p.add_argument("--chatter-files", type=int, default=3,
+                   help="newest chatter files to price against (default 3)")
+    p.add_argument("--show", type=int, default=10, help="newly passing chatter rows to print")
+    p.set_defaults(fn=cmd_wiki_recall)
 
     p = sub.add_parser("wiki-find", help="lens-ranked search across every wiki page")
     p.add_argument("query", nargs="+", help="search terms")

@@ -109,6 +109,13 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
   (terms and themes added, dropped, kept) and never drop anything under `pinned`. Then
   set `generated` to today and `spec_reviewed` to the spec's `last_reviewed`, and update
   `overview.md`'s Interest lens section to match.
+- **The market's words.** A refresh re-derives `terms` from the spec, which names the
+  market our way. Once a month, or when the user brings a post the sweep should have
+  found, run `uv run $G wiki-voice` and show the phrases it mines from the clips. The user
+  picks; measure the picks with `uv run $G wiki-recall --try "<phrase>" ...` and write the
+  ones that raise recall at an acceptable price into `voice.terms`. A missed post goes into
+  the test set with `wiki-recall --add <url>`, never into the lens as its own wording:
+  `wiki-schema.md`, "`voice.terms`", has the reasoning.
 - **Unfinished business.** If `work/pending.json` shows an unprocessed queue, that is the
   session's first job unless the user says otherwise. If `raw/inbox/` is non-empty, run
   Phase 1 before Phase 2.

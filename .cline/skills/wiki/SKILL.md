@@ -115,7 +115,17 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
   picks; measure the picks with `uv run $G wiki-recall --try "<phrase>" ...` and write the
   ones that raise recall at an acceptable price into `voice.terms`. A missed post goes into
   the test set with `wiki-recall --add <url>`, never into the lens as its own wording:
-  `wiki-schema.md`, "`voice.terms`", has the reasoning.
+  `wiki-schema.md`, "`voice.terms`", has the reasoning. Clips are mostly vendors and
+  analysts writing; `wiki-voice --threads` mines the HN comment threads under the vault's
+  posts instead, where the buyers write, against the comments under off-lens threads.
+- **The judge, offered when it pays.** A phrase gate cannot see a post that argues the lens
+  in other words. `uv run $G wiki-judge` prices a model pass over the posts a sweep term
+  found and the gate turned away, and spends nothing. Offer it to the user, with its price,
+  when `wiki-recall` reports known posts that a term finds and the gate drops, or when the
+  sweep's digest shows a large turned-away count after a quiet inbox. Run `--cases --go`
+  first if the judge has not been measured on the recall set this month. Only on the
+  user's yes run `wiki-judge --go`; its kept list is a proposal, taken in with
+  `wiki-inbox --urls`. Never run it unasked, and never on a schedule.
 - **Unfinished business.** If `work/pending.json` shows an unprocessed queue, that is the
   session's first job unless the user says otherwise. If `raw/inbox/` is non-empty, run
   Phase 1 before Phase 2.

@@ -35,6 +35,22 @@ Example, invented and neutral. Weak: "Would you say that rising cloud bills are 
 idle capacity that nobody turns off?" Strong: "Who notices a cloud bill rising first, and what do
 they blame?"
 
+### Asking for the author's stance
+
+The cheapest person-and-tense fix is the one never needed, so the questions draw answers in the
+author's `stance` (profile; `writing-style.md` rule 12):
+
+- **`analyst` (the default):** ask for the claim as a statement ("Say it as a rule: what is
+  true?") and for its provenance ("Who have you heard this from? What have you read that makes you
+  say that?"). "Something only the author has" means a conversation, a customer, a number or a
+  meeting the author witnessed, not hands-on work they did not do.
+- **`practitioner`:** ask what they did and what happened ("When you last hit this, what did you
+  do?").
+- **`company`:** ask what the company does and has seen.
+
+The session's own questions use "we" only in the sense the profile's `we_means` gives it, and never
+for the company when `we_means` is `industry`: name it instead.
+
 ## Briefed questions
 
 Instance knowledge makes the strongest questions (`SKILL.md`, Phase 2). A briefed question puts
@@ -89,6 +105,10 @@ often itself model-written, and reading it out carries its wording into the piec
 After the last main question, compare the answers with the argument map and the tier's checklist,
 and ask **at most three** coverage questions about points the reader needs and the author has not
 addressed. A point the author chooses to leave out stays out.
+
+One of the three may re-ask an answer whose person drifted from the stance in a way a pronoun swap
+cannot fix: a view given as "we" that only makes sense as the author's own, or a claim of hands-on
+work under `analyst`. Ask for it again ("Say that as your own view") rather than rewriting it.
 
 ## The briefed gap round (after a draft exists)
 

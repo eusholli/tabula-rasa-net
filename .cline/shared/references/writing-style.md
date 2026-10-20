@@ -271,6 +271,64 @@ the rest of the page, without needing to name the destination page as its own su
 Applies to every `cta` block body and any inline link teaser in `website/` content, and to
 content-writer drafts that end on a link to related material.
 
+## Rule 12 — person and tense
+
+A pronoun claims something. "I" claims a person stands behind the sentence, "we" claims a group,
+and a bare statement claims a fact. A piece that drifts between them leaves the reader unsure who
+is speaking and what is being asserted. The failure in practice is "we" carrying three referents in
+one piece: the author ("we do not believe"), the industry ("the tooling we still use") and the
+company ("join us").
+
+**Person, by piece type.** A bylined piece takes its author's stance from their profile
+(`research/<slug>/authors/<author>/profile.md`, keys `stance` and `we_means`) and copies both into
+its frontmatter. The house default is `analyst` with `we_means: industry`.
+
+| Piece | I | we | you | The company |
+| --- | --- | --- | --- | --- |
+| Bylined, `stance: analyst` | provenance and marked judgment only | `we_means`, one referent per piece | the reader | named, third person |
+| Bylined, `stance: practitioner` | also for what the author did | `we_means` | the reader | as `we_means` says |
+| Bylined, `stance: company` | rare, for an anecdote | the company | the reader | "we" |
+| Unsigned article or blog post | never | the company | the reader | "we", and named in a definitional sentence |
+| Website page copy (a blog post keeps its source piece's row) | never | the company | the visitor | "we"; About boilerplate and press page in third person |
+| Press release (`format: press-release`) | only inside a quote | only inside a quote | never | third person throughout |
+
+An `analyst` writes as someone who studied the subject and talked to the people in it, not as
+someone who built it. Three uses of "I" do different jobs, and the analyst keeps two:
+
+- **Provenance I** says where the analysis comes from: "I have been speaking with platform teams
+  in banking and telecom." Kept.
+- **Judgment I** marks a view as a view: "I do not believe model capability alone closes the gap."
+  Kept.
+- **Experiential I** claims hands-on work: "When I rewrote the scheduler…". Only for what the
+  author lived, which is why it belongs to `practitioner`. A model never adds one.
+
+Facts and mechanisms stay declarative and third person: "X is Y", with the actor named (rule 10).
+
+- Bad: "We do not believe that can ever be true." Good: "I do not believe that can ever be true."
+- Bad: "What we are seeing is that outcomes are not changing." Good: "Outcomes are not
+  changing." Or, where the observation is the author's own: "In every conversation I have had this
+  year, outcomes are not changing."
+- Bad, in an unsigned piece: "I think the gap is understanding." Good: "The gap is
+  understanding."
+
+Across every type, an opinion is never dressed as a universal fact. It is either backed (declarative
+and cited) or marked as someone's view. The unsigned piece marks it as the company's ("we think"),
+the bylined piece as the author's ("I think").
+
+**Tense, every type.**
+
+- Present for claims, mechanisms and how things work. A claim in the present is also the sentence
+  an answer engine lifts whole.
+- Present perfect for a change up to now: "AI has changed how software is built."
+- Simple past for a dated event or an anecdote, and one tense from the start of an anecdote to its
+  end.
+- Future only for a dated commitment, or a prediction marked as a judgment: "I expect…".
+- A press release puts its dateline verb in the past ("announced today") and the rest in the
+  present.
+
+A piece built from its author's spoken answers (`voice: author`) applies this rule as a measured
+edit, never a rewrite: `content-interviewer/references/assemble-edit.md`, "Person and tense".
+
 ## The company voice layer
 
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company
@@ -306,8 +364,11 @@ rule 9: "it's worth noting", "at the end of the day",
 agree", "studies show", "widely regarded as", "marks a pivotal moment", "plays a
 vital role", "stands as a testament", meticulous(ly), intricate, paramount,
 multifaceted, embark. Everything else in rules 8, 9, 10 and 11 stays prompt-level on
-purpose: a gate that cries wolf gets ignored. Review every prose output against all
-eleven rules before delivering.
+purpose: a gate that cries wolf gets ignored. Rule 12 is half-gated: `verify` warns on the
+person slips it can see (a bylined piece with no `stance`, a judgment in "we" under
+`analyst`, "I" in an unsigned piece, "we" outside a quote in a press release), never on tense,
+and never fails (`verify-rules.md`, "Person and stance"). Review every prose output against all
+twelve rules before delivering.
 
 The voice layer's third item is gated too, and it is the one place where a vocabulary
 list earns a hard failure rather than a prompt. The lists above are universal and

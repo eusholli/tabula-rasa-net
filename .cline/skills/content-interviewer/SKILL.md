@@ -4,7 +4,7 @@ description: "EXPERIMENTAL. Build a piece published under a person's name from t
 compatibility: "Requires uv (Python 3.11+). interview.py is deterministic and needs no key; PANGRAM_API_KEY is optional (without it the author scores the finished piece in the Pangram web UI). Voice answers need a client with dictation, such as /voice in Claude Code; typed answers work."
 metadata:
   author: eusholli
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Content interviewer
@@ -30,7 +30,9 @@ sentence the model writes is measured, marked `[AI]` for the author, and must tr
 author said. Where a house rule would change the author's wording (a refused lexicon term, the
 numbered-section shape, the two-pass edit audit, bolded labels), it becomes a flag the author
 resolves: say it again in their own words, keep it as a logged exception, or cut it.
-`.cline/shared/references/external-piece.md` has the table.
+`.cline/shared/references/external-piece.md` has the table. Person and tense is the one rule made
+as an edit, because a pronoun swap moves few words, and it reverts to a flag when `mark` shows it
+cost the sentence (`references/assemble-edit.md`, "Person and tense").
 
 The user decides throughout. A request is the approval; a concern is raised in one line and the
 work carries on.
@@ -53,7 +55,11 @@ The answer bank is every `answers.jsonl` under one author's directory. Two autho
    `research/<slug>/authors/<author>/profile.md` with them in five minutes (spelling, which should
    match what their dictation transcribes, banned words,
    formats, two or three pieces of theirs they think are their best). Their own published writing
-   is the best exemplar; a model's summary of their style is not.
+   is the best exemplar; a model's summary of their style is not. The profile's frontmatter records
+   `stance` (`analyst`, `practitioner` or `company`) and `we_means` (`industry`, `company` or
+   `none`), which decide who "I" and "we" are in their pieces (`writing-style.md` rule 12). If either
+   is missing, ask the author once, offering `analyst` and `industry` as the default, and write the
+   answer into the profile.
 3. **What is the starting point?**
    - **A source paper or document:** it is the briefing source. Its prose is never the piece's.
    - **A topic only:** research mode. Phase 2 builds the briefing from the instance's knowledge,
@@ -164,7 +170,7 @@ author's words, measure, and re-read until a reading finds nothing worth its cos
 Resolve `[CITE: …]` placeholders and figures sparingly, from the ledger first
 (`external-piece.md`, "Citing sparingly in a bylined piece"). Write the piece to
 `research/content/<date>/<slug>.md` from the template in `external-piece.md`, with `voice: author`,
-`author: <id>` and `venue:`. Appendix A carries the gates record, the dropped points, the flags the
+`author: <id>`, `venue:`, and `stance:` and `we_means:` copied from the profile. Appendix A carries the gates record, the dropped points, the flags the
 author resolved, any `author_exceptions` log, and the evidence available but not cited. Put the
 gates numbers in a table: `verify` reads a figure on a prose line as an untagged statistic. Then:
 
@@ -191,7 +197,8 @@ Phase 5, not a reason to edit toward the detector.
 
 Hand over the piece, its promotion posts and the publication order from `distribution.md`: which
 venue carries the canonical copy, which republish and when. Each promotion post is the piece's
-highest own-words passage plus one question, run through `gates` like any piece. State that Appendix
+highest own-words passage plus one question, held to the same stance and run through `gates` like
+any piece. State that Appendix
 A is cut at publication. `content-review` commits.
 
 **Publish to the blog.** When the canonical copy goes on the company blog, or a piece that went

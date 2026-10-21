@@ -21,6 +21,7 @@ week, which is rarely a founder-led company's situation.
 |---|---|
 | One post | `website/content/blog/<slug>.md`. The file name is the URL: `/blog/<slug>` |
 | Its cover | `website/public/blog/<slug>/cover.<ext>`, 1200x630 or wider at that ratio |
+| Its other media | `website/public/blog/<slug>/`, beside the cover, referenced from the body as `/blog/<slug>/<file>` (see "Media") |
 | Its gated source | the piece under `research/content/<date>/`, which keeps its frontmatter and Appendix A |
 | The authors | `website/src/lib/authors.ts`, one record per person who writes, each with an anchor on the About page |
 
@@ -63,12 +64,13 @@ training data.
 | `src/app/blog/page.tsx` | the index. One `/blog` entry in `lib/routes.ts`; posts never go in the manifest |
 | `src/app/blog/[slug]/page.tsx` | `generateStaticParams` over `allPosts()`, `dynamicParams = false` so an unknown slug is a 404, `generateMetadata` from the post, the `BlogPosting` JSON-LD script. Composes sections; no markup of its own (`page-raw-markup`) |
 | `src/components/sections/blog/*.tsx` | the post list, the post header (title, subtitle, byline, date, "First published on <venue>" line), the body, the ask |
+| `src/components/site/post-media.tsx` | the body's media: one renderer for every `![alt](src "caption")`, and the rehype step that lifts a media-only paragraph out of its `<p>` (see "Media") |
 | `src/app/blog/rss.xml/route.ts` | RSS 2.0 from `allPosts()`, `export const dynamic = "force-static"` |
 | `src/lib/metadata.ts` | an article helper beside the page one: canonical, `og:type` article, the cover as share image, published and modified times |
 
 The body renders through `react-markdown` with `remark-gfm`, inside the `Prose` primitive, which
-styles headings, lists, links, bold as a highlight band and a blockquote as the pull quote. It does
-not style tables yet. No MDX: a post is prose, and plain
+styles headings, lists, links, bold as a highlight band, a blockquote as the pull quote, and media
+at the column's width. It does not style tables yet. No MDX: a post is prose, and plain
 Markdown stays portable to LinkedIn and X.
 
 A minimal loader, which is all most sites need:
@@ -89,6 +91,45 @@ export function allPosts(): Post[] {
 
 Synchronous reads keep every post prerendered. gray-matter hands a YAML date back as a `Date`, so
 `toPost` normalises `published` and `updated` to `YYYY-MM-DD` strings.
+
+## Media
+
+A post carries images, video and embedded players in one Markdown form, on a line of its own:
+
+```markdown
+![What the chart shows, for a reader who cannot see it](/blog/<slug>/chart.png "Optional caption")
+```
+
+The source decides what renders, and every kind sits in a `Figure` with the title as its caption:
+
+| Source | Renders as | Why |
+|---|---|---|
+| `/blog/<slug>/<file>` image | `next/image`, `sizes` set to the reading column | Next.js serves each reader a resized WebP from its own optimiser, holds the image's space so nothing below it jumps, and loads it lazily. Width and height are read from the file at build time (`image-size`), so the author writes neither |
+| `/blog/<slug>/<file>.mp4` or `.webm` | `<video controls preload="metadata" playsInline>` | Next.js does no video processing. Only the first frame loads until the reader presses play. Keep self-hosted clips short: a large file served from the site is the expensive path on Vercel |
+| A YouTube or Vimeo link | the platform's player in a lazy `<iframe>`, `youtube-nocookie.com` or Vimeo's `dnt=1` | anything longer than a clip goes to a host built for video, and neither player sets tracking cookies |
+| Any other remote URL | a link to it | hotlinking skips the optimiser and depends on someone else's server; LinkedIn's image URLs, for one, expire within weeks |
+
+An image inside a sentence also renders as a link: Markdown puts it in a `<p>`, and a figure in a
+paragraph is invalid HTML. A missing local file fails the build, because shipping a hole is worse
+than not shipping. The cover goes through the same `dimensions()` read, so it is not held to one
+aspect ratio.
+
+`next.config.ts` carries `images: { qualities: [75] }`. Next.js 16 requires the allowlist, and one
+value keeps each image to one set of resized variants, which is what the Vercel plan counts.
+
+A minimal renderer, the part every site needs:
+
+```tsx
+<ReactMarkdown
+  remarkPlugins={[remarkGfm]}
+  rehypePlugins={[rehypeBlockMedia]}  // lifts a media-only <p>, marks its images dataBlock
+  components={{
+    img: ({ node, src, alt, title }) => (
+      <PostMedia src={src} alt={alt} title={title} block={Boolean(node?.properties.dataBlock)} />
+    ),
+  }}
+>
+```
 
 ## Emphasis: what a skimmer reads
 
@@ -142,6 +183,9 @@ carries `/blog`:
   and OpenGraph checks and, out of stealth, must be in the served sitemap.
 - `seo-check` also warns (`post-emphasis`) when a post's bold and pull quote leave the budget in
   "Emphasis" above. A warning only: the author decides what to stress.
+- `seo-check` fails (`post-media-missing`) on a local media path with no file in `public/`, and
+  warns (`post-media`) on media outside the post's own folder, a remote image, an image inside a
+  sentence and an image with no alt text, per "Media" above.
 - `design-check` ignores the dynamic segment's URL (`_sc_app_route` drops it) and holds
   `[slug]/page.tsx` to the same composition rules as every page.
 

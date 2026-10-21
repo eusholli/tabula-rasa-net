@@ -442,6 +442,10 @@ once where headings, paragraphs and lists each had their own padding rule and th
 not, so every list on the site sat flush against the paragraph above it, and nobody saw it for a
 month because each individual rule was correct.
 
+Media fills the column and no wider. An image, a video or an embedded player sits in a `Figure`, a
+player holds a 16:9 frame before it paints, and so a post never scrolls sideways on a phone. What
+renders for each kind of source is `website-builder/references/blog.md`, "Media".
+
 ### `SectionIntro`
 
 The eyebrow, heading and lede that open a section, with any further text at the measure.

@@ -8472,7 +8472,7 @@ def _sc_post_emphasis(text: str, rel: str, out: list[SCFinding]) -> None:
     """
     _, body, _ = parse_frontmatter(text)
     body = re.split(r"(?m)^##\s+References\s*$", body)[0]
-    prose = [ln for ln in body.splitlines() if not ln.lstrip().startswith("#")]
+    prose = [ln for ln in body.splitlines() if not ln.lstrip().startswith(("#", "!["))]
     words = len(" ".join(prose).replace("**", "").split())
     spans = re.findall(r"\*\*(.+?)\*\*", body, re.S)
     bold = sum(len(s.split()) for s in spans)
@@ -8491,6 +8491,44 @@ def _sc_post_emphasis(text: str, rel: str, out: list[SCFinding]) -> None:
             warn(f'"**{span}**" bolds one word. A span is a whole clause or sentence')
     if quotes > 1:
         warn(f"{quotes} blockquotes. A post carries one pull quote at most")
+
+
+SC_POST_MEDIA_RE = re.compile(r'!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)')
+SC_POST_EMBED_RE = re.compile(r"(youtube\.com/watch\?v=|youtu\.be/|vimeo\.com/)")
+
+
+def _sc_post_media(text: str, rel: str, site: Path, slug: str, out: list[SCFinding]) -> None:
+    """Hold a post's media to "Media" in website-builder/references/blog.md.
+
+    A local file that does not exist fails, because the page would ship a hole where the image
+    was; the renderer fails the build on it too, and this says which file. The rest warn: media
+    outside the post's own folder, a remote image (the renderer turns it into a link rather than
+    hotlink an unoptimised file), an image inside a sentence (also rendered as a link), and an
+    image with no alt text.
+    """
+    _, body, _ = parse_frontmatter(text)
+    for line in body.splitlines():
+        for m in SC_POST_MEDIA_RE.finditer(line):
+            alt, src = m.group(1).strip(), m.group(2)
+            def warn(msg: str) -> None:
+                out.append(SCFinding("WARN", "post-media", rel, 0, f"{src}: {msg}"))
+            if SC_POST_EMBED_RE.search(src):
+                kind = "player"
+            elif src.startswith("/"):
+                kind = "file"
+                if not (site / "public" / src.lstrip("/")).is_file():
+                    out.append(SCFinding("FAIL", "post-media-missing", rel, 0,
+                                         f"{src} is not in public/, so the post would ship without it"))
+                elif not src.startswith(f"/blog/{slug}/"):
+                    warn(f"lives outside /blog/{slug}/, the post's own media folder")
+            else:
+                kind = "remote"
+                warn("a remote image renders as a link. Save it under "
+                     f"public/blog/{slug}/ so the optimiser can serve it")
+            if line.strip() != m.group(0) and kind != "remote":
+                warn("sits inside a sentence and renders as a link. Give it a line of its own")
+            if not alt and kind != "player":
+                warn("has no alt text. Say what it shows for a reader who cannot see it")
 
 
 def _sc_scan_phrases(text: str, rel: str, out: list[SCFinding]) -> None:
@@ -8674,6 +8712,8 @@ def _sc_scan_pages(site: Path, routes: list[dict], out: list[SCFinding]) -> None
     for post in _blog_posts(site):
         _sc_scan_phrases(_sa_read(post["file"]), _sa_rel(site, post["file"]), out)
         _sc_post_emphasis(_sa_read(post["file"]), _sa_rel(site, post["file"]), out)
+        _sc_post_media(_sa_read(post["file"]), _sa_rel(site, post["file"]), site,
+                       Path(post["file"]).stem, out)
 
 
 

@@ -19,6 +19,11 @@ export interface ProseProps {
  * "Emphasis"), so it is a highlight band rather than weight alone, and
  * box-decoration-clone keeps the band on every line a phrase wraps across. A
  * blockquote is the post's one pull quote: the band would compete with it there.
+ *
+ * Media fills the column and no wider: an image, a video or an embedded player
+ * is a Figure child, and a player holds a 16:9 frame before it paints, so a
+ * post never scrolls sideways on a phone (website-builder/references/blog.md,
+ * "Media").
  */
 export function Prose({ className, children }: ProseProps) {
   return (
@@ -35,6 +40,7 @@ export function Prose({ className, children }: ProseProps) {
         '[&>blockquote]:text-lede [&>blockquote]:text-ink-primary [&>blockquote]:py-within',
         '[&>blockquote]:border-action-primary [&>blockquote]:border-l-2 [&>blockquote]:pl-between',
         '[&_blockquote_strong]:bg-transparent [&_blockquote_strong]:mx-0 [&_blockquote_strong]:px-0',
+        '[&_img]:h-auto [&_img]:max-w-full [&_video]:w-full [&_iframe]:aspect-video [&_iframe]:w-full',
         className,
       )}
     >

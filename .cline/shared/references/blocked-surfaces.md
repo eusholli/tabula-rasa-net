@@ -9,7 +9,7 @@ cost real debugging time and are recorded so nobody pays for them twice.
 
 | Surface | What a plain fetch gets | Route we use |
 |---|---|---|
-| X / Twitter | 401 or an empty shell; the timeline is client-rendered behind auth | X Developer API v2, Basic tier. `X_API_BEARER_TOKEN` + `X_LIST_IDS` |
+| X / Twitter | 401 or an empty shell; the timeline is client-rendered behind auth | X Developer API v2, an app token from console.x.com. `X_API_BEARER_TOKEN` + `X_LIST_IDS` |
 | LinkedIn | HTTP 200 and about 351 characters of sign-in boilerplate. Not a 403, not a redirect | none. The URL lands in the blocked queue; a human clips it with the Obsidian Web Clipper |
 | Reddit JSON | 403 since 2026-08 on `www.reddit.com/search.json` for unauthenticated requests. The block targets the JSON content type, not the user agent or the IP: the same request against `old.reddit.com/search` returns 200 | OAuth API with free credentials, else the HTML page (`_reddit_html_channel` in `gtm.py`), which is brittle and will not last |
 | ChatGPT, Gemini, Perplexity, Copilot chat UIs | JS-rendered, session-gated, quota-nudged | provider APIs with web search enabled, which `geo-audit` uses. The chat UIs get a manual calibration sheet, not automation |

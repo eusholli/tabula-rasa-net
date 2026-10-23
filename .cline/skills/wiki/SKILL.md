@@ -216,7 +216,7 @@ uv run $G wiki-inbox --urls <url...>  # or explicit URLs the user pastes
 
 The sweep proposes; nothing enters the vault without Phase 1 approval. It uses the free
 APIs (HN needs no key; Reddit public JSON works, creds raise the limit), the user's
-curated **X Lists** (`GET /2/lists/:id/tweets`, Developer API v2), the trade press
+curated **X Lists** and one optional X recent search (Developer API v2), the trade press
 through Serper's news search (one credit per query), and reads the harvest diff state for changed competitor pages, but it IS external traffic, which is why
 it runs only when the user asks and never on the 0700 job. An empty sweep is a finding,
 not a failure (same doctrine as `voices`): report the quiet channels plainly.
@@ -228,15 +228,45 @@ one of them as an empty channel or fold it into a channel count. Switch a channe
 its results are noise rather than when they are thin: thin is the finding, noise is the
 reason the finding cannot be read.
 
-**The X channel.** Gated twice on `.env`: without `X_API_BEARER_TOKEN` or `X_LIST_IDS`
-it prints a one-line skip notice and the other channels run unchanged. It pulls only
-posts from the last 3 days (older is out of date), per list capped at ~300 posts per
-run. Posts carrying an external article link propose the *article* as the candidate
+**The X channel.** Gated on `X_API_BEARER_TOKEN`, then on `X_LIST_IDS` for the lists and
+`X_SEARCH=1` for broad search; a missing piece prints a one-line skip notice and the other
+channels run unchanged. X bills every post and user a read returns, so the channel reads
+only what it has not seen: list posts newer than the last sweep's newest (kept in
+`work/x-state.json`), never older than 3 days, no reposts, and authors named from a cached
+member map rather than fetched with every post. It reads lists through recent search's
+`list:` operator where the account allows it and falls back to the list timeline in small
+pages where it does not; the state file records which, and deleting it re-tests. A 402
+(no credit left), 401 or 429 stops the X channel for that run with one line saying so.
+Posts carrying an external article link propose the *article* as the candidate
 (the tweet is context; `wiki-inbox` fetches the article through the normal page cache);
 text-only posts must clear the same lens-term bar as HN/Reddit hits. Multiple list
 members linking the same article produce one candidate. Posts surface in the signal
 report and theme pages like any other source, which makes the weekly **agreement map**
 possible: where the voices on these lists converge, split, and why (Phase 6).
+
+**Growing the list.** The curated list stays the signal; broad search only finds people to
+propose for it. With `X_SEARCH=1` the sweep makes one recent search built from the lens
+(pinned phrases first, then other phrases, single words left out, cut to fit X's
+512-character query; `x.query` in `lens.json` overrides it). Every result already carries
+the phrase that found it, so a search post reaches the inbox only with a second, different
+lens phrase; with one it goes to chatter and its author into `work/x-authors.json`. One
+viral post is not expertise: an author with two on-lens posts, or one and an on-lens bio,
+gets one check of their last 10 posts, at most three authors a sweep, and is proposed only
+when three of those clear the lens and together cover at least two lens phrases. Breadth is
+the test that separates the field from a neighbouring trade that shares one of its phrases. The digest's "X list: proposed changes" section lists them, plus any `@handle` in
+the watchlist's "Where they talk" column that is not on the list (no API cost), plus
+members with no on-lens post in 90 days. **Nothing is written to X until the user picks.**
+On their yes:
+
+```bash
+uv run $G x-list --auth                 # once: browser consent, stores X_OAUTH_REFRESH_TOKEN
+uv run $G x-list --add @handle ...      # add approved people (first X_LIST_IDS list, or --list)
+uv run $G x-list --remove @handle       # drop a quiet member
+uv run $G x-list --reject @handle       # never propose them again (local only)
+uv run $G x-list --members              # refresh and print who is on the list
+```
+
+An added person also earns a `watchlist.md` row at the next ingest that cites them.
 
 **The press channel.** Gated on `SERPER_API_KEY`: without it the channel prints a skip
 notice. It runs each query through Serper's news endpoint (Google News) over the last week

@@ -4622,6 +4622,12 @@ class LensGate:
             return []
         return sorted(label for label, pat in self.phrases if pat.search(text))
 
+    def distinct(self, text: str) -> list[str]:
+        """`matched`, with a phrase dropped when a longer matched phrase holds it:
+        "brownfield" inside "brownfield codebase" is one match, not two."""
+        hit = self.matched(text)
+        return [h for h in hit if not any(h != o and h.lower() in o.lower() for o in hit)]
+
     def search(self, text: str):
         """The first phrase found, or None. Named for the regex it replaced, so
         every `dpat and not dpat.search(txt)` call site reads the same as before."""
@@ -5579,6 +5585,321 @@ def cmd_wiki_judge(args, paths: Paths) -> None:
     print(f"\nWritten to {out.relative_to(paths.root) if out.is_relative_to(paths.root) else out}.")
 
 
+# ---------------------------------------------------------------- X (Developer API v2)
+# X bills a read per post or user it returns, so every call here asks for the least
+# that answers the question: list posts newer than the last run's newest, no author
+# expansion where the cached member map already names the author, and one broad
+# search per sweep. The curated lists are the signal; broad search only finds people
+# to propose for them, and nothing writes to X except `x-list` on the user's say-so.
+X_API = "https://api.x.com/2"
+X_POST_FIELDS = "created_at,author_id,text,entities,public_metrics,referenced_tweets"
+X_SEARCH_MAX_QUERY = 512    # recent-search query length on self-serve access
+X_SEARCH_MIN_LIKES = 5      # broad-search floor; dropped for good if X rejects min_likes:
+X_SEARCH_MIN_PHRASES = 2    # lens phrases a broad-search post needs to reach the inbox
+X_CONFIRM_MIN_PHRASES = 2   # distinct lens phrases an author's confirmed posts must cover
+X_CONFIRM_MAX = 3           # authors confirmed per sweep, one from: search of 10 posts each
+X_CONFIRM_MIN_ON_LENS = 3   # of those 10, how many must clear the lens to be proposed
+X_RECHECK_DAYS = 30         # an author already confirmed (or not) is left alone this long
+X_DRIFT_DAYS = 90           # a member with no on-lens post this long is proposed for removal
+X_MEMBERS_TTL_DAYS = 7      # how stale the cached list-member map may get
+X_OAUTH_SCOPES = "tweet.read users.read list.read list.write offline.access"
+X_OAUTH_REDIRECT = "http://127.0.0.1:8765/callback"
+
+
+class XStop(Exception):
+    """A refusal that ends the X channel for this run (no credit, bad token, rate
+    limit). Carrying on would only collect the same refusal once per list."""
+
+
+def x_check(r: httpx.Response) -> tuple[int, dict]:
+    try:
+        j = r.json()
+    except ValueError:
+        j = {}
+    if r.status_code == 402:
+        raise XStop("402, the X account has no API credit left (console.x.com)")
+    if r.status_code == 429:
+        raise XStop("429, rate-limited")
+    if r.status_code == 401:
+        raise XStop(f"401, {x_err(j) or 'the token was refused'}")
+    if r.status_code >= 500:
+        raise XStop(f"{r.status_code}, X server error")
+    return r.status_code, j
+
+
+def x_get(c: httpx.Client, path: str, params: dict | None = None) -> tuple[int, dict]:
+    return x_check(c.get(f"{X_API}{path}", params=params))
+
+
+def x_err(j: dict) -> str:
+    e = (j.get("errors") or [{}])[0]
+    return e.get("message") or e.get("detail") or j.get("detail") or j.get("title") or ""
+
+
+def x_time(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def x_load(p: Path, *keys: str) -> dict:
+    try:
+        s = json.loads(p.read_text())
+    except (OSError, json.JSONDecodeError):
+        s = {}
+    for k in keys:
+        s.setdefault(k, {})
+    return s
+
+
+def x_members(c: httpx.Client, lid: str) -> dict[str, dict]:
+    """A list's members as {user_id: {handle, name}}: the map that lets list reads
+    skip the per-post author expansion. Capped at 1,000 members."""
+    out: dict[str, dict] = {}
+    params: dict[str, Any] = {"max_results": 100}
+    for _ in range(10):
+        st, j = x_get(c, f"/lists/{lid}/members", params)
+        if st != 200:
+            eprint(f"  x list {lid} members: {st} {x_err(j)}")
+            break
+        for u in j.get("data") or []:
+            out[u["id"]] = {"handle": u.get("username") or "", "name": u.get("name") or ""}
+        nt = (j.get("meta") or {}).get("next_token")
+        if not nt:
+            break
+        params["pagination_token"] = nt
+    return out
+
+
+def x_search_query(terms: list[str], suffix: str) -> str:
+    """OR the terms into one recent-search query under X's length cap, in the order
+    given (the caller puts pinned terms first). A term that would overflow is skipped
+    so a shorter one after it can still fit. Single words are left out: measured on
+    the first live sweep, one-word lens terms ("onboarding") filled every result with
+    posts from other trades, while quoted phrases stayed on the field."""
+    picked: list[str] = []
+    for t in terms:
+        t = re.sub(r"\s*\([^)]*\)", "", t).replace('"', "").strip()
+        if not t or re.fullmatch(r"\w+", t):
+            continue
+        tok = f'"{t}"'
+        if tok in picked:
+            continue
+        if len("(" + " OR ".join([*picked, tok]) + ")" + suffix) <= X_SEARCH_MAX_QUERY:
+            picked.append(tok)
+    return f"({' OR '.join(picked)}){suffix}" if picked else ""
+
+
+def watchlist_x_handles(path: Path) -> dict[str, str]:
+    """@handles in the "Where they talk" column of watchlist.md's People table, as
+    {handle_lower: person}. Every instance's watchlist follows wiki-schema.md's table,
+    so this reads that one column and nothing else."""
+    if not path.exists():
+        return {}
+    out: dict[str, str] = {}
+    people, col = False, None
+    for ln in path.read_text(errors="replace").splitlines():
+        if ln.startswith("## "):
+            people, col = ln.strip().lower() == "## people", None
+            continue
+        if not people or not ln.startswith("|"):
+            continue
+        cells = [x.strip() for x in ln.strip().strip("|").split("|")]
+        if col is None:
+            low = [x.lower() for x in cells]
+            col = low.index("where they talk") if "where they talk" in low else -1
+            continue
+        if col < 0 or col >= len(cells) or not cells[0].strip("-: "):
+            continue
+        person = re.sub(r"[\[\]]", "", cells[0])
+        for h in re.findall(r"(?<![\w.])@([A-Za-z0-9_]{1,15})\b", cells[col]):
+            out.setdefault(h.lower(), person)
+    return out
+
+
+def env_set(path: Path, key: str, value: str) -> None:
+    """Set one KEY=value line in .env in place, leaving every other line as it was."""
+    lines = path.read_text().splitlines() if path.exists() else []
+    pat = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    for i, ln in enumerate(lines):
+        if pat.match(ln):
+            lines[i] = f"{key}={value}"
+            break
+    else:
+        lines.append(f"{key}={value}")
+    path.write_text("\n".join(lines) + "\n")
+    os.environ[key] = value
+
+
+def x_oauth_token(data: dict) -> dict:
+    cid = os.environ.get("X_CLIENT_ID") or ""
+    sec = os.environ.get("X_CLIENT_SECRET") or ""
+    r = httpx.post(f"{X_API}/oauth2/token", data={**data, "client_id": cid},
+                   auth=(cid, sec) if sec else None, timeout=TIMEOUT)
+    if r.status_code != 200:
+        hint = ("\n  the app is a confidential client (Web App): set X_CLIENT_SECRET, or switch "
+                "it to Native App in console.x.com"
+                if r.status_code == 401 and not sec else "")
+        die(f"X token exchange failed: {r.status_code} {r.text[:300]}{hint}")
+    return r.json()
+
+
+def x_oauth_authorize(env_path: Path) -> None:
+    """One-time OAuth 2.0 PKCE consent in the browser. Stores the refresh token, which
+    is all `x-list` needs afterwards; the bearer token cannot write to a list."""
+    import base64
+    import secrets
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from urllib.parse import parse_qs, urlencode
+
+    cid = os.environ.get("X_CLIENT_ID")
+    if not cid:
+        die("X_CLIENT_ID is not set: create an OAuth 2.0 client in console.x.com "
+            "(see .env.example)")
+    redirect = os.environ.get("X_OAUTH_REDIRECT") or X_OAUTH_REDIRECT
+    ru = urlparse(redirect)
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    url = "https://x.com/i/oauth2/authorize?" + urlencode({
+        "response_type": "code", "client_id": cid, "redirect_uri": redirect,
+        "scope": X_OAUTH_SCOPES, "state": state,
+        "code_challenge": challenge, "code_challenge_method": "S256"})
+    got: dict[str, str] = {}
+
+    class Callback(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            u = urlparse(self.path)
+            if u.path != ru.path:
+                self.send_response(404)
+                self.end_headers()
+                return
+            got.update({k: v[0] for k, v in parse_qs(u.query).items()})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"X authorization received. You can close this tab.")
+
+        def log_message(self, *a: Any) -> None:
+            pass
+
+    srv = HTTPServer((ru.hostname or "127.0.0.1", ru.port or 80), Callback)
+    srv.timeout = 10
+    print(f"Approve list access in the browser (opening it now):\n{url}\n")
+    webbrowser.open(url)
+    deadline = time.time() + 300
+    while not got and time.time() < deadline:
+        srv.handle_request()
+    srv.server_close()
+    if got.get("state") != state or not got.get("code"):
+        die(f"X authorization failed: {got.get('error') or 'no code came back within 5 minutes'}")
+    tok = x_oauth_token({"grant_type": "authorization_code", "code": got["code"],
+                         "redirect_uri": redirect, "code_verifier": verifier})
+    if not tok.get("refresh_token"):
+        die("X returned no refresh token; the offline.access scope was not granted")
+    env_set(env_path, "X_OAUTH_REFRESH_TOKEN", tok["refresh_token"])
+
+
+def x_user_client(env_path: Path) -> httpx.Client:
+    """A client acting as the list owner. X rotates the refresh token on every use,
+    so the new one goes straight back into .env."""
+    rt = os.environ.get("X_OAUTH_REFRESH_TOKEN")
+    if not os.environ.get("X_CLIENT_ID") or not rt:
+        die("x-list needs X_CLIENT_ID and X_OAUTH_REFRESH_TOKEN: run `gtm.py x-list --auth` "
+            "once (see .env.example)")
+    tok = x_oauth_token({"grant_type": "refresh_token", "refresh_token": rt})
+    if tok.get("refresh_token"):
+        env_set(env_path, "X_OAUTH_REFRESH_TOKEN", tok["refresh_token"])
+    return httpx.Client(headers={"Authorization": f"Bearer {tok['access_token']}",
+                                 "User-Agent": UA}, timeout=TIMEOUT)
+
+
+def cmd_x_list(args, paths: Paths) -> None:
+    """The one command that writes to X: add or remove the curated-list members the
+    user approved from a wiki-sweep proposal. `--reject` and `--members` change
+    nothing on X."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    paths.ensure()
+    d = wiki_dirs(paths)
+    env_path = paths.root / ".env"
+    if args.auth:
+        x_oauth_authorize(env_path)
+        print("X authorization saved: X_OAUTH_REFRESH_TOKEN is in .env. "
+              "`gtm.py x-list --add @handle` now works.")
+        return
+    xs_path, led_path = d["work"] / "x-state.json", d["work"] / "x-authors.json"
+    xs = x_load(xs_path, "lists", "search")
+    led = x_load(led_path, "authors")
+    d["work"].mkdir(parents=True, exist_ok=True)
+    handles = [h.lstrip("@") for h in (args.add or args.remove or args.reject or [])]
+    if args.reject:
+        for h in handles:
+            hit = [a for a in led["authors"].values() if (a.get("handle") or "").lower() == h.lower()]
+            for a in hit or [led["authors"].setdefault(f"@{h.lower()}", {"handle": h, "posts": []})]:
+                a["status"] = "rejected"
+        led_path.write_text(json.dumps(led, indent=2, ensure_ascii=False))
+        print(f"Rejected {', '.join('@' + h for h in handles)}: no sweep proposes them again.")
+        return
+    lid = args.list or next((s.strip() for s in (os.environ.get("X_LIST_IDS") or "").split(",")
+                             if s.strip()), "")
+    if not lid:
+        die("no list: pass --list <id> or set X_LIST_IDS")
+    ls = xs["lists"].setdefault(lid, {})
+    members: dict = ls.setdefault("members", {})
+    try:
+        if args.members or not handles:
+            tok = os.environ.get("X_API_BEARER_TOKEN")
+            if not tok:
+                die("X_API_BEARER_TOKEN not set (see .env.example)")
+            with httpx.Client(headers={"Authorization": f"Bearer {tok}", "User-Agent": UA},
+                              timeout=TIMEOUT) as c:
+                fresh_map = x_members(c, lid)
+            for uid, u in fresh_map.items():
+                u["since"] = (members.get(uid) or {}).get("since") or today()
+            members.clear()
+            members.update(fresh_map)
+            ls["members_at"] = now_iso()
+            print(f"List {lid}: {len(members)} member(s)")
+            for u in sorted(members.values(), key=lambda u: u["handle"].lower()):
+                print(f"  @{u['handle']}  {u['name']}")
+            return
+        with x_user_client(env_path) as c:
+            st, j = x_get(c, "/users/by", {"usernames": ",".join(handles)})
+            if st != 200:
+                die(f"X user lookup failed: {st} {x_err(j)}")
+            found = {u["username"].lower(): u for u in j.get("data") or []}
+            for h in handles:
+                u = found.get(h.lower())
+                if not u:
+                    print(f"  @{h}: no such X account")
+                    continue
+                if args.add:
+                    st, j = x_check(c.post(f"{X_API}/lists/{lid}/members", json={"user_id": u["id"]}))
+                    ok = (j.get("data") or {}).get("is_member") is True
+                else:
+                    st, j = x_check(c.delete(f"{X_API}/lists/{lid}/members/{u['id']}"))
+                    ok = (j.get("data") or {}).get("is_member") is False
+                if not ok:
+                    print(f"  @{h}: {st} {x_err(j) or 'X did not confirm the change'}")
+                    continue
+                if args.add:
+                    members[u["id"]] = {"handle": u["username"], "name": u.get("name") or "",
+                                        "since": today()}
+                else:
+                    members.pop(u["id"], None)
+                a = led["authors"].get(u["id"])
+                if a:
+                    a["status"] = "added" if args.add else "removed"
+                print(f"  @{u['username']}: {'added to' if args.add else 'removed from'} list {lid}")
+    except XStop as e:
+        die(f"X refused: {e}")
+    finally:
+        xs_path.write_text(json.dumps(xs, indent=2, ensure_ascii=False))
+        if led["authors"]:
+            led_path.write_text(json.dumps(led, indent=2, ensure_ascii=False))
+
+
 def cmd_wiki_sweep(args, paths: Paths) -> None:
     """Propose candidate sources for the wiki inbox. Writes ONLY the candidates
     file; nothing enters the vault until the user approves (wiki-inbox, then the
@@ -5791,142 +6112,316 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                                  seen=seen, proposed=proposed)
             reddit_fallback = "html"
 
-    # --- X lists (Developer API v2), newest first: member posts plus the
-    # external articles they link. Gated twice: either env var missing skips the
-    # channel with a one-line notice and every other channel runs unchanged.
+    # --- X (Developer API v2), newest first: list members' posts plus the external
+    # articles they link, then with X_SEARCH one broad search whose authors become
+    # list proposals. Each read is billed, so see the X constants for what is asked.
+    # The token gates everything; a missing piece skips with a one-line notice and
+    # every other channel runs unchanged.
     tok = os.environ.get("X_API_BEARER_TOKEN")
     list_ids = [s.strip() for s in (os.environ.get("X_LIST_IDS") or "").split(",") if s.strip()]
+    x_search_on = (os.environ.get("X_SEARCH") or "").strip().lower() in {"1", "true", "yes", "on"}
+    x_props: dict[str, list] = {"add": [], "watch": [], "drop": []}
     if "x" in skip:
-        eprint("  x lists: skipped (SKIP_CHANNELS); this is a switched-off channel, "
+        eprint("  x: skipped (SKIP_CHANNELS); this is a switched-off channel, "
                "not a quiet one")
-    elif not tok or not list_ids:
-        miss = ", ".join(n for n, v in (("X_API_BEARER_TOKEN", tok), ("X_LIST_IDS", list_ids)) if not v)
-        eprint(f"  x lists skipped: {miss} not set (see .env.example)")
+    elif not tok:
+        eprint("  x skipped: X_API_BEARER_TOKEN not set (see .env.example)")
+    elif not list_ids and not x_search_on:
+        eprint("  x skipped: neither X_LIST_IDS nor X_SEARCH is set (see .env.example)")
     else:
-        since = datetime.now(timezone.utc) - timedelta(days=X_WINDOW_DAYS)
-        with httpx.Client(headers={"Authorization": f"Bearer {tok}", "User-Agent": UA},
-                          timeout=TIMEOUT) as c:
-            x_posts = x_arts = x_below = 0
-            for lid in list_ids:
-                lname = ""
-                try:  # label only; the timeline call reports its own failures
-                    lr = c.get(f"https://api.x.com/2/lists/{lid}",
-                               params={"list.fields": "name"})
-                    lr.raise_for_status()
-                    lj = lr.json()
-                    lerr = (lj.get("errors") or [{}])[0]
-                    if not lj.get("data") and lerr.get("detail"):
-                        eprint(f"  x list {lid}: {lerr['detail']}")
+        now = datetime.now(timezone.utc)
+        since = now - timedelta(days=X_WINDOW_DAYS)
+        xs_path, led_path = d["work"] / "x-state.json", d["work"] / "x-authors.json"
+        xs = x_load(xs_path, "lists", "search")
+        led = x_load(led_path, "authors")
+        x_posts = x_arts = x_below = 0
+
+        def take_x_post(src: str, tw: dict, handle: str, name: str,
+                        need: int = 1) -> list[str]:
+            """One post through the lens and into candidates or chatter. Returns the
+            distinct lens phrases it carries when on-lens, else [].
+
+            `need` is how many phrases it takes to become an inbox candidate. A
+            broad-search post carried one to be returned at all, so for those the gate
+            only adds a second: on the first live sweep one phrase passed posts on grid
+            blackouts, school lighting and SCADA forensics. One phrase still counts
+            toward the author ledger, where breadth is tested later."""
+            nonlocal x_posts, x_arts, x_below
+            x_posts += 1
+            tid = tw.get("id")
+            turl = f"https://x.com/{handle}/status/{tid}" if handle else f"https://x.com/i/status/{tid}"
+            txt = re.sub(r"\s+", " ", tw.get("text") or "").strip()
+            dt = (tw.get("created_at") or "")[:10]
+            m = tw.get("public_metrics") or {}
+            pts = int(m.get("like_count") or 0) + int(m.get("retweet_count") or 0)
+            arts = [ue.get("expanded_url") for ue in
+                    ((tw.get("entities") or {}).get("urls") or [])
+                    if domain_of(ue.get("expanded_url") or "")
+                    not in {"t.co", "twitter.com", "x.com"}
+                    and "/status/" not in (ue.get("expanded_url") or "")]
+            who = f"{name} (@{handle})".strip("( )") if handle else (name or "@?")
+            # The lens test applies to linked and text-only posts alike.
+            # It used to gate only the text-only branch, so any post
+            # carrying a link got proposed whatever it said, and the vault
+            # drifted toward what the list links rather than what it argues.
+            hit = dpat.distinct(txt) if dpat else ["(no lens)"]
+            on_lens = bool(hit)
+            strong = len(hit) >= need
+            if arts:
+                art = next((u for u in arts if u not in seen and u not in proposed), None)
+                if art is None or not strong:
+                    # Every link already taken, or off-lens: still evidence
+                    # of what the list is passing around this week.
+                    x_below += 1
+                    keep_chatter(src, txt, turl, dt, pts, author=who, handle=handle,
+                                 links=arts, reason="link-seen" if strong else "below-bar" if on_lens else "off-lens")
+                    return hit
+                x_arts += 1
+                proposed.add(art)
+                cands.append({
+                    "source": src, "term": "", "title": txt[:80],
+                    "url": art, "date": dt, "points": pts,
+                    "thread": turl, "excerpt": f"@{handle}: {txt[:300]}",
+                })
+                return hit
+            if len(txt) < 40 or not strong:
+                x_below += 1
+                keep_chatter(src, txt, turl, dt, pts, author=who, handle=handle)
+                return hit if len(txt) >= 40 else []
+            if turl not in seen and turl not in proposed:
+                proposed.add(turl)
+                cands.append({
+                    "source": src, "term": "", "title": txt[:80],
+                    "url": turl, "date": dt, "points": pts,
+                    "excerpt": f"{who}: {txt[:400]}",
+                })
+            return hit
+
+        def in_window(tw: dict) -> bool:
+            return (tw.get("created_at") or "") >= x_time(since)
+
+        def is_repost(tw: dict) -> bool:
+            return any(r.get("type") == "retweeted" for r in tw.get("referenced_tweets") or [])
+
+        refreshed: set[str] = set()  # one member refresh per list per run, success or not
+        try:
+            with httpx.Client(headers={"Authorization": f"Bearer {tok}", "User-Agent": UA},
+                              timeout=TIMEOUT) as c:
+                for lid in list_ids:
+                    ls = xs["lists"].setdefault(lid, {})
+                    if not ls.get("name"):  # label only, fetched once
+                        st, lj = x_get(c, f"/lists/{lid}", {"list.fields": "name"})
+                        if st == 200:
+                            ls["name"] = (lj.get("data") or {}).get("name") or ""
+                        elif x_err(lj):
+                            eprint(f"  x list {lid}: {x_err(lj)}")
+                    src = f"x:{slugify(ls['name'])[:30]}" if ls.get("name") else f"x:list-{lid}"
+                    members: dict = ls.setdefault("members", {})
+
+                    def refresh_members() -> None:
+                        refreshed.add(lid)
+                        fresh_map = x_members(c, lid)
+                        if fresh_map:
+                            for uid, u in fresh_map.items():
+                                u["since"] = (members.get(uid) or {}).get("since") or today()
+                            members.clear()
+                            members.update(fresh_map)
+                            ls["members_at"] = now_iso()
+
+                    if (ls.get("members_at") or "") < (now - timedelta(days=X_MEMBERS_TTL_DAYS)).isoformat():
+                        refresh_members()
+                    # since_id is only trusted while the post it names is inside the
+                    # window; past that, a first-run window read is the same cost.
+                    resume = ls.get("newest_id") if (ls.get("newest_at") or "") >= since.isoformat() else None
+                    tweets: list[dict] = []
+                    newest: str | None = None
+                    if xs.get("list_operator") is not False:
+                        # Search with list: filters on X's side and takes since_id, so a
+                        # run pays only for posts it has not seen. The timeline endpoint
+                        # takes neither and bills the whole page.
+                        params: dict[str, Any] = {
+                            "query": f"list:{lid} -is:retweet",
+                            "max_results": max(10, min(100, args.x_max)),
+                            "post.fields": X_POST_FIELDS,
+                        }
+                        params["since_id" if resume else "start_time"] = resume or x_time(since)
+                        st, j = x_get(c, "/tweets/search/recent", params)
+                        if st == 400 and re.search(r"\blist\b|operator", x_err(j), re.I):
+                            xs["list_operator"] = False
+                            eprint("  x: recent search refused the list: operator for this "
+                                   "account; reading list timelines instead")
+                        elif st != 200:
+                            eprint(f"  x list {lid}: {st} {x_err(j)}")
+                            continue
+                        else:
+                            xs["list_operator"] = True
+                            newest = (j.get("meta") or {}).get("newest_id")
+                            while True:
+                                tweets += j.get("data") or []
+                                nt = (j.get("meta") or {}).get("next_token")
+                                if not nt or len(tweets) >= args.x_max:
+                                    break
+                                st, j = x_get(c, "/tweets/search/recent", {**params, "next_token": nt})
+                                if st != 200:
+                                    break
+                    if xs.get("list_operator") is False:
+                        # Timeline fallback: small pages once we know where we stopped,
+                        # so the overshoot past the last-seen post stays a few posts.
+                        page = 20 if resume else 100
+                        params = {"max_results": page, "post.fields": X_POST_FIELDS}
+                        got = 0
+                        while True:
+                            st, j = x_get(c, f"/lists/{lid}/tweets", params)
+                            if st != 200:
+                                eprint(f"  x list {lid}: {st} {x_err(j)}")
+                                break
+                            data = j.get("data") or []
+                            if newest is None and data:
+                                newest = data[0].get("id")
+                            got += len(data)
+                            fresh_posts = [tw for tw in data if in_window(tw) and
+                                           (not resume or int(tw.get("id") or 0) > int(resume))]
+                            tweets += [tw for tw in fresh_posts if not is_repost(tw)]
+                            nt = (j.get("meta") or {}).get("next_token")
+                            if len(fresh_posts) < len(data) or not nt or got >= args.x_max:
+                                break
+                            params["pagination_token"] = nt
+                    if newest and newest != ls.get("newest_id"):
+                        ls["newest_id"], ls["newest_at"] = newest, now_iso()
+                    if not tweets:
+                        eprint(f"  x list {lid}: no new posts since the last sweep")
+                    last_on = ls.setdefault("last_on_lens", {})
+                    for tw in tweets:
+                        uid = tw.get("author_id") or ""
+                        if uid and uid not in members and lid not in refreshed:
+                            refresh_members()  # a new member since the last refresh
+                        u = members.get(uid) or {}
+                        if take_x_post(src, tw, u.get("handle") or "", u.get("name") or ""):
+                            last_on[uid] = (tw.get("created_at") or today())[:10]
+
+                member_ids = {uid for ls in xs["lists"].values() for uid in ls.get("members") or {}}
+                if x_search_on:
+                    # One broad request per sweep: posts clear the same lens as the
+                    # lists, and their authors start a ledger the confirmation reads.
+                    xcfg = lens.get("x") or {}
+                    qterms = dedupe([*((lens.get("pinned") or {}).get("terms") or []),
+                                     *lens_phrases(lens)]) or terms
+                    sq = xs["search"]
+                    likes = f" min_likes:{X_SEARCH_MIN_LIKES}" if xs.get("min_likes_ok") is not False else ""
+                    base = " -is:retweet -is:reply lang:en"
+                    query = xcfg.get("query") or x_search_query(qterms, base + likes)
+                    resume = sq.get("newest_id") if (sq.get("newest_at") or "") >= since.isoformat() else None
+                    params = {"query": query, "max_results": 100, "post.fields": X_POST_FIELDS,
+                              "expansions": "author_id",
+                              "user.fields": "username,name,description,public_metrics"}
+                    params["since_id" if resume else "start_time"] = resume or x_time(since)
+                    st, j = (0, {}) if not query else x_get(c, "/tweets/search/recent", params)
+                    if st == 400 and likes and "min_likes" in query:
+                        params["query"] = query.replace(likes, "")
+                        st, j = x_get(c, "/tweets/search/recent", params)
+                        if st == 200:
+                            xs["min_likes_ok"] = False
+                            eprint("  x search: min_likes: refused for this account; "
+                                   "searching without the engagement floor")
+                    if not query:
+                        eprint("  x search skipped: the lens has no terms to search")
+                    elif st != 200:
+                        eprint(f"  x search: {st} {x_err(j)}")
                     else:
-                        lname = (lj.get("data") or {}).get("name") or ""
-                except Exception:
-                    pass
-                src = f"x:{slugify(lname)[:30]}" if lname else f"x:list-{lid}"
-                try:
-                    # NOTE: the current API takes post.fields (not tweet.fields),
-                    # pagination via pagination_token, and has NO start_time —
-                    # the 3-day window is filtered client-side off created_at.
-                    params: dict[str, Any] = {
-                        "max_results": 100,
-                        "post.fields": "created_at,author_id,text,entities,public_metrics",
-                        "expansions": "author_id", "user.fields": "username,name",
-                    }
-                    users: dict[str, dict] = {}
-                    got = 0
-                    for _page in range(3):  # caps quota burn at ~300 posts/list/run
-                        r = c.get(f"https://api.x.com/2/lists/{lid}/tweets", params=params)
-                        if r.status_code == 429:
-                            eprint("  x: rate-limited; stopping the X channel early")
-                            break
-                        if r.status_code in (401, 403):
-                            eprint(f"  x list {lid}: {r.status_code} — check "
-                                   "X_API_BEARER_TOKEN and that the app tier can read lists")
-                            break
-                        r.raise_for_status()
-                        j = r.json()
-                        jerr = (j.get("errors") or [{}])[0]  # X reports some errors
-                        if not j.get("data") and jerr.get("detail"):  # inside HTTP 200
-                            eprint(f"  x list {lid}: {jerr['detail']}")
-                            break
-                        users.update(
-                            {u["id"]: u for u in (j.get("includes") or {}).get("users", [])})
-                        tweets = j.get("data") or []
-                        got += len(tweets)
-                        older = 0  # newest first: a full page past the window ends it
-                        for tw in tweets:
-                            au = users.get(tw.get("author_id"), {})
-                            handle = au.get("username", "")
-                            turl = f"https://x.com/{handle}/status/{tw.get('id')}"
-                            txt = re.sub(r"\s+", " ", tw.get("text") or "").strip()
-                            try:
-                                cat = datetime.strptime(
-                                    (tw.get("created_at") or "")[:19],
-                                    "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-                            except ValueError:
+                        if (j.get("meta") or {}).get("newest_id"):
+                            sq["newest_id"], sq["newest_at"] = j["meta"]["newest_id"], now_iso()
+                        users = {u["id"]: u for u in (j.get("includes") or {}).get("users", [])}
+                        found = j.get("data") or []
+                        for tw in found:
+                            u = users.get(tw.get("author_id") or "") or {}
+                            on = take_x_post("x:search", tw, u.get("username") or "",
+                                             u.get("name") or "", need=X_SEARCH_MIN_PHRASES)
+                            uid = u.get("id")
+                            if not on or not uid or uid in member_ids:
                                 continue
-                            if cat < since:
-                                older += 1
+                            a = led["authors"].setdefault(uid, {"first_seen": today(), "posts": []})
+                            # `x-list --reject` on a handle no sweep had seen keys it by
+                            # @handle; fold that in so the rejection follows the ID.
+                            held = led["authors"].pop(f"@{(u.get('username') or '').lower()}", None)
+                            if held and held.get("status"):
+                                a["status"] = held["status"]
+                            bio = (u.get("description") or "").strip()
+                            a.update({"handle": u.get("username") or "", "name": u.get("name") or "",
+                                      "bio": bio, "bio_on_lens": bool(dpat and dpat.search(bio)),
+                                      "followers": int((u.get("public_metrics") or {})
+                                                       .get("followers_count") or 0)})
+                            purl = f"https://x.com/{a['handle']}/status/{tw.get('id')}"
+                            if purl not in {p["url"] for p in a["posts"]}:
+                                a["posts"].append({"url": purl, "date": (tw.get("created_at") or "")[:10],
+                                                   "hits": on})
+                        eprint(f"--- x search: {len(found)} post(s), "
+                               f"{len(led['authors'])} author(s) in the ledger")
+                    # Confirmation: one viral post is not expertise. An author with two
+                    # on-lens posts, or one plus an on-lens bio, gets one from: search of
+                    # their last 10 posts, and is proposed only if enough clear the lens
+                    # and together they cover more than one lens phrase. Breadth is what
+                    # tells the field from a neighbouring trade: a security account says
+                    # "incident response" every day and nothing else on the lens.
+                    if not dpat:
+                        eprint("  x search: no lens gate, so no author is confirmed or proposed")
+                    else:
+                        recheck = (now - timedelta(days=X_RECHECK_DAYS)).isoformat()
+                        pool = [a for uid, a in led["authors"].items()
+                                if uid not in member_ids and a.get("handle")
+                                and a.get("status") not in {"rejected", "added", "proposed"}
+                                and (a.get("checked_at") or "") < recheck
+                                and (len(a["posts"]) >= 2 or (a["posts"] and a.get("bio_on_lens")))]
+                        pool.sort(key=lambda a: (len({h for p in a["posts"] for h in p.get("hits") or []}),
+                                                 len(a["posts"]), a.get("followers", 0)), reverse=True)
+                        for a in pool[:X_CONFIRM_MAX]:
+                            st, j = x_get(c, "/tweets/search/recent", {
+                                "query": f"from:{a['handle']} -is:retweet", "max_results": 10,
+                                "start_time": x_time(now - timedelta(days=7) + timedelta(minutes=5)),
+                                "post.fields": "text"})
+                            if st != 200:
+                                eprint(f"  x confirm @{a['handle']}: {st} {x_err(j)}")
                                 continue
-                            x_posts += 1
-                            dt = (tw.get("created_at") or "")[:10]
-                            m = tw.get("public_metrics") or {}
-                            pts = int(m.get("like_count") or 0) + int(m.get("retweet_count") or 0)
-                            arts = [ue.get("expanded_url") for ue in
-                                    ((tw.get("entities") or {}).get("urls") or [])
-                                    if domain_of(ue.get("expanded_url") or "")
-                                    not in {"t.co", "twitter.com", "x.com"}
-                                    and "/status/" not in (ue.get("expanded_url") or "")]
-                            who = f"{au.get('name') or ''} (@{handle})".strip("( )") or "@?"
-                            # The lens test applies to linked and text-only posts alike.
-                            # It used to gate only the text-only branch, so any post
-                            # carrying a link got proposed whatever it said, and the vault
-                            # drifted toward what the list links rather than what it argues.
-                            on_lens = not dpat or dpat.search(txt)
-                            if arts:
-                                art = next((u for u in arts
-                                            if u not in seen and u not in proposed), None)
-                                if art is None or not on_lens:
-                                    # Every link already taken, or off-lens: still evidence
-                                    # of what the list is passing around this week.
-                                    x_below += 1
-                                    keep_chatter(src, txt, turl, dt, pts, author=who,
-                                                 handle=handle, links=arts,
-                                                 reason="link-seen" if on_lens else "off-lens")
-                                    continue
-                                x_arts += 1
-                                proposed.add(art)
-                                cands.append({
-                                    "source": src, "term": "", "title": txt[:80],
-                                    "url": art, "date": dt, "points": pts,
-                                    "thread": turl, "excerpt": f"@{handle}: {txt[:300]}",
-                                })
-                            else:
-                                if len(txt) < 40 or not on_lens:
-                                    x_below += 1
-                                    keep_chatter(src, txt, turl, dt, pts, author=who,
-                                                 handle=handle)
-                                    continue
-                                if turl in seen or turl in proposed:
-                                    continue
-                                proposed.add(turl)
-                                cands.append({
-                                    "source": src, "term": "", "title": txt[:80],
-                                    "url": turl, "date": dt, "points": pts,
-                                    "excerpt": f"{who}: {txt[:400]}",
-                                })
-                        if older == len(tweets) and tweets:
-                            done = True  # whole page outside the window
-                            break
-                        nt = (j.get("meta") or {}).get("next_token")
-                        if not nt or got >= args.x_max:
-                            break
-                        params["pagination_token"] = nt
-                    if got == 0:
-                        eprint(f"  x list {lid}: no posts in the last {X_WINDOW_DAYS} days")
-                except Exception as e:
-                    eprint(f"  x '{src}': {type(e).__name__}")
-            eprint(f"--- x channel: {len(list_ids)} list(s), {x_posts} posts fetched, "
-                   f"{x_arts} article-linked, {x_below} text-only below lens threshold")
+                            ps = j.get("data") or []
+                            hits = [dpat.distinct(p.get("text") or "") for p in ps]
+                            n_on = sum(1 for h in hits if h)
+                            covered = sorted({x for h in hits for x in h})
+                            a.update({"checked_at": now_iso(), "confirm": [n_on, len(ps)],
+                                      "phrases": covered,
+                                      "status": "proposed" if n_on >= X_CONFIRM_MIN_ON_LENS
+                                      and len(covered) >= X_CONFIRM_MIN_PHRASES
+                                      else "unconfirmed"})
+        except XStop as e:
+            eprint(f"  x: stopped, {e}")
+        except httpx.HTTPError as e:
+            eprint(f"  x: {type(e).__name__}")
+        finally:
+            d["work"].mkdir(parents=True, exist_ok=True)
+            xs_path.write_text(json.dumps(xs, indent=2, ensure_ascii=False))
+            if led["authors"]:
+                led_path.write_text(json.dumps(led, indent=2, ensure_ascii=False))
+        eprint(f"--- x channel: {len(list_ids)} list(s), {x_posts} posts read, "
+               f"{x_arts} article-linked, {x_below} below lens threshold")
+
+        # Proposals, all local reads. The user approves each with `x-list`.
+        member_ids = {uid for ls in xs["lists"].values() for uid in ls.get("members") or {}}
+        member_handles = {(u.get("handle") or "").lower()
+                          for ls in xs["lists"].values() for u in (ls.get("members") or {}).values()}
+        rejected = {(a.get("handle") or "").lower() for a in led["authors"].values()
+                    if a.get("status") == "rejected"}
+        x_props["add"] = [a for uid, a in led["authors"].items()
+                          if a.get("status") == "proposed" and uid not in member_ids]
+        if member_handles:
+            x_props["watch"] = [(h, who) for h, who in
+                                watchlist_x_handles(d["root"] / "watchlist.md").items()
+                                if h not in member_handles and h not in rejected]
+        drift = (now - timedelta(days=X_DRIFT_DAYS)).date().isoformat()
+        for lid, ls in xs["lists"].items():
+            if lid not in list_ids:
+                continue
+            for uid, u in (ls.get("members") or {}).items():
+                last = max((ls.get("last_on_lens") or {}).get(uid) or "", u.get("since") or "")
+                if last and last < drift:
+                    x_props["drop"].append((lid, u.get("handle") or uid, last))
 
     # --- Trade press (Serper /news, i.e. Google News). The forum channels cannot see a
     # market whose buyers do not post in public; operators and vendors announce through
@@ -6082,6 +6577,22 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             pts = f", {c['points']} pts" if c["points"] else ""
             lines.append(f"{i}. [{c['source']}, {c['date']}{pts}] {c['title'][:90]}")
             lines.append(f"   {c['url']}")
+    if any(x_props.values()):
+        lines += ["", "## X list: proposed changes", "",
+                  "Nothing is written to X until the user approves: `gtm.py x-list --add @handle` "
+                  "or `--remove @handle`, and `--reject @handle` to stop proposing someone.", ""]
+        for a in x_props["add"]:
+            n_on, n = (a.get("confirm") or [0, 0])[:2]
+            lines.append(f"- add @{a['handle']} ({a.get('name') or ''}, {a.get('followers', 0)} "
+                         f"followers): {n_on} of their last {n} posts on-lens, on "
+                         f"{', '.join(a.get('phrases') or [])}. {a.get('bio', '')[:120]}")
+            lines.append("  " + " ".join(p["url"] for p in a["posts"][-3:]))
+        if x_props["watch"]:
+            lines.append("- add, named on the watchlist but not on the list: "
+                         + ", ".join(f"@{h} ({who})" for h, who in x_props["watch"]))
+        for lid, h, last in x_props["drop"]:
+            on = f" --list {lid}" if len(list_ids) > 1 else ""
+            lines.append(f"- remove @{h}{on}: no on-lens post since {last}")
     print("\n".join(lines))
 
 
@@ -13083,13 +13594,26 @@ def main() -> None:
     p.add_argument("--terms", nargs="*", help="extra search terms beyond spec + lens")
     p.add_argument("--limit", type=int, default=25)
     p.add_argument("--x-max", type=int, default=100,
-                   help="max posts pulled per X list per run (paginated, capped at ~300)")
+                   help="max posts read per X list per run; only posts newer than the last "
+                        "sweep are read")
     p.add_argument("--press-window", choices=sorted(NEWS_WINDOWS), default="w",
                    help="trade-press look-back: d, w (default, the weekly sweep), m or y")
     p.add_argument("--press-max", type=int, default=30,
                    help="max press queries per run; each is one Serper credit")
     p.add_argument("--press-n", type=int, default=10, help="results per press query")
     p.set_defaults(fn=cmd_wiki_sweep)
+
+    p = sub.add_parser("x-list", help="add or remove approved X list members (the only X write)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--auth", action="store_true",
+                   help="one-time OAuth consent in the browser; stores X_OAUTH_REFRESH_TOKEN")
+    g.add_argument("--add", nargs="+", metavar="@HANDLE", help="add approved handles to the list")
+    g.add_argument("--remove", nargs="+", metavar="@HANDLE", help="remove handles from the list")
+    g.add_argument("--reject", nargs="+", metavar="@HANDLE",
+                   help="stop proposing these handles (local only, nothing sent to X)")
+    g.add_argument("--members", action="store_true", help="refresh and print the member list")
+    p.add_argument("--list", help="list id (default: the first in X_LIST_IDS)")
+    p.set_defaults(fn=cmd_x_list)
 
     p = sub.add_parser("wiki-inbox", help="write approved candidates/URLs into raw/inbox/")
     p.add_argument("--pick", nargs="*", type=int, help="1-based indexes from the wiki-sweep digest")

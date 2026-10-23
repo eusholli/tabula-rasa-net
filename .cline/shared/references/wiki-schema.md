@@ -8,7 +8,7 @@ the work, propose a change to this file and make it an engine commit of its own.
 The vault lives at `research/<slug>/wiki/` in each company instance and opens directly as
 an Obsidian vault. It is instance-tracked company data. `work/` inside it is gitignored
 regenerable staging, with one exception: `work/lens.json` is tracked, because its `pinned`
-terms and `press` block are the user's curation and no command can derive them again.
+terms and its `press` and `x` blocks are the user's curation and no command can derive them again.
 
 ## The three layers
 
@@ -71,12 +71,20 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
   "press": {
     "queries": ["optional: the trade-press searches, worded for a news index"],
     "exclude_domains": ["optional: hosts whose results are always noise"]
+  },
+  "x": {
+    "query": "optional: the one X recent-search query wiki-sweep runs with X_SEARCH=1"
   }
 }
 ```
 
-`press` is curated like `pinned` and a refresh never touches it. Without `queries` the
-sweep's press channel searches the pinned terms and then the terms, which works but spends
+`press` and `x` are curated like `pinned` and a refresh never touches them. Without
+`x.query` the sweep ORs the pinned terms and terms into one query, phrases only, because a
+single word common on X for other reasons ("onboarding") filled the first live run with
+noise. Write the query by hand once the first sweeps show which phrases bring people worth
+proposing.
+
+Without `press.queries` the sweep's press channel searches the pinned terms and then the terms, which works but spends
 credits on wording written for a gate rather than for a news index.
 
 `generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran

@@ -100,15 +100,19 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 ### Steady state (vault exists)
 
 - **Lens staleness.** `wiki-sweep` and `wiki-signals` both print the check now, so the
-  answer arrives without being asked for: the lens is stale when the spec's
-  `last_reviewed` is newer than the date `work/lens.json` records deriving from. When it
-  is, **refresh the lens before anything else runs in the session.** A stale lens skews
+  answer arrives without being asked for: the lens is stale when a source in its
+  `derived_from` hashes moved (spec §1/4/5/7/8, `strategy.md` §1/3/6, the site, the theme
+  pages), and the check names which. A lens with no hashes falls back to the spec's
+  `last_reviewed` date. When it is stale, **refresh the lens before anything else runs in
+  the session**, re-deriving from the source named. A stale lens skews
   what the sweep proposes, what `wiki-find` ranks and what expert mode auto-files, and
   every one of those failures is silent. Refreshing is a re-derivation from the spec
   sections Phase 0 bootstrap names, not a rewrite from scratch: show the user the diff
-  (terms and themes added, dropped, kept) and never drop anything under `pinned`. Then
-  set `generated` to today and `spec_reviewed` to the spec's `last_reviewed`, and update
-  `overview.md`'s Interest lens section to match.
+  (terms and themes added, dropped, kept) and never drop anything under `pinned` or
+  `anchor`. Read `wiki-recall --yield` with the user while refreshing: it names the terms
+  searched for a fortnight with nothing to show and the noisy ones worth anchoring, and what each cut costs the
+  recall set. Then run `wiki-recall --stamp`, which writes the hashes, `generated` and
+  `spec_reviewed`, and update `overview.md`'s Interest lens section to match.
 - **The market's words.** A refresh re-derives `terms` from the spec, which names the
   market our way. Once a month, or when the user brings a post the sweep should have
   found, run `uv run $G wiki-voice` and show the phrases it mines from the clips. The user
@@ -234,8 +238,9 @@ channels run unchanged. X bills every post and user a read returns, so the chann
 only what it has not seen: list posts newer than the last sweep's newest (kept in
 `work/x-state.json`), never older than 3 days, no reposts, and authors named from a cached
 member map rather than fetched with every post. It reads lists through recent search's
-`list:` operator where the account allows it and falls back to the list timeline in small
-pages where it does not; the state file records which, and deleting it re-tests. A 402
+`list:` operator where the account allows it, without retweets or replies, and falls back to
+the list timeline in small pages where it does not, dropping both there too (on 2026-10-23,
+182 of 183 list rows failed the gate, most of them replies such as "@x indeed"); the state file records which, and deleting it re-tests. A 402
 (no credit left), 401 or 429 stops the X channel for that run with one line saying so.
 Posts carrying an external article link propose the *article* as the candidate
 (the tweet is context; `wiki-inbox` fetches the article through the normal page cache);
@@ -245,9 +250,11 @@ report and theme pages like any other source, which makes the weekly **agreement
 possible: where the voices on these lists converge, split, and why (Phase 6).
 
 **Growing the list.** The curated list stays the signal; broad search only finds people to
-propose for it. With `X_SEARCH=1` the sweep makes one recent search built from the lens
-(pinned phrases first, then other phrases, single words left out, cut to fit X's
-512-character query; `x.query` in `lens.json` overrides it). Every result already carries
+propose for it. With `X_SEARCH=1` the sweep makes two recent searches built from the lens:
+one over the phrases the gate keeps on their own, one over the anchored phrases ANDed with
+the anchor words. Phrases go in by yield, proven first with untried ones rotated in, cut to
+fit X's 512-character query, replies and retweets left out (`x.query` in `lens.json`
+replaces both; wiki-schema.md, "The interest lens"). Every result already carries
 the phrase that found it, so a search post reaches the inbox only with a second, different
 lens phrase; with one it goes to chatter and its author into `work/x-authors.json`. One
 viral post is not expertise: an author with two on-lens posts, or one and an on-lens bio,
@@ -301,8 +308,10 @@ keeps coming back and keeps being wrong, the interest lens is stale, not the swe
 one term appears in it in written order, allowing two words of slack between the parts, so
 "MCP code context server" still matches a post saying "MCP server for code context".
 Words too generic to carry a market (`software`, `platform`, `data`) are stripped first,
-and a term left with fewer than two distinctive words is dropped from the bar while
-staying a search term. This is why a lens term worded the way practitioners write
+and a term left with fewer than two distinctive words matches as the literal phrase, so
+"tech debt" passes on "tech debt" and never on "debt". An anchored term (`anchor.terms`)
+passes only beside one of `anchor.words`, which keeps "incident response" from admitting
+infosec and "onboarding" from admitting hotel sign-up. This is why a lens term worded the way practitioners write
 ("comprehension debt") earns its place and a category label ("software intelligence")
 does not: `.cline/shared/references/wiki-schema.md`, "`terms` are the on-lens gate".
 Candidates thin out after a refresh that replaced phrases with labels; that is the lens to
@@ -412,9 +421,11 @@ audited rather than trusted.
 running the unattended pass on a superseded one is the fastest way to fill the vault with
 confident noise. `wiki-sweep` prints the check before it fetches. When it says stale,
 re-derive `work/lens.json` from the same spec sections Phase 0 bootstrap names, then run
-the sweep. Two bounds: **never drop a term or theme listed under `pinned`** (that block is
-the user's hand-curation and expert mode does not get a vote on it), and record the diff —
-added, dropped, kept — in the report's `## Check these`. A dropped term is the one lens
+the sweep. Three bounds: **never drop a term or theme listed under `pinned`** (that block is
+the user's hand-curation and expert mode does not get a vote on it); never add, remove or
+change `anchor`; and record the diff (added, dropped, kept) in the report's `## Check these`.
+A term `wiki-recall --yield` lists under "Dead, propose dropping" may be dropped
+unattended, named there one by one; nothing it lists as quiet or not yet tried is. Finish with `wiki-recall --stamp`. A dropped term is the one lens
 edit a user is most likely to disagree with, so it is named rather than counted. If the
 lens is missing entirely, do not invent one unattended: stop and say a `/wiki` Phase 0
 session has to derive it.

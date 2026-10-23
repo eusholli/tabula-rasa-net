@@ -37,7 +37,8 @@ greps the cache when it genuinely needs a detail.
   wiki-index   regenerate index.md deterministically from page frontmatter
   wiki-find    lens-ranked search across every wiki page
   wiki-voice   mine buyer-worded phrases from the clips for the lens's voice.terms
-  wiki-recall  score the lens on known on-lens posts and price it on chatter (--try, --add)
+  wiki-recall  score the lens on known on-lens posts and price it on chatter (--try, --add,
+               --yield per-term earnings, --stamp after a refresh)
   wiki-judge   a model reads the posts the lens turned away (prices only; --go spends)
   recall       lens-ranked search across every tracked artifact, grouped by precedence
   spec         print exact spec sections instead of the whole file
@@ -4510,7 +4511,53 @@ def wiki_dirs(paths: Paths) -> dict[str, Path]:
     }
 
 
-def lens_status(d: dict[str, Path], spec_last_reviewed: str) -> dict:
+# What a lens is derived from, by `##` section position. The spec's five are the ones
+# /wiki Phase 0 names; strategy.md's are the Disease, Category and Messaging.
+LENS_SPEC_SECTIONS = (1, 4, 5, 7, 8)
+LENS_STRATEGY_SECTIONS = (1, 3, 6)
+# Sweeps a term must be searched in, matching nothing, before `wiki-recall --yield`
+# proposes it as dead. An assumption, about a fortnight of daily sweeps.
+LENS_DEAD_SWEEPS = 4
+
+
+def _lens_doc_hash(path: Path, wanted: tuple[int, ...]) -> str | None:
+    if not path.is_file():
+        return None
+    secs = split_sections(strip_frontmatter(path.read_text(encoding="utf-8")))
+    body = "\n".join(f"## {h}\n{t.strip()}" for i, (h, t) in enumerate(secs, start=1) if i in wanted)
+    return hashlib.sha256(body.encode()).hexdigest()[:12] if body else None
+
+
+def lens_sources(paths: Paths, d: dict[str, Path]) -> dict[str, str]:
+    """{source: hash} for everything the lens is derived from. A date says the spec was
+    reviewed; a hash says the sections the lens reads changed, which is the question.
+    The spec v3 review on 2026-10-21 moved ownership facts the lens never reads and
+    still marked it stale, while strategy.md and the site, both read at derivation,
+    were never checked at all. The wiki's theme pages count because a new theme the
+    lens has no phrase for is the lens falling behind the vault it ranks."""
+    out: dict[str, str] = {}
+    for name, path, secs in (("spec", paths.spec_md, LENS_SPEC_SECTIONS),
+                             ("strategy", paths.root / "strategy.md", LENS_STRATEGY_SECTIONS)):
+        h = _lens_doc_hash(path, secs)
+        if h:
+            out[name] = h
+    site = paths.root / "website"
+    if site.is_dir():
+        try:
+            data = _sr_read_site(site, paths.root)
+            said = json.dumps([data.get("pages"), data.get("posts")], sort_keys=True)
+            out["website"] = hashlib.sha256(said.encode()).hexdigest()[:12]
+        except Exception as e:  # a half-built site must not stop a sweep
+            eprint(f"  lens: could not read the site for its hash ({type(e).__name__})")
+    themes = d["root"] / "themes"
+    if themes.is_dir():
+        names = sorted(p.stem for p in themes.glob("*.md"))
+        if names:
+            out["wiki"] = hashlib.sha256("\n".join(names).encode()).hexdigest()[:12]
+    return out
+
+
+def lens_status(d: dict[str, Path], spec_last_reviewed: str, paths: Paths | None = None) -> dict:
     """Is work/lens.json still describing the spec it was derived from?
 
     The lens decides what every sweep ranks and what expert mode auto-files, so a
@@ -4535,6 +4582,14 @@ def lens_status(d: dict[str, Path], spec_last_reviewed: str) -> dict:
     out["terms"] = len(lens_phrases(lens))
     pinned = lens.get("pinned") or {}
     out["pinned"] = len(pinned.get("terms") or []) + len(pinned.get("themes") or [])
+    derived = lens.get("derived_from") or {}
+    if derived and paths is not None:
+        # Content hashes, stamped by `wiki-recall --stamp`, beat dates: they name the
+        # source that moved and stay quiet when a review touched nothing the lens reads.
+        now = lens_sources(paths, d)
+        out["moved"] = sorted(k for k in set(now) | set(derived) if now.get(k) != derived.get(k))
+        out["state"] = "stale" if out["moved"] else "fresh"
+        return out
     spec_d = parse_iso_date(spec_last_reviewed)
     # spec_reviewed records which spec revision the lens was derived FROM; generated
     # is when the derivation happened. Compare against whichever the lens recorded,
@@ -4551,6 +4606,13 @@ def lens_status(d: dict[str, Path], spec_last_reviewed: str) -> dict:
 def lens_notice(st: dict) -> list[str]:
     """One or two lines naming the problem and who fixes it. Shared so the sweep's
     stderr notice and the signal bundle's warning cannot drift apart."""
+    if st["state"] == "stale" and st.get("moved"):
+        return [
+            f"lens is STALE: {', '.join(st['moved'])} changed since the lens was derived"
+            f" ({st['generated'] or 'undated'}).",
+            "Ranking, sweep proposals and expert-mode auto-accept are running on a superseded"
+            " read. Refresh from the sources named, then `wiki-recall --stamp`.",
+        ]
     if st["state"] == "stale":
         return [
             f"lens is STALE: derived from spec {st['spec_reviewed'] or st['generated']},"
@@ -4604,23 +4666,42 @@ class LensGate:
     strings a post would contain.
     """
 
-    def __init__(self, phrases: list[tuple[str, re.Pattern]]):
+    def __init__(self, phrases: list[tuple[str, re.Pattern]],
+                 anchored: list[tuple[str, re.Pattern]] | None = None,
+                 anchor: re.Pattern | None = None):
         self.phrases = phrases
+        # Anchored phrases are ones other trades use every day ("incident response",
+        # "onboarding"). They count only beside a field word, which is `anchor`.
+        self.anchored = anchored if anchor is not None else []
+        self.anchor = anchor
 
     def __bool__(self) -> bool:
-        return bool(self.phrases)
+        return bool(self.phrases or self.anchored)
 
     def __len__(self) -> int:
-        return len(self.phrases)
+        return len(self.phrases) + len(self.anchored)
 
     def labels(self) -> list[str]:
+        """The phrases that pass on their own: what a query builder may search bare."""
         return [label for label, _ in self.phrases]
+
+    def anchored_labels(self) -> list[str]:
+        """The phrases that pass only beside an anchor word."""
+        return [label for label, _ in self.anchored]
+
+    def _all(self, text: str):
+        yield from self.phrases
+        if self.anchored and self.anchor.search(text):
+            # The anchor word has to stand outside the term, or "developer portal"
+            # confirms itself on "developer", as it did on X on 2026-10-23.
+            yield from ((label, pat) for label, pat in self.anchored
+                        if self.anchor.search(pat.sub(" ", text)))
 
     def matched(self, text: str) -> list[str]:
         """Every lens phrase the text carries, for the chatter record."""
         if not text:
             return []
-        return sorted(label for label, pat in self.phrases if pat.search(text))
+        return sorted(label for label, pat in self._all(text) if pat.search(text))
 
     def distinct(self, text: str) -> list[str]:
         """`matched`, with a phrase dropped when a longer matched phrase holds it:
@@ -4633,7 +4714,7 @@ class LensGate:
         every `dpat and not dpat.search(txt)` call site reads the same as before."""
         if not text:
             return None
-        for label, pat in self.phrases:
+        for label, pat in self._all(text):
             if pat.search(text):
                 return label
         return None
@@ -4665,12 +4746,24 @@ def lens_gate(lens: dict, category: str) -> LensGate:
     A phrase the curator wrote as several words has to contribute at least two
     of them. "software understanding platform" reduces to "understanding", one
     ordinary English word standing in for a three-word term, and a gate built on
-    that is the bug this class exists to fix. A one-word lens term keeps its one
-    word: the curator meant that word. Either way a phrase left with nothing
-    distinctive is dropped whole rather than allowed to match everything.
+    that is the bug this class exists to fix. So such a phrase matches as the
+    literal string the curator wrote, whitespace and hyphens aside (`_lex_pattern`):
+    "software ownership" matches "software ownership" and never "ownership" alone.
+    Until 2026-10-23 it was dropped instead, which kept the category name itself out
+    of the gate while every query builder went on searching it. A one-word lens
+    term keeps its one word: the curator meant that word.
+
+    Terms listed under `anchor.terms` go in the anchored list, which counts only
+    when one of `anchor.words` is also in the text. An anchor block with no words
+    leaves those terms out of the gate entirely rather than letting them pass bare.
     """
+    anc = lens.get("anchor") or {}
+    anchored_terms = {str(t).strip().lower() for t in anc.get("terms") or []}
+    words_re = [re.escape(str(w).strip()) for w in anc.get("words") or [] if str(w).strip()]
+    anchor = re.compile(rf"\b(?:{'|'.join(words_re)})\b", re.I) if words_re else None
     seen: set[tuple[str, ...]] = set()
     out: list[tuple[str, re.Pattern]] = []
+    held: list[tuple[str, re.Pattern]] = []
     for raw in [*lens_phrases(lens), category or ""]:
         label = str(raw).strip()
         if not label:
@@ -4679,15 +4772,103 @@ def lens_gate(lens: dict, category: str) -> LensGate:
         words = [w for w in re.split(r"[^a-z0-9+]+", bare) if w]
         toks = dedupe([t for t in words
                        if (len(t) > 2 or _GENERATION.fullmatch(t)) and t not in GENERIC_TECH])
-        if not toks or (len(words) > 1 and len(toks) < 2):
+        if len(words) > 1 and len(toks) < 2:
+            key = ("=",) + tuple(words)
+            pat = _lex_pattern(bare)
+        elif toks:
+            key = tuple(toks)
+            body = _LENS_GAP.join(re.escape(t) for t in toks)
+            pat = re.compile(rf"\b{body}\b", re.I)
+        else:
             continue
-        key = tuple(toks)
-        if key in seen:
+        if key in seen or pat is None:
             continue
         seen.add(key)
-        body = _LENS_GAP.join(re.escape(t) for t in toks)
-        out.append((label, re.compile(rf"\b{body}\b", re.I)))
-    return LensGate(out)
+        (held if label.lower() in anchored_terms else out).append((label, pat))
+    return LensGate(out, held, anchor)
+
+
+def lens_search_terms(lens: dict, category: str = "") -> tuple[list[str], list[str]]:
+    """(bare, anchored): the phrases a query builder may send, split the way the gate
+    counts them. Built from the gate itself, so nothing is searched that the gate
+    could never keep."""
+    g = lens_gate(lens, category)
+    return g.labels(), g.anchored_labels()
+
+
+def lens_term_history(chatter_dir: Path, files: int = 8, gate: "LensGate | None" = None,
+                      filed_dir: Path | None = None) -> dict[str, dict]:
+    """{term: {"hits", "last", "fetched", "searched", "filed", "channels"}} over the newest
+    chatter files, plus, with `gate` and `filed_dir`, the vault's source pages.
+
+    `filed` counts source pages whose text carries the term. It is the only count here
+    that sees a term's best posts, because chatter holds just what was turned away.
+    `searched` counts the chatter files in which the term was issued as a search, which
+    is what separates a term that was asked and found nothing from one never asked.
+
+    With `gate`, each row's text is matched again rather than trusting the
+    `matched_terms` it was written with: a row recorded by an older gate shows a
+    term as dead that the current one would have matched.
+
+    `hits` counts rows whose text carried the term; `fetched` counts rows the term's
+    own search returned (rows written before `fetched_by` existed have none). Chatter
+    holds only what fell below the proposal bar, so a term's best posts are missing
+    from it: read `hits` as a floor, never as precision."""
+    out: dict[str, dict] = {}
+    new = lambda: {"hits": 0, "last": "", "fetched": 0, "searched": 0, "filed": 0,  # noqa: E731
+                   "channels": {}}
+    if gate is not None and filed_dir is not None and filed_dir.is_dir():
+        for sp in filed_dir.glob("*.md"):
+            for t in gate.matched(sp.read_text(encoding="utf-8", errors="replace")):
+                out.setdefault(t, new())["filed"] += 1
+    paths_ = sorted(chatter_dir.glob("*.jsonl"))[-files:] if chatter_dir.is_dir() else []
+    for cf in paths_:
+        day = cf.stem
+        asked: set[str] = set()
+        for line in cf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ch = str(r.get("channel") or "").split(":")[0]
+            if gate is not None:
+                r["matched_terms"] = gate.matched(html.unescape(str(r.get("text") or "")))
+            for t in r.get("matched_terms") or []:
+                h = out.setdefault(t, new())
+                h["hits"] += 1
+                h["last"] = max(h["last"], day)
+                h["channels"][ch] = h["channels"].get(ch, 0) + 1
+            for t in r.get("fetched_by") or []:
+                t = t.strip('"').split('" ')[0]  # a press query is the phrase, quoted, plus context
+                h = out.setdefault(t, new())
+                h["fetched"] += 1
+                h["fetched_on"] = h.get("fetched_on", 0) + bool(r.get("matched_terms"))
+                asked.add(t)
+        for t in asked:
+            out[t]["searched"] += 1
+    return out
+
+
+def lens_query_order(terms: list[str], hist: dict[str, dict], on: date | None = None) -> list[str]:
+    """Order the phrases a capped query carries: three proven terms, then one unproven,
+    repeating. Proven ranks by source pages filed first, then chatter matches, because
+    chatter holds turned-away rows and ranking on it alone put "software factory" (141
+    rows, nearly all noise) above "comprehension debt". The unproven rotate by date so
+    each gets a hearing every few sweeps; a term never searched never proves itself.
+    `pinned` decides what a refresh may drop, not position: when pinned terms led, the
+    512-character X query held 19 of 84 terms and none of the distinctive ones."""
+    h = lambda t: hist.get(t) or {}  # noqa: E731
+    proven = sorted((t for t in terms if h(t).get("filed") or h(t).get("hits")),
+                    key=lambda t: (h(t).get("filed", 0), h(t).get("hits", 0)), reverse=True)
+    rest = [t for t in terms if t not in set(proven)]
+    if rest:
+        k = (on or date.today()).toordinal() % len(rest)
+        rest = rest[k:] + rest[:k]
+    out: list[str] = []
+    while proven or rest:
+        out += proven[:3] + rest[:1]
+        proven, rest = proven[3:], rest[1:]
+    return out
 
 
 def _wiki_extract(src: Path, kind: str) -> tuple[str, bool]:
@@ -4949,7 +5130,7 @@ def _reddit_rss_channel(terms: list[str], *, cands: list[dict], keep_chatter,
                     if not url or url in seen:
                         continue
                     if len(txt) < 60 or (dpat and not dpat.search(txt)):
-                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
+                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author, via=t)
                         continue
                     if url in proposed:
                         continue
@@ -5032,7 +5213,7 @@ def _reddit_html_channel(terms: list[str], *, cands: list[dict], keep_chatter,
                     if url in seen:
                         continue
                     if len(txt) < 60 or (dpat and not dpat.search(txt)):
-                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author)
+                        keep_chatter(f"reddit:{sub}", txt, url, when, 0, author=author, via=t)
                         continue
                     if url in proposed:
                         continue
@@ -5373,6 +5554,18 @@ def cmd_wiki_recall(args, paths: Paths) -> None:
     lp = Path(args.lens) if args.lens else d["work"] / "lens.json"
     if lp.exists():
         lens = json.loads(lp.read_text())
+    if args.stamp:
+        if not lens:
+            die(f"no lens at {lp}: derive it in /wiki Phase 0 first")
+        lens["derived_from"] = lens_sources(paths, d)
+        lens["generated"] = date.today().isoformat()
+        lens["spec_reviewed"] = f.last_reviewed or lens.get("spec_reviewed", "")
+        lp.write_text(json.dumps(lens, indent=2, ensure_ascii=False) + "\n")
+        print(f"stamped {lp}: " + ", ".join(f"{k} {v}" for k, v in lens["derived_from"].items()))
+        return
+    if args.term_yield:
+        _recall_yield(f, paths, d, lens, args.chatter_files)
+        return
     variants = [("lens", lens)]
     if args.try_terms:
         tried = json.loads(json.dumps(lens))
@@ -5437,6 +5630,83 @@ def cmd_wiki_recall(args, paths: Paths) -> None:
         for r in sorted(newly, key=lambda r: -(r.get("points") or 0))[:args.show]:
             t = html.unescape(str(r.get("text") or ""))
             print(f"    [{r.get('channel')}, {r.get('points') or 0} pts] ({gate.search(t)}) {t[:90]}")
+
+
+def _recall_yield(f: Facts, paths: Paths, d: dict[str, Path], lens: dict, n_files: int) -> None:
+    """`wiki-recall --yield`: what each lens term has earned, and what a cut would cost.
+    Proposes and never writes; the user picks, and `pinned` is never proposed for a cut."""
+    print(f"# Lens yield — {f.company} — {date.today().isoformat()}\n")
+    st = lens_status(d, f.last_reviewed, paths)
+    print(f"Freshness: {st['state']}" + (f", moved: {', '.join(st['moved'])}" if st.get("moved") else "")
+          + ("" if lens.get("derived_from") else
+             " (dated only: run `wiki-recall --stamp` after the next refresh)"))
+    bare, anch = lens_search_terms(lens, f.category)
+    gate_kept = set(bare) | set(anch)
+    unsearchable = [t for t in lens_phrases(lens) if t not in gate_kept]
+    gate = lens_gate(lens, f.category)
+    hist = lens_term_history(d["chatter"], files=max(n_files, 8), gate=gate,
+                             filed_dir=d["root"] / "sources")
+    files = sorted(d["chatter"].glob("*.jsonl"))[-max(n_files, 8):] if d["chatter"].is_dir() else []
+    print(f"History: {len(files)} chatter file(s), {files[0].stem if files else '-'}"
+          f"..{files[-1].stem if files else '-'}. Chatter holds only rows below the proposal"
+          " bar, so hits are a floor, not precision.\n")
+    pinned = {t.lower() for t in (lens.get("pinned") or {}).get("terms") or []}
+    xq = x_search_query(lens_query_order(bare, hist), " -is:retweet -is:reply lang:en")
+    in_x = {t for t in bare if f'"{t}"' in xq}
+    print(f"X query today carries {len(in_x)} of {len(bare)} bare phrase(s); "
+          f"{len(anch)} anchored phrase(s) go in their own query.\n")
+    rows = []
+    for t in [*bare, *anch]:
+        h = hist.get(t) or {}
+        chans = ",".join(f"{k}:{v}" for k, v in sorted((h.get("channels") or {}).items()))
+        rows.append({"t": t, "filed": h.get("filed", 0), "hits": h.get("hits", 0),
+                     "searched": h.get("searched", 0), "fetched": h.get("fetched", 0),
+                     "on": h.get("fetched_on", 0), "last": h.get("last", "") or "-",
+                     "ch": chans or "-"})
+    rows.sort(key=lambda r: (-r["filed"], -r["hits"], r["t"]))
+    print("| term | filed | chatter hits | sweeps searched | fetched | fetched on-lens | last | channels |")
+    print("|---|---|---|---|---|---|---|---|")
+    for r in rows:
+        mark = (" (pinned)" if r["t"].lower() in pinned else "") + (" (anchored)" if r["t"] in anch else "")
+        print(f"| {r['t']}{mark} | {r['filed']} | {r['hits']} | {r['searched']} | {r['fetched']} "
+              f"| {r['on']} | {r['last']} | {r['ch']} |")
+    print()
+    if unsearchable:
+        print(f"Never searched (the gate keeps nothing of them): {', '.join(unsearchable)}")
+    noisy = [r["t"] for r in rows
+             if r["fetched"] >= 20 and r["on"] / r["fetched"] < 0.1 and r["t"] not in anch]
+    if noisy:
+        print(f"Noisy, propose an anchor (20+ fetched, under 1 in 10 on-lens): {', '.join(noisy)}")
+    # Quiet is not dead. A term counts as dead only when it was issued as a search in
+    # LENS_DEAD_SWEEPS sweeps and matched nothing there or in any filed source page: until
+    # 2026-10-23 most terms never reached a query at all, so silence said nothing about them.
+    quiet = [r for r in rows if not r["hits"] and not r["filed"]
+             and r["t"].lower() not in pinned and r["t"] not in anch]
+    dead = [r["t"] for r in quiet if r["searched"] >= LENS_DEAD_SWEEPS]
+    untried = [r["t"] for r in quiet if r["searched"] < LENS_DEAD_SWEEPS]
+    if untried:
+        print(f"Quiet but not yet tried enough to judge ({len(untried)}, searched in fewer than "
+              f"{LENS_DEAD_SWEEPS} sweeps; keep): {', '.join(untried)}")
+    cases = _recall_cases(d)
+    # A dead term that is the only phrase keeping a known on-lens post is the reason
+    # that post is found at all.
+    pats = dict(gate.phrases + gate.anchored)
+    holds = {t for t in dead if t in pats and any(pats[t].search(c["text"]) for c in cases)}
+    if holds:
+        print(f"Dead but keeping a recall case, so not proposed: {', '.join(sorted(holds))}")
+    dead = [t for t in dead if t not in holds]
+    if dead:
+        cut = json.loads(json.dumps(lens))
+        cut["terms"] = [t for t in cut.get("terms") or [] if t not in set(dead)]
+        def score(lv: dict) -> int:
+            terms, g = sweep_terms(f, lv), lens_gate(lv, f.category)
+            return sum(1 for c in cases if _found_by(terms, c["text"]) and g.search(c["text"]))
+        cost = f"recall {score(lens)}/{len(cases)} -> {score(cut)}/{len(cases)}" if cases else "no recall set"
+        print(f"Dead, propose dropping ({len(dead)}, searched in {LENS_DEAD_SWEEPS}+ sweeps, "
+              f"no match; {cost}): " + ", ".join(dead))
+    dead_p = [r["t"] for r in rows if not r["hits"] and not r["filed"] and r["t"].lower() in pinned]
+    if dead_p:
+        print(f"Pinned and quiet (the user's call, never cut by a refresh): {', '.join(dead_p)}")
 
 
 # The chatter reasons that mean "a search term found it and the lens gate said no".
@@ -5918,7 +6188,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             lens = {}
     # Say it before the fetching starts, not after: a stale lens means the candidates
     # this run is about to rank are ranked against a superseded read of the category.
-    for ln in lens_notice(lens_status(d, f.last_reviewed)):
+    for ln in lens_notice(lens_status(d, f.last_reviewed, paths)):
         print(f"  ! {ln}", file=sys.stderr)
     terms = sweep_terms(f, lens, args.terms)
     # The gate is the lens's curated phrases, not the category's loose tokens: see
@@ -5976,7 +6246,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
 
     def keep_chatter(channel: str, text: str, url: str, when: str, points: int,
                      author: str = "", handle: str = "", links: list[str] | None = None,
-                     reason: str = "below-bar") -> None:
+                     reason: str = "below-bar", via: str = "") -> None:
         t = (text or "").strip()
         if not t:
             return
@@ -5994,6 +6264,9 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             "matched_terms": matched, "has_link": bool(links),
             "domains": sorted({domain_of(u) for u in (links or []) if u}),
             "reason": reason,
+            # Which search returned the row, so `wiki-recall --yield` can price a term
+            # by what it fetched and not only by what the gate saw in the text.
+            "fetched_by": [via] if via else [],
         })
 
     skip = skipped_channels()
@@ -6019,7 +6292,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                             continue
                         if len(txt) < 40 or (dpat and not dpat.search(txt)):
                             keep_chatter("hn", txt, url, (h.get("created_at") or "")[:10],
-                                         h.get("points") or 0, author=h.get("author") or "")
+                                         h.get("points") or 0, author=h.get("author") or "", via=t)
                             continue
                         if url in proposed:
                             continue
@@ -6083,7 +6356,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                             continue
                         if len(txt) < 60 or (dpat and not dpat.search(txt)):
                             keep_chatter(f"reddit:r/{dd.get('subreddit', '?')}", txt, url, when,
-                                         dd.get("score") or 0, author=dd.get("author") or "")
+                                         dd.get("score") or 0, author=dd.get("author") or "", via=t)
                             continue
                         if url in proposed:
                             continue
@@ -6137,7 +6410,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
         x_posts = x_arts = x_below = 0
 
         def take_x_post(src: str, tw: dict, handle: str, name: str,
-                        need: int = 1) -> list[str]:
+                        need: int = 1, via: str = "") -> list[str]:
             """One post through the lens and into candidates or chatter. Returns the
             distinct lens phrases it carries when on-lens, else [].
 
@@ -6174,24 +6447,25 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                     # of what the list is passing around this week.
                     x_below += 1
                     keep_chatter(src, txt, turl, dt, pts, author=who, handle=handle,
-                                 links=arts, reason="link-seen" if strong else "below-bar" if on_lens else "off-lens")
+                                 links=arts, reason="link-seen" if strong else "below-bar" if on_lens else "off-lens",
+                                 via=via)
                     return hit
                 x_arts += 1
                 proposed.add(art)
                 cands.append({
-                    "source": src, "term": "", "title": txt[:80],
+                    "source": src, "term": via, "title": txt[:80],
                     "url": art, "date": dt, "points": pts,
                     "thread": turl, "excerpt": f"@{handle}: {txt[:300]}",
                 })
                 return hit
             if len(txt) < 40 or not strong:
                 x_below += 1
-                keep_chatter(src, txt, turl, dt, pts, author=who, handle=handle)
+                keep_chatter(src, txt, turl, dt, pts, author=who, handle=handle, via=via)
                 return hit if len(txt) >= 40 else []
             if turl not in seen and turl not in proposed:
                 proposed.add(turl)
                 cands.append({
-                    "source": src, "term": "", "title": txt[:80],
+                    "source": src, "term": via, "title": txt[:80],
                     "url": turl, "date": dt, "points": pts,
                     "excerpt": f"{who}: {txt[:400]}",
                 })
@@ -6201,7 +6475,13 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             return (tw.get("created_at") or "") >= x_time(since)
 
         def is_repost(tw: dict) -> bool:
-            return any(r.get("type") == "retweeted" for r in tw.get("referenced_tweets") or [])
+            """A retweet or a reply: neither is the member's own post. Replies were 4 in
+            5 of the list's posts on 2026-10-23 ("@x indeed"), every one billed and none
+            able to clear the lens. Old-style "RT @" text is a retweet too."""
+            if (tw.get("text") or "").startswith("RT @"):
+                return True
+            return any(r.get("type") in ("retweeted", "replied_to")
+                       for r in tw.get("referenced_tweets") or [])
 
         refreshed: set[str] = set()  # one member refresh per list per run, success or not
         try:
@@ -6240,7 +6520,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         # run pays only for posts it has not seen. The timeline endpoint
                         # takes neither and bills the whole page.
                         params: dict[str, Any] = {
-                            "query": f"list:{lid} -is:retweet",
+                            "query": f"list:{lid} -is:retweet -is:reply",
                             "max_results": max(10, min(100, args.x_max)),
                             "post.fields": X_POST_FIELDS,
                         }
@@ -6257,7 +6537,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                             xs["list_operator"] = True
                             newest = (j.get("meta") or {}).get("newest_id")
                             while True:
-                                tweets += j.get("data") or []
+                                tweets += [tw for tw in j.get("data") or [] if not is_repost(tw)]
                                 nt = (j.get("meta") or {}).get("next_token")
                                 if not nt or len(tweets) >= args.x_max:
                                     break
@@ -6296,7 +6576,8 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                         if uid and uid not in members and lid not in refreshed:
                             refresh_members()  # a new member since the last refresh
                         u = members.get(uid) or {}
-                        if take_x_post(src, tw, u.get("handle") or "", u.get("name") or ""):
+                        if take_x_post(src, tw, u.get("handle") or "", u.get("name") or "",
+                                       via=f"x:list:{lid}"):
                             last_on[uid] = (tw.get("created_at") or today())[:10]
 
                 member_ids = {uid for ls in xs["lists"].values() for uid in ls.get("members") or {}}
@@ -6304,38 +6585,57 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                     # One broad request per sweep: posts clear the same lens as the
                     # lists, and their authors start a ledger the confirmation reads.
                     xcfg = lens.get("x") or {}
-                    qterms = dedupe([*((lens.get("pinned") or {}).get("terms") or []),
-                                     *lens_phrases(lens)]) or terms
-                    sq = xs["search"]
+                    bare_t, anch_t = lens_search_terms(lens, f.category)
+                    hist = lens_term_history(d["chatter"], gate=dpat, filed_dir=d["root"] / "sources")
+                    words = [str(w).strip() for w in (lens.get("anchor") or {}).get("words") or []
+                             if str(w).strip()]
                     likes = f" min_likes:{X_SEARCH_MIN_LIKES}" if xs.get("min_likes_ok") is not False else ""
                     base = " -is:retweet -is:reply lang:en"
-                    query = xcfg.get("query") or x_search_query(qterms, base + likes)
-                    resume = sq.get("newest_id") if (sq.get("newest_at") or "") >= since.isoformat() else None
-                    params = {"query": query, "max_results": 100, "post.fields": X_POST_FIELDS,
-                              "expansions": "author_id",
-                              "user.fields": "username,name,description,public_metrics"}
-                    params["since_id" if resume else "start_time"] = resume or x_time(since)
-                    st, j = (0, {}) if not query else x_get(c, "/tweets/search/recent", params)
-                    if st == 400 and likes and "min_likes" in query:
-                        params["query"] = query.replace(likes, "")
-                        st, j = x_get(c, "/tweets/search/recent", params)
-                        if st == 200:
-                            xs["min_likes_ok"] = False
-                            eprint("  x search: min_likes: refused for this account; "
-                                   "searching without the engagement floor")
-                    if not query:
-                        eprint("  x search skipped: the lens has no terms to search")
-                    elif st != 200:
-                        eprint(f"  x search: {st} {x_err(j)}")
+                    # Two requests: the phrases that pass bare, and the anchored ones ANDed
+                    # with the anchor words, so "incident response" is only asked for
+                    # beside "code" or "agent". `x.query` replaces both with one.
+                    if xcfg.get("query"):
+                        groups = [("bare", xcfg["query"])]
                     else:
+                        groups = [("bare", x_search_query(lens_query_order(bare_t, hist) or terms,
+                                                          base + likes))]
+                        if anch_t and words:
+                            aw = " (" + " OR ".join(f'"{w}"' if " " in w else w for w in words) + ")"
+                            groups.append(("anchored", x_search_query(
+                                lens_query_order(anch_t, hist), aw + base + likes)))
+                    found: list = []
+                    for gname, query in groups:
+                        sq = xs["search"] if gname == "bare" else xs["search"].setdefault(gname, {})
+                        resume = sq.get("newest_id") if (sq.get("newest_at") or "") >= since.isoformat() else None
+                        params = {"query": query, "max_results": 100, "post.fields": X_POST_FIELDS,
+                                  "expansions": "author_id",
+                                  "user.fields": "username,name,description,public_metrics"}
+                        params["since_id" if resume else "start_time"] = resume or x_time(since)
+                        st, j = (0, {}) if not query else x_get(c, "/tweets/search/recent", params)
+                        if st == 400 and likes and "min_likes" in query:
+                            params["query"] = query.replace(likes, "")
+                            st, j = x_get(c, "/tweets/search/recent", params)
+                            if st == 200:
+                                xs["min_likes_ok"] = False
+                                eprint("  x search: min_likes: refused for this account; "
+                                       "searching without the engagement floor")
+                        if not query:
+                            eprint(f"  x search ({gname}) skipped: the lens has no terms to search")
+                            continue
+                        if st != 200:
+                            eprint(f"  x search ({gname}): {st} {x_err(j)}")
+                            continue
+                        sq["query"] = params["query"]
                         if (j.get("meta") or {}).get("newest_id"):
                             sq["newest_id"], sq["newest_at"] = j["meta"]["newest_id"], now_iso()
                         users = {u["id"]: u for u in (j.get("includes") or {}).get("users", [])}
-                        found = j.get("data") or []
-                        for tw in found:
+                        got = j.get("data") or []
+                        found += got
+                        for tw in got:
                             u = users.get(tw.get("author_id") or "") or {}
                             on = take_x_post("x:search", tw, u.get("username") or "",
-                                             u.get("name") or "", need=X_SEARCH_MIN_PHRASES)
+                                             u.get("name") or "", need=X_SEARCH_MIN_PHRASES,
+                                             via=f"x:search:{gname}")
                             uid = u.get("id")
                             if not on or not uid or uid in member_ids:
                                 continue
@@ -6354,7 +6654,9 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                             if purl not in {p["url"] for p in a["posts"]}:
                                 a["posts"].append({"url": purl, "date": (tw.get("created_at") or "")[:10],
                                                    "hits": on})
-                        eprint(f"--- x search: {len(found)} post(s), "
+                    if found:
+                        eprint(f"--- x search: {len(found)} post(s) over {len(groups)} quer"
+                               f"{'y' if len(groups) == 1 else 'ies'}, "
                                f"{len(led['authors'])} author(s) in the ledger")
                     # Confirmation: one viral post is not expertise. An author with two
                     # on-lens posts, or one plus an on-lens bio, gets one from: search of
@@ -6429,9 +6731,26 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # when the instance curated them, else its pinned terms then its terms. Results
     # clear the same LensGate as every other channel, on headline plus snippet, and the
     # rest is kept as chatter under the publication's name.
+    #
+    # Without curated queries, the phrases are quoted (a news index treats bare words
+    # as a bag, and 195 of 195 results on 2026-10-23 failed the gate) and ordered by
+    # yield the way the X query is. An anchored phrase goes out beside `anchor.press`,
+    # or the first two anchor words, so a generic phrase is asked for in our market.
     press_cfg = lens.get("press") or {}
-    press_q = dedupe(press_cfg.get("queries") or [
-        *((lens.get("pinned") or {}).get("terms") or []), *(lens.get("terms") or [])])
+    if press_cfg.get("queries"):
+        press_q = dedupe(press_cfg["queries"])
+    else:
+        p_bare, p_anch = lens_search_terms(lens, f.category)
+        p_hist = lens_term_history(d["chatter"], gate=dpat, filed_dir=d["root"] / "sources")
+        anc = lens.get("anchor") or {}
+        ctx = str(anc.get("press") or " ".join(str(w) for w in (anc.get("words") or [])[:2])).strip()
+        quote = lambda t: f'"{t}"' if " " in t else t  # noqa: E731
+        press_q = [quote(t) for t in lens_query_order(p_bare, p_hist)]
+        if ctx:
+            press_q += [f"{quote(t)} {ctx}" for t in lens_query_order(p_anch, p_hist)]
+        if not press_q:
+            press_q = dedupe([*((lens.get("pinned") or {}).get("terms") or []),
+                              *(lens.get("terms") or [])])
     press_q = press_q[: args.press_max]
     press_skip = {d.lower() for d in (press_cfg.get("exclude_domains") or [])}
     if "press" in skip:
@@ -6458,7 +6777,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
                 src = f"press:{h['source'] or dom}"[:60]
                 if dpat and not dpat.search(txt):
                     keep_chatter("press", txt, url, h["date"], 0, author=h["source"] or dom,
-                                 reason="off-lens")
+                                 reason="off-lens", via=q)
                     continue
                 if url in proposed:
                     continue
@@ -6497,7 +6816,7 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     # still counts it. Only the proposal list is bounded.
     for c in cands[args.limit:]:
         keep_chatter(c["source"], c.get("excerpt") or c["title"], c["url"],
-                     c["date"], c["points"], reason="over-limit")
+                     c["date"], c["points"], reason="over-limit", via=c.get("term") or "")
     cands = cands[: args.limit]
     d["work"].mkdir(parents=True, exist_ok=True)
     # Only competitor seen_keys persist here; accepted URLs live in wiki-accepted.json,
@@ -7095,7 +7414,7 @@ def cmd_wiki_signals(args, paths: Paths) -> None:
         "",
     ]
 
-    lstat = lens_status(d, f.last_reviewed)
+    lstat = lens_status(d, f.last_reviewed, paths)
     lnotice = lens_notice(lstat)
     if lnotice:
         # Everything below was collected through the lens. If the lens is wrong, the
@@ -13652,6 +13971,10 @@ def main() -> None:
     p.add_argument("--lens", help="score this lens file instead of work/lens.json")
     p.add_argument("--add", nargs="*", help="add held-out on-lens URLs to work/recall-set.json")
     p.add_argument("--note", help="why the --add cases belong in the set")
+    p.add_argument("--yield", dest="term_yield", action="store_true",
+                   help="per-term yield from chatter, freshness by source, and proposed cuts (offline)")
+    p.add_argument("--stamp", action="store_true",
+                   help="after a lens refresh: write derived_from hashes, generated and spec_reviewed")
     p.add_argument("--chatter-files", type=int, default=3,
                    help="newest chatter files to price against (default 3)")
     p.add_argument("--show", type=int, default=10, help="newly passing chatter rows to print")

@@ -38,8 +38,15 @@ against the focus company's interest lens, derived from `company_specification.m
 `strategy.md`'s Category and Messaging sections when present. Machine form: `work/lens.json`. Human form: the
 `## Interest lens` section of `overview.md`.
 
-**The lens is stale when the spec's `last_reviewed` is newer than the lens's
-`spec_reviewed`** (falling back to `generated` when the lens predates that field).
+**The lens is stale when a source it was derived from has changed since.** `derived_from`
+holds a short content hash of each: the spec's §1, §4, §5, §7 and §8, `strategy.md`'s §1, §3
+and §6, what the site says in public (the `site-read` pages and posts), and the list of theme
+pages in the vault. The check names the source that moved, and a spec review that touched
+nothing the lens reads leaves it fresh. The spec v3 review of 2026-10-21 changed ownership
+facts, flagged the lens under the old date rule, and the refresh it forced changed no term.
+A lens with no `derived_from` falls back to the old rule: stale when the spec's
+`last_reviewed` is newer than the lens's `spec_reviewed` (or `generated`). Voice terms are not
+hashed, because they live in the lens itself.
 `gtm.py wiki-sweep` and `gtm.py wiki-signals` both compute and print this, so the check
 never depends on a skill remembering to run it, and the signal bundle carries it into the
 report's `## Check these`. A stale lens is not cosmetic: it decides what the sweep
@@ -60,6 +67,11 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
     "terms": ["never dropped by a refresh, attended or expert"],
     "themes": ["same"]
   },
+  "anchor": {
+    "words": ["field words, one of which a post must also carry: code, agent, repo"],
+    "terms": ["terms other trades use too, kept only beside a field word"],
+    "press": "optional: the words a press query adds to an anchored term"
+  },
   "voice": {
     "terms": ["buyer-worded phrases mined by wiki-voice and chosen with the user"],
     "chosen": "2026-10-20"
@@ -74,22 +86,55 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
   },
   "x": {
     "query": "optional: the one X recent-search query wiki-sweep runs with X_SEARCH=1"
-  }
+  },
+  "derived_from": {"spec": "f2c8a33a3b23", "strategy": "…", "website": "…", "wiki": "…"}
 }
 ```
 
-`press` and `x` are curated like `pinned` and a refresh never touches them. Without
-`x.query` the sweep ORs the pinned terms and terms into one query, phrases only, because a
-single word common on X for other reasons ("onboarding") filled the first live run with
-noise. Write the query by hand once the first sweeps show which phrases bring people worth
-proposing.
+`anchor` is curated like `pinned`, and a refresh never removes a term the user anchored. It
+exists because some of our phrases belong to other trades as well. On 2026-10-23 "incident
+response", "onboarding" and "keeping the lights on" brought in posts about infosec, hotel
+sign-up and energy prices, and every one of the 195 press rows that day was off-lens. An
+anchored term stays a search term and stays pinned if it was, but the gate passes it only when
+the post also carries one of `anchor.words` outside the term itself (so "developer portal"
+cannot confirm itself on "developer"), and its searches carry those words too. Replayed
+over that day's chatter, anchoring ten terms cut the X search rows the gate passed from 146 to 62, the
+recall set held at 7 of 10, and every row it turned away was off the field. A word that is
+also an abbreviation in other trades ("PR") does not belong in `words`, and neither does a
+word every trade now uses: in the first live run "AI" and "engineering" let through infosec,
+power-grid and banking posts, and dropping them cut the anchored query's passes from 21 to 7.
 
-Without `press.queries` the sweep's press channel searches the pinned terms and then the terms, which works but spends
-credits on wording written for a gate rather than for a news index.
+`press` and `x` are curated like `pinned` and a refresh never touches them. Without
+`x.query` the sweep runs two X queries, phrases only. The first ORs the terms the gate keeps
+without an anchor; the second ORs the anchored terms and ANDs them with the anchor words,
+`("incident response" OR ...) (code OR agent OR ...)`. Each keeps its own `since_id` in
+`x-state.json`. `x.query` replaces both with one query. A query holds 512 characters, about
+nineteen phrases, so order decides which terms X ever hears. Terms go in by yield, not by pin:
+three proven terms, then one unproven, repeating. Proven ranks by the vault's source pages
+that carry the term, then by matches in the last eight chatter files; chatter alone would
+rank "software factory" (141 rows, nearly all noise) above "comprehension debt". Unproven
+terms rotate by date, so each gets a turn every few sweeps. Before this, the pinned list filled the query by itself and no distinctive term ever
+reached X.
+
+Without `press.queries` the sweep's press channel searches the same terms in the same yield
+order, each multi-word term quoted so the news index matches the phrase, and then each
+anchored term as `"<term>" <anchor.press>`. Search and gate read one list, so nothing is
+searched that the gate cannot keep.
+
+Every chatter row records `fetched_by`, the term or query group that brought it. `gtm.py
+wiki-recall --yield` reads that and the gate's matches back over the chatter files and prints,
+per term, the source pages filed that carry it, chatter matches by channel, the sweeps that
+searched it and what those searches fetched. Then it proposes noisy terms to anchor and dead
+ones to drop, with the recall cost of the cut. A term is dead only when it was searched in
+four sweeps (`LENS_DEAD_SWEEPS`) and matched nothing there or in any source page, and it is
+never pinned, anchored or the only phrase keeping a recall case. Quiet is not dead: until
+2026-10-23 most terms never reached a query, so their silence said nothing, and the report
+lists them as not yet tried. It proposes and never writes. After a refresh, `wiki-recall --stamp`
+writes `derived_from`, `generated` and `spec_reviewed` together.
 
 `generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran
-against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check
-reads, so setting `generated` alone leaves the lens permanently stale.
+against. `wiki-recall --stamp` sets both with the hashes, so no field is left behind; setting
+`generated` alone by hand leaves an unhashed lens permanently stale.
 
 ### `terms` are the on-lens gate, so their wording carries weight
 
@@ -106,12 +151,14 @@ Two consequences for anyone writing or refreshing the list:
   platform, data, cloud, api and the rest), anything under three characters other than a
   network generation (`2G` to `6G` are kept), and any
   parenthetical qualifier are stripped before matching, so "blast radius (software)"
-  matches on "blast radius". A term left with fewer than two distinctive words is dropped
-  from the gate entirely, because one ordinary English word standing in for a three-word
-  term matches half the internet. On a real lens that drops a handful of the terms
-  outright: anything shaped like "software understanding platform", "software verifier"
-  or "software factory" reduces to one word once the generic parts come off. They still
-  work as search terms, and the sweep still uses them as such.
+  matches on "blast radius". A term left with fewer than two distinctive words matches as
+  the literal phrase instead, hyphen and spacing variants only, because one ordinary
+  English word standing in for a three-word term matches half the internet. So "software
+  factory" and "tech debt" match as written and never on "factory" or "debt" alone. Until
+  2026-10-23 such terms were dropped from the gate while the sweep still searched them,
+  which billed X for posts that could never be kept; the spec's own category name was one
+  of seven. A one-word term matches as that word, so it gates loosely: "brownfield" also
+  matches Brownfield Ag News. Anchor such a term or reword it.
 - **A term worded as the market words it gates well; a term worded as a category label
   gates badly.** "comprehension debt" and "regression test selection" are things people
   write. "software intelligence" is a label, and it buys nothing at the gate.

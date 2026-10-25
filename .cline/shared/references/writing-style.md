@@ -329,6 +329,28 @@ the bylined piece as the author's ("I think").
 A piece built from its author's spoken answers (`voice: author`) applies this rule as a measured
 edit, never a rewrite: `content-interviewer/references/assemble-edit.md`, "Person and tense".
 
+## Rule 13 — start where the reader is
+
+Assume the reader shares nothing with the writer: not the earlier drafts, not the terms the writer
+coined, not the field a word was borrowed from. A reader who meets a term before its meaning has to
+guess or go looking, and one sent to another section to finish a sentence often does not come back.
+
+- Define every coined term in plain words where it first appears, in the same sentence or the next.
+  A bold term whose meaning arrives later, or only in a glossary, fails this rule.
+- A word borrowed from another field ("read set" from databases, "blast radius" from operations)
+  counts as coined for a reader outside that field.
+- A cross-reference points at more detail. It never supplies the meaning a sentence needs: if the
+  sentence cannot be understood without following it, rewrite the sentence.
+- Define what is new to the reader; do not argue what they already accept (Orwell 3).
+
+Bad: "Each change carries a footprint and a read set, and drift shortens its horizon."
+Good: "Each change has a footprint, everything it alters, and a read set, everything it relies on.
+Drift, anything that makes what it relies on wrong before it lands, shortens the time it has."
+
+The test: read the piece from the top as a stranger would, and list every term you would have to
+look up or find later in the piece. Each one gets a plain-words definition at that spot. Adopted
+2026-10-25 from the Reader's Digest advice on clear writing. Prompt-level only: no gate.
+
 ## The company voice layer
 
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company
@@ -368,7 +390,7 @@ purpose: a gate that cries wolf gets ignored. Rule 12 is half-gated: `verify` wa
 person slips it can see (a bylined piece with no `stance`, a judgment in "we" under
 `analyst`, "I" in an unsigned piece, "we" outside a quote in a press release), never on tense,
 and never fails (`verify-rules.md`, "Person and stance"). Review every prose output against all
-twelve rules before delivering.
+thirteen rules before delivering.
 
 The voice layer's third item is gated too, and it is the one place where a vocabulary
 list earns a hard failure rather than a prompt. The lists above are universal and

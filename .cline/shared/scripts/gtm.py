@@ -6186,10 +6186,18 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
             lens = json.loads(lens_path.read_text())
         except json.JSONDecodeError:
             lens = {}
-    # Say it before the fetching starts, not after: a stale lens means the candidates
+    # Refuse before the fetching starts, not after: a stale lens means the candidates
     # this run is about to rank are ranked against a superseded read of the category.
-    for ln in lens_notice(lens_status(d, f.last_reviewed, paths)):
+    # A printed warning was not enough. The 2026-10-27 expert run read it, swept anyway
+    # and refreshed afterwards, so the check stops the run like `verify` does.
+    lstat = lens_status(d, f.last_reviewed, paths)
+    lnotice = lens_notice(lstat)
+    for ln in lnotice:
         print(f"  ! {ln}", file=sys.stderr)
+    if lnotice and not args.stale_lens:
+        eprint("  ! wiki-sweep refused: refresh the lens, then run `wiki-recall --stamp`. "
+               "`--stale-lens` sweeps anyway; expert mode never passes it.")
+        sys.exit(2)
     terms = sweep_terms(f, lens, args.terms)
     # The gate is the lens's curated phrases, not the category's loose tokens: see
     # LensGate. An empty gate means nothing distinctive survived, which is a lens
@@ -6843,6 +6851,12 @@ def cmd_wiki_sweep(args, paths: Paths) -> None:
     tail = blocked_tail(paths)
     if tail:
         lines.append(tail)
+        lines.append("")
+    if lnotice:
+        lines.append(
+            f"Swept on a {lstat['state']} lens with --stale-lens: {lnotice[0]} "
+            "Carry this into the report's `## Check these`."
+        )
         lines.append("")
     if skip:
         lines.append(
@@ -13920,6 +13934,9 @@ def main() -> None:
     p.add_argument("--press-max", type=int, default=30,
                    help="max press queries per run; each is one Serper credit")
     p.add_argument("--press-n", type=int, default=10, help="results per press query")
+    p.add_argument("--stale-lens", action="store_true",
+                   help="sweep on a stale or missing lens anyway (exit 2 otherwise); "
+                        "the digest says so")
     p.set_defaults(fn=cmd_wiki_sweep)
 
     p = sub.add_parser("x-list", help="add or remove approved X list members (the only X write)")

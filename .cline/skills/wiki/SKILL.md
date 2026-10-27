@@ -99,12 +99,14 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 
 ### Steady state (vault exists)
 
-- **Lens staleness.** `wiki-sweep` and `wiki-signals` both print the check now, so the
-  answer arrives without being asked for: the lens is stale when a source in its
+- **Lens staleness.** `wiki-sweep` refuses to run on a stale lens (exit 2) and
+  `wiki-signals` prints the check into its bundle, so the answer arrives without being
+  asked for: the lens is stale when a source in its
   `derived_from` hashes moved (spec §1/4/5/7/8, `strategy.md` §1/3/6, the site, the theme
   pages), and the check names which. A lens with no hashes falls back to the spec's
-  `last_reviewed` date. When it is stale, **refresh the lens before anything else runs in
-  the session**, re-deriving from the source named. A stale lens skews
+  `last_reviewed` date. `uv run $G wiki-recall --yield` prints the check without sweeping.
+  When it is stale, **refresh the lens before anything else runs in the session**,
+  re-deriving from the source named. A stale lens skews
   what the sweep proposes, what `wiki-find` ranks and what expert mode auto-files, and
   every one of those failures is silent. Refreshing is a re-derivation from the spec
   sections Phase 0 bootstrap names, not a rewrite from scratch: show the user the diff
@@ -213,7 +215,7 @@ never run it on verbatim source quotes.
 ## Phase 3 — Sweep (manual; it is external traffic)
 
 ```bash
-uv run $G wiki-sweep                  # HN + Reddit + X Lists + trade press + competitor-page changes, lens-ranked
+uv run $G wiki-sweep                  # HN + Reddit + X Lists + trade press + competitor-page changes, lens-ranked; exits 2 on a stale lens
 uv run $G wiki-inbox --pick 2 5       # materialize approved candidates into raw/inbox/
 uv run $G wiki-inbox --urls <url...>  # or explicit URLs the user pastes
 ```
@@ -412,16 +414,19 @@ Weekly is the intent; cadence is the user's call.
 
 ## Expert mode
 
-`/wiki expert` runs Phase 3 → Phase 1 (mechanically) → Phase 2 → Phase 5 → Phase 6 with no
-prompts. It is the same skill under the same schema: what changes is that the rules below
+`/wiki expert` runs the lens check → Phase 3 → Phase 1 (mechanically) → Phase 2 → Phase 5 →
+Phase 6 with no prompts. It is the same skill under the same schema: what changes is that the rules below
 stand in for the user's judgment, and every one of them is written here so the run can be
 audited rather than trusted.
 
 **Refresh the lens first, if it is stale.** Every rule below ranks against the lens, so
 running the unattended pass on a superseded one is the fastest way to fill the vault with
-confident noise. `wiki-sweep` prints the check before it fetches. When it says stale,
-re-derive `work/lens.json` from the same spec sections Phase 0 bootstrap names, then run
-the sweep. Three bounds: **never drop a term or theme listed under `pinned`** (that block is
+confident noise. Start with `uv run $G wiki-recall --yield`, which prints `Freshness:` and
+the sources that moved. When it says stale, re-derive `work/lens.json` from the same spec
+sections Phase 0 bootstrap names, stamp it, then run the sweep. `wiki-sweep` exits 2 on a
+stale lens until `wiki-recall --stamp` has run, and expert mode never passes `--stale-lens`:
+the 2026-10-27 run read the old warning, swept anyway and refreshed afterwards, which is why
+the check now stops the run. Three bounds: **never drop a term or theme listed under `pinned`** (that block is
 the user's hand-curation and expert mode does not get a vote on it); never add, remove or
 change `anchor`; and record the diff (added, dropped, kept) in the report's `## Check these`.
 A term `wiki-recall --yield` lists under "Dead, propose dropping" may be dropped

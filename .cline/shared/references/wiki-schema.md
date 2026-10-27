@@ -47,9 +47,11 @@ facts, flagged the lens under the old date rule, and the refresh it forced chang
 A lens with no `derived_from` falls back to the old rule: stale when the spec's
 `last_reviewed` is newer than the lens's `spec_reviewed` (or `generated`). Voice terms are not
 hashed, because they live in the lens itself.
-`gtm.py wiki-sweep` and `gtm.py wiki-signals` both compute and print this, so the check
-never depends on a skill remembering to run it, and the signal bundle carries it into the
-report's `## Check these`. A stale lens is not cosmetic: it decides what the sweep
+`gtm.py wiki-sweep` refuses to run while the lens is stale, missing or undated (exit 2;
+`--stale-lens` overrides, and the digest then says so), and `gtm.py wiki-signals` prints the
+check into its bundle, which carries it into the report's `## Check these`. The check used
+to be a printed warning only, and the 2026-10-27 expert run swept on a lens it had already
+called stale, so the sweep now stops the way `verify` does. A stale lens is not cosmetic: it decides what the sweep
 proposes, how `wiki-find` ranks and what expert mode auto-files, and all three fail
 quietly. Refresh it before anything else in the session runs.
 

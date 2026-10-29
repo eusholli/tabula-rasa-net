@@ -58,8 +58,8 @@ its own rules, so this mode never edits the site repo from here.
 2. **The user's account steps.** Walk the user through `references/launch-checklist.md`, part A:
    Plausible Business and its goal, the Google service account added as a Full user, the Bing API
    key. These need the user's logins; a session cannot do them.
-3. **Site-side changes.** Hand the user the list in `references/launch-checklist.md`, part B, to
-   make in a session opened in the site repo, under that repo's own `AGENTS.md`. The templates in
+3. **Site-side changes.** Make the list in `references/launch-checklist.md`, part B, in the site
+   repo, under that repo's own `AGENTS.md` and skills, read before the first edit. The templates in
    `templates/` are the starting point for the IndexNow workflow and the Engaged event. Where the
    site repo is `website/` in this repo, `website-builder` makes the changes under
    `.clinerules/02-website.md`.

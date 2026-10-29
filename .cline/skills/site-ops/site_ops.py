@@ -141,7 +141,7 @@ Accounts and keys (you, once):
      {gsc}.
   3. Bing Webmaster Tools: Settings -> API Access -> API key -> BING_WEBMASTER_API_KEY.
 
-Site repo ({repo}), in a session opened there under its own AGENTS.md:
+Site repo ({repo}), under its own AGENTS.md and skills:
   4. Plausible snippet, production only, script URL from NEXT_PUBLIC_PLAUSIBLE_SCRIPT_URL,
      plus the "{goal}" event (templates/engaged.tsx).
   5. Real-user Core Web Vitals (@vercel/speed-insights on Vercel).

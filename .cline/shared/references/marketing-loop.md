@@ -89,9 +89,11 @@ have fired, and Phase 6 writes them into the briefing's Next sessions queue in d
 ## What may run without you: three classes, all inside a session
 
 Nothing in this loop runs on a timer. The no-cron doctrine in `.cline/skills/README.md` stands,
-and so does the 2026-08-08 decision against scheduled report generation. The three scheduled jobs
-that exist, the wiki's 07:00 `wiki-scan`, the console's hourly transcript collector and the daily
-`pipeline-pull` (`gtm-os.md`), are deterministic preprocessing and never a skill run. The classes below govern what `cmo` may do
+and so does the 2026-08-08 decision against scheduled report generation. The scheduled jobs that
+exist, the wiki's 07:00 `wiki-scan`, the console's hourly transcript collector, the daily
+`pipeline-pull` (`gtm-os.md`), `site-ops`' daily pull and `social-ops`' daily drafting run, are
+deterministic preprocessing and never a skill run. The drafting run creates Buffer drafts and
+publishes nothing. The classes below govern what `cmo` may do
 inside a session you started.
 
 | Class | What it covers | How `cmo` handles it |
@@ -134,7 +136,7 @@ here so nobody proposes them again without new evidence.
 | Paid links, link exchanges, directory blasting, cross-linking every site we own | Each one buys the look of an endorsement. Earned inclusion is the route: contributed data, a correction, an honest case put to the author of a page the answer engines already cite |
 | Product links dropped into social comments | Spam to any reader. A useful reply links only when the link adds something |
 | Google Trends as a trend feed | The wiki's X, Hacker News and Reddit sweep is the trend channel, ranked against this company's lens |
-| A social derivative of every post (a thread, a LinkedIn post, a Reddit answer) | Out of scope by decision on 2026-09-10. Revisit when someone owns distribution. Outbound prospecting to scored accounts is a different job and lives in the `outbound` skill (`gtm-os.md`) |
+| A social derivative of every post, published automatically | Out of scope by decision on 2026-09-10. Adopted in part on 2026-10-29 at the user's request, once someone owned distribution: `social-ops` drafts one post per canonical piece or site change, per channel, and pushes it to Buffer as a draft a person approves there. Still rejected: publishing without that approval, automated likes, reshares and comments, reposting a link on a timer, and Reddit answers written for promotion. Outbound prospecting to scored accounts is a different job and lives in the `outbound` skill (`gtm-os.md`) |
 
 ## Roadmap
 

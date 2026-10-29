@@ -62,7 +62,9 @@ Where we will be present, and why each one reaches the buyer `strategy.md`'s The
 
 Publication venues for bylined content (LinkedIn or X articles, the company blog, contributed
 articles, Hacker News, promotion posts) are rows here too, each naming whose byline it carries.
-`.cline/shared/references/distribution.md` profiles each venue.
+`.cline/shared/references/distribution.md` profiles each venue. A social account that posts
+through `social-ops` names its channel key from that skill's `site.json`, so the plan and the
+script agree on which account speaks for which site.
 
 **Not doing in this horizon:** <each channel considered and refused, with the reason>.
 

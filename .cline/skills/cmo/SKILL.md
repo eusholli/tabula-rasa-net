@@ -295,7 +295,9 @@ already read. Then act by class:
 
 - **Class A, free:** run inline whatever the stale stages need and Phase 1 did not already run:
   `gtm.py blocked`, `gtm.py wiki-signals`, `gtm.py wiki-index --check`, and `gtm.py verify --file`
-  on each pinned document for its pin warnings.
+  on each pinned document for its pin warnings. Where a `research/<slug>/social-ops/` site exists,
+  `social_ops.py pull` then `report`: posts waiting in Buffer, results of the sent ones, and
+  visitors by campaign. The briefing reports them against the plan's Channels section.
 - **Class A, paid:** `harvest` and the geo-audit spine sweep. Offer them with the cost flag, and
   run them only on the user's explicit go.
 - **Class B:** a `wiki` expert run or a `content-radar` sweep, when the stage it feeds is stale.

@@ -1,6 +1,6 @@
 # The skills — what each one owns, and where its output lands
 
-`mkt-agents` is a host for eighteen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for nineteen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map — what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -27,7 +27,7 @@ need to know which skill to reach for; a session already inside a skill does not
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
-  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `cmo`, `outbound`, `video`).
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -38,6 +38,11 @@ need to know which skill to reach for; a session already inside a skill does not
   IndexNow on deploy; operate mode pulls search, coverage and visitor data daily and writes
   `research/<slug>/site-ops/<domain>/reports/<date>-weekly.md`, a report with a ranked
   improvement plan the user picks from.
+- **`social-ops`** drafts a site's social posts through Buffer, by domain. It turns new feed
+  entries and session-written posts into one post per channel, gates each with `verify` and the
+  network's length limit, UTM-tags the site's own links, and creates them in Buffer as drafts a
+  person approves there. It never publishes, likes, reshares or comments. Output lands in
+  `research/<slug>/social-ops/<domain>/`.
 - **`brand-kit`** owns `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual
   direction) and the token contract in `website/src/app/globals.css`, via `extract` (scrape
   evidence), `init` (adversarial interview), `import` (start from an existing site or repo) and
@@ -99,7 +104,7 @@ need to know which skill to reach for; a session already inside a skill does not
 
 ## Nothing here runs on a schedule
 
-All eighteen are **manually invoked**. There is no cron automation, because review cadence is a
+All nineteen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
 none is a skill run:
@@ -124,6 +129,10 @@ none is a skill run:
   06:30 local. It writes the day's Search Console, URL Inspection, Bing, Plausible and sitemap
   files and nothing else: no model call, no report. The weekly report and its improvement plan
   stay a `site-ops` session.
+- `social-ops`' `install-schedule.sh` sets a per-site launchd job firing `social_ops.py run` at
+  07:15 local. It writes post files from new feed entries through the site's templates and
+  pushes them to Buffer as drafts: no model call, and nothing published. Each draft waits in
+  Buffer for a person to approve, edit or delete it.
 
 ## Adding a skill
 

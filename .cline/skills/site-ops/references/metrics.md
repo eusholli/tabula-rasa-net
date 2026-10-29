@@ -17,6 +17,7 @@ failure `marketing-loop.md` rejects. Change a definition here, in the script, an
 |---|---|---|
 | Unique visitors | Plausible `visitors` for the range. Plausible counts a visitor from a daily-rotating hash of IP and user agent, so one person on two days counts twice across a week of daily sums. The report therefore reads the rolling-week block, queried as one range, never a sum of days | Rolling 7 days ending yesterday, against the 7 days before |
 | By channel | `visitors` by `visit:channel`: Organic Search, AI Assistants, Organic Social, Referral, Direct and the rest of Plausible's set | Same |
+| By campaign | `visitors` by `visit:utm_source` and by `visit:utm_campaign`. Every own-domain link `social-ops` pushes carries `utm_medium=social`, its network as `utm_source` and the post's campaign, so this is the count of visitors each post sent. Buffer's impressions and clicks stay in `social-ops`; never add them to this | Same |
 | Bounce rate | Plausible `bounce_rate`: the share of visits with a single pageview | Same |
 | Visit duration | Plausible `visit_duration`, in seconds, averaged per visit | Same |
 | Views per visit | Plausible `views_per_visit` | Same |

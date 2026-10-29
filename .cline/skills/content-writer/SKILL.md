@@ -194,6 +194,12 @@ and the internal frontmatter cut, `first_published` set for a piece that went ou
 and the emphasis pass run (its "Emphasis" section: bold and one pull quote, chosen, never reworded).
 Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
 
+**Queue the promotion posts.** Once the canonical URL is live, write its promotion posts into
+`research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel the
+operating plan names, and run `social_ops.py push`. Each lands in Buffer as a draft the user
+approves there (`.cline/skills/social-ops/SKILL.md`, "Post files"). Write no post before the URL
+resolves.
+
 ---
 
 ## Reporting back

@@ -30,6 +30,11 @@ Google's own canonicalization pages (retrieved 2026-10-14) do not address syndic
 canonical copy goes on the domain that should rank, first. `[Assumption]` that this ordering is
 what decides which copy ranks; check it on the company's own pieces.
 
+Every promotion post named below goes out through `social-ops`. The session that ships the
+canonical copy writes the post into `research/<slug>/social-ops/<domain>/posts/`, `push` sends it
+to Buffer as a draft, and a person approves it there. A reshare, a like or a comment is that
+person's own act and is never automated.
+
 ## Venue profiles
 
 ### Company blog

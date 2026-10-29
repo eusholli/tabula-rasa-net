@@ -511,13 +511,22 @@ AI_CHANNEL = ["is", "visit:channel", ["AI Assistants"]]
 
 
 def plausible_block(key: str, sid: str, rng: list[str], goal: str) -> dict:
-    """Visitor number and quality for one date range: totals, the four visit
-    breakdowns, scroll depth by page, and engaged visitors by channel."""
+    """Visitor number and quality for one date range: totals, the visit breakdowns
+    (the UTM two are what social-ops reads to credit a post), scroll depth by page,
+    and engaged visitors by channel."""
     q = lambda body: plausible_query(key, sid, {"date_range": rng, **body})
     block = {"range": rng, "totals": (q({"metrics": VISIT_METRICS}) or [{}])[0]}
-    for dim in ("visit:channel", "visit:source", "visit:entry_page", "visit:country_name"):
-        rows = q({"metrics": VISIT_METRICS, "dimensions": [dim],
-                  "order_by": [["visitors", "desc"]], "pagination": {"limit": 50}})
+    for dim in ("visit:channel", "visit:source", "visit:entry_page", "visit:country_name",
+                "visit:utm_source", "visit:utm_campaign"):
+        # Plausible refuses views_per_visit beside any non-time dimension, so it is derived
+        # here, and refuses pageviews beside entry_page, where it is left out.
+        drop = {"views_per_visit"} | ({"pageviews"} if dim == "visit:entry_page" else set())
+        rows = q({"metrics": [m for m in VISIT_METRICS if m not in drop],
+                  "dimensions": [dim], "order_by": [["visitors", "desc"]],
+                  "pagination": {"limit": 50}})
+        for r in rows:
+            r["views_per_visit"] = round(r["pageviews"] / r["visits"], 2) \
+                if r.get("visits") and "pageviews" in r else None
         block[dim.split(":")[1]] = rows
     try:
         block["scroll_by_page"] = q({"metrics": ["visitors", "pageviews", "scroll_depth"],
@@ -547,7 +556,8 @@ def plausible_ai_30d(key: str, sid: str, end: str) -> dict:
             "totals": (q({"metrics": m}) or [{}])[0],
             "by_source": q({"metrics": m, "dimensions": ["visit:source"],
                             "order_by": [["visitors", "desc"]], "pagination": {"limit": 10}}),
-            "top_entry_pages": q({"metrics": m, "dimensions": ["visit:entry_page"],
+            "top_entry_pages": q({"metrics": [x for x in m if x != "pageviews"],
+                                  "dimensions": ["visit:entry_page"],
                                   "order_by": [["visitors", "desc"]],
                                   "pagination": {"limit": 10}})}
 
@@ -677,6 +687,8 @@ def build_report(d: Path, site: dict, weeks: int) -> dict:
                            for r in cw.get("channel", [])[:8]],
             "top_sources": [(r["label"], r.get("visitors")) for r in cw.get("source", [])[:8]],
             "top_countries": [(r["label"], r.get("visitors")) for r in cw.get("country_name", [])[:6]],
+            "by_utm_campaign": [(r["label"], r.get("visitors"))
+                                for r in cw.get("utm_campaign", []) or []][:8],
         }
         entries = [r for r in cw.get("entry_page", []) if (r.get("visits") or 0) >= 5]
         rep["entry_pages"] = {
@@ -688,7 +700,7 @@ def build_report(d: Path, site: dict, weeks: int) -> dict:
                                "views_per_visit": r.get("views_per_visit"),
                                "visit_duration_s": r.get("visit_duration")}
                               for r in sorted(entries,
-                                              key=lambda r: -(r.get("views_per_visit") or 0))[:6]],
+                                              key=lambda r: -(r.get("visit_duration") or 0))[:6]],
         }
         sbp = cw.get("scroll_by_page")
         if isinstance(sbp, list):

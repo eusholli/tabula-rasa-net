@@ -208,6 +208,12 @@ and the internal frontmatter cut, `first_published` set for a piece that went ou
 and the emphasis pass run (its "Emphasis" section: bold and one pull quote, chosen, never reworded).
 Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
 
+**Queue the promotion posts.** Once the canonical URL is live, put the gated promotion posts into
+`research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel, and
+run `social_ops.py push`. Each lands in Buffer as a draft the author approves there. The post text
+is the author's words as `gates` passed them; `push` adds UTM tags to the link and changes nothing
+else.
+
 After publication, the author or `cmo` records what each venue reports in
 `research/content/<date>/<slug>.metrics.json`:
 

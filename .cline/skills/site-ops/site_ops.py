@@ -42,6 +42,7 @@ import secrets
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -51,6 +52,7 @@ SOURCES = ["sitemap", "gsc", "inspect", "bing", "plausible"]
 GSC_API = "https://www.googleapis.com/webmasters/v3"
 GSC_INSPECT = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 GSC_SCOPE = "https://www.googleapis.com/auth/webmasters"
+INSPECT_WORKERS = 8       # about 80 calls a minute at six seconds each; the quota is 600
 GSC_LAG_DAYS = 3          # final GSC data trails by two to three days
 GSC_REFRESH_DAYS = 5      # re-pull this many recent days, since late data still lands
 BING_API = "https://ssl.bing.com/webmaster/api.svc/json"
@@ -434,26 +436,48 @@ def pull_inspect(d: Path, site: dict) -> None:
     # New URLs first, then the longest unchecked.
     urls.sort(key=lambda u: state.get(u, {}).get("checked", ""))
     budget = int(site.get("inspect_per_day") or 200)
-    results, n = {}, 0
-    for u in urls[:budget]:
-        r = sess.post(GSC_INSPECT, json={"inspectionUrl": u, "siteUrl": site["gsc_property"]})
-        if r.status_code == 429:
-            log(d, "inspect: quota reached")
-            break
-        if r.status_code >= 400:
-            log(d, f"inspect ERROR {u}: {r.status_code} {r.text[:160]}")
-            continue
-        ix = r.json().get("inspectionResult", {}).get("indexStatusResult", {})
-        rec = {"checked": today().isoformat(), "verdict": ix.get("verdict"),
-               "coverage": ix.get("coverageState"), "last_crawl": ix.get("lastCrawlTime"),
-               "fetch": ix.get("pageFetchState"), "google_canonical": ix.get("googleCanonical")}
-        state[u] = rec
-        results[u] = rec
-        n += 1
-    # Forget URLs that left the sitemap, so coverage counts track the live site.
-    state = {u: v for u, v in state.items() if u in set(urls)}
-    write_json(state_path, state)
-    write_json(d / "data" / "inspect" / f"{today().isoformat()}.json", results)
+    live = set(urls)
+    out = d / "data" / "inspect" / f"{today().isoformat()}.json"
+    results: dict = read_json(out, {}) or {}
+
+    def save() -> None:
+        # Forget URLs that left the sitemap, so coverage counts track the live site.
+        write_json(state_path, {u: v for u, v in state.items() if u in live})
+        write_json(out, results)
+
+    # One call takes about six seconds, so calls run in parallel, well inside the
+    # 600-a-minute quota, and progress is saved as it goes: a stopped run keeps its work.
+    def inspect(u: str):
+        try:
+            return u, sess.post(GSC_INSPECT, json={"inspectionUrl": u, "siteUrl": site["gsc_property"]})
+        except Exception as e:
+            return u, e
+
+    n = 0
+    with ThreadPoolExecutor(max_workers=INSPECT_WORKERS) as pool:
+        for u, r in pool.map(inspect, urls[:budget]):
+            if isinstance(r, Exception):
+                log(d, f"inspect ERROR {u}: {str(r)[:160]}")
+                continue
+            if r.status_code == 429:
+                log(d, "inspect: quota reached")
+                pool.shutdown(cancel_futures=True)
+                break
+            if r.status_code >= 400:
+                log(d, f"inspect ERROR {u}: {r.status_code} {r.text[:160]}")
+                continue
+            ix = r.json().get("inspectionResult", {}).get("indexStatusResult", {})
+            rec = {"checked": today().isoformat(), "verdict": ix.get("verdict"),
+                   "coverage": ix.get("coverageState"), "last_crawl": ix.get("lastCrawlTime"),
+                   "fetch": ix.get("pageFetchState"), "google_canonical": ix.get("googleCanonical")}
+            state[u] = rec
+            results[u] = rec
+            n += 1
+            if n % 25 == 0:
+                save()
+                log(d, f"inspect: {n} of {min(budget, len(urls))} checked")
+    state = {u: v for u, v in state.items() if u in live}
+    save()
     log(d, f"inspect: {n} URL(s) checked, {len(state)} tracked")
 
 

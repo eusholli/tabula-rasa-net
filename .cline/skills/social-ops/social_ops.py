@@ -21,7 +21,8 @@ this; a publish mode would be a different tool.
 
 Usage:
   uv run .cline/skills/social-ops/social_ops.py init --domain example.org \\
-      --channel example-linkedin=example-page --channel founder-x=founderhandle
+      --channel site-linkedin=example-page --channel founder-x=founderhandle \\
+      --feed https://example.org/blog/rss.xml=site-linkedin
   uv run .cline/skills/social-ops/social_ops.py check [--site example.org]
   uv run .cline/skills/social-ops/social_ops.py push [--site example.org] [--dry-run]
   uv run .cline/skills/social-ops/social_ops.py report [--site example.org]
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -55,6 +57,9 @@ LIMITS = {"twitter": 280, "linkedin": 3000, "bluesky": 300, "threads": 500, "mas
 X_LINK_WEIGHT = 23
 SERVICE_ALIASES = {"x": "twitter"}
 URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+# The evidence tags `verify` asks for. A post file carries them so the gate can pass it;
+# a reader never sees one (AGENTS.md rule 11), so `push` strips them from what it sends.
+TAG_RE = re.compile(r" ?`?\[(?:(?:S|A)\d+(?:[,;\s]+(?:S|A)\d+)*|Inferred|Assumption)\]`?")
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
@@ -198,10 +203,18 @@ def cmd_init(args, root: Path) -> int:
                          "name": c["displayName"],
                          "utm_source": "x" if c["service"] == "twitter" else c["service"]}
     feeds = site.get("feeds") or []
-    for url in args.feed or []:
-        if not any(f["url"] == url for f in feeds):
-            feeds.append({"url": url, "template": "feed-post.md",
-                          "channels": list(channels), "limit": 3})
+    for spec in args.feed or []:
+        # No default channel list: a feed post written from a template is the site's voice,
+        # and a personal profile only carries its owner's words, so each feed names its own.
+        url, sep, keys = spec.rpartition("=")
+        keys = [k for k in keys.split(",") if k]
+        if not sep or not keys:
+            sys.exit(f"error: --feed takes <url>=<channel key>[,<key>], e.g. {spec}=site-linkedin")
+        bad = [k for k in keys if k not in channels]
+        if bad:
+            sys.exit(f"error: --feed names unknown channel key(s): {', '.join(bad)}")
+        feeds = [f for f in feeds if f["url"] != url]
+        feeds.append({"url": url, "template": "feed-post.md", "channels": keys, "limit": 3})
     site.update({"domain": domain, "origin": args.origin or site.get("origin")
                  or f"https://{domain}", "organization_id": org, "channels": channels,
                  "feeds": feeds})
@@ -347,7 +360,9 @@ def cmd_draft(args, root: Path) -> int:
         elif first:
             fresh = fresh[:args.backfill]
         for e in fresh[: int(f.get("limit", 3))]:
-            name = f"{dt.date.today().isoformat()}-{slugify(e['title'])}.md"
+            # Feeds repeat titles ("3 records updated"); the entry id keeps names apart.
+            h = hashlib.sha1(e["id"].encode()).hexdigest()[:6]
+            name = f"{dt.date.today().isoformat()}-{slugify(e['title'])[:50]}-{h}.md"
             path = d / "posts" / name
             if path.exists():
                 continue
@@ -440,7 +455,11 @@ def cmd_push(args, root: Path) -> int:
                 log(d, f"push SKIP {path.name} -> {key}: no '## {key}' or "
                        f"'## {ch['service']}' section")
                 continue
-            text = tag_links(raw, site, ch.get("utm_source", ch["service"]), campaign)
+            tags = TAG_RE.findall(raw)
+            if tags:
+                log(d, f"push: {path.name} -> {key}: stripped {len(tags)} evidence tag(s)")
+            text = tag_links(TAG_RE.sub("", raw), site, ch.get("utm_source", ch["service"]),
+                             campaign)
             n, limit = weighted_len(text, ch["service"]), LIMITS.get(ch["service"], 3000)
             if n > limit:
                 held += 1
@@ -562,7 +581,8 @@ def main() -> int:
     p.add_argument("--org", help="Buffer organization id or name, when there are several")
     p.add_argument("--origin", help="canonical origin, default https://<domain>")
     p.add_argument("--channel", action="append", help="key=<Buffer channel name>")
-    p.add_argument("--feed", action="append", help="RSS or Atom URL to draft posts from")
+    p.add_argument("--feed", action="append",
+                   help="<RSS or Atom url>=<channel key>[,<key>]: a feed and where its posts go")
     for name in ("check", "draft", "push", "run", "pull", "report"):
         p = sub.add_parser(name)
         p.add_argument("--site")

@@ -20,7 +20,7 @@ All network work happens in `social_ops.py`, which ships with this skill and run
 ```bash
 S=".cline/skills/social-ops/social_ops.py"
 uv run $S init --domain example.org --channel site-linkedin=<Buffer channel name> \
-    --channel founder-x=<handle> --feed https://example.org/blog/rss.xml
+    --channel founder-x=<handle> --feed https://example.org/blog/rss.xml=site-linkedin
 uv run $S check --site example.org             # launch gate, exits 1 on any failure
 uv run $S draft --site example.org [--backfill 3]
 uv run $S push --site example.org [--dry-run]
@@ -81,7 +81,10 @@ logged. `push` sends each file to each channel once, and records the Buffer post
 Each file passes three gates before it leaves:
 
 1. `gtm.py verify` on the whole file, with links swapped out because `verify` skips any line
-   holding one. A file that fails is held and the problems are logged.
+   holding one. A file that fails is held and the problems are logged. A number in a post needs
+   its tag on the same line, as in any gated file: `[S#]` from the Source Ledger, or
+   `[Inferred]` with what it was read from. `push` strips every tag from the text it sends,
+   because a reader never sees one, so the post itself names its source in words or by link.
 2. The network's limit (`references/channels.md`). A post over it is held.
 3. The channel exists in `site.json` and in Buffer.
 
@@ -90,8 +93,10 @@ Each file passes three gates before it leaves:
 1. **Buffer.** The user creates the account, connects each page and profile, and adds
    `BUFFER_API_KEY` to the repo-root `.env` (`references/channels.md`, "Setup"). These need the
    user's logins; a session cannot do them.
-2. **Init.** `init --domain <d> --channel <key>=<Buffer channel name> --feed <url>` writes
-   `site.json` and copies the example template. Choose channel keys that say whose voice the
+2. **Init.** `init --domain <d> --channel <key>=<Buffer channel name> --feed <url>=<key>` writes
+   `site.json` and copies the example template. A feed names its channels; there is no default,
+   because a template post speaks for the site and belongs on its page, not on a person's
+   profile. Choose channel keys that say whose voice the
    account is, such as `site-linkedin` and `founder-x`: the operating plan's `## Channels` section
    names which accounts post for which site, and the keys should match it.
 3. **Templates.** Edit `templates/feed-post.md`, or add one per feed and name it in `site.json`.

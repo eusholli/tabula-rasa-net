@@ -12,6 +12,11 @@
 # gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
 research/.cache/
 research/*/work/
+# site-ops and social-ops keep their run logs and resume state (URL Inspection progress, which
+# feed entries and posts are done) in a work/ one level deeper; the dated data/ pulls beside it
+# are the record.
+research/*/site-ops/*/work/
+research/*/social-ops/*/work/
 # wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
 # the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked.
 # lens.json is the exception inside work/: its pinned terms and press block are the user's

@@ -34,6 +34,8 @@ research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/,
                                decisions/<id>.md from 2026-09-27, the records §2 and §5 render
                                from, same contract as strategy/decisions/
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
+research/<slug>/site-ops/<domain>/  ← site-ops, one per live site: site.json, data/<source>/<date>.json
+                               from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md
 research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
                                describes the site: the site describes itself.
                                decisions/<id>.md from 2026-10-17, written by website-builder:

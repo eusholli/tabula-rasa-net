@@ -1,6 +1,6 @@
 # The skills — what each one owns, and where its output lands
 
-`mkt-agents` is a host for seventeen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for eighteen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map — what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -27,11 +27,17 @@ need to know which skill to reach for; a session already inside a skill does not
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
-  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `cmo`, `outbound`, `video`).
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
-  referral pull, a trend summarizer, and a manual calibration mode.
+  referral pull, a trend summarizer, and a manual calibration mode. Where `site-ops` runs the
+  domain, the referral layer reads its pull instead of calling Plausible.
+- **`site-ops`** measures a live public site, in any repo, by domain. Launch mode sets up Search
+  Console and Bing API access, cookieless analytics with an `Engaged` quality event, and
+  IndexNow on deploy; operate mode pulls search, coverage and visitor data daily and writes
+  `research/<slug>/site-ops/<domain>/reports/<date>-weekly.md`, a report with a ranked
+  improvement plan the user picks from.
 - **`brand-kit`** owns `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual
   direction) and the token contract in `website/src/app/globals.css`, via `extract` (scrape
   evidence), `init` (adversarial interview), `import` (start from an existing site or repo) and
@@ -93,9 +99,9 @@ need to know which skill to reach for; a session already inside a skill does not
 
 ## Nothing here runs on a schedule
 
-All seventeen are **manually invoked**. There is no cron automation, because review cadence is a
+All eighteen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
-"we debate, we update" conversation `company-spec` depends on. Three scheduled jobs exist, and
+"we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
 none is a skill run:
 
 - `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
@@ -114,6 +120,10 @@ none is a skill run:
 - `gtm.py pipeline-pull --raw-only`, hourly on the same host, refreshes the ignored
   `gtm-os/raw/last-*.json` that the console's `/outbound` grid reads, and runs `git fetch origin`
   so the console sees the latest tracked counts. It commits nothing.
+- `site-ops`' `install-schedule.sh` sets a per-site launchd job firing `site_ops.py pull` at
+  06:30 local. It writes the day's Search Console, URL Inspection, Bing, Plausible and sitemap
+  files and nothing else: no model call, no report. The weekly report and its improvement plan
+  stay a `site-ops` session.
 
 ## Adding a skill
 

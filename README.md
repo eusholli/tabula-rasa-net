@@ -1,6 +1,6 @@
 # tabula-rasa
 
-An agentic marketing team for a single tech company, built as seventeen agent skills sharing one
+An agentic marketing team for a single tech company, built as eighteen agent skills sharing one
 engine (`.cline/shared/scripts/gtm.py`):
 
 - **company-spec** — maintains `company_specification.md`, the living strategic digital twin
@@ -182,10 +182,10 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All seventeen skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
+All eighteen skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
 runs on a timer. The scheduled exceptions are deterministic jobs, never a skill run: the wiki's 0700
-`wiki-scan` launchd job, the console's hourly transcript collector, and the daily
-`pipeline-pull` (see `.cline/skills/README.md`). Synthesis stays in sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
+`wiki-scan` launchd job, the console's hourly transcript collector, the daily
+`pipeline-pull`, and `site-ops`' daily data pull (see `.cline/skills/README.md`). Synthesis stays in sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
 
 ### What depends on what
 
@@ -412,7 +412,7 @@ historical trace.
 |---|---|
 | Agent rules (architecture, evidence rules, prose rules, memory, gotchas) | `AGENTS.md` (the one always-on file), plus two scoped and loaded on demand: `.clinerules/02-website.md` (website work) and `.clinerules/04-control-panel.md` (control panel work) |
 | How each client reaches them | `AGENTS.md` directly (Cline, Codex) or through `CLAUDE.md`'s single `@AGENTS.md` import (Claude Code). One file, tracked, updated in the same commit as any change to the shape of the rules or skills |
-| The seventeen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
+| The eighteen skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |

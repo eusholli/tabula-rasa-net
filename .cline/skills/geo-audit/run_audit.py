@@ -765,10 +765,47 @@ def pull_plausible(client: httpx.Client, api_key: str, site_id: str,
     }
 
 
+def site_ops_ai_block(site_id: str) -> dict | None:
+    """The AI Assistants block from site-ops' newest Plausible pull for this domain, or
+    None. site-ops owns every Plausible pull once a site has a site.json, so the sweep
+    reads that number rather than computing a second one over another window."""
+    files = sorted(find_root().glob(f"research/*/site-ops/{site_id}/data/plausible/*.json"))
+    if not files:
+        return None
+    try:
+        data = json.loads(files[-1].read_text())
+    except Exception:
+        return None
+    ai = data.get("ai_30d") or {}
+    if not ai.get("totals"):
+        return None
+    total_visits = ai["totals"].get("visits") or 0
+    return {
+        "timestamp": now_iso(),
+        "site_id": site_id,
+        "date_range": "30d",
+        "filter_mode": f"{ai.get('filter_mode', 'channel:AI Assistants')} (site-ops {files[-1].stem})",
+        "totals": ai["totals"],
+        "by_source": ai.get("by_source", [])[:10],
+        "top_entry_pages": ai.get("top_entry_pages", [])[:10],
+        "goal_conversion": None,
+        "note": ("Lower bound: zero-click AI answers leave no referral, and JS analytics "
+                 "sees no AI crawlers. Absence of referrals is not absence of visibility."
+                 if total_visits == 0 else
+                 "Human click-throughs from AI assistants only; crawlers and zero-click "
+                 "consumption are invisible to this layer."),
+    }
+
+
 def plausible_main(args: argparse.Namespace, referral_path: Path,
                    digest_only: bool = False):
     """Returns a digest value when digest_only, else an exit code. Never raises:
     a Plausible failure must not fail the sweep."""
+    d = (os.environ.get("PLAUSIBLE_SITE_ID") or args.domain
+         or os.environ.get("GEO_AUDIT_TARGET_DOMAIN") or "").lower().removeprefix("www.")
+    entry = site_ops_ai_block(d) if d else None
+    if entry:
+        return plausible_record(entry, referral_path, digest_only)
     api_key = os.environ.get("PLAUSIBLE_API_KEY")
     if not api_key:
         if not digest_only:
@@ -791,6 +828,10 @@ def plausible_main(args: argparse.Namespace, referral_path: Path,
         msg = f"error ({type(e).__name__}: {e})"
         print(f"PLAUSIBLE ERROR: {e}", file=sys.stderr)
         return msg if digest_only else 1
+    return plausible_record(entry, referral_path, digest_only)
+
+
+def plausible_record(entry: dict, referral_path: Path, digest_only: bool):
     append_json(referral_path, [entry])
     summary = {
         "site_id": entry["site_id"], "date_range": entry["date_range"],

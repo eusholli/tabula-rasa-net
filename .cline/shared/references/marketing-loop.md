@@ -128,7 +128,7 @@ here so nobody proposes them again without new evidence.
 | Tactic | Why not |
 |---|---|
 | Domain-naming rules (keyword domains, letter limits) | An instance decision made once at company setup, not engine behaviour |
-| Indexing services and bulk indexing requests | Submitting the sitemap is enough. A page a search engine declines to index needs a better page, not more requests |
+| Indexing services and bulk indexing requests | Submitting the sitemap is enough. A page a search engine declines to index needs a better page, not more requests. One exception, adopted 2026-10-28 at the user's request: `site-ops` sends IndexNow from the site's CI after each production deploy, for the URLs that deploy changed and no others. That is a change notice, not a request to index; paid services and resubmitting unchanged URLs stay rejected |
 | Third-party SEO suites and a second analytics stack | Plausible and `geo-audit` cover the Measure stage; a second source is a second number to reconcile |
 | Mass AI-generated articles, kept if they get traction | Every published claim passes `verify` against the Source Ledger. Volume generation cannot, and it is the slop the gate exists to stop |
 | Paid links, link exchanges, directory blasting, cross-linking every site we own | Each one buys the look of an endorsement. Earned inclusion is the route: contributed data, a correction, an honest case put to the author of a page the answer engines already cite |
@@ -138,8 +138,12 @@ here so nobody proposes them again without new evidence.
 
 ## Roadmap
 
-- **A Search Console measurement layer:** coverage and indexing, queries with impressions but few
-  clicks, pages sitting in positions 8 to 20, and click decay. Deferred on 2026-09-10. Revisit once
-  the new site has shipped and has traffic to measure.
-- **Decay-driven refresh.** It needs the layer above: refresh the pages whose clicks decayed before
-  writing new ones. Until then, `content-writer` Phase 0 applies refresh-before-new by target query.
+- **Decay-driven refresh.** The Search Console layer it waited on now exists: refresh the pages
+  whose clicks decayed before writing new ones, taking the list from the `site-ops` weekly report.
+  Wiring that list into `content-writer` Phase 0 is the open step; until then Phase 0 applies
+  refresh-before-new by target query.
+
+The Search Console measurement layer, deferred here on 2026-09-10, was adopted on 2026-10-28 as the
+`site-ops` skill, once a public site had traffic to measure: coverage and indexing, queries with
+impressions but few clicks, pages sitting in positions 8 to 20, click decay, and visitor numbers and
+quality from Plausible.

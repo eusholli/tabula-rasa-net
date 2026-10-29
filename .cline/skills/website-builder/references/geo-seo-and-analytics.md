@@ -147,4 +147,6 @@ company's privacy posture:
   personal data (when that is the case). A stale "no analytics" claim on a site that runs
   analytics is a defect on par with a broken page.
 - **Search Console is not analytics.** Verify the property and submit the sitemap
-  (manual, documented in DEPLOYMENT.md) regardless of which analytics stack ships.
+  regardless of which analytics stack ships. Once the site is public, `site-ops` launch
+  mode does the rest: API access to Search Console and Bing, IndexNow on deploy, the
+  `Engaged` quality event, and the daily pull behind its weekly report.

@@ -81,6 +81,27 @@
       "on_drift": "Report only. uv resolves the latest compatible release per run; raise a floor only for a security fix or a breaking API change."
     },
     {
+      "name": "google-auth",
+      "type": "pypi",
+      "current": ">=2.30 (PEP 723 floor in site-ops/site_ops.py, with requests>=2.31 for its transport)",
+      "check": "GET https://pypi.org/pypi/google-auth/json and read info.version",
+      "on_drift": "Report only. uv resolves the latest compatible release per run; raise the floor only for a security fix or a breaking change to service_account or AuthorizedSession."
+    },
+    {
+      "name": "site-ops external APIs",
+      "type": "doc-page",
+      "url": "https://plausible.io/docs/stats-api",
+      "also": [
+        "https://developers.google.com/webmaster-tools/v1/api_reference_index",
+        "https://learn.microsoft.com/en-us/bingwebmaster/",
+        "https://www.indexnow.org/documentation"
+      ],
+      "local_copy": ".cline/skills/site-ops/site_ops.py",
+      "synced_date": "2026-10-28",
+      "check": "Fetch each url and look for a changed endpoint, metric or dimension name site_ops.py sends (Plausible v2 query fields, scroll_depth, visit:channel; Search Analytics and URL Inspection request shapes; Bing GetQueryStats, GetPageStats, GetRankAndTrafficStats, GetCrawlIssues; the IndexNow POST body). Also note whether Bing AI Performance or the Search Console generative-AI report has gained an API, which would retire the inbox/ manual export.",
+      "on_drift": "Report only. A changed field is a site_ops.py fix run against `site_ops.py check` and one `pull`."
+    },
+    {
       "name": "httpx",
       "type": "pypi",
       "current": ">=0.27 (PEP 723 floors in gtm.py / extract_brand.py / run_audit.py)",

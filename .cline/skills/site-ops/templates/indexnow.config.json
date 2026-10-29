@@ -1,0 +1,27 @@
+{
+  "origin": "https://example.org",
+  "key": "<indexnow_key from site.json>",
+  "rules": [
+    {
+      "match": "^content/posts/([^/]+)\\.mdx?$",
+      "urls": [
+        "/blog/$1"
+      ]
+    },
+    {
+      "match": "^content/pages/about\\.mdx?$",
+      "urls": [
+        "/about"
+      ]
+    },
+    {
+      "match": "^content/",
+      "urls": [
+        "/",
+        "/blog",
+        "/feed.xml",
+        "/llms.txt"
+      ]
+    }
+  ]
+}

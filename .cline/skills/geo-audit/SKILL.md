@@ -403,6 +403,12 @@ when it is unset, the goal query is skipped. `PLAUSIBLE_SITE_ID` defaults to the
 `visit:channel` filter, the script falls back to filtering `visit:source` against a built-in list
 of known AI referrers and records the fallback in the report row.
 
+When the domain has a `site-ops` configuration (`research/<slug>/site-ops/<domain>/site.json`),
+the layer makes no Plausible call. It reads the `ai_30d` block from site-ops' newest daily pull
+and records it with `(site-ops <date>)` in `filter_mode`. site-ops owns every Plausible pull for a
+site it runs, so the AI-referral number is computed once; the goal attribution query is skipped on
+that path.
+
 ## Reporting back
 
 Summarize: total queries and probe turns run vs. the matrix size computed in Phase 2 (so a capped

@@ -1,0 +1,28 @@
+# IndexNow on deploy. Copied into a site repo as .github/workflows/indexnow.yml by
+# site-ops launch mode, beside scripts/indexnow.mjs and indexnow.config.json.
+# Vercel's GitHub integration posts deployment statuses, so this runs once the
+# production build is live rather than when the push lands.
+name: indexnow
+on: deployment_status
+permissions:
+  contents: read
+  deployments: read
+jobs:
+  ping:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/indexnow.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+          DEPLOY_ENV: ${{ github.event.deployment.environment }}

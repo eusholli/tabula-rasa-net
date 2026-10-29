@@ -1,7 +1,7 @@
 # site-ops launch checklist
 
 `site_ops.py init` prints a short form of this list. Part A needs the user's logins. Part B is code
-in the site repo, made in a session opened there under that repo's own rules. Part C closes the
+in the site repo, made under that repo's own `AGENTS.md` and skills. Part C closes the
 launch. `site_ops.py check` is the gate over all three.
 
 ## A. Accounts and keys (the user, once per site)
@@ -29,7 +29,7 @@ launch. `site_ops.py check` is the gate over all three.
    - Check that `bing_site_url` in `site.json` matches the site as Bing lists it; `check` prints
      the list when it does not.
 
-## B. Site-side changes (a session in the site repo)
+## B. Site-side changes (in the site repo)
 
 That repo's own `AGENTS.md` governs these edits, including where a new page must be registered.
 For a site in this repo's `website/`, `website-builder` makes them under `.clinerules/02-website.md`
@@ -51,13 +51,17 @@ and its `geo-seo-and-analytics.md` reference, which has the full Plausible insta
      pages that list content (the home page, change logs, feeds, `llms.txt`). Leave code-only
      changes unmapped: a restyle tells search engines nothing. `templates/indexnow.config.json`
      shows the shape; the site's own routes decide the rules.
-   - The workflow runs on `deployment_status`, so it needs a host that reports deployments to
-     GitHub. Vercel's GitHub integration does.
+   - The workflow runs on the commit status the host posts when a deploy finishes, context
+     `Vercel` on Vercel; another host needs its own context in the workflow's condition. It does
+     not use GitHub Deployments: the first site's Vercel integration posted commit statuses and
+     no Deployments, so a `deployment_status` trigger never fired. Only a commit on the
+     production branch counts, since the host posts the same context for previews.
 6. **Privacy statement.** Say exactly what runs: Plausible, hosted in the EU, sets no cookies,
    writes nothing to the visitor's device and stores no personal data; Speed Insights collects
    anonymous performance timings. Keep it that way: an analytics change that writes to the device
-   (a cookie, localStorage, sessionStorage) brings back the consent banner this setup avoids. A
-   new page goes wherever that repo registers pages (navigation, sitemap, `llms.txt`).
+   (a cookie, localStorage, sessionStorage) brings back the consent banner this setup avoids. Name
+   too what the site itself keeps in the browser, such as a saved theme or selection: search the
+   source for `localStorage` before writing "nothing is stored on your device". A new page goes wherever that repo registers pages (navigation, sitemap, `llms.txt`).
 7. **One line in the site repo's `AGENTS.md`**: analytics and the privacy statement change
    together, in one commit, and the IndexNow key file, config and workflow are not removed.
 

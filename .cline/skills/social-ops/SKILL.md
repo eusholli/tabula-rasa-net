@@ -58,7 +58,7 @@ A session-written post is a Markdown file in `posts/`, named `<YYYY-MM-DD>-<slug
 
 ```markdown
 ---
-campaign: notes-review-bottleneck     # utm_campaign; default is the file name
+campaign: blog-review-bottleneck      # utm_campaign; default is the file name
 channels: [site-linkedin, founder-x]  # keys from site.json; default is every channel
 when: 2026-11-04T08:30:00Z            # optional; Buffer pre-fills this time on the draft
 hold: true                            # optional; push skips the file until removed

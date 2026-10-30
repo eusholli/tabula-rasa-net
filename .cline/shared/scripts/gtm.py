@@ -8159,10 +8159,11 @@ def _sa_site_label(root: Path, site: Path) -> str:
 def _sa_jsx_visible(raw: str) -> str:
     """The text a visitor sees in a JSX fragment: tags gone, expressions gone, space collapsed.
     An expression is dropped rather than guessed at, because a string this cannot read is a string
-    the specification should not be holding verbatim either."""
+    the specification should not be holding verbatim either. Entities are decoded last, so the
+    `&apos;` that JSX lint demands reads as the apostrophe a visitor sees."""
     t = re.sub(r"<[^>]*>", " ", raw)
     t = re.sub(r"\{[^{}]*\}", " ", t)
-    return " ".join(t.split())
+    return html.unescape(" ".join(t.split()))
 
 
 def _sa_resolve_import(spec: str, file: Path, src: Path) -> "Path | None":

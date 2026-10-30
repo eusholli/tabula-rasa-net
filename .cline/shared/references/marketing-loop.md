@@ -81,7 +81,7 @@ review's findings feed the next round of sensing and debate. The triggers:
 | On your client-reporting cadence | `client-update` |
 | Quarterly, or when the plan's horizon ends | full `company-spec` and `strategy` revisit; `cmo` Plan mode renews the plan for the next ninety days |
 | Daily 07:00 (automatic), and whenever you clip sources | the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a `wiki` session to synthesize them |
-| Before committing a session's work | `content-review` for the spec, strategy and research; `website-review` for the site |
+| Before committing a session's work | `content-review` for the spec, strategy and research; `website-review` for the site and its decision records |
 
 `cmo` is the reader that turns this table into work. Review mode Phase 1b checks which triggers
 have fired, and Phase 6 writes them into the briefing's Next sessions queue in dependency order.

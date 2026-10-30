@@ -25,7 +25,8 @@ need to know which skill to reach for; a session already inside a skill does not
   `verify`. Interviews and the answer bank land in `research/<slug>/authors/<author>/`, the
   piece in `research/content/<date>/`, and the venues come from the operating plan's Channels.
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
-  in plain language, gets approval, and commits on request — the pre-commit gate for the
+  in plain language, gets approval, and commits on request (all but the site's own decision
+  records, which go with `website-review`) — the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
   `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
@@ -54,8 +55,8 @@ need to know which skill to reach for; a session already inside a skill does not
   disagrees with it is the thing that gets corrected (`.clinerules/02-website.md`), except
   `strategy.md`, which the site executes. It decides every page choice and records the ones worth a
   reason in `research/<slug>/website/decisions/`.
-- **`website-review`** explains uncommitted `website/` changes in plain language and commits on
-  request — the sister review skill to `website-builder`.
+- **`website-review`** explains uncommitted `website/` changes, with the decision records behind
+  them, in plain language and commits on request — the sister review skill to `website-builder`.
 - **`update-check`** checks every external dependency (vendored writing rules, npm packages,
   PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.

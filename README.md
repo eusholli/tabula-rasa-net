@@ -22,7 +22,8 @@ engine (`.cline/shared/scripts/gtm.py`):
   site for evidence (`extract`)
 - **website-builder** — builds and iterates the real Next.js marketing site, which is the
   company's statement of record: what the company says in public is what the site says
-- **website-review** — explains the uncommitted changes under `website/` in plain, non-developer
+- **website-review** — explains the uncommitted changes under `website/`, and the decision records
+  behind them, in plain, non-developer
   language, gets your approval, and commits them only on request (the greenlight step before you
   commit site work)
 - **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream docs
@@ -204,8 +205,8 @@ runs on a timer. The scheduled exceptions are deterministic jobs, never a skill 
 | wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
 | deep-research | the brief you write with it, `company_specification.md` sections it needs for context; requires `MANUS_API_KEY` | dated `findings.json` + `findings.md` under `research/<slug>/deep-research/`, each finding marked `ok`, `unquoted` or `unreachable` |
 | update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
-| website-review | uncommitted changes under `website/` only; reads `gtm.py changes --path website` | plain-language review + approval; optional commit of the reviewed `website/` paths |
-| content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
+| website-review | uncommitted changes under `website/` and `research/<slug>/website/`; reads `gtm.py changes --path website research/<slug>/website` | plain-language review + approval; optional commit of the reviewed paths, decision records with the page change |
+| content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/` except `research/<slug>/website/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
 
 The short version: **company-spec and strategy are the foundation** (evidence first, then
 decisions). wiki is the **sensing layer** the others read: your clipped sources and its sweeps

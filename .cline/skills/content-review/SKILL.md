@@ -4,7 +4,7 @@ description: "Explain the pending changes to the company intelligence and resear
 compatibility: "Requires git and a company instance working tree with uncommitted changes to the company content; no API keys."
 metadata:
   author: eusholli
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Content review
@@ -29,7 +29,9 @@ Review only the uncommitted (staged and unstaged) tracked changes to the company
   under `gtm-os/raw/` and that `icp-contract --check` passes; a file there naming a person is a
   stop, not a flag)
 
-Everything else is out of scope: `website/` belongs to `website-review`, and the engine files
+Everything else is out of scope: `website/` and `research/<slug>/website/` (the site's decision
+records and briefs, which commit with the page change they explain) belong to `website-review`, and
+the engine files
 (`.cline/`, `.clinerules/`, `control-panel/`, `.env`, `.gitignore`) are never reviewed or committed
 here.
 
@@ -77,7 +79,7 @@ what the knowledge changed rather than with file names.
 Ask plainly whether to commit. Stage exactly the reviewed content paths, never `git add -A`:
 
 ```bash
-git add company_specification.md strategy.md research
+git add company_specification.md strategy.md research ':(exclude)research/*/website/*'
 git commit -m "<a clear, one-line message describing the content change>"
 ```
 

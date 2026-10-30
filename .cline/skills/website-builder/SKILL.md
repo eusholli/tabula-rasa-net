@@ -134,7 +134,8 @@ rewritten from the tree. Run this after any copy, heading, route or CTA change.
 **5. Record and report.** Write a decision record for any choice worth its reason (above). Then, in
 plain language: what changed, what it now says, any concern in one line each, and the "strategy
 change, or page choice?" line if a page left the guardrails. Hand off to `website-review` for the
-walkthrough and the commit. Never auto-commit.
+walkthrough and the commit; it commits the decision records with the page change they explain.
+Never auto-commit.
 
 ## Unfinished pages stay on a branch
 

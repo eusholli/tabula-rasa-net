@@ -214,8 +214,27 @@ function pathishArgs(segment: string): string[] {
     .filter((t) => t.startsWith("/") || t.startsWith("~") || t.startsWith(".") || t.includes("/"));
 }
 
-function bashDecision(ctx: PolicyContext, command: string): Decision {
-  if (SECRET_IN_COMMAND.test(command)) {
+const ASSIGNMENT = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)$/;
+
+/**
+ * Substitute the shell variables the command sets itself. The skills write
+ * `G=".cline/shared/scripts/gtm.py"` and then `uv run $G verify`, so the rules
+ * below have to see the script path, not `$G`. A variable set outside the
+ * command stays as written and falls to the classifier.
+ */
+export function expandVars(command: string): string {
+  const vars = new Map<string, string>();
+  for (const seg of segments(command)) {
+    const m = seg.match(ASSIGNMENT);
+    if (m) vars.set(m[1], m[2].replace(/^['"]|['"]$/g, ""));
+  }
+  if (vars.size === 0) return command;
+  return command.replace(/"?\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"?/g, (whole, name: string) => vars.get(name) ?? whole);
+}
+
+function bashDecision(ctx: PolicyContext, original: string): Decision {
+  const command = expandVars(original);
+  if (SECRET_IN_COMMAND.test(original) || SECRET_IN_COMMAND.test(command)) {
     return { kind: "deny", reason: "That command reaches for credentials, which team runs never read. Carry on without it." };
   }
   if (GIT_COMMAND.test(command)) {
@@ -236,6 +255,14 @@ function bashDecision(ctx: PolicyContext, command: string): Decision {
   const segs = segments(command);
   for (const seg of segs) {
     const verb = headVerb(seg);
+    if (verb === "cd" || verb === "pushd") {
+      // Every path rule below reads relative paths against the worktree, so a
+      // run may move around inside it and nowhere else.
+      const to = seg.split(/\s+/)[1]?.replace(/^['"]|['"]$/g, "");
+      if (!to || !(isInside(resolveIn(ctx, to), ctx.worktree) || inTmp(resolveIn(ctx, to)))) {
+        return { kind: "deny", reason: `Stay in this run's worktree (${ctx.worktree}), which is already the working directory. Run the command from there with repo-relative paths.` };
+      }
+    }
     if (MACHINE_VERBS.has(verb)) {
       return { kind: "deny", reason: `\`${verb}\` changes the machine or reaches outside the repo, which no team run does.` };
     }
@@ -277,6 +304,7 @@ function bashDecision(ctx: PolicyContext, command: string): Decision {
   const unmatched = segs.filter((seg) => {
     const verb = headVerb(seg);
     if (READ_VERBS.test(seg) || FILE_WRITERS.has(verb)) return false;
+    if (verb === "cd" || verb === "pushd" || verb === "popd" || ASSIGNMENT.test(seg)) return false;
     if (/^uv\s+run\s+(\.\/)?(\.cline\/|website\/|control-panel\/)?\S*\.py\b/.test(seg)) return false;
     if (/^(npm\s+run|npm\s+test)\b/.test(seg)) return false;
     return true;

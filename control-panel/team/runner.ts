@@ -128,7 +128,18 @@ async function runQuery(opts: {
   maxTurns: number;
   maxBudgetUsd?: number;
   onAction: (title: string, detail: string) => Promise<boolean>;
+  /** One line per tool decision, so a run's refusals can be read afterwards. */
+  traceFile?: string;
 }): Promise<QueryResult> {
+  const trace = (entry: Record<string, unknown>) => {
+    if (!opts.traceFile) return;
+    try {
+      fs.mkdirSync(path.dirname(opts.traceFile), { recursive: true });
+      fs.appendFileSync(opts.traceFile, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
+    } catch {
+      /* tracing never stops a run */
+    }
+  };
   const preToolUse: HookCallback = async (input) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     const tin = (input.tool_input ?? {}) as Record<string, unknown>;
@@ -150,15 +161,20 @@ async function runQuery(opts: {
       permissionDecision = "ask";
       reason = d.reason;
     }
+    const what = typeof tin.command === "string" ? tin.command : (tin.file_path ?? tin.path ?? tin.url ?? tin.skill ?? "");
+    trace({ tool: input.tool_name, input: String(what).slice(0, 500), policy: d.kind, decision: permissionDecision, reason: d.kind === "allow" ? undefined : reason });
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: reason } };
   };
 
   // Reached only for what the hook left as `ask` and the classifier would not
   // settle. Unattended, there is nobody to ask, so it is refused.
-  const canUseTool: CanUseTool = async () => ({
-    behavior: "deny",
-    message: "No one is available to approve this during an unattended run. Continue without it and list it in your summary.",
-  });
+  const canUseTool: CanUseTool = async (toolName, toolInput) => {
+    trace({ tool: toolName, input: JSON.stringify(toolInput).slice(0, 500), decision: "deny", reason: "left to the classifier, which declined; no one to ask" });
+    return {
+      behavior: "deny",
+      message: "No one is available to approve this during an unattended run. Continue without it and list it in your summary.",
+    };
+  };
 
   if (opts.credential === "subscription" && settings().TEAM_SIMULATE_USAGE_LIMIT === "1") {
     // For the smoke test: behave as if the plan's limit was hit at once.
@@ -296,6 +312,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       credential,
       maxTurns: roster.caps.maxTurns,
       maxBudgetUsd,
+      traceFile: path.join(DATA_DIR, "runs", `${runId}.jsonl`),
       onAction: async (title, detail) => {
         const v = await waiting(deps, () => approver.approveAction({ runId, agent: t.agent, title, detail }));
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });

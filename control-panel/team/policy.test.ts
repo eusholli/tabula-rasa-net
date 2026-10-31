@@ -53,6 +53,13 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "grep and count", tool: "Bash", input: { command: "grep -rn pricing research | wc -l" }, want: "allow" },
   { name: "mkdir inside the worktree", tool: "Bash", input: { command: "mkdir -p research/content/drafts" }, want: "allow" },
   { name: "redirect into the worktree", tool: "Bash", input: { command: "echo hi > research/content/x.txt" }, want: "allow" },
+  { name: "the skills' $G form", tool: "Bash", input: { command: 'G=".cline/shared/scripts/gtm.py"; uv run $G diff' }, want: "allow" },
+  { name: "$G with braces and quotes", tool: "Bash", input: { command: 'G=.cline/shared/scripts/gtm.py && uv run "${G}" verify --file research/content/a.md' }, want: "allow" },
+  { name: "cd into the worktree first", tool: "Bash", input: { command: `cd ${WT} && uv run .cline/shared/scripts/gtm.py site-read --site website` }, want: "allow" },
+  { name: "cd into a subfolder", tool: "Bash", input: { command: "cd research/content && ls" }, want: "allow" },
+  { name: "cd to the shared checkout", tool: "Bash", input: { command: `cd ${ROOT} && ls` }, want: "deny" },
+  { name: "$G hides a paid harvest", tool: "Bash", input: { command: 'G=".cline/shared/scripts/gtm.py"; uv run $G harvest --pages 10' }, want: "approve" },
+  { name: "a variable hides .env", tool: "Bash", input: { command: "F=.env; cat $F" }, want: "deny" },
   { name: "load a skill", tool: "Skill", input: { skill: "content-writer" }, want: "allow" },
   { name: "fetch a page", tool: "WebFetch", input: { url: "https://example.com" }, want: "allow" },
 

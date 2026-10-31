@@ -6,7 +6,8 @@ effort: medium
 skills: [wiki, content-radar, deep-research, company-spec]
 owns:
   - research/{slug}/wiki/
-  - research/{slug}/content-radar/
+  - research/content/*/findings.md
+  - research/content/latest
   - research/{slug}/deep-research/
 channel: intel
 ---

@@ -14,7 +14,7 @@ frontmatter). The frontmatter fields:
 | `description` | one line, shown to Claude Code when it picks a subagent |
 | `model`, `effort` | the default for the agent's runs, from `model-selection.md`. A queue row may raise it for one run |
 | `skills` | the only skills the runtime enables for this agent's runs |
-| `owns` | repo-relative paths only this agent writes. `{slug}` is the company slug. The runtime locks them for a run and denies writes anywhere else |
+| `owns` | repo-relative paths only this agent writes. `{slug}` is the company slug, a trailing `/` covers a directory and `*` stands for one path segment. When two cards match a path, the longer pattern owns it, so intel's `research/content/*/findings.md` sits inside content's `research/content/`. The runtime locks them for a run and denies writes anywhere else, except the two ledgers, which any agent appends to |
 | `channel` | the Slack channel name for direct requests |
 
 `model` takes Claude Code's aliases only. Where `model-selection.md` names a cheaper vendor for a

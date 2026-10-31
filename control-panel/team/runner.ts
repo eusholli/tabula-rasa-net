@@ -11,9 +11,9 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Approver } from "./approver.ts";
 import { runEnv, type Credential } from "./auth.ts";
-import { DATA_DIR, REPO_ROOT, settings } from "./config.ts";
+import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
 import * as G from "./git.ts";
-import { decide, isOwned, type PolicyContext } from "./policy.ts";
+import { decide, mayWrite, type PolicyContext } from "./policy.ts";
 import type { AgentCard, Roster, RunClass } from "./roster.ts";
 import { acquireLocks, apiSpendToday, logRun, releaseLocks } from "./state.ts";
 
@@ -284,7 +284,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
     logRun({ ...base, status: "started" });
 
-    const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners };
+    const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS };
     const r = await runQuery({
       prompt: t.task,
       cwd: wt.dir,
@@ -315,7 +315,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       return { status: "stopped", reason: r.error ?? "unknown" };
     }
 
-    const commit = await G.commitOwned(wt, (p) => isOwned(p, card.owns), `team(${t.agent}): ${t.task.slice(0, 60)}\n\nrun ${runId}, class ${t.class}`);
+    const commit = await G.commitOwned(wt, (p) => mayWrite(ctx, p), `team(${t.agent}): ${t.task.slice(0, 60)}\n\nrun ${runId}, class ${t.class}`);
     if (!commit.sha) {
       logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
       await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);

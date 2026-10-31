@@ -22,12 +22,20 @@ const ROOT = "/repo";
 const ctx: PolicyContext = {
   worktree: WT,
   sharedRoot: ROOT,
-  owns: ["research/content/", "research/acme/content-radar/"],
+  owns: ["research/content/", "research/acme/authors/"],
   owners: [
     { path: "strategy.md", agent: "strategist" },
     { path: "website/", agent: "web" },
+    { path: "research/content/", agent: "content" },
+    { path: "research/acme/authors/", agent: "content" },
+    { path: "research/content/*/findings.md", agent: "intel" },
+    { path: "research/content/latest", agent: "intel" },
+    { path: "research/acme/spec/", agent: "strategist" },
   ],
+  shared: ["research/acme/spec/source-ledger.md"],
 };
+// intel's view of the same tree: the narrower findings pattern is its own.
+const intel: PolicyContext = { ...ctx, owns: ["research/content/*/findings.md", "research/content/latest", "research/acme/wiki/"] };
 const review: PolicyContext = { ...ctx, owns: [], readOnly: true };
 
 const cases: { name: string; tool: string; input: Record<string, unknown>; want: Kind; c?: PolicyContext }[] = [
@@ -50,6 +58,14 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "edit strategy.md as content", tool: "Edit", input: { file_path: "strategy.md" }, want: "deny" },
   { name: "write the website as content", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "deny" },
   { name: "write the shared checkout", tool: "Write", input: { file_path: `${ROOT}/research/content/a.md` }, want: "deny" },
+
+  // The narrower pattern wins, both ways, and the ledgers are everyone's.
+  { name: "content cannot write radar findings", tool: "Write", input: { file_path: "research/content/2026-10-31/findings.md" }, want: "deny" },
+  { name: "intel writes radar findings", tool: "Write", input: { file_path: "research/content/2026-10-31/findings.md" }, want: "allow", c: intel },
+  { name: "intel cannot write a piece", tool: "Write", input: { file_path: "research/content/2026-10-31/post.md" }, want: "deny", c: intel },
+  { name: "the star is one segment", tool: "Write", input: { file_path: "research/content/a/b/findings.md" }, want: "deny", c: intel },
+  { name: "content appends to the source ledger", tool: "Edit", input: { file_path: "research/acme/spec/source-ledger.md" }, want: "allow" },
+  { name: "content cannot touch the decision log", tool: "Edit", input: { file_path: "research/acme/spec/decision-log.md" }, want: "deny" },
 
   // Credentials, git and the machine.
   { name: "read .env", tool: "Read", input: { file_path: ".env" }, want: "deny" },
@@ -108,6 +124,11 @@ if (d.kind !== "deny" || !d.reason.includes("strategist")) {
   failed++;
   console.error("FAIL owner named in refusal");
 }
+const f = decide(ctx, "Write", { file_path: "research/content/2026-10-31/findings.md" });
+if (f.kind !== "deny" || !f.reason.includes("intel")) {
+  failed++;
+  console.error("FAIL the most specific owner is named");
+}
 
-console.log(`policy: ${cases.length + 1 - failed}/${cases.length + 1} pass`);
+console.log(`policy: ${cases.length + 2 - failed}/${cases.length + 2} pass`);
 if (failed) process.exit(1);

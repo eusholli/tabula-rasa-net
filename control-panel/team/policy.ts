@@ -47,6 +47,8 @@ export interface PolicyContext {
   owns: string[];
   /** Owner by path prefix, so a refusal can name who to ask. */
   owners?: { path: string; agent: string }[];
+  /** Files every agent may append to: the Source and Assumption Ledgers. */
+  shared?: string[];
   /** For the review step: no writes at all. */
   readOnly?: boolean;
 }
@@ -80,15 +82,49 @@ function inTmp(abs: string): boolean {
   return TMP.some((t) => isInside(abs, t));
 }
 
-/** True when a repo-relative path falls under one of the owned paths. */
-export function isOwned(rel: string, owns: string[]): boolean {
+/**
+ * How specifically an owned pattern matches a path, or -1. A trailing "/" marks
+ * a directory and covers everything under it; "*" stands for one path segment,
+ * so `research/content/<star>/findings.md` names one file in every dated folder.
+ * The longer pattern is the more specific one.
+ */
+export function matchLen(rel: string, pattern: string): number {
   const norm = rel.replace(/\\/g, "/");
-  return owns.some((o) => (o.endsWith("/") ? norm === o.slice(0, -1) || norm.startsWith(o) : norm === o));
+  const dir = pattern.endsWith("/");
+  const body = (dir ? pattern.slice(0, -1) : pattern)
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[^/]+");
+  const re = new RegExp(dir ? `^${body}(/.*)?$` : `^${body}$`);
+  return re.test(norm) ? pattern.length : -1;
 }
 
+/**
+ * True when the path is this agent's to write: one of its patterns matches, and
+ * no other agent holds a more specific one. `content` owns research/content/,
+ * but intel's research/content/<star>/findings.md is narrower, so the findings
+ * file is intel's.
+ */
+export function isOwned(rel: string, owns: string[], others: string[] = []): boolean {
+  const mine = Math.max(-1, ...owns.map((o) => matchLen(rel, o)));
+  if (mine < 0) return false;
+  return others.every((o) => owns.includes(o) || matchLen(rel, o) <= mine);
+}
+
+/** The most specific owner of a path, so a refusal can name who to ask. */
 function ownerOf(ctx: PolicyContext, rel: string): string | null {
-  for (const o of ctx.owners ?? []) if (isOwned(rel, [o.path])) return o.agent;
-  return null;
+  let best: { agent: string; len: number } | null = null;
+  for (const o of ctx.owners ?? []) {
+    const len = matchLen(rel, o.path);
+    if (len >= 0 && (!best || len > best.len)) best = { agent: o.agent, len };
+  }
+  return best?.agent ?? null;
+}
+
+/** Writable by this run: owned, or a shared register any agent appends to. */
+export function mayWrite(ctx: PolicyContext, rel: string): boolean {
+  const others = (ctx.owners ?? []).map((o) => o.path);
+  return isOwned(rel, ctx.owns, others) || (ctx.shared ?? []).some((p) => matchLen(rel, p) >= 0);
 }
 
 // ---- shell ---------------------------------------------------------------
@@ -306,7 +342,7 @@ export function decide(ctx: PolicyContext, toolName: string, input: Record<strin
         return { kind: "deny", reason: `${target} is outside this run's worktree. Write repo paths relative to the current directory.` };
       }
       const rel = path.relative(ctx.worktree, abs);
-      if (isOwned(rel, ctx.owns)) return { kind: "allow" };
+      if (mayWrite(ctx, rel)) return { kind: "allow" };
       const owner = ownerOf(ctx, rel);
       return {
         kind: "deny",

@@ -1,8 +1,8 @@
-# The skills — what each one owns, and where its output lands
+# The skills: what each one owns, and where its output lands
 
 `mkt-agents` is a host for nineteen skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
-This file is only the map — what each skill owns and where its output lands. Read it when you
+This file is only the map: what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
 
 - **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
@@ -26,7 +26,7 @@ need to know which skill to reach for; a session already inside a skill does not
   piece in `research/content/<date>/`, and the venues come from the operating plan's Channels.
 - **`content-review`** explains uncommitted changes to the spec, strategy and research content
   in plain language, gets approval, and commits on request (all but the site's own decision
-  records, which go with `website-review`) — the pre-commit gate for the
+  records, which go with `website-review`). It is the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
   `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
@@ -56,7 +56,7 @@ need to know which skill to reach for; a session already inside a skill does not
   `strategy.md`, which the site executes. It decides every page choice and records the ones worth a
   reason in `research/<slug>/website/decisions/`.
 - **`website-review`** explains uncommitted `website/` changes, with the decision records behind
-  them, in plain language and commits on request — the sister review skill to `website-builder`.
+  them, in plain language and commits on request, the sister review skill to `website-builder`.
 - **`update-check`** checks every external dependency (vendored writing rules, npm packages,
   PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.
@@ -70,15 +70,15 @@ need to know which skill to reach for; a session already inside a skill does not
   `.cline/shared/references/marketing-loop.md`.
 - **`client-update`** writes the client-facing executive summary of assumption and decision
   status, in Axios Smart Brevity form, to `research/<slug>/client-update/<date>.{md,txt}`.
-  **Internal to the engine — never promoted on a managed company's public website.**
+  **Internal to the engine, never promoted on a managed company's public website.**
 - **`wiki`** maintains the research knowledge base: an Obsidian vault at
   `research/<slug>/wiki/` ingesting curated sources into interlinked pages, and producing the
-  one verify-gated output, `research/<slug>/wiki/signal-report.md` — what the market is
+  one verify-gated output, `research/<slug>/wiki/signal-report.md`: what the market is
   saying and what it implies for `strategy.md` and the spec, read by `cmo`, `strategy`,
   `company-spec` and `content-radar`. The wiki is the loop's one sensing stage and owns the
   community and X channels.
 - **`deep-research`** commissions one research brief from an external agent (Manus,
-  key-gated) and verifies everything it returns — every claim's URL is fetched and its quote
+  key-gated) and verifies everything it returns: every claim's URL is fetched and its quote
   checked before it can be cited; the agent is never a Source Ledger row. Two gates sit in
   front of the cost (hundreds of credits, 15-90 minutes): no key means a free fallback, and no
   `--go` means a dry-run prompt preview. See `.cline/shared/references/deep-research.md`.
@@ -105,6 +105,11 @@ need to know which skill to reach for; a session already inside a skill does not
 
 ## Nothing here runs on a schedule
 
+Amended 2026-10-31: the user adopted an agent team that runs Class A and B work on a schedule and
+brings Class C work to Slack for approval. The rules for those runs are
+`.cline/shared/references/agent-team.md`. What follows still holds for every session a person
+starts, and records the doctrine as it stood before.
+
 All nineteen are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
@@ -112,7 +117,7 @@ none is a skill run:
 
 - `wiki`'s `install-wiki-scan.sh` sets a per-instance launchd job firing
   `gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
-  + extract into the ingest queue; zero API calls, zero page writes) — the wiki synthesis itself
+  + extract into the ingest queue; zero API calls, zero page writes); the wiki synthesis itself
   still happens interactively in a `wiki` session.
 - the console's transcript collector (`control-panel/agent/collect-chats.ts`) runs hourly on the
   host serving `/chat`. It collapses the per-conversation git refs the console writes into one

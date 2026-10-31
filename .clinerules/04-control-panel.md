@@ -68,6 +68,11 @@ Architecture invariants (do not undo):
    signal to move the case into the hook, not to widen the mode. `bypassPermissions` disables the
    hook layer as well and is never used here.
 
+8. **The team runtime is a sibling, not a loosened console.** `control-panel/team/` runs the agent
+   team (`.cline/shared/references/agent-team.md`): scheduled runs, a Slack gateway and approval
+   cards. It writes, so it works in per-run git worktrees and merges only after Approve. Nothing it
+   needs is a reason to relax invariants 5 or 7 for the console.
+
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass
 over the overview page. The Playwright pass needs the verified browser lane (README.md,

@@ -54,6 +54,7 @@ export class SlackApprover implements Approver {
   constructor(
     tokens: { bot: string; app: string },
     channels: Record<string, string>,
+    private approvers: string[],
     private onMessage: (m: InboundMessage) => Promise<string | null>,
   ) {
     for (const [name, id] of Object.entries(channels)) {
@@ -69,6 +70,25 @@ export class SlackApprover implements Approver {
       const user = (body as { user?: { id?: string } }).user?.id ?? "someone";
       const resolve = this.pending.get(id);
       const msg = (body as { message?: { ts?: string; blocks?: Block[] }; channel?: { id?: string } });
+      if (choice !== "ask" && this.approvers.length > 0 && !this.approvers.includes(user)) {
+        if (msg.channel?.id) {
+          await this.app.client.chat.postEphemeral({ channel: msg.channel.id, user, text: "Only the approvers named in roster.yaml can decide this card." });
+        }
+        return;
+      }
+      if (choice !== "ask" && !resolve && msg.channel?.id && msg.message?.ts) {
+        // A card from before a restart: the run it belonged to is gone.
+        await this.app.client.chat.update({
+          channel: msg.channel.id,
+          ts: msg.message.ts,
+          text: "This run ended when the runtime restarted. Ask again for the work if it is still wanted.",
+          blocks: [
+            ...(msg.message.blocks ?? []).filter((b) => b.type !== "actions"),
+            { type: "context", elements: [{ type: "mrkdwn", text: "Expired: the runtime restarted while this card was open." }] },
+          ] as never,
+        });
+        return;
+      }
       if (choice === "ask") {
         if (msg.channel?.id && msg.message?.ts) {
           await this.app.client.chat.postMessage({

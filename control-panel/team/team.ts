@@ -22,6 +22,8 @@ import { apiSpendToday, readRuns, setTaskStatus, taskStatus } from "./state.ts";
 export class Team {
   private queue: Task[] = [];
   private running = new Set<string>();
+  /** Runs waiting on a person. They keep their locks but not a slot. */
+  private parked = new Set<string>();
   private paused = false;
   private timer: NodeJS.Timeout | null = null;
 
@@ -46,7 +48,8 @@ export class Team {
   status(): string {
     const lines = [
       this.paused ? "Queue *paused* (usage limit)." : "Queue running.",
-      `Running: ${[...this.running].join(", ") || "none"}`,
+      `Running: ${[...this.running].filter((id) => !this.parked.has(id)).join(", ") || "none"}`,
+      `Waiting on you: ${[...this.parked].join(", ") || "none"}`,
       `Waiting: ${this.queue.map((t) => `${t.agent}:${t.id}`).join(", ") || "none"}`,
       `API spend today: $${apiSpendToday().toFixed(2)} of $${this.roster.caps.apiDailyUsd}`,
     ];
@@ -55,7 +58,7 @@ export class Team {
 
   private pump(): void {
     if (this.paused) return;
-    while (this.running.size < this.roster.concurrency && this.queue.length > 0) {
+    while (this.running.size - this.parked.size < this.roster.concurrency && this.queue.length > 0) {
       const t = this.queue.shift()!;
       this.running.add(t.id);
       void this.execute(t);
@@ -64,8 +67,18 @@ export class Team {
 
   private async execute(t: Task): Promise<void> {
     setTaskStatus(t.id, "running");
-    const out = await runTask(t, { roster: this.roster, cards: this.cards, approver: this.approver });
+    const out = await runTask(t, {
+      roster: this.roster,
+      cards: this.cards,
+      approver: this.approver,
+      parked: (waiting) => {
+        if (waiting) this.parked.add(t.id);
+        else this.parked.delete(t.id);
+        this.pump();
+      },
+    });
     this.running.delete(t.id);
+    this.parked.delete(t.id);
 
     switch (out.status) {
       case "busy":

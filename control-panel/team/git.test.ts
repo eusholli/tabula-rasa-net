@@ -96,6 +96,42 @@ async function main(): Promise<void> {
   check("main unmoved", (await G.resolve(repo, "main")) === mainBefore);
   await G.removeWorktree(repo, w6);
 
+  // 6. The user's work on main reaches the approved branch; nothing to do twice.
+  fs.writeFileSync(path.join(repo, "c.md"), "from the user\n");
+  await G.git(repo, ["add", "c.md"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "user work on main"]);
+  const s1 = await G.syncFrom(repo, "team-approved", "main");
+  check("sync from main lands", s1 !== null && s1.ok, JSON.stringify(s1));
+  check("main's file on approved", (await G.showFile(repo, "team-approved", "c.md")) === "from the user");
+  check("second sync is a no-op", (await G.syncFrom(repo, "team-approved", "main")) === null);
+
+  // 7. A main change that conflicts with approved work stops, and moves nothing.
+  fs.writeFileSync(path.join(repo, "a.md"), "user edit\n");
+  await G.git(repo, ["commit", "--quiet", "-am", "user edits a.md"]);
+  const approvedBefore = await G.resolve(repo, "team-approved");
+  const s2 = await G.syncFrom(repo, "team-approved", "main");
+  check("conflicting sync refused", s2 !== null && !s2.ok && s2.reason === "conflict", JSON.stringify(s2));
+  check("approved unmoved after conflicting sync", (await G.resolve(repo, "team-approved")) === approvedBefore);
+
+  // 8. Ignored files the scripts need are linked into a run; tracked ones are not.
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".env\nresearch/acme/radar/work/\n");
+  await G.git(repo, ["add", ".gitignore"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "ignore"]);
+  fs.writeFileSync(path.join(repo, ".env"), "KEY=1\n");
+  fs.mkdirSync(path.join(repo, "research/acme/radar/work"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "research/acme/radar/work/state.json"), "{}");
+  fs.mkdirSync(path.join(repo, "research/acme/tracked/work"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "research/acme/tracked/work/kept.md"), "x");
+  await G.git(repo, ["add", "research/acme/tracked"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "tracked work dir"]);
+  await G.git(repo, ["update-ref", "refs/heads/team-approved", "main"]);
+  const w7 = await G.createWorktree(repo, wts, "intel", "r7", "team-approved");
+  check(".env linked", fs.lstatSync(path.join(w7.dir, ".env")).isSymbolicLink());
+  check("ignored work dir linked", fs.lstatSync(path.join(w7.dir, "research/acme/radar/work")).isSymbolicLink());
+  check("tracked work dir left alone", !fs.lstatSync(path.join(w7.dir, "research/acme/tracked/work")).isSymbolicLink());
+  check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  await G.removeWorktree(repo, w7);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");
   if (failed) process.exit(1);

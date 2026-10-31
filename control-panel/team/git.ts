@@ -77,14 +77,47 @@ export interface Worktree {
   dir: string;
   branch: string;
   base: string;
+  /** Paths symlinked from the shared checkout. Never a change of the run's. */
+  linked: string[];
 }
 
 /**
- * Directories a run needs that git does not carry: the shared fetch cache
- * (invariant 1 of AGENTS.md: never re-fetch what is cached) and installed
- * node_modules. Symlinked from the shared checkout, never copied.
+ * What a run needs that git does not carry, symlinked from the shared checkout,
+ * never copied:
+ *
+ *   .env           the scripts load it from their repo root, which in a run is
+ *                  the worktree. Without it every key-backed script degrades
+ *                  quietly and a run reports "no signal" that is really a
+ *                  missing key. The policy still refuses the model reading it.
+ *   research/.cache the shared fetch cache (AGENTS.md invariant 1)
+ *   node_modules   installed dependencies
+ *   work dirs      each skill's ignored working state under research/<slug>/
  */
-const SHARED_IGNORED = ["research/.cache", "website/node_modules", "control-panel/node_modules"];
+const SHARED_IGNORED = [".env", "research/.cache", "website/node_modules", "control-panel/node_modules"];
+
+/** research/<slug>/<skill>/work and research/<slug>/<skill>/<site>/work, where they exist. */
+function workDirs(repo: string): string[] {
+  const out: string[] = [];
+  const research = path.join(repo, "research");
+  if (!fs.existsSync(research)) return out;
+  const walk = (rel: string, depth: number) => {
+    const abs = path.join(repo, rel);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules") continue;
+      const child = path.join(rel, e.name);
+      if (e.name === "work") out.push(child);
+      else if (depth < 3) walk(child, depth + 1);
+    }
+  };
+  walk("research", 0);
+  return out;
+}
 
 export async function createWorktree(
   repo: string,
@@ -99,19 +132,48 @@ export async function createWorktree(
   const dir = path.join(worktreesDir, runId);
   fs.mkdirSync(worktreesDir, { recursive: true });
   await git(repo, ["worktree", "add", "--quiet", "-b", branch, dir, base]);
-  for (const rel of SHARED_IGNORED) {
+  const linked: string[] = [];
+  for (const rel of [...SHARED_IGNORED, ...workDirs(repo)]) {
     const src = path.join(repo, rel);
     const dst = path.join(dir, rel);
-    if (fs.existsSync(src) && !fs.existsSync(dst)) {
+    if (fs.existsSync(src) && !fs.existsSync(dst) && (await isIgnored(repo, rel))) {
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.symlinkSync(src, dst);
+      linked.push(rel);
     }
   }
-  return { dir, branch, base };
+  return { dir, branch, base, linked };
+}
+
+/** Only an ignored path is linked: a tracked one would show up as a change in the run. */
+async function isIgnored(repo: string, rel: string): Promise<boolean> {
+  try {
+    await git(repo, ["check-ignore", "-q", rel]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Bring the user's own work on `source` (main) into the approved branch, so
+ * agents start from current company state rather than the day the branch was
+ * made. Nothing to do when source is already contained. A conflict stops the
+ * run: the user resolves it by merging team-approved into main.
+ */
+export async function syncFrom(repo: string, target: string, source: string): Promise<LandResult | null> {
+  const src = await resolve(repo, `refs/heads/${source}`);
+  if (!src) return null;
+  try {
+    await git(repo, ["merge-base", "--is-ancestor", src, `refs/heads/${target}`]);
+    return null;
+  } catch {
+    return land(repo, target, source, `team: bring ${source} into ${target}`);
+  }
 }
 
 /** Repo-relative paths the run changed, staged or not, including new files. */
-export async function changedPaths(dir: string): Promise<string[]> {
+export async function changedPaths(dir: string, linked: string[] = []): Promise<string[]> {
   // Raw: trimming would eat the leading space of the first " M path" entry.
   const out = await git(dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], true);
   const paths: string[] = [];
@@ -122,7 +184,8 @@ export async function changedPaths(dir: string): Promise<string[]> {
     paths.push(entry.slice(3));
     if (code.startsWith("R") || code.startsWith("C")) i++; // the rename source follows
   }
-  return paths;
+  // A symlinked dir is untracked to git when its ignore rule ends in "/".
+  return paths.filter((p) => !linked.includes(p.replace(/\/$/, "")));
 }
 
 /**
@@ -135,7 +198,7 @@ export async function commitOwned(
   owned: (rel: string) => boolean,
   message: string,
 ): Promise<{ sha: string | null; committed: string[]; dropped: string[] }> {
-  const changed = await changedPaths(wt.dir);
+  const changed = await changedPaths(wt.dir, wt.linked);
   const committed = changed.filter(owned);
   const dropped = changed.filter((p) => !owned(p));
   if (committed.length === 0) return { sha: null, committed, dropped };

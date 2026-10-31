@@ -56,7 +56,8 @@ The runtime refuses to move a branch that is checked out anywhere, so never chec
    used only when you choose the API on a usage-limit card.
 5. Roster. Copy `control-panel/team/roster.example.yaml` to `research/<slug>/team/roster.yaml`.
    Put each channel's id in `slack.channels` (right-click the channel, Copy link, take the `C...`
-   part). The roster is company data and never goes upstream.
+   part). Put your own Slack member id in `slack.approvers` (your profile, More, Copy member ID), so
+   only you can decide a card. The roster is company data and never goes upstream.
 6. Install. `cd control-panel/team && npm install`.
 
 ## Try one run from the terminal first
@@ -101,6 +102,9 @@ three choices: wait for the reset, continue on the API key, or cancel. On the AP
 run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
 reports the week.
 
+To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
+start a run, and remove the line afterwards. Every subscription run then reports the limit at once.
+
 Check the current consumer terms before you rely on a subscription token for unattended runs. A
 Pro plan will reach its limit quickly with several agents running daily; Max gives more room.
 
@@ -109,4 +113,10 @@ Pro plan will reach its limit quickly with several agents running daily; Max giv
 A run that fails a gate or hits an error stops and says why in `#team-log`. Nothing retries on its
 own. A landing that conflicts with work landed since the run started is refused and reported; the
 run's branch is removed, so re-run the task. A restart of the runtime discards runs that were in
-flight, because their worktrees cannot be resumed.
+flight, because their worktrees cannot be resumed, and a card left open from before the restart
+says so when clicked.
+
+Each run first brings your new commits on `main` into `team-approved`. When they conflict with
+approved work, the run stops and says so; merge `team-approved` into `main`, resolve it there, and
+the next run carries on. A card waiting on you does not hold up the schedule: other runs start
+while it is open.

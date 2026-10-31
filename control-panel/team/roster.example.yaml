@@ -8,6 +8,9 @@
 approved_branch: team-approved
 
 slack:
+  # Slack user ids allowed to press Approve or Reject (profile, More, Copy member ID).
+  # Leave empty and anyone in the workspace can decide a card.
+  approvers: []
   # Channel ids (right-click a channel, Copy link, take the C... part).
   # Invite the app to each channel with /invite @Marketing Team.
   channels:

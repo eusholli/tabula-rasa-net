@@ -47,6 +47,8 @@ export interface Roster {
   approvedBranch: string;
   /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
   channels: Record<string, string>;
+  /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
+  approvers: string[];
   enabled: string[];
   caps: {
     /** Per-run budget when a run is on the API key. */
@@ -62,6 +64,7 @@ export interface Roster {
 const DEFAULT_ROSTER: Roster = {
   approvedBranch: "team-approved",
   channels: {},
+  approvers: [],
   enabled: [],
   caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
   concurrency: 2,
@@ -105,13 +108,24 @@ export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
   return cards;
 }
 
+/** roster.yaml as written, before defaults. */
+interface RawRoster {
+  approved_branch?: string;
+  slack?: { channels?: Record<string, string>; approvers?: unknown };
+  enabled?: unknown;
+  caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
+  concurrency?: number;
+  schedule?: Record<string, unknown>[];
+}
+
 export function loadRoster(file = ROSTER_PATH): Roster {
   if (!fs.existsSync(file)) return DEFAULT_ROSTER;
-  const raw = (YAML.parse(fs.readFileSync(file, "utf8")) ?? {}) as Record<string, any>;
+  const raw = (YAML.parse(fs.readFileSync(file, "utf8")) ?? {}) as RawRoster;
   const caps = raw.caps ?? {};
   return {
     approvedBranch: String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch),
     channels: (raw.slack?.channels ?? {}) as Record<string, string>,
+    approvers: asStrings(raw.slack?.approvers),
     enabled: asStrings(raw.enabled),
     caps: {
       apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),

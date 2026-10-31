@@ -160,6 +160,11 @@ async function runQuery(opts: {
     message: "No one is available to approve this during an unattended run. Continue without it and list it in your summary.",
   });
 
+  if (opts.credential === "subscription" && settings().TEAM_SIMULATE_USAGE_LIMIT === "1") {
+    // For the smoke test: behave as if the plan's limit was hit at once.
+    return { ok: false, text: "", costUsd: 0, turns: 0, usageLimit: { resetsAt: Math.floor(Date.now() / 1000) + 3600 } };
+  }
+
   const q = query({
     prompt: opts.prompt,
     options: {
@@ -187,7 +192,9 @@ async function runQuery(opts: {
   const texts: string[] = [];
   try {
     for await (const msg of q as AsyncIterable<SDKMessage>) {
-      if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected") {
+      // Only the subscription has a usage limit to fall back from; an API run
+      // that is rate limited is retried by the SDK and ends on its own budget.
+      if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected" && opts.credential === "subscription") {
         res.usageLimit = { resetsAt: msg.rate_limit_info.resetsAt };
       }
       if (msg.type === "assistant") {
@@ -224,6 +231,21 @@ export interface RunnerDeps {
   roster: Roster;
   cards: Map<string, AgentCard>;
   approver: Approver;
+  /**
+   * Called with true while the run waits on a person and false when it carries
+   * on, so the dispatcher can free the slot: an open card must not stop the
+   * schedule. The run keeps its locks while parked.
+   */
+  parked?: (waiting: boolean) => void;
+}
+
+async function waiting<T>(deps: RunnerDeps, fn: () => Promise<T>): Promise<T> {
+  deps.parked?.(true);
+  try {
+    return await fn();
+  } finally {
+    deps.parked?.(false);
+  }
 }
 
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
@@ -255,6 +277,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
   try {
     await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch);
+    const sync = await G.syncFrom(REPO_ROOT, roster.approvedBranch, "main");
+    if (sync && !sync.ok) {
+      throw new Error(`could not bring main into ${roster.approvedBranch} (${sync.reason}): ${sync.detail.slice(0, 400)}. Merge ${roster.approvedBranch} into main and resolve it there.`);
+    }
     wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
     logRun({ ...base, status: "started" });
 
@@ -271,7 +297,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       maxTurns: roster.caps.maxTurns,
       maxBudgetUsd,
       onAction: async (title, detail) => {
-        const v = await approver.approveAction({ runId, agent: t.agent, title, detail });
+        const v = await waiting(deps, () => approver.approveAction({ runId, agent: t.agent, title, detail }));
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
         return v === "approve";
       },
@@ -302,7 +328,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
     const stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t);
-    const verdict = await approver.approveDiff({
+    const verdict = await waiting(deps, () => approver.approveDiff({
       runId,
       agent: t.agent,
       task: t.task,
@@ -314,7 +340,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       costUsd: r.costUsd + review.costUsd,
       credential,
       ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question),
-    });
+    }));
     if (verdict === "reject") {
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);

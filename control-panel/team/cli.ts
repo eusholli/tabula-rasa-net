@@ -2,6 +2,7 @@ import readline from "node:readline/promises";
 import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, Verdict } from "./approver.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
+import { apiSpendToday } from "./state.ts";
 
 /**
  * Run one task from the terminal, with the terminal standing in for Slack.
@@ -63,10 +64,21 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const roster = loadRoster();
-  const out = await runTask(
-    { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), credential: api ? "api" : "subscription" },
-    { roster, cards: loadCards(), approver: terminal },
-  );
+  const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), credential: (api ? "api" : "subscription") as "api" | "subscription" };
+  const deps = { roster, cards: loadCards(), approver: terminal };
+  let out = await runTask(task, deps);
+  if (out.status === "usage-limit") {
+    const left = Math.max(0, roster.caps.apiDailyUsd - apiSpendToday());
+    const choice = await terminal.chooseFallback({
+      runId: task.id,
+      agent,
+      task: task.task,
+      resetsAt: out.resetsAt,
+      perRunCapUsd: Math.min(roster.caps.apiPerRunUsd, left),
+      dailyLeftUsd: left,
+    });
+    if (choice === "api") out = await runTask({ ...task, credential: "api" }, deps);
+  }
   console.log(JSON.stringify(out));
   rl.close();
 }

@@ -28,15 +28,16 @@ async function main(): Promise<void> {
   if (fs.existsSync(wtDir)) for (const d of fs.readdirSync(wtDir)) fs.rmSync(path.join(wtDir, d), { recursive: true, force: true });
   await git(REPO_ROOT, ["worktree", "prune"]).catch(() => {});
 
-  let team: Team;
+  // The message handler is built before the Team it hands work to.
+  const ref = {} as { team: Team };
   const onMessage = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
-    if (/^status\b/i.test(text)) return team.status();
+    if (/^status\b/i.test(text)) return ref.team.status();
     const agent = m.channelName === "hq" ? "head-of-marketing" : [...cards.values()].find((c) => c.channel === m.channelName)?.name;
     if (!agent) return null;
     const b = /^b:\s*/i.test(text);
     const body = text.replace(/^b:\s*/i, "");
-    const err = team.enqueue({
+    const err = ref.team.enqueue({
       id: `adhoc-${m.ts.replace(".", "")}`,
       agent,
       class: b ? "B" : "C",
@@ -47,8 +48,9 @@ async function main(): Promise<void> {
     return err ?? `Queued for *${agent}* as Class ${b ? "B" : "C"}${b ? "" : "; you will get a card before anything lands"}.`;
   };
 
-  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, onMessage);
-  team = new Team(roster, cards, slack);
+  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage);
+  const team = new Team(roster, cards, slack);
+  ref.team = team;
   await slack.start();
   team.start();
 

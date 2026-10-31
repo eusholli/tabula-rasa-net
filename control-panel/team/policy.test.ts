@@ -108,6 +108,11 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "inline python", tool: "Bash", input: { command: "python3 -c 'print(1)'" }, want: "approve" },
   { name: "Buffer push after a harmless ls", tool: "Bash", input: { command: "ls && uv run .cline/skills/social-ops/social_ops.py push" }, want: "approve" },
 
+  { name: "harvest named inside a heredoc to python is inline code, not a harvest", tool: "Bash", input: { command: "python3 - <<'E'\ns = 'gtm.py harvest was not run'\nopen('research/content/a.md','w').write(s)\nE\nls" }, want: "approve" },
+  { name: "a heredoc into a file is data", tool: "Bash", input: { command: "cat > research/content/a.md <<'EOF'\nRun gtm.py harvest later. curl is mentioned. sudo too.\nEOF" }, want: "allow" },
+  { name: "a real harvest after a heredoc still needs approval", tool: "Bash", input: { command: "cat > /tmp/x <<EOF\nhi\nEOF\nuv run .cline/shared/scripts/gtm.py harvest --pages 2" }, want: "approve" },
+  { name: "a heredoc does not hide .env", tool: "Bash", input: { command: "cat <<EOF\n$(cat .env)\nEOF" }, want: "deny" },
+
   // Deliberately left to the classifier.
   { name: "an unknown local command", tool: "Bash", input: { command: "make report" }, want: "ask" },
 

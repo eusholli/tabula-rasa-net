@@ -232,7 +232,34 @@ export function expandVars(command: string): string {
   return command.replace(/"?\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"?/g, (whole, name: string) => vars.get(name) ?? whole);
 }
 
-function bashDecision(ctx: PolicyContext, original: string): Decision {
+const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n([\s\S]*?)\n\s*\2\s*(?=\n|$)/g;
+const INTERPRETER = /^(python3?|node|ruby|perl|bash|sh|zsh|deno|bun|uv\s+run\s+(--\S+\s+)*python3?)\b/;
+
+/**
+ * Take heredoc bodies out of a command. A body is data, not commands: the
+ * words `gtm.py harvest` written into a findings file must not read as a
+ * harvest. A body fed to an interpreter is code, returned so it can be shown.
+ */
+export function splitHeredocs(command: string): { command: string; code: string[] } {
+  const code: string[] = [];
+  const stripped = command.replace(HEREDOC, (whole, _q, _tag, body: string, offset: number) => {
+    const line = command.slice(command.lastIndexOf("\n", offset) + 1, offset);
+    const seg = segments(line).at(-1) ?? "";
+    if (INTERPRETER.test(seg.replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*/, ""))) code.push(body);
+    return "";
+  });
+  return { command: stripped, code };
+}
+
+function bashDecision(ctx: PolicyContext, full: string): Decision {
+  const { command: original, code } = splitHeredocs(full);
+  if (SECRET_IN_COMMAND.test(full)) {
+    return { kind: "deny", reason: "That command reaches for credentials, which team runs never read. Carry on without it." };
+  }
+  if (code.length > 0) {
+    if (ctx.readOnly) return { kind: "deny", reason: "A review run only reads." };
+    return { kind: "approve", title: "Run inline code", reason: `Inline code can do anything, so a person checks it first:\n${code.join("\n---\n").slice(0, 1200)}` };
+  }
   const command = expandVars(original);
   if (SECRET_IN_COMMAND.test(original) || SECRET_IN_COMMAND.test(command)) {
     return { kind: "deny", reason: "That command reaches for credentials, which team runs never read. Carry on without it." };

@@ -1,0 +1,65 @@
+# The team roster: instance settings for one company. Copy to
+# research/<slug>/team/roster.yaml and fill in the Slack channel ids.
+# It is company data and never goes upstream. The cards in .cline/agents/
+# say what each agent may do; this file says which are on and when they run.
+
+# Approved work lands here, never on main. Only the runtime writes this
+# branch; you merge it into main when you choose. Keep it checked out nowhere.
+approved_branch: team-approved
+
+slack:
+  # Channel ids (right-click a channel, Copy link, take the C... part).
+  # Invite the app to each channel with /invite @Marketing Team.
+  channels:
+    hq: C00000000
+    approvals: C00000000
+    team-log: C00000000
+    intel: C00000000
+    content: C00000000
+    ops: C00000000
+
+# Start with the vertical slice and add agents once it runs cleanly.
+enabled:
+  - head-of-marketing
+  - intel
+  - content
+  - ops
+
+caps:
+  api_per_run_usd: 2      # a run on the API key stops when it reaches this
+  api_daily_usd: 10       # no new API runs once today's spend reaches this
+  max_turns: 80
+
+concurrency: 2
+
+# when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
+# Local time. A Mac asleep at the hour runs the job when it wakes.
+# class: A runs and logs a line, B runs and posts a summary, C waits for a card.
+schedule:
+  - id: radar-daily
+    agent: intel
+    when: weekdays 07:00
+    class: B
+    skill: content-radar
+    task: Run today's content radar and write the findings. Name the agent that should act on each one.
+
+  - id: hygiene-weekly
+    agent: ops
+    when: mon 07:30
+    class: A
+    skill: update-check
+    task: Run the weekly engine hygiene check and report what drifted. Change nothing that needs a decision.
+
+  - id: plan-of-week
+    agent: head-of-marketing
+    when: mon 08:00
+    class: B
+    skill: cmo
+    task: Write this week's plan from the operating plan and the action ledger, with queue rows for each task, and post it as the plan of the week.
+
+  - id: friday-review
+    agent: head-of-marketing
+    when: fri 16:00
+    class: B
+    skill: cmo
+    task: "Write the Friday review of the week's work. The runtime's numbers for the week: {week_stats}"

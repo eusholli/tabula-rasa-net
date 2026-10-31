@@ -1,0 +1,112 @@
+# Agent team guide
+
+The team runtime (`control-panel/team/`) runs the agent cards in `.cline/agents/` as members of a
+marketing team. You set goals in Slack and approve work there; the agents run on a schedule and hand
+work to each other through `cmo/queue.json`. The rules they follow are
+`.cline/shared/references/agent-team.md`. This guide covers setting it up on the Mac and using it.
+The VPS comes later, after a clean local run.
+
+## What it will and will not do
+
+Each run happens in its own git worktree on a `team/<agent>/<run>` branch. The agent may write only
+the paths its card owns. Git, package installs, raw network tools and anything outside the repo are
+refused before they run.
+
+The three classes decide what reaches you:
+
+| Class | What happens | Where you see it |
+|---|---|---|
+| A | runs on schedule, lands, logs a line | `#team-log` |
+| B | runs on schedule, writes findings or drafts, lands, posts a summary | `#team-log` |
+| C | runs, then ops explains the diff and a card waits for you | `#approvals` |
+
+Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
+paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The run waits
+until you press Approve or Reject. Inline code gets the same card.
+
+Approved work lands on the `team-approved` branch, never on `main`. Only the runtime writes that
+branch. You merge it into `main` when you choose, the same way you merge `new-chat`:
+
+```bash
+git merge team-approved
+```
+
+The runtime refuses to move a branch that is checked out anywhere, so never check out
+`team-approved` itself.
+
+## Setup, once
+
+1. Slack workspace. Create a free workspace. Add six channels: `#hq`, `#approvals`,
+   `#team-log`, `#intel`, `#content`, `#ops`. Add a channel per agent as you enable more.
+2. Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
+   `control-panel/team/slack-manifest.yaml`. Install it to the workspace. Copy the Bot User OAuth
+   Token (`xoxb-...`). Under Basic Information, App-Level Tokens, create one with the
+   `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`.
+3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
+   plan, not the API.
+4. Keys. In the repo-root `.env`:
+
+   ```
+   CLAUDE_CODE_OAUTH_TOKEN=...
+   SLACK_BOT_TOKEN=xoxb-...
+   SLACK_APP_TOKEN=xapp-...
+   ```
+
+   Keep `ANTHROPIC_API_KEY` if you have one. The runtime never gives it to a subscription run; it is
+   used only when you choose the API on a usage-limit card.
+5. Roster. Copy `control-panel/team/roster.example.yaml` to `research/<slug>/team/roster.yaml`.
+   Put each channel's id in `slack.channels` (right-click the channel, Copy link, take the `C...`
+   part). The roster is company data and never goes upstream.
+6. Install. `cd control-panel/team && npm install`.
+
+## Try one run from the terminal first
+
+Before Slack, run one task with the terminal standing in for the cards:
+
+```bash
+cd control-panel/team
+npm run run-once -- intel B "Run today's content radar and write the findings." --skill content-radar
+npm run run-once -- content C "Draft a 600-word post from the newest radar finding." --skill content-writer
+```
+
+The Class C run ends with the ops account of the diff and asks you to approve, reject or type a
+question. Approve lands on `team-approved`; check it with `git log team-approved -3`.
+
+## Start it
+
+```bash
+cd control-panel/team && npm start            # in a terminal, for the first days
+bash control-panel/team/install-launchd.sh install   # then as a background service
+```
+
+The runtime posts a start line in `#team-log`. Logs are in `control-panel/data/team/runtime.log`
+under launchd. Remove the service with `install-launchd.sh uninstall`.
+
+## Using it
+
+- Set a goal. Post it in `#hq`. The head-of-marketing agent turns it into a `cmo` Plan-mode
+  proposal with queue rows, which comes back as a card. The approved plan does not change until you
+  approve.
+- Ask one agent. Post in its channel. A request runs as Class C by default, so you get a card
+  before anything lands. Start the message with `b:` to let it land without a card.
+- Status. Post `status` in any agent channel or `#hq`.
+- A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
+  question and an agent answers from the diff while the card stays open.
+
+## When the subscription runs out
+
+When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
+three choices: wait for the reset, continue on the API key, or cancel. On the API a run stops at
+`caps.api_per_run_usd`, and no new API run starts once the day reaches `caps.api_daily_usd`. Every
+run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
+reports the week.
+
+Check the current consumer terms before you rely on a subscription token for unattended runs. A
+Pro plan will reach its limit quickly with several agents running daily; Max gives more room.
+
+## When something goes wrong
+
+A run that fails a gate or hits an error stops and says why in `#team-log`. Nothing retries on its
+own. A landing that conflicts with work landed since the run started is refused and reported; the
+run's branch is removed, so re-run the task. A restart of the runtime discards runs that were in
+flight, because their worktrees cannot be resumed.

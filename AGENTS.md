@@ -192,7 +192,7 @@ company data out of the template's history. The clone steps, the upstream-merge 
 conflict handling are in `README.md`, the source of truth for the lifecycle. Two guardrails are
 restated here because both are easy to violate by accident:
 
-- `CLAUDE.md`, `AGENTS.md`, `.claude/skills/` and `.agents/skills/` are force-added past a template
+- `CLAUDE.md`, `AGENTS.md`, `.claude/skills/`, `.claude/agents/` and `.agents/skills/` are force-added past a template
   `.gitignore` rule that would otherwise catch them. **Never untrack any of them to tidy up, and
   never add an ignore rule that would catch them** — a clone would silently lose every skill, or
   land with no rules at all, since `AGENTS.md` is where every client now reads them.
@@ -333,6 +333,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |
+| `.cline/agents/` | the agent team's cards, one per role, symlinked into `.claude/agents/` |
 | `model-selection.md` | which model and effort level each skill wants |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
 | `control-panel/` | status dashboard over the artifacts, the console's agent process, and the agent team's runtime (`agent-team.md`); rules in `.clinerules/04-control-panel.md` |

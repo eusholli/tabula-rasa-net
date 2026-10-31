@@ -1,0 +1,77 @@
+import readline from "node:readline/promises";
+import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, Verdict } from "./approver.ts";
+import { loadCards, loadRoster, type RunClass } from "./roster.ts";
+import { runTask } from "./runner.ts";
+
+/**
+ * Run one task from the terminal, with the terminal standing in for Slack.
+ * For testing a card or a skill locally before the Slack app exists.
+ *
+ *   npm run run-once -- <agent> <A|B|C> "<task>" [--skill name] [--api]
+ */
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+async function yes(prompt: string): Promise<boolean> {
+  const a = (await rl.question(`${prompt} [y/N] `)).trim().toLowerCase();
+  return a === "y" || a === "yes";
+}
+
+const terminal: Approver = {
+  async log(text) {
+    console.log(`\n[team-log] ${text}\n`);
+  },
+  async announce(text) {
+    console.log(`\n[hq] ${text}\n`);
+  },
+  async approveAction(req: ActionRequest): Promise<Verdict> {
+    console.log(`\n=== ${req.agent} wants to: ${req.title}\n${req.detail}\n`);
+    return (await yes("Approve?")) ? "approve" : "reject";
+  },
+  async approveDiff(req: DiffRequest): Promise<Verdict> {
+    console.log(`\n=== ${req.agent} finished: ${req.task}\n\n--- ops review\n${req.review}\n\n--- summary\n${req.summary}\n\n--- files\n${req.stat}\n`);
+    if (req.dropped.length) console.log(`not landing: ${req.dropped.join(", ")}`);
+    console.log(`cost $${req.costUsd.toFixed(2)} on ${req.credential}`);
+    for (;;) {
+      const a = (await rl.question("Approve, reject, or type a question: ")).trim();
+      if (/^a(pprove)?$/i.test(a)) return "approve";
+      if (/^r(eject)?$/i.test(a) || a === "") return "reject";
+      console.log(await req.ask(a));
+    }
+  },
+  async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
+    console.log(`\nUsage limit reached. Resets ${req.resetsAt ? new Date(req.resetsAt * 1000).toLocaleString() : "at an unknown time"}.`);
+    return (await yes(`Continue on the API key (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
+  },
+};
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const flag = (n: string) => {
+    const i = args.indexOf(n);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    args.splice(i, 2);
+    return v;
+  };
+  const skill = flag("--skill");
+  const api = args.includes("--api");
+  const pos = args.filter((a) => a !== "--api");
+  const [agent, cls, ...rest] = pos;
+  if (!agent || !["A", "B", "C"].includes(cls ?? "") || rest.length === 0) {
+    console.error('usage: npm run run-once -- <agent> <A|B|C> "<task>" [--skill name] [--api]');
+    process.exit(2);
+  }
+  const roster = loadRoster();
+  const out = await runTask(
+    { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), credential: api ? "api" : "subscription" },
+    { roster, cards: loadCards(), approver: terminal },
+  );
+  console.log(JSON.stringify(out));
+  rl.close();
+}
+
+main().catch((err) => {
+  console.error((err as Error).message);
+  process.exit(1);
+});

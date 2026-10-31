@@ -33,7 +33,7 @@ model.
 | `demand` | `outbound`, `lifecycle`, `paid-media` | `gtm-os/`, `lifecycle/`, `paid-media/` |
 | `comms` | `comms` | `comms/` |
 | `enablement` | `enablement` | `enablement/`, `battlecards/` packaging (content stays with `strategist`) |
-| `ops` | `content-review`, `website-review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | the run log, the merge to `main` |
+| `ops` | `content-review`, `website-review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | the run log, the landing of approved work on `team-approved` |
 
 Paths are under `research/<slug>/` unless they name a repo-root file. The Source and Assumption
 Ledgers stay shared registers: any agent appends with `gtm.py ledger-add`, and only `strategist`
@@ -47,7 +47,7 @@ one lands.
 | Class | Runs when | What reaches Slack |
 |---|---|---|
 | A, mechanical | on its schedule, or when another agent queues it | one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
-| B, delegable | on its schedule, or when `cmo` queues it | a short summary in `#team-log` with a link to the file it wrote. It writes to its run branch and never to `main` |
+| B, delegable | on its schedule, or when `cmo` queues it | a short summary in `#team-log` with a link to the file it wrote. It lands on `team-approved` without a card, never on `main` |
 | C, human-gated | only after the user presses Approve | an approval card in `#approvals` with the review skill's plain-language account of the diff |
 
 Publishing, sending, enabling spend, committing to `main`, and any edit to `strategy.md`,
@@ -66,7 +66,9 @@ move into a hook or a lower class, on the user's decision.
 2. One run per artifact at a time. The runtime takes a lock on each owned path before the run
    starts, and a second run waits.
 3. Every run works in its own git worktree on a `team/<agent>/<run-id>` branch. Nothing is checked
-   out in the shared tree, and only `ops` merges to `main`, through plumbing, after Approve.
+   out in the shared tree. Finished work lands with plumbing on `team-approved`, a branch only the
+   runtime writes: A and B work when the run ends, C work after Approve. The user merges
+   `team-approved` into `main`, so nothing an agent does reaches `main` without the user.
 4. A failure stops the run. A `verify` failure, a failing gate, or a tool error goes to `#team-log`
    with the output, and the agent does not retry or guess past it. The user or `cmo` decides what
    happens next.

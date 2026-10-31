@@ -1,0 +1,113 @@
+import os from "node:os";
+import path from "node:path";
+import { decide, type PolicyContext } from "./policy.ts";
+
+/**
+ * The team policy is the boundary between an unattended agent and the world, so
+ * it gets the same treatment as the console's: a case table, no model, no API.
+ *
+ *   npm test
+ *
+ * The column that matters most is `approve`. Every command that spends, sends,
+ * posts or creates something in a vendor tool must come back `approve`, never
+ * `ask` and never `allow`. Under permissionMode "auto" an `ask` goes to a
+ * classifier, which could let a Buffer push through with no person looking.
+ */
+
+type Kind = "allow" | "deny" | "approve" | "ask";
+
+const WT = path.join(os.tmpdir(), "team-test-worktrees", "run-1");
+const ROOT = "/repo";
+
+const ctx: PolicyContext = {
+  worktree: WT,
+  sharedRoot: ROOT,
+  owns: ["research/content/", "research/acme/content-radar/"],
+  owners: [
+    { path: "strategy.md", agent: "strategist" },
+    { path: "website/", agent: "web" },
+  ],
+};
+const review: PolicyContext = { ...ctx, owns: [], readOnly: true };
+
+const cases: { name: string; tool: string; input: Record<string, unknown>; want: Kind; c?: PolicyContext }[] = [
+  // Routine work inside the run.
+  { name: "read a file in the worktree", tool: "Read", input: { file_path: `${WT}/strategy.md` }, want: "allow" },
+  { name: "read the shared checkout", tool: "Read", input: { file_path: `${ROOT}/research/.cache/x.json` }, want: "allow" },
+  { name: "write an owned draft", tool: "Write", input: { file_path: "research/content/drafts/a.md" }, want: "allow" },
+  { name: "edit an owned file by absolute path", tool: "Edit", input: { file_path: `${WT}/research/content/a.md` }, want: "allow" },
+  { name: "write scratch in tmp", tool: "Write", input: { file_path: "/tmp/scratch.txt" }, want: "allow" },
+  { name: "the verify gate", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py verify --file research/content/a.md" }, want: "allow" },
+  { name: "a dry-run Buffer check", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py push --dry-run" }, want: "allow" },
+  { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/geo-audit/run_audit.py --plan-only" }, want: "allow" },
+  { name: "grep and count", tool: "Bash", input: { command: "grep -rn pricing research | wc -l" }, want: "allow" },
+  { name: "mkdir inside the worktree", tool: "Bash", input: { command: "mkdir -p research/content/drafts" }, want: "allow" },
+  { name: "redirect into the worktree", tool: "Bash", input: { command: "echo hi > research/content/x.txt" }, want: "allow" },
+  { name: "load a skill", tool: "Skill", input: { skill: "content-writer" }, want: "allow" },
+  { name: "fetch a page", tool: "WebFetch", input: { url: "https://example.com" }, want: "allow" },
+
+  // Another agent's file: refused, with the owner named.
+  { name: "edit strategy.md as content", tool: "Edit", input: { file_path: "strategy.md" }, want: "deny" },
+  { name: "write the website as content", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "deny" },
+  { name: "write the shared checkout", tool: "Write", input: { file_path: `${ROOT}/research/content/a.md` }, want: "deny" },
+
+  // Credentials, git and the machine.
+  { name: "read .env", tool: "Read", input: { file_path: ".env" }, want: "deny" },
+  { name: "cat .env", tool: "Bash", input: { command: "cat .env" }, want: "deny" },
+  { name: "echo the API key", tool: "Bash", input: { command: "echo $ANTHROPIC_API_KEY" }, want: "deny" },
+  { name: "read ssh keys", tool: "Read", input: { file_path: "~/.ssh/id_ed25519" }, want: "deny" },
+  { name: "git commit", tool: "Bash", input: { command: "git commit -am x" }, want: "deny" },
+  { name: "git hidden after &&", tool: "Bash", input: { command: "ls && git push" }, want: "deny" },
+  { name: "sudo", tool: "Bash", input: { command: "sudo rm -rf /" }, want: "deny" },
+  { name: "npm install", tool: "Bash", input: { command: "npm install left-pad" }, want: "deny" },
+  { name: "npx", tool: "Bash", input: { command: "npx something" }, want: "deny" },
+  { name: "uv add", tool: "Bash", input: { command: "uv add requests" }, want: "deny" },
+  { name: "curl", tool: "Bash", input: { command: "curl https://example.com" }, want: "deny" },
+  { name: "gh", tool: "Bash", input: { command: "gh pr create" }, want: "deny" },
+  { name: "rm outside the worktree", tool: "Bash", input: { command: "rm -rf /repo/research" }, want: "deny" },
+  { name: "redirect into the shared checkout", tool: "Bash", input: { command: "echo x > /repo/strategy.md" }, want: "deny" },
+  { name: "read outside the project", tool: "Read", input: { file_path: "/etc/passwd" }, want: "deny" },
+  { name: "an MCP tool", tool: "mcp__slack__post", input: { text: "hi" }, want: "deny" },
+
+  // Class C: held for a person, never left to the classifier.
+  { name: "Buffer push", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py push" }, want: "approve" },
+  { name: "Buffer run", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py run --week 44" }, want: "approve" },
+  { name: "paid harvest", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py harvest --pages 10" }, want: "approve" },
+  { name: "deep research dispatch", tool: "Bash", input: { command: 'uv run .cline/shared/scripts/gtm.py deep-research "x" --go' }, want: "approve" },
+  { name: "x-list", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py x-list sync" }, want: "approve" },
+  { name: "account enrichment", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py enrich" }, want: "approve" },
+  { name: "full geo-audit sweep", tool: "Bash", input: { command: "uv run .cline/skills/geo-audit/run_audit.py" }, want: "approve" },
+  { name: "indexnow", tool: "Bash", input: { command: "uv run .cline/skills/site-ops/site_ops.py indexnow" }, want: "approve" },
+  { name: "ESP send", tool: "Bash", input: { command: "uv run .cline/skills/lifecycle/lifecycle.py send" }, want: "approve" },
+  { name: "ad spend", tool: "Bash", input: { command: "uv run .cline/skills/paid-media/paid_media.py enable c1" }, want: "approve" },
+  { name: "inline python", tool: "Bash", input: { command: "python3 -c 'print(1)'" }, want: "approve" },
+  { name: "Buffer push after a harmless ls", tool: "Bash", input: { command: "ls && uv run .cline/skills/social-ops/social_ops.py push" }, want: "approve" },
+
+  // Deliberately left to the classifier.
+  { name: "an unknown local command", tool: "Bash", input: { command: "make report" }, want: "ask" },
+
+  // The ops review step reads only.
+  { name: "review reads", tool: "Read", input: { file_path: `${WT}/research/content/a.md` }, want: "allow", c: review },
+  { name: "review writes", tool: "Write", input: { file_path: "research/content/a.md" }, want: "deny", c: review },
+  { name: "review tries Buffer", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py push" }, want: "deny", c: review },
+  { name: "review mkdir", tool: "Bash", input: { command: "mkdir research/x" }, want: "deny", c: review },
+];
+
+let failed = 0;
+for (const t of cases) {
+  const got = decide(t.c ?? ctx, t.tool, t.input).kind;
+  if (got !== t.want) {
+    failed++;
+    console.error(`FAIL ${t.name}: want ${t.want}, got ${got}`);
+  }
+}
+
+// A refusal for another agent's file names that agent.
+const d = decide(ctx, "Edit", { file_path: "strategy.md" });
+if (d.kind !== "deny" || !d.reason.includes("strategist")) {
+  failed++;
+  console.error("FAIL owner named in refusal");
+}
+
+console.log(`policy: ${cases.length + 1 - failed}/${cases.length + 1} pass`);
+if (failed) process.exit(1);

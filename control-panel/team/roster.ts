@@ -1,0 +1,132 @@
+import fs from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { AGENTS_DIR, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
+
+/**
+ * Two inputs, kept apart on purpose.
+ *
+ * The agent cards (.cline/agents/*.md) are engine files: who may load which
+ * skill and write which path. They travel upstream. The roster
+ * (research/<slug>/team/roster.yaml) is company data: times, Slack channel IDs,
+ * which agents are on, spend caps. It never does.
+ */
+
+export type RunClass = "A" | "B" | "C";
+
+export interface AgentCard {
+  name: string;
+  description: string;
+  model: string;
+  effort: string;
+  /** Skills listed on the card. */
+  skills: string[];
+  /** Listed skills that exist on disk; the only ones a run enables. */
+  availableSkills: string[];
+  /** Repo-relative paths, slug substituted, each a file or a directory ending in "/". */
+  owns: string[];
+  channel: string;
+  /** The card body, appended to the run's system prompt. */
+  body: string;
+}
+
+export interface ScheduleEntry {
+  id: string;
+  agent: string;
+  /** "daily HH:MM", "mon HH:MM" (any weekday), or "monthly D HH:MM". Local time. */
+  when: string;
+  class: RunClass;
+  skill?: string;
+  mode?: string;
+  /** What the run is asked to do. */
+  task: string;
+}
+
+export interface Roster {
+  /** Branch approved work lands on. Bot-only; the operator merges it. */
+  approvedBranch: string;
+  /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
+  channels: Record<string, string>;
+  enabled: string[];
+  caps: {
+    /** Per-run budget when a run is on the API key. */
+    apiPerRunUsd: number;
+    /** Daily total across all API runs. */
+    apiDailyUsd: number;
+    maxTurns: number;
+  };
+  concurrency: number;
+  schedule: ScheduleEntry[];
+}
+
+const DEFAULT_ROSTER: Roster = {
+  approvedBranch: "team-approved",
+  channels: {},
+  enabled: [],
+  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
+  concurrency: 2,
+  schedule: [],
+};
+
+function splitFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) return { fm: {}, body: text };
+  return { fm: (YAML.parse(m[1]) ?? {}) as Record<string, unknown>, body: m[2].trim() };
+}
+
+function asStrings(v: unknown): string[] {
+  return Array.isArray(v) ? v.map(String) : [];
+}
+
+export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR): AgentCard {
+  const { fm, body } = splitFrontmatter(text);
+  const skills = asStrings(fm.skills);
+  return {
+    name: String(fm.name ?? ""),
+    description: String(fm.description ?? ""),
+    model: String(fm.model ?? "sonnet"),
+    effort: String(fm.effort ?? "medium"),
+    skills,
+    availableSkills: skills.filter((s) => fs.existsSync(path.join(skillsDir, s, "SKILL.md"))),
+    owns: asStrings(fm.owns).map((p) => p.replaceAll("{slug}", slug)),
+    channel: String(fm.channel ?? fm.name ?? ""),
+    body,
+  };
+}
+
+export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
+  const cards = new Map<string, AgentCard>();
+  if (!fs.existsSync(dir)) return cards;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".md") || f === "README.md") continue;
+    const card = parseCard(fs.readFileSync(path.join(dir, f), "utf8"));
+    if (card.name) cards.set(card.name, card);
+  }
+  return cards;
+}
+
+export function loadRoster(file = ROSTER_PATH): Roster {
+  if (!fs.existsSync(file)) return DEFAULT_ROSTER;
+  const raw = (YAML.parse(fs.readFileSync(file, "utf8")) ?? {}) as Record<string, any>;
+  const caps = raw.caps ?? {};
+  return {
+    approvedBranch: String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch),
+    channels: (raw.slack?.channels ?? {}) as Record<string, string>,
+    enabled: asStrings(raw.enabled),
+    caps: {
+      apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),
+      apiDailyUsd: Number(caps.api_daily_usd ?? DEFAULT_ROSTER.caps.apiDailyUsd),
+      maxTurns: Number(caps.max_turns ?? DEFAULT_ROSTER.caps.maxTurns),
+    },
+    concurrency: Number(raw.concurrency ?? DEFAULT_ROSTER.concurrency),
+    schedule: ((raw.schedule ?? []) as Record<string, unknown>[]).map((s, i) => ({
+      id: String(s.id ?? `sched-${i}`),
+      agent: String(s.agent),
+      when: String(s.when),
+      class: String(s.class ?? "B") as RunClass,
+      skill: s.skill ? String(s.skill) : undefined,
+      mode: s.mode ? String(s.mode) : undefined,
+      task: String(s.task ?? ""),
+    })),
+  };
+}

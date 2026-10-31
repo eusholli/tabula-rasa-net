@@ -1,0 +1,417 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  query,
+  type CanUseTool,
+  type EffortLevel,
+  type HookCallback,
+  type ModelUsage,
+  type SDKMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import type { Approver } from "./approver.ts";
+import { runEnv, type Credential } from "./auth.ts";
+import { DATA_DIR, REPO_ROOT, settings } from "./config.ts";
+import * as G from "./git.ts";
+import { decide, isOwned, type PolicyContext } from "./policy.ts";
+import type { AgentCard, Roster, RunClass } from "./roster.ts";
+import { acquireLocks, apiSpendToday, logRun, releaseLocks } from "./state.ts";
+
+/**
+ * One run of one agent on one task.
+ *
+ *   lock owned paths -> worktree -> query() -> commit owned changes
+ *   A/B: land on the approved branch, post a line
+ *   C:   ops explains the diff, a card waits for Approve or Reject
+ *
+ * A failure stops the run and says why (agent-team.md rule 4). Nothing retries
+ * on its own except a usage-limit pause the user chose to wait out.
+ */
+
+export interface Task {
+  /** queue.json row id, schedule entry id, or "adhoc-…". */
+  id: string;
+  agent: string;
+  class: RunClass;
+  skill?: string;
+  mode?: string;
+  /** What the agent is asked to do, in words. */
+  task: string;
+  credential?: Credential;
+  /** Override the card's model for this run. */
+  model?: string;
+  effort?: string;
+}
+
+export type Outcome =
+  | { status: "landed"; sha: string }
+  | { status: "nothing-to-land" }
+  | { status: "rejected" }
+  | { status: "busy" }
+  | { status: "usage-limit"; resetsAt?: number }
+  | { status: "stopped"; reason: string }
+  | { status: "conflict"; detail: string };
+
+const WORKTREES = path.join(DATA_DIR, "worktrees");
+
+/** How long a held Class C action may wait for a click before it is refused. */
+const ACTION_WAIT_SECONDS = 24 * 60 * 60;
+
+/**
+ * Cards name Claude Code's aliases (opus, sonnet, haiku), which the SDK resolves
+ * to the current model, so nothing here goes stale. TEAM_MODEL_<ALIAS> in .env
+ * pins one alias to an exact id when a run must not move.
+ */
+function modelId(alias: string): string {
+  return settings()[`TEAM_MODEL_${alias.toUpperCase()}`] || alias;
+}
+
+function teamMode(): string {
+  const p = path.join(REPO_ROOT, ".cline", "shared", "references", "agent-team.md");
+  return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+}
+
+function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
+  return [
+    `You are the ${card.name} agent on the marketing team, running unattended in your own git worktree.`,
+    `This run is Class ${cls}. ${
+      cls === "C"
+        ? "Do the work in full. Your changes reach the approved branch only if the user approves the card the runtime posts when you finish."
+        : "Your changes land on the team's approved branch when you finish, without a card, so keep to findings and drafts."
+    }`,
+    "There is no one to answer a question during the run. Where a skill says to ask the user, make the reasonable choice, write it down, and list it in your closing summary under 'Decisions for the user'.",
+    "Never run git: the runtime commits your owned files when you stop. A command that acts outside the repo is held for the user's approval; if it is refused, continue without it and say so.",
+    "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
+    "End with a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
+    "",
+    "## Your card",
+    card.body,
+    "",
+    "## Team rules",
+    teamMode(),
+    t.skill ? `\nLoad the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "",
+  ].join("\n");
+}
+
+function sumUsage(mu: Record<string, ModelUsage> | undefined) {
+  if (!mu) return undefined;
+  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const u of Object.values(mu)) {
+    t.input += u.inputTokens ?? 0;
+    t.output += u.outputTokens ?? 0;
+    t.cacheRead += u.cacheReadInputTokens ?? 0;
+    t.cacheWrite += u.cacheCreationInputTokens ?? 0;
+  }
+  return t;
+}
+
+interface QueryResult {
+  ok: boolean;
+  text: string;
+  costUsd: number;
+  turns: number;
+  tokens?: ReturnType<typeof sumUsage>;
+  usageLimit?: { resetsAt?: number };
+  error?: string;
+}
+
+/** Run one query to completion and collect what the runner needs from the stream. */
+async function runQuery(opts: {
+  prompt: string;
+  cwd: string;
+  ctx: PolicyContext;
+  skills: string[];
+  append: string;
+  model: string;
+  effort: string;
+  credential: Credential;
+  maxTurns: number;
+  maxBudgetUsd?: number;
+  onAction: (title: string, detail: string) => Promise<boolean>;
+}): Promise<QueryResult> {
+  const preToolUse: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const tin = (input.tool_input ?? {}) as Record<string, unknown>;
+    const d = decide(opts.ctx, input.tool_name, tin);
+    let permissionDecision: "allow" | "deny" | "ask";
+    let reason: string;
+    if (d.kind === "approve") {
+      const detail = typeof tin.command === "string" ? tin.command : JSON.stringify(tin).slice(0, 1500);
+      const ok = await opts.onAction(d.title, detail);
+      permissionDecision = ok ? "allow" : "deny";
+      reason = ok ? "The user approved this action." : "The user declined this action. Do not try it again; continue without it and say what you skipped.";
+    } else if (d.kind === "allow") {
+      permissionDecision = "allow";
+      reason = "Inside this run's rules.";
+    } else if (d.kind === "deny") {
+      permissionDecision = "deny";
+      reason = d.reason;
+    } else {
+      permissionDecision = "ask";
+      reason = d.reason;
+    }
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: reason } };
+  };
+
+  // Reached only for what the hook left as `ask` and the classifier would not
+  // settle. Unattended, there is nobody to ask, so it is refused.
+  const canUseTool: CanUseTool = async () => ({
+    behavior: "deny",
+    message: "No one is available to approve this during an unattended run. Continue without it and list it in your summary.",
+  });
+
+  const q = query({
+    prompt: opts.prompt,
+    options: {
+      cwd: opts.cwd,
+      settingSources: ["project"],
+      skills: opts.skills,
+      systemPrompt: { type: "preset", preset: "claude_code", append: opts.append },
+      // Invariant 7: auto, never bypassPermissions. The hook answers allow or
+      // deny for everything that matters, Class C included, before the mode
+      // is consulted.
+      permissionMode: "auto",
+      canUseTool,
+      hooks: { PreToolUse: [{ hooks: [preToolUse], timeout: ACTION_WAIT_SECONDS }] },
+      model: opts.model,
+      effort: opts.effort as EffortLevel,
+      maxTurns: opts.maxTurns,
+      ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
+      env: runEnv(opts.credential),
+      persistSession: false,
+      stderr: (d) => process.stderr.write(`[sdk] ${d}`),
+    },
+  });
+
+  const res: QueryResult = { ok: false, text: "", costUsd: 0, turns: 0 };
+  const texts: string[] = [];
+  try {
+    for await (const msg of q as AsyncIterable<SDKMessage>) {
+      if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected") {
+        res.usageLimit = { resetsAt: msg.rate_limit_info.resetsAt };
+      }
+      if (msg.type === "assistant") {
+        if (msg.error === "rate_limit" && opts.credential === "subscription") res.usageLimit ??= {};
+        if (msg.error === "billing_error" || msg.error === "authentication_failed") res.error = msg.error;
+        if (msg.parent_tool_use_id === null) {
+          for (const block of msg.message.content) if (block.type === "text") texts.push(block.text);
+        }
+      }
+      if (msg.type === "result") {
+        res.costUsd = msg.total_cost_usd ?? 0;
+        res.turns = msg.num_turns ?? 0;
+        res.tokens = sumUsage(msg.modelUsage);
+        if (msg.subtype === "success") {
+          res.ok = !res.usageLimit && !res.error;
+          res.text = msg.result || texts.at(-1) || "";
+        } else {
+          res.error ??= msg.subtype;
+          res.text = texts.at(-1) ?? "";
+        }
+      }
+      if (res.usageLimit) {
+        await q.interrupt().catch(() => {});
+        break;
+      }
+    }
+  } catch (err) {
+    res.error ??= (err as Error).message;
+  }
+  return res;
+}
+
+export interface RunnerDeps {
+  roster: Roster;
+  cards: Map<string, AgentCard>;
+  approver: Approver;
+}
+
+export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
+  const { roster, cards, approver } = deps;
+  const card = cards.get(t.agent);
+  if (!card) return { status: "stopped", reason: `no card for agent ${t.agent}` };
+  if (card.availableSkills.length === 0) {
+    return { status: "stopped", reason: `${t.agent} has no built skill yet (${card.skills.join(", ")})` };
+  }
+  if (t.skill && !card.availableSkills.includes(t.skill)) {
+    return { status: "stopped", reason: `${t.agent} may not run ${t.skill}, or it is not built` };
+  }
+
+  const credential: Credential = t.credential ?? "subscription";
+  let maxBudgetUsd: number | undefined;
+  if (credential === "api") {
+    const left = roster.caps.apiDailyUsd - apiSpendToday();
+    if (left <= 0) return { status: "stopped", reason: `today's API cap of $${roster.caps.apiDailyUsd} is spent` };
+    maxBudgetUsd = Math.min(roster.caps.apiPerRunUsd, left);
+  }
+
+  const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
+  if (!acquireLocks(card.owns, runId)) return { status: "busy" };
+
+  const owners = [...cards.values()].flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
+  let wt: G.Worktree | null = null;
+  const started = Date.now();
+  const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential };
+
+  try {
+    await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch);
+    wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
+    logRun({ ...base, status: "started" });
+
+    const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners };
+    const r = await runQuery({
+      prompt: t.task,
+      cwd: wt.dir,
+      ctx,
+      skills: card.availableSkills,
+      append: systemAppend(card, t, t.class),
+      model: modelId(t.model ?? card.model),
+      effort: t.effort ?? card.effort,
+      credential,
+      maxTurns: roster.caps.maxTurns,
+      maxBudgetUsd,
+      onAction: async (title, detail) => {
+        const v = await approver.approveAction({ runId, agent: t.agent, title, detail });
+        logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
+        return v === "approve";
+      },
+    });
+    const durationMs = Date.now() - started;
+    const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
+
+    if (r.usageLimit) {
+      logRun({ ...base, ...metrics, status: "usage-limit" });
+      return { status: "usage-limit", resetsAt: r.usageLimit.resetsAt };
+    }
+    if (!r.ok) {
+      logRun({ ...base, ...metrics, status: "stopped", detail: r.error });
+      await approver.log(`:octagonal_sign: *${t.agent}* stopped (${r.error}) on: ${t.task.slice(0, 120)}\n${r.text.slice(0, 1500)}`);
+      return { status: "stopped", reason: r.error ?? "unknown" };
+    }
+
+    const commit = await G.commitOwned(wt, (p) => isOwned(p, card.owns), `team(${t.agent}): ${t.task.slice(0, 60)}\n\nrun ${runId}, class ${t.class}`);
+    if (!commit.sha) {
+      logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
+      await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);
+      return { status: "nothing-to-land" };
+    }
+
+    if (t.class !== "C") {
+      return await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+    }
+
+    const stat = await G.diffStat(wt.dir, wt.base);
+    const review = await explainDiff(wt, card, owners, credential, t);
+    const verdict = await approver.approveDiff({
+      runId,
+      agent: t.agent,
+      task: t.task,
+      summary: r.text,
+      review: review.text,
+      stat,
+      committed: commit.committed,
+      dropped: commit.dropped,
+      costUsd: r.costUsd + review.costUsd,
+      credential,
+      ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question),
+    });
+    if (verdict === "reject") {
+      logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
+      await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
+      return { status: "rejected" };
+    }
+    return await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+  } catch (err) {
+    const msg = (err as Error).message;
+    logRun({ ...base, status: "error", detail: msg, durationMs: Date.now() - started });
+    await approver.log(`:warning: *${t.agent}* run ${runId} failed: ${msg.slice(0, 800)}`);
+    return { status: "stopped", reason: msg };
+  } finally {
+    if (wt) await G.removeWorktree(REPO_ROOT, wt);
+    releaseLocks(card.owns, runId);
+  }
+}
+
+function firstLine(s: string): string {
+  return (s.split("\n").find((l) => l.trim()) ?? "").slice(0, 200);
+}
+
+async function landAndReport(
+  t: Task,
+  wt: G.Worktree,
+  runId: string,
+  base: { runId: string; agent: string; class: string; task: string; credential: Credential },
+  metrics: { costUsd: number; turns: number; durationMs: number },
+  commit: { committed: string[] },
+  summary: string,
+  deps: RunnerDeps,
+): Promise<Outcome> {
+  const res = await G.land(REPO_ROOT, deps.roster.approvedBranch, wt.branch, `team: land ${t.agent} run ${runId}\n\n${t.task.slice(0, 200)}`);
+  if (!res.ok) {
+    logRun({ ...base, ...metrics, status: "conflict", detail: res.detail });
+    await deps.approver.log(`:warning: *${t.agent}* could not land run ${runId} (${res.reason}): ${res.detail.slice(0, 600)}`);
+    return { status: "conflict", detail: res.detail };
+  }
+  logRun({ ...base, ...metrics, status: "landed", detail: res.sha, ...(t.class === "C" ? { card: { type: "diff", decision: "approve" } } : {}) });
+  const files = commit.committed.slice(0, 6).map((f) => `\`${f}\``).join(", ");
+  await deps.approver.log(
+    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${summary.slice(0, 1200)}`,
+  );
+  return { status: "landed", sha: res.sha };
+}
+
+/** ops reads the diff and explains it, the way content-review and website-review do, without committing. */
+async function explainDiff(
+  wt: G.Worktree,
+  card: AgentCard,
+  owners: { path: string; agent: string }[],
+  credential: Credential,
+  t: Task,
+): Promise<{ text: string; costUsd: number }> {
+  const site = card.owns.some((o) => o.startsWith("website/"));
+  const skill = site ? "website-review" : "content-review";
+  const diff = await G.diffText(wt.dir, wt.base);
+  const r = await runQuery({
+    prompt: [
+      `The ${t.agent} agent finished this task: ${t.task}`,
+      "Explain its changes to the user in plain language, the way your review skill does, in at most 12 short lines: what changed, what a reader of the site or the document would notice, anything that looks wrong or unsupported, and whether verify passes on the changed documents.",
+      "Do not commit and do not edit. The user decides with the card your account goes on.",
+      "",
+      "```diff",
+      diff,
+      "```",
+    ].join("\n"),
+    cwd: wt.dir,
+    ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
+    skills: [skill],
+    append: `You are the ops agent, the checker for another agent's work. You read and report; you never approve.`,
+    model: modelId("sonnet"),
+    effort: "low",
+    credential,
+    maxTurns: 20,
+    onAction: async () => false,
+  });
+  return { text: r.ok ? r.text : `(review step failed: ${r.error})`, costUsd: r.costUsd };
+}
+
+async function answerQuestion(
+  wt: G.Worktree,
+  owners: { path: string; agent: string }[],
+  credential: Credential,
+  question: string,
+): Promise<string> {
+  const diff = await G.diffText(wt.dir, wt.base, 30_000);
+  const r = await runQuery({
+    prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff.\n\n\`\`\`diff\n${diff}\n\`\`\``,
+    cwd: wt.dir,
+    ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
+    skills: [],
+    append: "You answer questions about a pending change. Read only.",
+    model: modelId("sonnet"),
+    effort: "low",
+    credential,
+    maxTurns: 12,
+    onAction: async () => false,
+  });
+  return r.ok ? r.text : `I could not answer that (${r.error}).`;
+}

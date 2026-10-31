@@ -70,8 +70,13 @@ Architecture invariants (do not undo):
 
 8. **The team runtime is a sibling, not a loosened console.** `control-panel/team/` runs the agent
    team (`.cline/shared/references/agent-team.md`): scheduled runs, a Slack gateway and approval
-   cards. It writes, so it works in per-run git worktrees and merges only after Approve. Nothing it
-   needs is a reason to relax invariants 5 or 7 for the console.
+   cards. It writes, so each run works in its own git worktree, and its commits land with plumbing
+   on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
+   operator merges. Its policy (`team/policy.ts`) returns a fourth kind, `approve`, for anything
+   that acts outside the repo; the PreToolUse hook holds it for a Slack click and answers `allow`
+   or `deny`, never `ask`, so the `auto` classifier never settles a Class C action. Verify with
+   `npm run typecheck && npm test` in `team/`. Setup is `docs/team-guide.md`. Nothing it needs is a
+   reason to relax invariants 5 or 7 for the console.
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass

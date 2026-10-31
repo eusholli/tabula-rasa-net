@@ -1,0 +1,18 @@
+{
+  "name": "team-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agent team runtime: scheduled Class A and B runs, Slack approval cards for Class C, one git worktree per run. A sibling of ../agent, never a loosened copy of it.",
+  "scripts": {
+    "start": "../node_modules/.bin/tsx main.ts",
+    "run-once": "../node_modules/.bin/tsx cli.ts",
+    "test": "../node_modules/.bin/tsx policy.test.ts && ../node_modules/.bin/tsx git.test.ts",
+    "typecheck": "../node_modules/.bin/tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.233",
+    "@slack/bolt": "^4.6.0",
+    "yaml": "^2.8.1"
+  }
+}

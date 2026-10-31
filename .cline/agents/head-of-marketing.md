@@ -6,6 +6,7 @@ effort: medium
 skills: [cmo, client-update]
 owns:
   - research/{slug}/cmo/
+  - research/{slug}/kpi-targets.json
   - research/{slug}/client-update/
 channel: hq
 ---

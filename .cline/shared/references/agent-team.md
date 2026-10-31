@@ -24,7 +24,7 @@ model.
 
 | Agent | Skills it runs | Owns (single writer) |
 |---|---|---|
-| `head-of-marketing` | `cmo`, `client-update` | `cmo/` (plan, briefings, `actions.md`, `queue.json`, `budget.md`), `client-update/` |
+| `head-of-marketing` | `cmo`, `client-update` | `cmo/` (plan, briefings, `actions.md`, `queue.json`, `budget.md`), `kpi-targets.json`, `client-update/` |
 | `intel` | `wiki`, `content-radar`, `deep-research`, `company-spec` harvest and diff | `wiki/`, content-radar findings, `deep-research/` |
 | `strategist` | `strategy`, `company-spec`, `brand-kit` | `strategy.md`, `company_specification.md`, the ledgers' hygiene, `brand-kit/` |
 | `content` | `content-writer`, `content-interviewer`, `video` | `research/content/`, `authors/`, `video/` |

@@ -1,6 +1,8 @@
 import os from "node:os";
 import path from "node:path";
-import { decide, type PolicyContext } from "./policy.ts";
+import fs from "node:fs";
+import { decide, matchLen, type PolicyContext } from "./policy.ts";
+import { parseCard } from "./roster.ts";
 
 /**
  * The team policy is the boundary between an unattended agent and the world, so
@@ -130,5 +132,50 @@ if (f.kind !== "deny" || !f.reason.includes("intel")) {
   console.error("FAIL the most specific owner is named");
 }
 
-console.log(`policy: ${cases.length + 2 - failed}/${cases.length + 2} pass`);
+// Where each skill writes, against the real cards: the most specific pattern
+// must name the agent that runs the skill. The first live run failed on this.
+const AGENTS = path.join(import.meta.dirname, "..", "..", ".cline", "agents");
+const cards = fs.readdirSync(AGENTS).filter((f) => f.endsWith(".md") && f !== "README.md")
+  .map((f) => parseCard(fs.readFileSync(path.join(AGENTS, f), "utf8"), "acme"));
+function owner(rel: string): string | null {
+  let best: [string, number] | null = null;
+  for (const c of cards) for (const o of c.owns) {
+    const n = matchLen(rel, o);
+    if (n >= 0 && (!best || n > best[1])) best = [c.name, n];
+  }
+  return best?.[0] ?? null;
+}
+const outputs: [string, string][] = [
+  ["research/content/2026-10-31/findings.md", "intel"],
+  ["research/content/latest", "intel"],
+  ["research/content/2026-10-31/agent-costs.md", "content"],
+  ["research/acme/authors/geoff/profile.md", "content"],
+  ["research/acme/wiki/signal-report.md", "intel"],
+  ["research/acme/deep-research/2026-10-31/findings.md", "intel"],
+  ["research/acme/cmo/operating-plan.md", "head-of-marketing"],
+  ["research/acme/kpi-targets.json", "head-of-marketing"],
+  ["research/acme/client-update/2026-10-31.md", "head-of-marketing"],
+  ["strategy.md", "strategist"],
+  ["research/acme/spec/decision-log.md", "strategist"],
+  ["research/acme/brand-kit/brand-contract.md", "strategist"],
+  ["website/src/app/globals.css", "strategist"],
+  ["website/src/app/page.tsx", "web"],
+  ["research/acme/website/decisions/d1.md", "web"],
+  ["research/acme/geo-audit/citation-report.json", "web"],
+  ["research/acme/site-ops/acme.com/site.json", "web"],
+  ["research/acme/social-ops/acme.com/posts/2026-10-31-x.md", "social"],
+  ["research/acme/gtm-os/icp-rules.yaml", "demand"],
+  ["research/acme/gtm-os/pipeline.json", "ops"],
+];
+let ownFailed = 0;
+for (const [rel, want] of outputs) {
+  const got = owner(rel);
+  if (got !== want) {
+    ownFailed++;
+    console.error(`FAIL owner of ${rel}: want ${want}, got ${got}`);
+  }
+}
+failed += ownFailed;
+
+console.log(`policy: ${cases.length + 2 + outputs.length - failed}/${cases.length + 2 + outputs.length} pass`);
 if (failed) process.exit(1);

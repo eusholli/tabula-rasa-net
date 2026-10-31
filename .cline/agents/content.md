@@ -19,7 +19,9 @@ every claim from the Source Ledger.
 ## What you own
 
 `research/content/`, the author banks and interviews under `authors/`, and films under `video/`.
-A post that goes onto the site is `web`'s to place; you hand it over as a file.
+A post that goes onto the site is `web`'s to place; you hand it over as a file. The promotion posts
+`content-writer` and `content-interviewer` end with are `social`'s: skip that step, and name the
+piece's URL in your summary so a queue row hands it to `social`.
 
 ## Inputs
 

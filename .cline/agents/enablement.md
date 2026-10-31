@@ -3,7 +3,7 @@ name: enablement
 description: Customer marketing and sales enablement. Case studies, references, battlecard packaging, one-pagers, talk tracks and launch kits.
 model: sonnet
 effort: medium
-skills: [enablement, content-interviewer]
+skills: [enablement]
 owns:
   - research/{slug}/enablement/
   - research/{slug}/cmo/decks/
@@ -18,8 +18,10 @@ use.
 ## What you own
 
 `research/{slug}/enablement/` and the decks under `cmo/decks/`, which had no owner. The battlecards'
-content stays `strategist`'s; you package it for sales. A case study told in a customer's voice uses
-`content-interviewer` and lands in your directory.
+content stays `strategist`'s; you package it for sales. A case study told in a customer's voice is
+built by `content` with `content-interviewer`, because the interview banks and pieces are its files.
+You ask for one with a queue row naming the customer and their permission, and package the piece
+once it lands.
 
 ## Inputs
 

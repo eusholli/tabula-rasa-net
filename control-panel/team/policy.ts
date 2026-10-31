@@ -186,11 +186,37 @@ function headVerb(segment: string): string {
   return "";
 }
 
+/** Split on unquoted `&&`, `||`, `;`, `|` and newlines. A `|` inside quotes is a regex, not a pipe. */
 function segments(command: string): string[] {
-  return command
-    .split(/\|\||&&|;|\|(?!\|)|\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const out: string[] = [];
+  let cur = "";
+  let quote: string | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === "\\" && quote === '"' && i + 1 < command.length) {
+        cur += c + command[++i];
+        continue;
+      }
+      if (c === quote) quote = null;
+      cur += c;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      cur += c;
+      continue;
+    }
+    if (c === ";" || c === "\n" || c === "|" || (c === "&" && command[i + 1] === "&")) {
+      if (c === "&" || (c === "|" && command[i + 1] === "|")) i++;
+      out.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim()).filter(Boolean);
 }
 
 const REDIRECT = /\d?>>?\s*("[^"]*"|'[^']*'|[^\s;|&]+)/g;
@@ -280,16 +306,24 @@ function bashDecision(ctx: PolicyContext, full: string): Decision {
   }
 
   const segs = segments(command);
+  // Where each segment runs. A run may move around inside its worktree, and
+  // every relative path below is read from the directory it was moved to.
+  const cwds: string[] = [];
+  let cwd = ctx.worktree;
   for (const seg of segs) {
+    cwds.push(cwd);
     const verb = headVerb(seg);
     if (verb === "cd" || verb === "pushd") {
-      // Every path rule below reads relative paths against the worktree, so a
-      // run may move around inside it and nowhere else.
       const to = seg.split(/\s+/)[1]?.replace(/^['"]|['"]$/g, "");
-      if (!to || !(isInside(resolveIn(ctx, to), ctx.worktree) || inTmp(resolveIn(ctx, to)))) {
+      const abs = to ? path.resolve(cwd, to.startsWith("~") ? path.join(HOME, to.slice(1)) : to) : "";
+      if (!abs || !(isInside(abs, ctx.worktree) || inTmp(abs))) {
         return { kind: "deny", reason: `Stay in this run's worktree (${ctx.worktree}), which is already the working directory. Run the command from there with repo-relative paths.` };
       }
+      cwd = abs;
     }
+  }
+  for (const seg of segs) {
+    const verb = headVerb(seg);
     if (MACHINE_VERBS.has(verb)) {
       return { kind: "deny", reason: `\`${verb}\` changes the machine or reaches outside the repo, which no team run does.` };
     }
@@ -314,11 +348,11 @@ function bashDecision(ctx: PolicyContext, full: string): Decision {
     }
   }
 
-  for (const seg of segs) {
+  for (const [i, seg] of segs.entries()) {
     const verb = headVerb(seg);
     const writes = FILE_WRITERS.has(verb) || (verb === "sed" && /\s-[a-z]*i\b|--in-place\b/.test(seg));
     for (const arg of pathishArgs(seg)) {
-      const abs = resolveIn(ctx, arg);
+      const abs = path.resolve(cwds[i], arg.startsWith("~") ? path.join(HOME, arg.slice(1)) : arg);
       const readable = isInside(abs, ctx.worktree) || isInside(abs, ctx.sharedRoot) || inTmp(abs);
       if (!readable) return { kind: "deny", reason: `${arg} is outside the project, which team runs do not touch.` };
       if (writes && (ctx.readOnly || !(isInside(abs, ctx.worktree) || inTmp(abs)))) {

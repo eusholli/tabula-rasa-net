@@ -113,6 +113,12 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "a real harvest after a heredoc still needs approval", tool: "Bash", input: { command: "cat > /tmp/x <<EOF\nhi\nEOF\nuv run .cline/shared/scripts/gtm.py harvest --pages 2" }, want: "approve" },
   { name: "a heredoc does not hide .env", tool: "Bash", input: { command: "cat <<EOF\n$(cat .env)\nEOF" }, want: "deny" },
 
+  { name: "a pipe inside a quoted regex", tool: "Bash", input: { command: 'ls research/acme/wiki/sources | grep -iE "entire|chen|kiro"' }, want: "allow" },
+  { name: "cd then a relative cd", tool: "Bash", input: { command: "cd research/content; ls; cd ../acme/wiki; head signal-report.md" }, want: "allow" },
+  { name: "relative cd out of the worktree", tool: "Bash", input: { command: "cd research; cd ../../../../../../../../../../../../etc" }, want: "deny" },
+  { name: "a relative write after cd stays checked", tool: "Bash", input: { command: "cd research && rm -rf ../../../../../../../../../../../../etc/outside" }, want: "deny" },
+  { name: "&& and || still split", tool: "Bash", input: { command: "ls || git push" }, want: "deny" },
+
   // Deliberately left to the classifier.
   { name: "an unknown local command", tool: "Bash", input: { command: "make report" }, want: "ask" },
 

@@ -15,7 +15,7 @@ import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
 import * as G from "./git.ts";
 import { externalServer } from "./external.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
-import { isDeniedHost, sandboxFor } from "./sandbox.ts";
+import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
 import type { AgentCard, Roster, RunClass } from "./roster.ts";
 import { acquireLocks, apiSpendToday, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 
@@ -202,14 +202,20 @@ export async function runQuery(opts: {
         ? {}
         : {
             mcpServers: {
-              team: externalServer({ cwd: opts.wt.dir, env, approve: opts.onAction, trace }),
+              team: externalServer({
+                cwd: opts.wt.dir,
+                env,
+                approve: opts.onAction,
+                trace,
+                unowned: async () => (await G.changedPaths(opts.wt.dir, opts.wt.linked)).filter((p) => !mayWrite(opts.ctx, p)),
+              }),
             },
           }),
       model: opts.model,
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
       ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
-      env,
+      env: sandboxEnv(env),
       persistSession: false,
       stderr: (d) => process.stderr.write(`[sdk] ${d}`),
     },

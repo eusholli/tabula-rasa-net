@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { REPO_ROOT } from "./config.ts";
-import { deniedHosts, FREE_READS, isDeniedHost, NOT_VENDOR, sandboxFor, VENDORS } from "./sandbox.ts";
+import { deniedHosts, FREE_READS, isDeniedHost, NOT_VENDOR, SANDBOX_UV_CACHE, sandboxFor, VENDORS } from "./sandbox.ts";
 
 /**
  * The sandbox's contract, without a model. Whether the operating system honours
@@ -47,7 +47,8 @@ check("ssh unreadable", fsRules.denyRead!.includes(path.join(os.homedir(), ".ssh
 check("git store unwritable", fsRules.denyWrite!.includes(path.join(REPO_ROOT, ".git")));
 check("every vendor host denied", deniedHosts().every((h) => s.network!.deniedDomains!.includes(h)));
 const hidden = (s.credentials!.envVars ?? []).map((e) => (e as { name: string }).name);
-for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "SLACK_BOT_TOKEN", "CONTROL_PANEL_TOKEN"]) check(`${k} hidden from commands`, hidden.includes(k));
+check("sandbox uv cache is its own", fsRules.allowWrite!.includes(SANDBOX_UV_CACHE) && !fsRules.allowWrite!.some((p) => p.startsWith(path.join(os.homedir(), ".cache"))));
+for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "SLACK_BOT_TOKEN", "CONTROL_PANEL_TOKEN", "EXA_API_KEY", "BUFFER_API_KEY", "RESEND_API_KEY", "ATTIO_API_KEY"]) check(`${k} hidden from commands`, hidden.includes(k));
 check("review cannot write the worktree", !sandboxFor(wt, true).filesystem!.allowWrite!.includes(wt.dir));
 
 console.log(failed ? `sandbox: ${failed} failed` : "sandbox: all pass");

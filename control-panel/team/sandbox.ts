@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import type { SandboxSettings } from "@anthropic-ai/claude-agent-sdk";
-import { REPO_ROOT } from "./config.ts";
+import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import type { Worktree } from "./git.ts";
 
 /**
@@ -70,8 +70,29 @@ export const NOT_VENDOR = [
 /** Never readable by a shell command: they hold credentials no script needs. */
 const SECRET_FILES = [".env", ".ssh", ".aws", ".config/gh", ".netrc", ".claude", ".config/claude", ".docker", ".kube", ".gnupg"];
 
-/** The runtime's own credentials. The run process needs a model one; no script needs any. */
-const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "CONTROL_PANEL_TOKEN"];
+/** The runtime's own credentials. The run process needs a model one; no script needs any, approved or not. */
+export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "CONTROL_PANEL_TOKEN"];
+
+/**
+ * The uv cache sandboxed commands use. It is kept apart from the user's own
+ * cache (~/.cache/uv), which approved commands use outside the sandbox: a
+ * package a run planted here can never reach a command that holds the keys.
+ */
+export const SANDBOX_UV_CACHE = path.join(DATA_DIR, "sandbox-uv-cache");
+
+/** The query's environment: the run's, with uv pointed at the sandbox's own cache. */
+export function sandboxEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  return { ...env, UV_CACHE_DIR: SANDBOX_UV_CACHE };
+}
+
+/**
+ * Hidden from every sandboxed command. The runtime's own credentials, which no
+ * script needs, and every vendor key, which is useless behind the host block
+ * and would otherwise be one hostname trick away from use.
+ */
+export function hiddenEnv(): string[] {
+  return [...MODEL_ENV, ...Object.keys(VENDORS).filter((k) => k !== "INDEXNOW")];
+}
 
 export function deniedHosts(): string[] {
   return [...new Set(Object.values(VENDORS).flatMap((v) => v.hosts))].sort();
@@ -103,9 +124,7 @@ export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
         ...(readOnly ? [] : [wt.dir]),
         ...linkedWritable,
         os.tmpdir(),
-        path.join(home, ".cache", "uv"),
-        path.join(home, ".local", "share", "uv"),
-        path.join(home, "Library", "Caches", "uv"),
+        SANDBOX_UV_CACHE,
       ],
       // The runtime runs git. The repository's object store and refs sit outside
       // the worktree, so a model-issued commit or branch fails here.
@@ -113,6 +132,6 @@ export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
       denyRead: [...SECRET_FILES.map((f) => path.join(home, f)), path.join(REPO_ROOT, ".env"), path.join(wt.dir, ".env")],
     },
     network: { deniedDomains: deniedHosts() },
-    credentials: { envVars: MODEL_ENV.map((name) => ({ name, mode: "deny" as const })) },
+    credentials: { envVars: hiddenEnv().map((name) => ({ name, mode: "deny" as const })) },
   } as SandboxSettings;
 }

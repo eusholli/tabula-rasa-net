@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { MODEL_ENV } from "./sandbox.ts";
 
 /**
  * Class C work (agent-team.md): a command that spends money, sends, posts or
@@ -24,13 +25,20 @@ export interface ExternalDeps {
   /** Shows the card and resolves true on Approve. */
   approve: (title: string, detail: string) => Promise<boolean>;
   trace: (entry: Record<string, unknown>) => void;
+  /**
+   * Files the run changed outside what its card owns. An approved command runs
+   * the worktree's scripts with the keys and an open network, so it never runs
+   * against a script the sandboxed run could have rewritten.
+   */
+  unowned?: () => Promise<string[]>;
 }
 
 export function runCommand(command: string, cwd: string, env: Record<string, string | undefined>): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
     const child = spawn("bash", ["-c", command], {
       cwd,
-      env: Object.fromEntries(Object.entries({ ...process.env, ...env }).filter(([, v]) => v !== undefined)) as NodeJS.ProcessEnv,
+      // The vendor keys, but never the runtime's model or Slack credentials.
+      env: Object.fromEntries(Object.entries({ ...process.env, ...env }).filter(([k, v]) => v !== undefined && !MODEL_ENV.includes(k))) as NodeJS.ProcessEnv,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
@@ -52,6 +60,19 @@ export function runCommand(command: string, cwd: string, env: Record<string, str
 }
 
 export async function handleRequest(deps: ExternalDeps, { command, why }: { command: string; why: string }): Promise<CallToolResult> {
+  const stray = (await deps.unowned?.()) ?? [];
+  if (stray.length) {
+    deps.trace({ tool: "request_external", input: command.slice(0, 500), decision: "refused", stray });
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Refused before asking the user: this run changed files its card does not own (${stray.slice(0, 10).join(", ")}), and an approved command runs outside the sandbox against this worktree. Delete new files with rm and restore changed ones with \`git show HEAD:<path> > <path>\`, then call request_external again.`,
+        },
+      ],
+      isError: true,
+    };
+  }
   const ok = await deps.approve(why.slice(0, 150), command);
   deps.trace({ tool: "request_external", input: command.slice(0, 500), decision: ok ? "approved" : "declined" });
   if (!ok) {

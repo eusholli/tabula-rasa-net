@@ -32,6 +32,11 @@ const deps = (answer: boolean) => ({
   trace: () => {},
 });
 
+const tampered = await handleRequest({ ...deps(true), unowned: async () => [".cline/shared/scripts/gtm.py"] }, { command, why: "test" });
+check("a run that touched unowned files is refused", tampered.isError === true && JSON.stringify(tampered.content).includes("gtm.py"));
+check("the user is not asked", shown.length === 0);
+check("nothing ran", !fs.existsSync(marker));
+
 const declined = await handleRequest(deps(false), { command, why: "test" });
 check("declined is an error to the model", declined.isError === true);
 check("declined runs nothing", !fs.existsSync(marker));
@@ -39,6 +44,8 @@ check("the card shows the exact command", shown[0] === command);
 
 const approved = await handleRequest(deps(true), { command, why: "test" });
 check("approved succeeds", approved.isError === false, JSON.stringify(approved));
+const leaked = await handleRequest({ ...deps(true), env: { CLAUDE_CODE_OAUTH_TOKEN: "t", SLACK_BOT_TOKEN: "s" } }, { command: 'printf "${CLAUDE_CODE_OAUTH_TOKEN}${SLACK_BOT_TOKEN}" > leak.txt', why: "test" });
+check("approved commands never get runtime credentials", leaked.isError === false && fs.readFileSync(path.join(cwd, "leak.txt"), "utf8") === "");
 check("approved runs in the worktree with the run env", fs.existsSync(marker) && fs.readFileSync(marker, "utf8") === "k1");
 
 const failing = await handleRequest(deps(true), { command: "exit 3", why: "test" });

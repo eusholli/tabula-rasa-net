@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { available } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
-import { git } from "./git.ts";
+import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
-import { clearOwnLocks } from "./state.ts";
+import { clearOwnLocks, liveRunIds } from "./state.ts";
 import { Team } from "./team.ts";
 
 /**
@@ -22,11 +22,10 @@ async function main(): Promise<void> {
   const creds = available();
   if (!creds.subscription && !creds.api) throw new Error("Set CLAUDE_CODE_OAUTH_TOKEN (preferred) or ANTHROPIC_API_KEY in .env.");
 
-  // A previous process's worktrees cannot be resumed: their runs died with it.
+  // A previous process's runs cannot be resumed: they died with it.
   clearOwnLocks();
-  const wtDir = path.join(DATA_DIR, "worktrees");
-  if (fs.existsSync(wtDir)) for (const d of fs.readdirSync(wtDir)) fs.rmSync(path.join(wtDir, d), { recursive: true, force: true });
-  await git(REPO_ROOT, ["worktree", "prune"]).catch(() => {});
+  const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
+  if (removed.length) console.log(`[team] cleaned up after dead runs: ${removed.join(", ")}`);
 
   // The message handler is built before the Team it hands work to.
   const ref = {} as { team: Team };

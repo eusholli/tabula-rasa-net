@@ -21,8 +21,19 @@ The three classes decide what reaches you:
 | C | runs, then ops explains the diff and a card waits for you | `#approvals` |
 
 Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
-paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The run waits
-until you press Approve or Reject. Inline code gets the same card.
+paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The card
+shows the exact command and the agent's reason, and the run waits until you press Approve or
+Reject. What runs on Approve is that command and nothing else.
+
+How that holds. Every shell command a run issues runs in the operating system's sandbox (Seatbelt
+on macOS, bubblewrap on Linux). It may write only in the run's own worktree, the shared caches and
+tmp. It cannot read `.env`, `~/.ssh`, `~/.claude` or the other credential files, it never sees the
+Claude or Slack tokens, and it cannot commit. The hosts that cost money or speak for the company
+(paid search, model APIs, Buffer, Resend, Attio, IndexNow, Slack webhooks) are blocked; every
+other site is open, because link checks and page fetches reach anywhere. The only way past a
+blocked host is the `request_external` tool, which is what puts the card in front of you. The
+list of blocked hosts is `control-panel/team/sandbox.ts`, and its test fails when `.env.example`
+gains a key nobody has classified.
 
 Approved work lands on the `team-approved` branch, never on `main`. Only the runtime writes that
 branch. You merge it into `main` when you choose, the same way you merge `new-chat`:
@@ -110,12 +121,26 @@ Pro plan will reach its limit quickly with several agents running daily; Max giv
 
 ## When something goes wrong
 
+After changing `policy.ts` or `sandbox.ts`, or upgrading the Agent SDK, run the live probe from
+`control-panel/team/`. It runs a fixed list of commands through a real run on Haiku, about a cent of
+subscription usage, and fails unless every limit above held:
+
+```bash
+npm run probe
+```
+
+On Linux (Phase 4) the sandbox needs `bubblewrap` and `socat` installed; without them a run
+refuses to start rather than running unconfined.
+
 A run that fails a gate or hits an error stops and says why in `#team-log`. Nothing retries on its
 own. Every tool call a run made, with the rule's decision and its reason, is in
 `control-panel/data/team/runs/<run-id>.jsonl`; a refusal you did not expect is explained there. A landing that conflicts with work landed since the run started is refused and reported; the
 run's branch is removed, so re-run the task. A restart of the runtime discards runs that were in
 flight, because their worktrees cannot be resumed, and a card left open from before the restart
-says so when clicked.
+says so when clicked. On start, the runtime and `npm run run-once` both remove the worktrees and
+`team/*` branches that dead runs left behind, and leave a live run's alone. A tool call no rule
+settled is refused and named as a policy gap at the end of the run's summary; report it, because
+it means `policy.ts` needs a rule.
 
 Each run first brings your new commits on `main` into `team-approved`. When they conflict with
 approved work, the run stops and says so; merge `team-approved` into `main`, resolve it there, and

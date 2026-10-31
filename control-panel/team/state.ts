@@ -76,6 +76,35 @@ export function clearOwnLocks(): void {
   for (const f of fs.readdirSync(LOCK_DIR)) if (staleLock(path.join(LOCK_DIR, f))) fs.rmSync(path.join(LOCK_DIR, f), { force: true });
 }
 
+// ---- live runs -------------------------------------------------------------
+
+const LIVE_DIR = path.join(DATA_DIR, "live");
+fs.mkdirSync(LIVE_DIR, { recursive: true });
+
+/** Mark a run live for as long as this process is, so a second process's reconcile leaves its worktree alone. */
+export function markLive(runId: string): void {
+  fs.writeFileSync(path.join(LIVE_DIR, runId), String(process.pid));
+}
+
+export function clearLive(runId: string): void {
+  fs.rmSync(path.join(LIVE_DIR, runId), { force: true });
+}
+
+/** Runs whose process is still alive. A marker left by a dead process is removed. */
+export function liveRunIds(): Set<string> {
+  const live = new Set<string>();
+  for (const id of fs.readdirSync(LIVE_DIR)) {
+    const f = path.join(LIVE_DIR, id);
+    try {
+      process.kill(Number(fs.readFileSync(f, "utf8")), 0);
+      live.add(id);
+    } catch {
+      fs.rmSync(f, { force: true });
+    }
+  }
+  return live;
+}
+
 // ---- run log ---------------------------------------------------------------
 
 export const RUN_LOG = path.join(DATA_DIR, "team-runs.jsonl");

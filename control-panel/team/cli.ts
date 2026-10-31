@@ -2,7 +2,10 @@ import readline from "node:readline/promises";
 import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, Verdict } from "./approver.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
-import { apiSpendToday } from "./state.ts";
+import path from "node:path";
+import { DATA_DIR, REPO_ROOT } from "./config.ts";
+import { reconcile } from "./git.ts";
+import { apiSpendToday, liveRunIds } from "./state.ts";
 
 /**
  * Run one task from the terminal, with the terminal standing in for Slack.
@@ -63,6 +66,9 @@ async function main(): Promise<void> {
     console.error('usage: npm run run-once -- <agent> <A|B|C> "<task>" [--skill name] [--api]');
     process.exit(2);
   }
+  // A run this command was interrupted in (Ctrl-C) left its worktree and branch.
+  const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
+  if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);
   const roster = loadRoster();
   const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), credential: (api ? "api" : "subscription") as "api" | "subscription" };
   const deps = { roster, cards: loadCards(), approver: terminal };

@@ -268,6 +268,35 @@ export async function removeWorktree(repo: string, wt: Worktree, keepBranch = fa
   if (!keepBranch) await git(repo, ["branch", "-D", wt.branch]).catch(() => {});
 }
 
+/**
+ * Put the repository back in step with the runs that are alive. A process that
+ * dies mid-run (a crash, a reboot, Ctrl-C) leaves its worktree and its
+ * team/<agent>/<run> branch behind, and nothing else would ever clean them.
+ * Returns what it removed, for the startup log.
+ */
+export async function reconcile(repo: string, worktreesDir: string, live: Set<string>): Promise<string[]> {
+  const removed: string[] = [];
+  await git(repo, ["worktree", "prune"]).catch(() => {});
+  if (fs.existsSync(worktreesDir)) {
+    for (const id of fs.readdirSync(worktreesDir)) {
+      if (live.has(id)) continue;
+      const dir = path.join(worktreesDir, id);
+      await git(repo, ["worktree", "remove", "--force", dir]).catch(() => fs.rmSync(dir, { recursive: true, force: true }));
+      removed.push(`worktree ${id}`);
+    }
+  }
+  await git(repo, ["worktree", "prune"]).catch(() => {});
+  const branches = (await git(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/team/"]).catch(() => ""))
+    .split("\n")
+    .filter(Boolean);
+  for (const b of branches) {
+    if (live.has(b.split("/").at(-1) ?? "")) continue;
+    await git(repo, ["branch", "-D", b]).catch(() => {});
+    removed.push(`branch ${b}`);
+  }
+  return removed;
+}
+
 /** Read a file as it stands on a branch, or null. */
 export async function showFile(repo: string, branch: string, rel: string): Promise<string | null> {
   try {

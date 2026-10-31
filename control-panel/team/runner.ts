@@ -13,9 +13,11 @@ import type { Approver } from "./approver.ts";
 import { runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
 import * as G from "./git.ts";
+import { externalServer } from "./external.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
+import { isDeniedHost, sandboxFor } from "./sandbox.ts";
 import type { AgentCard, Roster, RunClass } from "./roster.ts";
-import { acquireLocks, apiSpendToday, logRun, releaseLocks } from "./state.ts";
+import { acquireLocks, apiSpendToday, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 
 /**
  * One run of one agent on one task.
@@ -54,9 +56,6 @@ export type Outcome =
 
 const WORKTREES = path.join(DATA_DIR, "worktrees");
 
-/** How long a held Class C action may wait for a click before it is refused. */
-const ACTION_WAIT_SECONDS = 24 * 60 * 60;
-
 /**
  * Cards name Claude Code's aliases (opus, sonnet, haiku), which the SDK resolves
  * to the current model, so nothing here goes stale. TEAM_MODEL_<ALIAS> in .env
@@ -80,7 +79,8 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
         : "Your changes land on the team's approved branch when you finish, without a card, so keep to findings and drafts."
     }`,
     "There is no one to answer a question during the run. Where a skill says to ask the user, make the reasonable choice, write it down, and list it in your closing summary under 'Decisions for the user'.",
-    "Never run git: the runtime commits your owned files when you stop. A command that acts outside the repo is held for the user's approval; if it is refused, continue without it and say so.",
+    "Your shell is sandboxed. It writes only inside this worktree and the shared caches, it cannot read credentials, and the hosts that cost money or post for the company are blocked. Never run git: the runtime commits your owned files when you stop.",
+    "Anything that spends money, sends, posts or creates something in a vendor tool (a paid harvest, deep-research --go, a Buffer push, an IndexNow ping) goes through the request_external tool with the exact command and a one-line reason. The user approves it in Slack. If they decline, continue without it and say so.",
     "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
     "End with a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
     "",
@@ -115,10 +115,10 @@ interface QueryResult {
   error?: string;
 }
 
-/** Run one query to completion and collect what the runner needs from the stream. */
-async function runQuery(opts: {
+/** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
+export async function runQuery(opts: {
   prompt: string;
-  cwd: string;
+  wt: G.Worktree;
   ctx: PolicyContext;
   skills: string[];
   append: string;
@@ -144,37 +144,40 @@ async function runQuery(opts: {
     if (input.hook_event_name !== "PreToolUse") return {};
     const tin = (input.tool_input ?? {}) as Record<string, unknown>;
     const d = decide(opts.ctx, input.tool_name, tin);
-    let permissionDecision: "allow" | "deny" | "ask";
-    let reason: string;
-    if (d.kind === "approve") {
-      const detail = typeof tin.command === "string" ? tin.command : JSON.stringify(tin).slice(0, 1500);
-      const ok = await opts.onAction(d.title, detail);
-      permissionDecision = ok ? "allow" : "deny";
-      reason = ok ? "The user approved this action." : "The user declined this action. Do not try it again; continue without it and say what you skipped.";
-    } else if (d.kind === "allow") {
-      permissionDecision = "allow";
-      reason = "Inside this run's rules.";
-    } else if (d.kind === "deny") {
-      permissionDecision = "deny";
-      reason = d.reason;
-    } else {
-      permissionDecision = "ask";
-      reason = d.reason;
-    }
     const what = typeof tin.command === "string" ? tin.command : (tin.file_path ?? tin.path ?? tin.url ?? tin.skill ?? "");
-    trace({ tool: input.tool_name, input: String(what).slice(0, 500), policy: d.kind, decision: permissionDecision, reason: d.kind === "allow" ? undefined : reason });
-    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: reason } };
+    trace({ tool: input.tool_name, input: String(what).slice(0, 500), decision: d.kind, reason: d.kind === "deny" ? d.reason : undefined });
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: d.kind,
+        permissionDecisionReason: d.kind === "deny" ? d.reason : "Inside this run's rules.",
+      },
+    };
   };
 
-  // Reached only for what the hook left as `ask` and the classifier would not
-  // settle. Unattended, there is nobody to ask, so it is refused.
+  // The hook settles every tool call, so two things reach here. A request to
+  // reach a host the sandbox has not seen: allowed unless it is a paid or
+  // sending host (the sandbox refuses those before asking, so this is a second
+  // check). Anything else is a gap in the policy: refused, and traced as one
+  // so the run's summary and the trace both show it.
   const canUseTool: CanUseTool = async (toolName, toolInput) => {
-    trace({ tool: toolName, input: JSON.stringify(toolInput).slice(0, 500), decision: "deny", reason: "left to the classifier, which declined; no one to ask" });
+    if (toolName === "SandboxNetworkAccess") {
+      const host = String((toolInput as { host?: unknown }).host ?? "");
+      const ok = host !== "" && !isDeniedHost(host);
+      trace({ tool: toolName, input: host, decision: ok ? "allow" : "deny" });
+      return ok
+        ? { behavior: "allow", updatedInput: toolInput }
+        : { behavior: "deny", message: `${host} costs money or posts for the company. Use the request_external tool.` };
+    }
+    gaps.push(toolName);
+    trace({ tool: toolName, input: JSON.stringify(toolInput).slice(0, 500), decision: "deny", reason: "policy gap: no rule settled this call" });
     return {
       behavior: "deny",
       message: "No one is available to approve this during an unattended run. Continue without it and list it in your summary.",
     };
   };
+  const gaps: string[] = [];
+  const env = runEnv(opts.credential);
 
   if (opts.credential === "subscription" && settings().TEAM_SIMULATE_USAGE_LIMIT === "1") {
     // For the smoke test: behave as if the plan's limit was hit at once.
@@ -184,21 +187,29 @@ async function runQuery(opts: {
   const q = query({
     prompt: opts.prompt,
     options: {
-      cwd: opts.cwd,
+      cwd: opts.wt.dir,
       settingSources: ["project"],
       skills: opts.skills,
       systemPrompt: { type: "preset", preset: "claude_code", append: opts.append },
-      // Invariant 7: auto, never bypassPermissions. The hook answers allow or
-      // deny for everything that matters, Class C included, before the mode
-      // is consulted.
-      permissionMode: "auto",
+      // Never bypassPermissions (invariant 7). The hook settles every call, so
+      // the mode is only a backstop, and "default" sends anything unsettled to
+      // canUseTool rather than to a classifier.
+      permissionMode: "default",
       canUseTool,
-      hooks: { PreToolUse: [{ hooks: [preToolUse], timeout: ACTION_WAIT_SECONDS }] },
+      hooks: { PreToolUse: [{ hooks: [preToolUse] }] },
+      sandbox: sandboxFor(opts.wt, opts.ctx.readOnly),
+      ...(opts.ctx.readOnly
+        ? {}
+        : {
+            mcpServers: {
+              team: externalServer({ cwd: opts.wt.dir, env, approve: opts.onAction, trace }),
+            },
+          }),
       model: opts.model,
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
       ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
-      env: runEnv(opts.credential),
+      env,
       persistSession: false,
       stderr: (d) => process.stderr.write(`[sdk] ${d}`),
     },
@@ -240,6 +251,7 @@ async function runQuery(opts: {
   } catch (err) {
     res.error ??= (err as Error).message;
   }
+  if (gaps.length) res.text += `\n\nPolicy gap: the runtime refused ${[...new Set(gaps)].join(", ")} with no rule. Read the run trace and add one.`;
   return res;
 }
 
@@ -285,6 +297,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
   const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
   if (!acquireLocks(card.owns, runId)) return { status: "busy" };
+  markLive(runId);
 
   const owners = [...cards.values()].flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
   let wt: G.Worktree | null = null;
@@ -303,7 +316,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS };
     const r = await runQuery({
       prompt: t.task,
-      cwd: wt.dir,
+      wt,
       ctx,
       skills: card.availableSkills,
       append: systemAppend(card, t, t.class),
@@ -344,7 +357,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     }
 
     const stat = await G.diffStat(wt.dir, wt.base);
-    const review = await explainDiff(wt, card, owners, credential, t);
+    const review = await explainDiff(wt, card, owners, credential, t, runId);
     const verdict = await waiting(deps, () => approver.approveDiff({
       runId,
       agent: t.agent,
@@ -356,7 +369,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       dropped: commit.dropped,
       costUsd: r.costUsd + review.costUsd,
       credential,
-      ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question),
+      ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question, runId),
     }));
     if (verdict === "reject") {
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
@@ -372,6 +385,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   } finally {
     if (wt) await G.removeWorktree(REPO_ROOT, wt);
     releaseLocks(card.owns, runId);
+    clearLive(runId);
   }
 }
 
@@ -410,6 +424,7 @@ async function explainDiff(
   owners: { path: string; agent: string }[],
   credential: Credential,
   t: Task,
+  runId: string,
 ): Promise<{ text: string; costUsd: number }> {
   const site = card.owns.some((o) => o.startsWith("website/"));
   const skill = site ? "website-review" : "content-review";
@@ -424,7 +439,7 @@ async function explainDiff(
       diff,
       "```",
     ].join("\n"),
-    cwd: wt.dir,
+    wt,
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
     skills: [skill],
     append: `You are the ops agent, the checker for another agent's work. You read and report; you never approve.`,
@@ -432,6 +447,7 @@ async function explainDiff(
     effort: "low",
     credential,
     maxTurns: 20,
+    traceFile: path.join(DATA_DIR, "runs", `${runId}.review.jsonl`),
     onAction: async () => false,
   });
   return { text: r.ok ? r.text : `(review step failed: ${r.error})`, costUsd: r.costUsd };
@@ -442,11 +458,12 @@ async function answerQuestion(
   owners: { path: string; agent: string }[],
   credential: Credential,
   question: string,
+  runId: string,
 ): Promise<string> {
   const diff = await G.diffText(wt.dir, wt.base, 30_000);
   const r = await runQuery({
     prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff.\n\n\`\`\`diff\n${diff}\n\`\`\``,
-    cwd: wt.dir,
+    wt,
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
     skills: [],
     append: "You answer questions about a pending change. Read only.",
@@ -454,6 +471,7 @@ async function answerQuestion(
     effort: "low",
     credential,
     maxTurns: 12,
+    traceFile: path.join(DATA_DIR, "runs", `${runId}.review.jsonl`),
     onAction: async () => false,
   });
   return r.ok ? r.text : `I could not answer that (${r.error}).`;

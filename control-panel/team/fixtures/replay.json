@@ -1,0 +1,21 @@
+{
+  "note": "Bash commands real team runs issued, from control-panel/data/team/runs/*.jsonl. Each must be allowed: the sandbox, not the policy, confines them. Add new ones from a run trace when a run hits a refusal.",
+  "commands": [
+    "G=\".cline/shared/scripts/gtm.py\"; ls research research/content 2>&1 | head -30; ls -la research/content/latest 2>&1; uv run $G spec --sections 4 5 6 7 8 \"source ledger\" 2>&1 | head -150",
+    "G=\".cline/shared/scripts/gtm.py\"; uv run $G site-read --site website 2>&1 | head -80; uv run $G diff 2>&1 | head -60; uv run $G blocked 2>&1 | head -30; ls research/acme research/acme/wiki 2>&1 | head -40",
+    "cd research/content; ls -la 2026-10-31 2026-10-30; head -60 2026-10-31/findings.md; wc -l 2026-10-30/findings.md; cd ../acme/wiki; ls -la signal-report.md; head -50 signal-report.md; ls -t sources | head -8; tail -15 log.md",
+    "ls -la research/content/2026-10-31 research/content/2026-10-30; head -70 research/content/2026-10-31/findings.md; wc -l research/content/2026-10-30/findings.md; ls -la research/acme/wiki/signal-report.md; tail -15 research/acme/wiki/log.md",
+    "G=\".cline/shared/scripts/gtm.py\"; uv run $G verify --file research/content/2026-10-31/findings.md 2>&1 | tail -30; ls research/acme/wiki/sources | grep -iE \"alpha|beta|gamma|delta\"; uv run $G ledger-add --help 2>&1 | head -20",
+    "uv run .cline/shared/scripts/gtm.py verify --file research/content/2026-10-31/findings.md",
+    "ln -sfn 2026-10-31 research/content/latest && ls -l research/content/latest; ls research/acme/wiki/sources | grep -iE \"alpha|beta|gamma|delta\"",
+    "ls research/acme/wiki/sources | grep -iE \"alpha|beta|gamma|delta\"",
+    "uv run .cline/shared/scripts/gtm.py verify --file research/content/2026-10-31/findings.md | tail -3",
+    "G=.cline/shared/scripts/gtm.py; ls research research/acme research/content 2>&1 | head -40; uv run $G spec --sections 4 5 6 7 8 2>&1 | head -150",
+    "G=.cline/shared/scripts/gtm.py; uv run $G diff 2>&1 | head -60; uv run $G site-read --site website 2>&1 | head -60; ls research/acme/wiki 2>&1 | head; ls research/acme/cmo 2>&1",
+    "cd research; ls -la content/latest; ls content/2026-10-31 content/2026-10-30; head -c 5000 content/2026-10-31/findings.md; echo ----; head -c 5000 acme/wiki/signal-report.md; ls -la acme/wiki/signal-report.md; ls acme/wiki/raw | tail -8; sed -n 1,40p acme/cmo/operating-plan.md",
+    "cd /repo/control-panel/data/team/worktrees/2026-10-31-0000aaaa; tail -n +45 research/content/2026-10-31/findings.md; uv run .cline/shared/scripts/gtm.py verify --file research/content/2026-10-31/findings.md 2>&1 | tail -30; git log --oneline -3 -- research/content/2026-10-31",
+    "cd /repo/control-panel/data/team/worktrees/2026-10-31-0000aaaa; tail -n +45 research/content/2026-10-31/findings.md; uv run .cline/shared/scripts/gtm.py verify --file research/content/2026-10-31/findings.md 2>&1 | tail -30",
+    "cd /repo/control-panel/data/team/worktrees/2026-10-31-0000aaaa/research/content && python3 - <<'E'\np='2026-10-31/findings.md'\ns=open(p).read()\na=s.index('Status: draft'); b=s.index('Scope of the sweep')\ns=s[:a]+\"Status: draft. `diff` and `site-read` ran in a later pass and `verify` passes. `harvest` is Class C (spends money) and was not run, so the sweep rests on the wiki signal report and `strategy.md`. Claims stay `[Inferred]` with the source file named on the same line, ",
+    "G=\".cline/shared/scripts/gtm.py\"; uv run $G diff 2>&1 | tail -2"
+  ]
+}

@@ -132,6 +132,16 @@ async function main(): Promise<void> {
   check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
   await G.removeWorktree(repo, w7);
 
+  // 9. A dead run's worktree and branch are cleaned up; a live run's are left.
+  const dead = await G.createWorktree(repo, wts, "intel", "dead-1", "team-approved");
+  const alive = await G.createWorktree(repo, wts, "intel", "alive-1", "team-approved");
+  const removed = await G.reconcile(repo, wts, new Set(["alive-1"]));
+  check("dead worktree removed", !fs.existsSync(dead.dir), JSON.stringify(removed));
+  check("dead branch removed", (await G.resolve(repo, `refs/heads/${dead.branch}`)) === null);
+  check("live worktree kept", fs.existsSync(alive.dir));
+  check("live branch kept", (await G.resolve(repo, `refs/heads/${alive.branch}`)) !== null);
+  await G.removeWorktree(repo, alive);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");
   if (failed) process.exit(1);

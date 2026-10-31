@@ -72,10 +72,13 @@ Architecture invariants (do not undo):
    team (`.cline/shared/references/agent-team.md`): scheduled runs, a Slack gateway and approval
    cards. It writes, so each run works in its own git worktree, and its commits land with plumbing
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
-   operator merges. Its policy (`team/policy.ts`) returns a fourth kind, `approve`, for anything
-   that acts outside the repo; the PreToolUse hook holds it for a Slack click and answers `allow`
-   or `deny`, never `ask`, so the `auto` classifier never settles a Class C action. Verify with
-   `npm run typecheck && npm test` in `team/`. Setup is `docs/team-guide.md`. Nothing it needs is a
+   operator merges. Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
+   confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
+   Class C work goes through the `request_external` tool, which runs a command outside the sandbox
+   only after a Slack Approve. Its hook (`team/policy.ts`) decides only what the SDK hands over
+   structured (ownership of Write and Edit paths, reads, unknown tools) and answers `allow` or
+   `deny`, never `ask`; it does not parse shell. Verify with `npm run typecheck && npm test` in
+   `team/`, and `npm run probe` after a change to the policy, the sandbox or the SDK. Setup is `docs/team-guide.md`. Nothing it needs is a
    reason to relax invariants 5 or 7 for the console.
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,

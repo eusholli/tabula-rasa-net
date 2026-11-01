@@ -1,4 +1,4 @@
-# The data flow — where every artifact lands, and the coupling that will bite you
+# The data flow: where every artifact lands, and the coupling that will bite you
 
 Loaded when a session needs to know what writes a path, what reads it, or why two documents
 have to agree. Each path's full detail lives in the `SKILL.md` of the skill that owns it; this
@@ -36,18 +36,26 @@ research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/,
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/site-ops/<domain>/  ← site-ops, one per live site: site.json, data/<source>/<date>.json
                                from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md
+research/<slug>/social-ops/<domain>/  ← social-ops, one per site: site.json, templates/, posts/,
+                               data/posts/<date>.json, state.json (feed entries drafted, Buffer
+                               ids, tracked), work/ (run.log, ignored)
 research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
                                describes the site: the site describes itself.
                                decisions/<id>.md from 2026-10-17, written by website-builder:
                                why a page is built as it is (fold, order, ask), one per choice
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
-research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md;
+research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md,
+                               queue.json (the team's task board), budget.md, weeks/<date>-plan.md
+                               and weeks/<date>-review.md (Week mode);
                                decisions/<id>.md from 2026-09-27, keyed by heading slug rather
                                than by number, since the plan's sections carry no numbers
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
                                icp-contract.json, signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
                                pipeline.json (PII-free CRM counts, from `pipeline-pull`),
+                               funnel.json (counts by owner from site-ops, social-ops,
+                               lifecycle, paid-media and pipeline.json, never summed, from
+                               `gtm.py funnel --write`, which the ops agent owns),
                                runs.json (count-only signal, enrich and hiring runs, from
                                `accounts --push`), and raw/, gitignored, which holds anything
                                naming a person or a target company: account lists, raw/signals/
@@ -55,6 +63,24 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                raw/enrich/ evidence, raw/summaries.json (homepage one-liners),
                                and the pull's last-companies, last-deals, last-engagement and
                                last-meta files, which the console's /outbound grid reads
+research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment
+                               ids), emails/ and sequences/ (the gated sources), out/ (rendered
+                               HTML), data/<date>.json (counts from the daily pull, no addresses),
+                               pushed.json (Resend ids, tracked), work/ (run.log, ignored)
+research/<slug>/paid-media/   ← paid-media: briefs/ (budget and kill criterion per campaign),
+                               ads/ (the gated copy), out/<campaign>-<platform>.csv (upload
+                               files, every ad paused, tracked), spend.json (campaign totals per
+                               period, no people), raw/ (dropped-in platform reports, ignored),
+                               work/ (verify probes, ignored)
+research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
+                               (sales summaries of research/<slug>/battlecards/), case-studies/,
+                               launch-kits/, references.md (permission per customer, no contact
+                               details); each file pins strategy.md with derived_from. The decks in
+                               cmo/decks/ belong to enablement too
+research/<slug>/comms/        ← comms: list.md (media and analyst list, no contact details),
+                               calendar.md (calls for speakers, awards), pitches/, releases/,
+                               briefings/, coverage.md (each row's Source Ledger ID); drafts pin
+                               strategy.md with derived_from and are audience: external
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
                                captions.json, storyboard.html, delivery.md, the HyperFrames
@@ -76,7 +102,7 @@ control-panel/               ← status dashboard over the artifacts (Next.js, r
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
-`competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
+`competitive-snapshot.md`/`battlecards.md` output. That pattern belonged to the retired one-shot
 report pipeline. The per-competitor files under `battlecards/` are not that pattern: each is a
 living document `company-spec` debates and edits in place, split out so a session that reads the
 spec whole does not pay for every dossier. `company-spec` edits `company_specification.md` **in place**; `strategy` edits

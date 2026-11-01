@@ -68,6 +68,21 @@ Architecture invariants (do not undo):
    signal to move the case into the hook, not to widen the mode. `bypassPermissions` disables the
    hook layer as well and is never used here.
 
+8. **The team runtime is a sibling, not a loosened console.** `control-panel/team/` runs the agent
+   team (`.cline/shared/references/agent-team.md`): scheduled runs, a Slack gateway and approval
+   cards. It writes, so each run works in its own git worktree, and its commits land with plumbing
+   on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
+   operator merges. Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
+   confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
+   Class C work goes through the `request_external` tool, which runs a command outside the sandbox
+   only after a Slack Approve. A run a person asked for answers in that person's thread whatever
+   the outcome, and its `show_file` tool posts a worktree file there as it is on disk, because the
+   person sees nothing of the run but what is posted. Its hook (`team/policy.ts`) decides only what the SDK hands over
+   structured (ownership of Write and Edit paths, reads, unknown tools) and answers `allow` or
+   `deny`, never `ask`; it does not parse shell. Verify with `npm run typecheck && npm test` in
+   `team/`, and `npm run probe` after a change to the policy, the sandbox or the SDK. Setup is `docs/team-guide.md`. Nothing it needs is a
+   reason to relax invariants 5 or 7 for the console.
+
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass
 over the overview page. The Playwright pass needs the verified browser lane (README.md,

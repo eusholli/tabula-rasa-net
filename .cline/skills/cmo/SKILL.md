@@ -67,6 +67,9 @@ Otherwise, read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if i
 - **Site audit mode** when the user asks how strong or weak the site is: how it reads against
   what we intend, and against what competitors say on the same ground. Go to Site audit mode
   below. It is a one-off report, not a maintained file.
+- **Week mode** when an agent-team run asks for the Monday plan of the week or the Friday review.
+  It writes one short dated file under `cmo/weeks/` and the queue, per `references/team.md`, and
+  skips Phases 1 to 6.
 - **Review mode** otherwise, and whenever the user asks for a status briefing. Continue with the
   rest of this phase and Phases 1 to 6.
 
@@ -435,7 +438,8 @@ Present, in chat:
 5. **Recommended next actions**, prioritized, as a table with the columns #, Action, Workstream,
    Owner, Evidence, Expected effect, Cost and Kill criterion. Owner is the owning skill
    (`geo-audit`, `content-radar`, `content-writer`, `website-builder`, `company-spec`,
-   `strategy`, `brand-kit`, `wiki`, `update-check`, or direct `gtm.py` work). Workstream is the
+   `strategy`, `brand-kit`, `wiki`, `update-check`, `comms`, `enablement`, `lifecycle`, `paid-media`, or direct
+   `gtm.py` work). Workstream is the
    plan workstream the action serves, or `outside plan: <reason>`. An outside-plan action is
    allowed, and a run of them is an amendment signal worth saying out loud. Cost is a flag when
    the action spends API budget; Kill criterion is required when the action is an experiment.
@@ -496,7 +500,9 @@ level).
 Then update the action ledger, `research/<slug>/cmo/actions.md`, creating it from the template on
 first use: one `open` row per approved action, with the next unused `X` ID, and the closures
 Phase 0 presented. Actions the user cut get no row. Apply the ledger's retention rule when it
-applies. Hand the briefing, the ledger and any artifacts they cite to `content-review` for the
+applies. In the same step, rewrite `research/<slug>/cmo/queue.json` from the Next sessions queue,
+one row per session, in the shape and under the rules in `references/team.md`; an agent-team run
+reads it, and an interactive session writes it too so the team picks up what the user defers. Hand the briefing, the ledger and any artifacts they cite to `content-review` for the
 commit.
 
 ## Phase 6: Handoff

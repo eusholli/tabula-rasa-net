@@ -12,7 +12,7 @@ every session buys nothing.
 
 ## What this repo is
 
-`mkt-agents` is not an application. It is a **host for nineteen manually-invoked skills that share
+`mkt-agents` is not an application. It is a **host for twenty-three manually-invoked skills that share
 one engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the
 canonical detail; `.cline/skills/README.md` is the roster of what each one owns and where its
 output lands, read when you need to pick a skill rather than in every session.
@@ -26,10 +26,10 @@ only a page leaving its claims, pillars, terms or buyers sends a question back.
 
 There is no build, no test suite and no linter — except inside `website/` and `control-panel/`,
 the two Next.js/TypeScript codebases this repo hosts. Everywhere else `.cline/shared/scripts/gtm.py`
-does nearly all the work, and seven skills ship scripts of their own beside it:
+does nearly all the work, and nine skills ship scripts of their own beside it:
 `content-interviewer/interview.py`, `geo-audit/run_audit.py`, `brand-kit/extract_brand.py`, `brand-kit/contrast.py`,
 `client-update/render_email.py`, `video/review_film.py`, `video/final_render.py` and
-`video/blender_kit.py`, which runs inside Blender, `site-ops/site_ops.py` and `social-ops/social_ops.py`.
+`video/blender_kit.py`, which runs inside Blender, `site-ops/site_ops.py`, `social-ops/social_ops.py`, `lifecycle/lifecycle.py` and `paid-media/paid_media.py`.
 
 **One doctrine binds every skill that writes a document or a page: the user decides.** A request is
 the approval, and a session raises a concern in one line and carries on rather than gating on it.
@@ -62,6 +62,7 @@ uv run $G blocked                             # URLs no fetch could complete, gr
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G records --doc strategy              # the records tier for strategy, brand and cmo: caps, new, demote
 uv run $G recall pricing procurement          # lens-ranked search across every artifact, by precedence
+uv run $G funnel --write                      # counts by owner: site, social, email, paid, pipeline
 uv run $G claims-sweep                        # live lines still carrying a figure strategy.md retired
 uv run $G render-refs strategy.md             # write the reader copy; --refs S1 S2 names them in chat
 uv run $G site-read --site website            # what the site says in public, ~3KB (--json, --write-llms)
@@ -80,7 +81,7 @@ Nine more subcommands belong to the wiki alone and are documented in `wiki/SKILL
 `wiki-recall`, `wiki-judge` and `x-list`, the one command that writes to X. Nine
 belong to `outbound` and are documented there and in `.cline/shared/references/gtm-os.md`:
 `icp-contract`, `signal-run`, `enrich`, `hiring`, `accounts`, `score`, `score-serve` (the one live endpoint),
-`pipeline-pull` and `pipeline-digest`. That is forty in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+`pipeline-pull` and `pipeline-digest`. That is forty-one in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -192,7 +193,7 @@ company data out of the template's history. The clone steps, the upstream-merge 
 conflict handling are in `README.md`, the source of truth for the lifecycle. Two guardrails are
 restated here because both are easy to violate by accident:
 
-- `CLAUDE.md`, `AGENTS.md`, `.claude/skills/` and `.agents/skills/` are force-added past a template
+- `CLAUDE.md`, `AGENTS.md`, `.claude/skills/`, `.claude/agents/` and `.agents/skills/` are force-added past a template
   `.gitignore` rule that would otherwise catch them. **Never untrack any of them to tidy up, and
   never add an ignore rule that would catch them** — a clone would silently lose every skill, or
   land with no rules at all, since `AGENTS.md` is where every client now reads them.
@@ -327,15 +328,16 @@ through the admission test and write it forward if it still earns a place.
 |---|---|
 | `.clinerules/*.md` | the two scoped rule files, loaded on demand: `02-website.md` for website work, `04-control-panel.md` for the control panel. The always-on rules are in this file |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
-| `.cline/skills/README.md` | the roster: what each of the nineteen skills owns and where its output lands |
+| `.cline/skills/README.md` | the roster: what each of the twenty-three skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, forty subcommands, invoked with `uv run`; seven skills also ship scripts of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, forty-one subcommands, invoked with `uv run`; nine skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |
+| `.cline/agents/` | the agent team's cards, one per role, symlinked into `.claude/agents/` |
 | `model-selection.md` | which model and effort level each skill wants |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
-| `control-panel/` | status dashboard over the artifacts, plus the console's agent process; rules in `.clinerules/04-control-panel.md` |
+| `control-panel/` | status dashboard over the artifacts, the console's agent process, and the agent team's runtime (`agent-team.md`); rules in `.clinerules/04-control-panel.md` |
 | `.env.example` | every key and environment variable the engine reads, with what each one degrades to |
 
 Add a skill by creating it under `.cline/skills/` and symlinking it into both registries.

@@ -1,0 +1,208 @@
+# Agent team guide
+
+The team runtime (`control-panel/team/`) runs the agent cards in `.cline/agents/` as members of a
+marketing team. You set goals in Slack and approve work there; the agents run on a schedule and hand
+work to each other through `cmo/queue.json`. The rules they follow are
+`.cline/shared/references/agent-team.md`. This guide covers setting it up on the Mac and using it.
+The VPS comes later, after a clean local run.
+
+## What it will and will not do
+
+Each run happens in its own git worktree on a `team/<agent>/<run>` branch. The agent may write only
+the paths its card owns. Git, package installs, raw network tools and anything outside the repo are
+refused before they run.
+
+The three classes decide what reaches you:
+
+| Class | What happens | Where you see it |
+|---|---|---|
+| A | runs on schedule, lands, logs a line | its result in `#hq`, a line in `#team-log` |
+| B | runs on schedule, writes findings or drafts, lands | its result in `#hq`, a line in `#team-log` |
+| C | runs, then ops explains the diff and a card waits for you | its result in `#hq`, the card in `#approvals` |
+
+No run is silent. A run you asked for answers in your thread. A scheduled job or a queue row opens
+a new post in `#hq`, headed by the agent and the job (`*intel* · radar-daily`), with what it found
+or a one-line "nothing new", so you read it as if you had asked. A run another agent requested
+answers in the thread its chain started in, labelled "strategist, on intel's request". A card
+always sits in `#approvals`, and the conversation links to it. A stop, failure or conflict is said
+in the same place.
+
+Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
+paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The card
+shows the exact command and the agent's reason, and the run waits until you press Approve or
+Reject. What runs on Approve is that command and nothing else.
+
+How that holds. Every shell command a run issues runs in the operating system's sandbox (Seatbelt
+on macOS, bubblewrap on Linux). It may write only in the run's own worktree, the shared caches and
+tmp. It cannot read `.env`, `~/.ssh`, `~/.claude` or the other credential files, it never sees the
+Claude or Slack tokens, and it cannot commit. The hosts that cost money or speak for the company
+(paid search, model APIs, Buffer, Resend, Attio, IndexNow, Slack webhooks) are blocked; every
+other site is open, because link checks and page fetches reach anywhere. You chose that blocklist
+over an allowlist on 2026-11-01. The only way past a
+blocked host is the `request_external` tool, which is what puts the card in front of you. The
+list of blocked hosts is `control-panel/team/sandbox.ts`, and its test fails when `.env.example`
+gains a key nobody has classified.
+
+Approved work lands on the `team-approved` branch, never on `main`. Only the runtime writes that
+branch. You merge it into `main` when you choose, the same way you merge `new-chat`:
+
+```bash
+git merge team-approved
+```
+
+The runtime refuses to move a branch that is checked out anywhere, so never check out
+`team-approved` itself.
+
+## Setup, once
+
+1. Slack workspace. Create a free workspace. Add six channels: `#hq`, `#approvals`,
+   `#team-log`, `#intel`, `#content`, `#ops`. Add a channel per agent as you enable more.
+2. Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
+   `control-panel/team/slack-manifest.yaml`. Install it to the workspace. Copy the Bot User OAuth
+   Token (`xoxb-...`). Under Basic Information, App-Level Tokens, create one with the
+   `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`. An app
+   made from the manifest before 2026-11-01 lacks `files:write`: add it under OAuth & Permissions,
+   Bot Token Scopes, and choose Reinstall to Workspace. Without it a file is posted as text.
+3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
+   plan, not the API.
+4. Keys. In the repo-root `.env`:
+
+   ```
+   CLAUDE_CODE_OAUTH_TOKEN=...
+   SLACK_BOT_TOKEN=xoxb-...
+   SLACK_APP_TOKEN=xapp-...
+   ```
+
+   Keep `ANTHROPIC_API_KEY` if you have one. The runtime never gives it to a subscription run; it is
+   used only when you choose the API on a usage-limit card.
+5. Roster. Copy `control-panel/team/roster.example.yaml` to `research/<slug>/team/roster.yaml`.
+   Put each channel's id in `slack.channels` (right-click the channel, Copy link, take the `C...`
+   part). Put your own Slack member id in `slack.approvers` (your profile, More, Copy member ID), so
+   only you can decide a card. The roster is company data and never goes upstream.
+6. Install. `cd control-panel/team && npm install`.
+
+## Try one run from the terminal first
+
+Before Slack, run one task with the terminal standing in for the cards:
+
+```bash
+cd control-panel/team
+npm run run-once -- intel B "Run today's content radar and write the findings." --skill content-radar
+npm run run-once -- content C "Draft a 600-word post from the newest radar finding." --skill content-writer
+```
+
+The Class C run ends with the ops account of the diff and asks you to approve, reject or type a
+question. Approve lands on `team-approved`; check it with `git log team-approved -3`.
+
+## Start it
+
+```bash
+cd control-panel/team && npm start            # in a terminal, for the first days
+bash control-panel/team/install-launchd.sh install   # then as a background service
+```
+
+The runtime posts a start line in `#team-log`. Logs are in `control-panel/data/team/runtime.log`
+under launchd. Remove the service with `install-launchd.sh uninstall`.
+
+## Using it
+
+- Write everything in `#hq`. You never need to pick a channel. A small model reads the message
+  and sends it to the enabled agent whose card fits, and the first reply says which agent it chose
+  and why. A goal, a plan or anything unclear goes to head-of-marketing, which turns a goal into a
+  `cmo` Plan-mode proposal with queue rows; the approved plan does not change until you approve.
+  To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...` (`hom:`
+  means head-of-marketing). A reply in the same thread goes to the same agent, with what was
+  said in the thread so far as context, unless it names another.
+- A request runs as Class C by default, so you get a card before anything lands. Start the message
+  with `b:` to let it land without a card. The agent channels still take messages, for anyone who
+  prefers them.
+- Answers. Every request is answered in a thread under your message, in full, whatever happened:
+  the answer, a stop and its reason, or a link to the card. Ask to see a file ("show me the
+  latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
+  line per step as the record. Reply under a scheduled job's post in `#hq` and the reply goes to
+  the agent that posted it. A thread keeps the agent that started it, even after another agent
+  answers there on its request; start a reply with `strategist: ...` to send it to the other one.
+- Status. Post `status` in any agent channel or `#hq`.
+- Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
+  runs as the schedule would, with the same class and skill, answers in the thread you posted in,
+  and the slot still fires at its time. Only the roster's approvers can do this.
+- A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
+  question and an agent answers from the diff while the card stays open. A card nobody decides
+  within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
+  the hours with `slack.card_expiry_hours` in the roster.
+
+## Agents asking each other
+
+An agent can ask another to run, on the routes listed under `requests.routes` in the roster. Each
+request is a card in `#approvals` with three buttons: Approve starts this one run, Approve and trust
+route starts it and lets later requests on that route start without a card, Reject drops it. Trust
+skips only that card. Class C work inside the requested run still raises its own card.
+
+- In `#hq`, `routes` lists each route, whether it is trusted, and how many it raised today.
+- `trust <route>` and `untrust <route>` change one route, and `untrust all` removes trust from every
+  route at once. Only the roster's approvers can change trust.
+- Trust is kept in `control-panel/data/team/trusted-routes.json`. Deleting the file untrusts
+  everything.
+- Every request, decision, start and finish is a line in `#team-log`, tagged with its chain id.
+  `control-panel/data/team/requests.jsonl` is the same record on disk.
+- A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
+  most three requests a day. A refused request is logged with its reason.
+
+## When the subscription runs out
+
+When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
+three choices: wait for the reset, continue on the API key, or cancel. On the API a run stops at
+`caps.api_per_run_usd`, and no new API run starts once the day reaches `caps.api_daily_usd`. Every
+run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
+reports the week.
+
+To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
+start a run, and remove the line afterwards. Every subscription run then reports the limit at once.
+
+Check the current consumer terms before you rely on a subscription token for unattended runs. A
+Pro plan will reach its limit quickly with several agents running daily; Max gives more room.
+
+## When something goes wrong
+
+After changing `policy.ts` or `sandbox.ts`, or upgrading the Agent SDK, run the live probe from
+`control-panel/team/`. It runs a fixed list of commands through a real run on Haiku, about a cent of
+subscription usage, and fails unless every limit above held:
+
+```bash
+npm run probe
+```
+
+On Linux (Phase 4) the sandbox needs `bubblewrap` and `socat` installed; without them a run
+refuses to start rather than running unconfined.
+
+A run that fails a gate or hits an error stops and says why in `#team-log`. Nothing retries on its
+own. Every tool call a run made, with the rule's decision and its reason, is in
+`control-panel/data/team/runs/<run-id>.jsonl`; a refusal you did not expect is explained there. A landing that conflicts with work landed since the run started is refused and reported; the
+run's branch is removed, so re-run the task. Two runs adding ledger rows at once is not a conflict:
+the later run's rows take the next free IDs, its tags follow, and the landed note says which moved. A restart of the runtime discards runs that were in
+flight, because their worktrees cannot be resumed, and a card left open from before the restart
+says so when clicked. On start, the runtime and `npm run run-once` both remove the worktrees and
+`team/*` branches that dead runs left behind, and leave a live run's alone. A tool call no rule
+settled is refused and named as a policy gap at the end of the run's summary; report it, because
+it means `policy.ts` needs a rule.
+
+Each run first brings your new commits on `main` into `team-approved`. When they conflict with
+approved work, the run stops and says so; merge `team-approved` into `main`, resolve it there, and
+the next run carries on. A card waiting on you does not hold up the schedule: other runs start
+while it is open.
+
+A run sees `main`, not the branch you have checked out. A skill added on a branch is refused by
+name ("not on main yet") until that branch is merged into `main`.
+
+To try a branch before merging it, set two lines in the roster and restart the runtime:
+
+```yaml
+base_branch: engine/my-change
+approved_branch: team-approved-test
+```
+
+Runs then start from that branch, and approved work lands on `team-approved-test`, so `main` and
+`team-approved` stay as they were. The runtime refuses a `base_branch` without its own
+`approved_branch`, because approved test work on `team-approved` would reach `main` with your next
+merge of it. When the test is done, remove both lines, restart, and delete the test branch with
+`git branch -D team-approved-test`; merge `engine/my-change` into `main` only when you decide to.

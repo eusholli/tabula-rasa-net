@@ -1,0 +1,246 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import * as G from "./git.ts";
+import { loadRoster } from "./roster.ts";
+
+/**
+ * Landing approved work without a checkout, against a throwaway repository:
+ * a clean merge, a conflict, a target that moved after the merge was computed,
+ * and a target that is checked out. Each must leave the target branch exactly
+ * where the case says.
+ *
+ *   npm test
+ */
+
+let failed = 0;
+function check(name: string, ok: boolean, detail = ""): void {
+  if (!ok) {
+    failed++;
+    console.error(`FAIL ${name} ${detail}`);
+  }
+}
+
+async function main(): Promise<void> {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "team-git-"));
+  const repo = path.join(tmp, "repo");
+  const wts = path.join(tmp, "wt");
+  fs.mkdirSync(repo);
+  await G.git(repo, ["init", "--quiet", "-b", "main"]);
+  fs.writeFileSync(path.join(repo, "a.md"), "one\n");
+  fs.writeFileSync(path.join(repo, "b.md"), "one\n");
+  await G.git(repo, ["add", "."]);
+  await G.git(repo, ["commit", "--quiet", "-m", "init"]);
+
+  const base = await G.ensureApprovedBranch(repo, "team-approved");
+  check("approved branch starts at main", base === (await G.resolve(repo, "main")));
+
+  // 1. A clean landing, with an unowned file dropped.
+  const w1 = await G.createWorktree(repo, wts, "content", "r1", "team-approved");
+  fs.writeFileSync(path.join(w1.dir, "a.md"), "two\n");
+  fs.writeFileSync(path.join(w1.dir, "scratch.txt"), "x\n");
+  const c1 = await G.commitOwned(w1, (p) => p === "a.md", "r1");
+  check("commitOwned keeps only owned", c1.committed.join() === "a.md" && c1.dropped.join() === "scratch.txt", JSON.stringify(c1));
+  const l1 = await G.land(repo, "team-approved", w1.branch, "land r1");
+  check("clean land", l1.ok);
+  check("landed content", (await G.showFile(repo, "team-approved", "a.md")) === "two");
+  check("main untouched", (await G.showFile(repo, "main", "a.md")) === "one");
+  check("scratch never lands", (await G.showFile(repo, "team-approved", "scratch.txt")) === null);
+  await G.removeWorktree(repo, w1);
+  check("worktree removed", !fs.existsSync(w1.dir));
+
+  // 2. Two runs from the same tip touching different files both land.
+  const w2 = await G.createWorktree(repo, wts, "content", "r2", "team-approved");
+  const w3 = await G.createWorktree(repo, wts, "web", "r3", "team-approved");
+  fs.writeFileSync(path.join(w2.dir, "a.md"), "three\n");
+  fs.writeFileSync(path.join(w3.dir, "b.md"), "two\n");
+  await G.commitOwned(w2, () => true, "r2");
+  await G.commitOwned(w3, () => true, "r3");
+  check("first of two lands", (await G.land(repo, "team-approved", w2.branch, "r2")).ok);
+  check("second of two lands", (await G.land(repo, "team-approved", w3.branch, "r3")).ok);
+  check("both changes present", (await G.showFile(repo, "team-approved", "a.md")) === "three" && (await G.showFile(repo, "team-approved", "b.md")) === "two");
+  await G.removeWorktree(repo, w2);
+  await G.removeWorktree(repo, w3);
+
+  // 3. A conflict leaves the target where it was.
+  const w4 = await G.createWorktree(repo, wts, "content", "r4", "team-approved");
+  const w5 = await G.createWorktree(repo, wts, "content", "r5", "team-approved");
+  fs.writeFileSync(path.join(w4.dir, "a.md"), "four\n");
+  fs.writeFileSync(path.join(w5.dir, "a.md"), "five\n");
+  await G.commitOwned(w4, () => true, "r4");
+  await G.commitOwned(w5, () => true, "r5");
+  check("r4 lands", (await G.land(repo, "team-approved", w4.branch, "r4")).ok);
+  const before = await G.resolve(repo, "team-approved");
+  const l5 = await G.land(repo, "team-approved", w5.branch, "r5");
+  check("conflict refused", !l5.ok && l5.reason === "conflict", JSON.stringify(l5));
+  check("target unmoved after conflict", (await G.resolve(repo, "team-approved")) === before);
+  await G.removeWorktree(repo, w4);
+  await G.removeWorktree(repo, w5);
+
+  // 4. The compare-and-swap: a stale old value is refused.
+  const head = (await G.resolve(repo, "team-approved"))!;
+  let casRefused = false;
+  try {
+    await G.git(repo, ["update-ref", "refs/heads/team-approved", head, base]);
+  } catch {
+    casRefused = true;
+  }
+  check("update-ref refuses a stale old value", casRefused);
+
+  // 5. A checked-out target is never moved.
+  const w6 = await G.createWorktree(repo, wts, "content", "r6", "team-approved");
+  fs.writeFileSync(path.join(w6.dir, "b.md"), "six\n");
+  await G.commitOwned(w6, () => true, "r6");
+  const mainBefore = await G.resolve(repo, "main");
+  const l6 = await G.land(repo, "main", w6.branch, "r6 onto main");
+  check("checked-out target refused", !l6.ok && l6.reason === "checked-out", JSON.stringify(l6));
+  check("main unmoved", (await G.resolve(repo, "main")) === mainBefore);
+  await G.removeWorktree(repo, w6);
+
+  // 6. The user's work on main reaches the approved branch; nothing to do twice.
+  fs.writeFileSync(path.join(repo, "c.md"), "from the user\n");
+  await G.git(repo, ["add", "c.md"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "user work on main"]);
+  const s1 = await G.syncFrom(repo, "team-approved", "main");
+  check("sync from main lands", s1 !== null && s1.ok, JSON.stringify(s1));
+  check("main's file on approved", (await G.showFile(repo, "team-approved", "c.md")) === "from the user");
+  check("second sync is a no-op", (await G.syncFrom(repo, "team-approved", "main")) === null);
+
+  // 7. A main change that conflicts with approved work stops, and moves nothing.
+  fs.writeFileSync(path.join(repo, "a.md"), "user edit\n");
+  await G.git(repo, ["commit", "--quiet", "-am", "user edits a.md"]);
+  const approvedBefore = await G.resolve(repo, "team-approved");
+  const s2 = await G.syncFrom(repo, "team-approved", "main");
+  check("conflicting sync refused", s2 !== null && !s2.ok && s2.reason === "conflict", JSON.stringify(s2));
+  check("approved unmoved after conflicting sync", (await G.resolve(repo, "team-approved")) === approvedBefore);
+
+  // 8. Ignored files the scripts need are linked into a run; tracked ones are not.
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".env\nresearch/acme/radar/work/\n");
+  await G.git(repo, ["add", ".gitignore"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "ignore"]);
+  fs.writeFileSync(path.join(repo, ".env"), "KEY=1\n");
+  fs.mkdirSync(path.join(repo, "research/acme/radar/work"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "research/acme/radar/work/state.json"), "{}");
+  fs.mkdirSync(path.join(repo, "research/acme/tracked/work"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "research/acme/tracked/work/kept.md"), "x");
+  await G.git(repo, ["add", "research/acme/tracked"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "tracked work dir"]);
+  await G.git(repo, ["update-ref", "refs/heads/team-approved", "main"]);
+  const w7 = await G.createWorktree(repo, wts, "intel", "r7", "team-approved");
+  check(".env linked", fs.lstatSync(path.join(w7.dir, ".env")).isSymbolicLink());
+  check("ignored work dir linked", fs.lstatSync(path.join(w7.dir, "research/acme/radar/work")).isSymbolicLink());
+  check("tracked work dir left alone", !fs.lstatSync(path.join(w7.dir, "research/acme/tracked/work")).isSymbolicLink());
+  check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  await G.removeWorktree(repo, w7);
+
+  // 9. A dead run's worktree and branch are cleaned up; a live run's are left.
+  const dead = await G.createWorktree(repo, wts, "intel", "dead-1", "team-approved");
+  const alive = await G.createWorktree(repo, wts, "intel", "alive-1", "team-approved");
+  const removed = await G.reconcile(repo, wts, new Set(["alive-1"]));
+  check("dead worktree removed", !fs.existsSync(dead.dir), JSON.stringify(removed));
+  check("dead branch removed", (await G.resolve(repo, `refs/heads/${dead.branch}`)) === null);
+  check("live worktree kept", fs.existsSync(alive.dir));
+  check("live branch kept", (await G.resolve(repo, `refs/heads/${alive.branch}`)) !== null);
+  await G.removeWorktree(repo, alive);
+
+  // 10. A test base branch gets its own approved branch, started from it, and main stays put.
+  await G.git(repo, ["branch", "engine/x", "main"]);
+  fs.writeFileSync(path.join(repo, "skill.md"), "new skill\n");
+  await G.git(repo, ["add", "skill.md"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "on main for now"]);
+  await G.git(repo, ["update-ref", "refs/heads/engine/x", "HEAD"]);
+  await G.git(repo, ["reset", "--quiet", "--hard", "HEAD~1"]);
+  const mainNow = await G.resolve(repo, "main");
+  await G.ensureApprovedBranch(repo, "team-approved-test", "engine/x");
+  check("test approved branch starts at the base", (await G.resolve(repo, "team-approved-test")) === (await G.resolve(repo, "engine/x")));
+  check("base's skill visible to a run", (await G.showFile(repo, "team-approved-test", "skill.md")) === "new skill");
+  check("main has no test skill", (await G.showFile(repo, "main", "skill.md")) === null);
+  check("main unmoved by test base", (await G.resolve(repo, "main")) === mainNow);
+
+  // 11. The roster refuses a test base that would land on the real approved branch.
+  const rf = path.join(tmp, "roster.yaml");
+  fs.writeFileSync(rf, "base_branch: engine/x\n");
+  let refused = false;
+  try { loadRoster(rf); } catch { refused = true; }
+  check("base_branch alone refused", refused);
+  fs.writeFileSync(rf, "base_branch: engine/x\napproved_branch: team-approved-test\n");
+  const r = loadRoster(rf);
+  check("base_branch with own approved branch read", r.baseBranch === "engine/x" && r.approvedBranch === "team-approved-test");
+  check("default base is main", loadRoster(path.join(tmp, "absent.yaml")).baseBranch === "main");
+
+  // 12. Two runs from one tip each add a ledger row: both land, every ID is unique,
+  // and the second run's tags follow its row. A source already landed is not added twice.
+  const L = "research/acme/spec/source-ledger.md";
+  const head12 = "## Source Ledger\n\n| ID | Source | URL | Retrieved | Short |\n|---|---|---|---|---|\n| S1 | One (Tier A) | https://one.example | 2026-11-01 | one |\n";
+  fs.mkdirSync(path.join(repo, "research/acme/spec"), { recursive: true });
+  fs.writeFileSync(path.join(repo, L), head12);
+  await G.git(repo, ["add", L]);
+  await G.git(repo, ["commit", "--quiet", "-m", "ledger"]);
+  await G.git(repo, ["update-ref", "refs/heads/team-approved", "main"]);
+  const row = (id: string, url: string) => `| ${id} | Page (Tier B) | ${url} | 2026-11-01 | page |\n`;
+  const ra = await G.createWorktree(repo, wts, "intel", "ra", "team-approved");
+  const rb = await G.createWorktree(repo, wts, "strategist", "rb", "team-approved");
+  const rc = await G.createWorktree(repo, wts, "content", "rc", "team-approved");
+  fs.writeFileSync(path.join(ra.dir, L), head12 + row("S2", "https://two.example"));
+  fs.writeFileSync(path.join(ra.dir, "fa.md"), "A claim [S2].\n");
+  fs.writeFileSync(path.join(rb.dir, L), head12 + row("S2", "https://three.example"));
+  fs.writeFileSync(path.join(rb.dir, "fb.md"), "Another claim [S2], and an old one [S1].\n");
+  fs.writeFileSync(path.join(rb.dir, "scratch.md"), "dropped\n");
+  fs.writeFileSync(path.join(rc.dir, L), head12 + row("S2", "https://www.two.example/"));
+  fs.writeFileSync(path.join(rc.dir, "fc.md"), "Same source [S2].\n");
+  for (const w of [ra, rb, rc]) await G.commitOwned(w, (p) => p !== "scratch.md", w.branch);
+  const regs = [L];
+  check("first ledger run needs nothing", JSON.stringify(await G.catchUpRegisters(repo, ra, "team-approved", regs)) === JSON.stringify({ ok: true, renumbered: [] }));
+  check("first ledger run lands", (await G.land(repo, "team-approved", ra.branch, "ra")).ok);
+  const cb = await G.catchUpRegisters(repo, rb, "team-approved", regs);
+  check("second run renumbered", cb.ok && cb.renumbered.join() === "S2->S3", JSON.stringify(cb));
+  check("second ledger run lands", (await G.land(repo, "team-approved", rb.branch, "rb")).ok);
+  const cc = await G.catchUpRegisters(repo, rc, "team-approved", regs);
+  check("known source maps to its row", cc.ok && cc.renumbered.length === 0, JSON.stringify(cc));
+  check("third ledger run lands", (await G.land(repo, "team-approved", rc.branch, "rc")).ok);
+  const led = (await G.showFile(repo, "team-approved", L)) ?? "";
+  const ids = [...led.matchAll(/^\| (S\d+) \|/gm)].map((m) => m[1]);
+  check("ledger IDs unique and in order", ids.join() === "S1,S2,S3", led);
+  check("second source kept", /\| S3 \| Page \(Tier B\) \| https:\/\/three\.example/.test(led), led);
+  check("second run's tag follows its row", (await G.showFile(repo, "team-approved", "fb.md")) === "Another claim [S3], and an old one [S1].");
+  check("first run's tag untouched", (await G.showFile(repo, "team-approved", "fa.md")) === "A claim [S2].");
+  check("same source cites the landed row", (await G.showFile(repo, "team-approved", "fc.md")) === "Same source [S2].");
+  check("dropped file never lands", (await G.showFile(repo, "team-approved", "scratch.md")) === null);
+  for (const w of [ra, rb, rc]) await G.removeWorktree(repo, w);
+
+  // 13. Another conflict alongside the ledger still stops the landing.
+  const rd = await G.createWorktree(repo, wts, "intel", "rd", "team-approved");
+  const re2 = await G.createWorktree(repo, wts, "intel", "re", "team-approved");
+  const now13 = (await G.showFile(repo, "team-approved", L)) + "\n";
+  fs.writeFileSync(path.join(rd.dir, L), now13 + row("S4", "https://four.example"));
+  fs.writeFileSync(path.join(rd.dir, "a.md"), "rd\n");
+  fs.writeFileSync(path.join(re2.dir, L), now13 + row("S4", "https://five.example"));
+  fs.writeFileSync(path.join(re2.dir, "a.md"), "re\n");
+  for (const w of [rd, re2]) await G.commitOwned(w, () => true, w.branch);
+  check("rd lands", (await G.land(repo, "team-approved", rd.branch, "rd")).ok);
+  const tip13 = await G.resolve(repo, "team-approved");
+  const ce = await G.catchUpRegisters(repo, re2, "team-approved", regs);
+  check("real conflict still refused", !ce.ok && /a\.md/.test(ce.detail), JSON.stringify(ce));
+  check("approved unmoved by refused catch-up", (await G.resolve(repo, "team-approved")) === tip13);
+  for (const w of [rd, re2]) await G.removeWorktree(repo, w);
+
+  // 14. Ignored raw/ inputs are linked like work/ dirs.
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".env\nresearch/acme/radar/work/\nresearch/*/paid-media/raw/\n");
+  await G.git(repo, ["commit", "--quiet", "-am", "ignore raw"]);
+  await G.git(repo, ["update-ref", "refs/heads/team-approved", "main"]);
+  fs.mkdirSync(path.join(repo, "research/acme/paid-media/raw"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "research/acme/paid-media/raw/report.csv"), "campaign,spend\n");
+  const rr = await G.createWorktree(repo, wts, "demand", "rr", "team-approved");
+  check("ignored raw dir linked", fs.existsSync(path.join(rr.dir, "research/acme/paid-media/raw/report.csv")) && fs.lstatSync(path.join(rr.dir, "research/acme/paid-media/raw")).isSymbolicLink());
+  check("raw link is not a change", (await G.changedPaths(rr.dir, rr.linked)).length === 0);
+  await G.removeWorktree(repo, rr);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(failed ? `git: ${failed} failed` : "git: all pass");
+  if (failed) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,186 @@
+import fs from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { AGENTS_DIR, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
+import { normaliseRoute, validRoute, type RequestSettings } from "./requests.ts";
+
+/**
+ * Two inputs, kept apart on purpose.
+ *
+ * The agent cards (.cline/agents/*.md) are engine files: who may load which
+ * skill and write which path. They travel upstream. The roster
+ * (research/<slug>/team/roster.yaml) is company data: times, Slack channel IDs,
+ * which agents are on, spend caps. It never does.
+ */
+
+export type RunClass = "A" | "B" | "C";
+
+export interface AgentCard {
+  name: string;
+  description: string;
+  model: string;
+  effort: string;
+  /** Skills listed on the card. */
+  skills: string[];
+  /** Listed skills that exist on disk; the only ones a run enables. */
+  availableSkills: string[];
+  /** Repo-relative paths, slug substituted, each a file or a directory ending in "/". */
+  owns: string[];
+  channel: string;
+  /** The card body, appended to the run's system prompt. */
+  body: string;
+}
+
+export interface ScheduleEntry {
+  id: string;
+  agent: string;
+  /** "daily HH:MM", "mon HH:MM" (any weekday), or "monthly D HH:MM". Local time. */
+  when: string;
+  class: RunClass;
+  skill?: string;
+  mode?: string;
+  /** What the run is asked to do. */
+  task: string;
+  /** An agent channel the run's closing message is posted to, for work a person should see promptly. */
+  postTo?: string;
+}
+
+export interface Roster {
+  /** Branch approved work lands on. Bot-only; the operator merges it. */
+  approvedBranch: string;
+  /**
+   * Branch every run starts from, merged into approvedBranch first. main, except to
+   * test an unmerged engine branch, and then only with its own approvedBranch.
+   */
+  baseBranch: string;
+  /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
+  channels: Record<string, string>;
+  /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
+  approvers: string[];
+  /** Hours a card waits for a decision before it is rejected (Cancel for the usage-limit card). */
+  cardExpiryHours: number;
+  enabled: string[];
+  caps: {
+    /** Per-run budget when a run is on the API key. */
+    apiPerRunUsd: number;
+    /** Daily total across all API runs. */
+    apiDailyUsd: number;
+    maxTurns: number;
+  };
+  concurrency: number;
+  schedule: ScheduleEntry[];
+  /** Agent-to-agent requests (requests.ts). Which routes are trusted is runtime state, see state.ts. */
+  requests: RequestSettings;
+}
+
+const DEFAULT_ROSTER: Roster = {
+  approvedBranch: "team-approved",
+  baseBranch: "main",
+  channels: {},
+  approvers: [],
+  cardExpiryHours: 72,
+  enabled: [],
+  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
+  concurrency: 2,
+  schedule: [],
+  requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
+};
+
+function splitFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) return { fm: {}, body: text };
+  return { fm: (YAML.parse(m[1]) ?? {}) as Record<string, unknown>, body: m[2].trim() };
+}
+
+function asStrings(v: unknown): string[] {
+  return Array.isArray(v) ? v.map(String) : [];
+}
+
+export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR): AgentCard {
+  const { fm, body } = splitFrontmatter(text);
+  const skills = asStrings(fm.skills);
+  return {
+    name: String(fm.name ?? ""),
+    description: String(fm.description ?? ""),
+    model: String(fm.model ?? "sonnet"),
+    effort: String(fm.effort ?? "medium"),
+    skills,
+    availableSkills: skills.filter((s) => fs.existsSync(path.join(skillsDir, s, "SKILL.md"))),
+    owns: asStrings(fm.owns).map((p) => p.replaceAll("{slug}", slug)),
+    channel: String(fm.channel ?? fm.name ?? ""),
+    body,
+  };
+}
+
+export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
+  const cards = new Map<string, AgentCard>();
+  if (!fs.existsSync(dir)) return cards;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".md") || f === "README.md") continue;
+    const card = parseCard(fs.readFileSync(path.join(dir, f), "utf8"));
+    if (card.name) cards.set(card.name, card);
+  }
+  return cards;
+}
+
+/** roster.yaml as written, before defaults. */
+interface RawRoster {
+  approved_branch?: string;
+  base_branch?: string;
+  slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
+  enabled?: unknown;
+  caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
+  concurrency?: number;
+  schedule?: Record<string, unknown>[];
+  requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
+}
+
+export function loadRoster(file = ROSTER_PATH): Roster {
+  if (!fs.existsSync(file)) return DEFAULT_ROSTER;
+  const raw = (YAML.parse(fs.readFileSync(file, "utf8")) ?? {}) as RawRoster;
+  const caps = raw.caps ?? {};
+  const approvedBranch = String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch);
+  const baseBranch = String(raw.base_branch ?? DEFAULT_ROSTER.baseBranch);
+  // A test branch merged into the real approved branch would reach main with the next
+  // merge of team-approved, which nobody decided. A test gets an approved branch of its own.
+  if (baseBranch !== DEFAULT_ROSTER.baseBranch && approvedBranch === DEFAULT_ROSTER.approvedBranch) {
+    throw new Error(`roster: base_branch ${baseBranch} needs its own approved_branch, not ${approvedBranch}`);
+  }
+  if (baseBranch === approvedBranch) throw new Error("roster: base_branch and approved_branch must differ");
+  return {
+    approvedBranch,
+    baseBranch,
+    channels: (raw.slack?.channels ?? {}) as Record<string, string>,
+    approvers: asStrings(raw.slack?.approvers),
+    cardExpiryHours: Number(raw.slack?.card_expiry_hours ?? DEFAULT_ROSTER.cardExpiryHours),
+    enabled: asStrings(raw.enabled),
+    caps: {
+      apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),
+      apiDailyUsd: Number(caps.api_daily_usd ?? DEFAULT_ROSTER.caps.apiDailyUsd),
+      maxTurns: Number(caps.max_turns ?? DEFAULT_ROSTER.caps.maxTurns),
+    },
+    concurrency: Number(raw.concurrency ?? DEFAULT_ROSTER.concurrency),
+    schedule: ((raw.schedule ?? []) as Record<string, unknown>[]).map((s, i) => ({
+      id: String(s.id ?? `sched-${i}`),
+      agent: String(s.agent),
+      when: String(s.when),
+      class: String(s.class ?? "B") as RunClass,
+      skill: s.skill ? String(s.skill) : undefined,
+      mode: s.mode ? String(s.mode) : undefined,
+      task: String(s.task ?? ""),
+      postTo: s.post_to ? String(s.post_to) : undefined,
+    })),
+    requests: requestSettings(raw.requests),
+  };
+}
+
+function requestSettings(raw: RawRoster["requests"]): RequestSettings {
+  const routes = asStrings(raw?.routes).map(normaliseRoute);
+  const bad = routes.filter((r) => !validRoute(r));
+  if (bad.length) throw new Error(`roster: requests.routes has entries that are not "from->to" or "from->to:skill": ${bad.join(", ")}`);
+  return {
+    routes,
+    maxHops: Number(raw?.max_hops ?? DEFAULT_ROSTER.requests.maxHops),
+    routeDailyCap: Number(raw?.route_daily_cap ?? DEFAULT_ROSTER.requests.routeDailyCap),
+  };
+}

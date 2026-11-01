@@ -1,0 +1,106 @@
+# The team roster: instance settings for one company. Copy to
+# research/<slug>/team/roster.yaml and fill in the Slack channel ids.
+# It is company data and never goes upstream. The cards in .cline/agents/
+# say what each agent may do; this file says which are on and when they run.
+
+# Approved work lands here, never on main. Only the runtime writes this
+# branch; you merge it into main when you choose. Keep it checked out nowhere.
+approved_branch: team-approved
+
+# Runs start from this branch. Leave it at main. To try an engine branch before
+# merging it, set base_branch to that branch AND approved_branch to a throwaway
+# name (the runtime refuses team-approved here), then delete that branch after.
+# base_branch: engine/my-change
+# approved_branch: team-approved-test
+
+slack:
+  # Slack user ids allowed to press Approve or Reject (profile, More, Copy member ID).
+  # Leave empty and anyone in the workspace can decide a card.
+  approvers: []
+  # A card nobody decides within this many hours is rejected, and #team-log
+  # says so. The usage-limit card is cancelled instead.
+  card_expiry_hours: 72
+  # Channel ids (right-click a channel, Copy link, take the C... part).
+  # Invite the app to each channel with /invite @Marketing Team.
+  channels:
+    hq: C00000000
+    approvals: C00000000
+    team-log: C00000000
+    intel: C00000000
+    content: C00000000
+    ops: C00000000
+
+# Every agent card in .cline/agents/, one line each, so the list of what can be
+# enabled is always here. Start with the vertical slice, uncomment more once it
+# runs cleanly, and give each agent you ask directly its channel under slack.channels.
+enabled:
+  - head-of-marketing
+  - intel
+  - content
+  - ops
+#  - comms
+#  - demand
+#  - enablement
+#  - social
+#  - strategist
+#  - web
+
+caps:
+  api_per_run_usd: 2      # a run on the API key stops when it reaches this
+  api_daily_usd: 10       # no new API runs once today's spend reaches this
+  max_turns: 80
+
+concurrency: 2
+
+# Agent-to-agent requests (agent-team.md, "Hand-offs"). An agent asks another to
+# run by ending its closing message with a team-request block; only these routes
+# are allowed, "from->to" (any of the receiver's skills) or "from->to:skill".
+# Each request raises a card in #approvals until you press "Approve and trust
+# route". Trust lives in control-panel/data/team/trusted-routes.json; in #hq,
+# "routes" lists them, "trust <route>", "untrust <route>" and "untrust all" change
+# it. Every request and decision is a line in #team-log. Class C work inside a
+# requested run still raises its own card, trusted or not.
+requests:
+  routes: []
+  #  - intel->content:content-writer   # a finding becomes a brief, then a draft
+  #  - web->content                    # a GEO or SEO gap becomes a page or a piece
+  #  - intel->web                      # a buyer question becomes a site or GEO proposal
+  #  - intel->strategist               # a market shift becomes a strategy proposal
+  max_hops: 2          # a chain of requests stops after this many hand-offs
+  route_daily_cap: 3   # requests per route per day; the next is refused and logged
+
+# when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
+# Local time. A Mac asleep at the hour runs the job when it wakes.
+# class: A runs and logs a line, B runs and posts a summary, C waits for a card.
+# A run's closing message is posted in #hq, headed by the agent and the job.
+# post_to: another channel to post it in instead. Rarely needed.
+schedule:
+  - id: radar-daily
+    agent: intel
+    when: weekdays 07:00
+    class: B
+    skill: content-radar
+    task: Run today's content radar and write the findings. Name the agent that should act on each one.
+
+  - id: hygiene-weekly
+    agent: ops
+    when: mon 07:30
+    class: A
+    skill: update-check
+    task: Run the weekly engine hygiene check and report what drifted. Change nothing that needs a decision.
+
+  - id: plan-of-week
+    agent: head-of-marketing
+    when: mon 08:00
+    class: B
+    skill: cmo
+    mode: Week
+    task: Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week.
+
+  - id: friday-review
+    agent: head-of-marketing
+    when: fri 16:00
+    class: B
+    skill: cmo
+    mode: Week
+    task: "Write the Friday review in Week mode (cmo/references/team.md). The runtime's numbers for the week: {week_stats}"

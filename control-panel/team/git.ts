@@ -1,0 +1,395 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./registers.ts";
+
+/**
+ * Git for the team runtime.
+ *
+ * Every run gets its own worktree on a `team/<agent>/<run-id>` branch, so an
+ * agent edits files without the shared checkout ever moving (control-panel
+ * invariant 6). Inside its private worktree the runtime may use porcelain:
+ * nobody else works there.
+ *
+ * Approved work lands on one branch only the runtime writes, `team-approved` by
+ * default, the same pattern as `new-chat` and `pipeline-data`. The operator
+ * merges that branch into `main`. Moving `refs/heads/main` underneath a checkout
+ * of `main` would leave the operator's working tree showing the approved change
+ * as a pending revert, so the runtime refuses to write any branch that is
+ * checked out anywhere.
+ *
+ * The landing is a real three-way merge (`merge-tree --write-tree`, git 2.38+)
+ * and the ref moves with a compare-and-swap (`update-ref <ref> <new> <old>`), so
+ * a run that started from an older tip can never undo work that landed after it.
+ */
+
+const run = promisify(execFile);
+
+const IDENTITY = {
+  GIT_AUTHOR_NAME: "mkt-agents team",
+  GIT_AUTHOR_EMAIL: "team@mkt-agents.local",
+  GIT_COMMITTER_NAME: "mkt-agents team",
+  GIT_COMMITTER_EMAIL: "team@mkt-agents.local",
+};
+
+export async function git(cwd: string, args: string[], raw = false): Promise<string> {
+  const { stdout } = await run("git", args, {
+    cwd,
+    env: { ...process.env, ...IDENTITY },
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  return raw ? stdout : stdout.trim();
+}
+
+export async function resolve(cwd: string, ref: string): Promise<string | null> {
+  try {
+    return await git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  } catch {
+    return null;
+  }
+}
+
+/** Branches checked out in any worktree of this repository. */
+export async function checkedOutBranches(repo: string): Promise<Set<string>> {
+  const out = await git(repo, ["worktree", "list", "--porcelain"]);
+  const set = new Set<string>();
+  for (const line of out.split("\n")) {
+    const m = line.match(/^branch refs\/heads\/(.+)$/);
+    if (m) set.add(m[1]);
+  }
+  return set;
+}
+
+/**
+ * Make sure the approved branch exists. It starts from `main` (or HEAD on a
+ * repo with no main) the first time and is only ever moved by `land`.
+ */
+export async function ensureApprovedBranch(repo: string, branch: string, from = "main"): Promise<string> {
+  const existing = await resolve(repo, `refs/heads/${branch}`);
+  if (existing) return existing;
+  const base = (await resolve(repo, `refs/heads/${from}`)) ?? (await resolve(repo, "HEAD"));
+  if (!base) throw new Error("repository has no commits");
+  await git(repo, ["update-ref", `refs/heads/${branch}`, base, ""]);
+  return base;
+}
+
+export interface Worktree {
+  dir: string;
+  branch: string;
+  base: string;
+  /** Paths symlinked from the shared checkout. Never a change of the run's. */
+  linked: string[];
+}
+
+/**
+ * What a run needs that git does not carry, symlinked from the shared checkout,
+ * never copied:
+ *
+ *   .env           the scripts load it from their repo root, which in a run is
+ *                  the worktree. Without it every key-backed script degrades
+ *                  quietly and a run reports "no signal" that is really a
+ *                  missing key. The policy still refuses the model reading it.
+ *   research/.cache the shared fetch cache (AGENTS.md invariant 1)
+ *   node_modules   installed dependencies
+ *   work dirs      each skill's ignored working state under research/<slug>/
+ *   raw dirs       each skill's ignored inputs: the platform reports a person
+ *                  drops into paid-media/raw/, outbound's audiences under
+ *                  gtm-os/raw/. A run reads them and, for audiences, writes them,
+ *                  so they must be the shared checkout's, not a missing folder.
+ */
+const SHARED_IGNORED = [".env", "research/.cache", "website/node_modules", "control-panel/node_modules"];
+
+/** Every work/ and raw/ dir up to research/<slug>/<skill>/<x>/, where they exist. */
+function workDirs(repo: string): string[] {
+  const out: string[] = [];
+  const research = path.join(repo, "research");
+  if (!fs.existsSync(research)) return out;
+  const walk = (rel: string, depth: number) => {
+    const abs = path.join(repo, rel);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules") continue;
+      const child = path.join(rel, e.name);
+      if (e.name === "work" || e.name === "raw") out.push(child);
+      else if (depth < 3) walk(child, depth + 1);
+    }
+  };
+  walk("research", 0);
+  return out;
+}
+
+export async function createWorktree(
+  repo: string,
+  worktreesDir: string,
+  agent: string,
+  runId: string,
+  baseBranch: string,
+): Promise<Worktree> {
+  const base = await resolve(repo, `refs/heads/${baseBranch}`);
+  if (!base) throw new Error(`base branch ${baseBranch} does not exist`);
+  const branch = `team/${agent}/${runId}`;
+  const dir = path.join(worktreesDir, runId);
+  fs.mkdirSync(worktreesDir, { recursive: true });
+  await git(repo, ["worktree", "add", "--quiet", "-b", branch, dir, base]);
+  const linked: string[] = [];
+  for (const rel of [...SHARED_IGNORED, ...workDirs(repo)]) {
+    const src = path.join(repo, rel);
+    const dst = path.join(dir, rel);
+    if (fs.existsSync(src) && !fs.existsSync(dst) && (await isIgnored(repo, rel))) {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.symlinkSync(src, dst);
+      linked.push(rel);
+    }
+  }
+  return { dir, branch, base, linked };
+}
+
+/** Only an ignored path is linked: a tracked one would show up as a change in the run. */
+async function isIgnored(repo: string, rel: string): Promise<boolean> {
+  try {
+    await git(repo, ["check-ignore", "-q", rel]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Bring the user's own work on `source` (main) into the approved branch, so
+ * agents start from current company state rather than the day the branch was
+ * made. Nothing to do when source is already contained. A conflict stops the
+ * run: the user resolves it by merging team-approved into main.
+ */
+export async function syncFrom(repo: string, target: string, source: string): Promise<LandResult | null> {
+  const src = await resolve(repo, `refs/heads/${source}`);
+  if (!src) return null;
+  try {
+    await git(repo, ["merge-base", "--is-ancestor", src, `refs/heads/${target}`]);
+    return null;
+  } catch {
+    return land(repo, target, source, `team: bring ${source} into ${target}`);
+  }
+}
+
+/** Repo-relative paths the run changed, staged or not, including new files. */
+export async function changedPaths(dir: string, linked: string[] = []): Promise<string[]> {
+  // Raw: trimming would eat the leading space of the first " M path" entry.
+  const out = await git(dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], true);
+  const paths: string[] = [];
+  const parts = out.split("\0").filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    const code = entry.slice(0, 2);
+    paths.push(entry.slice(3));
+    if (code.startsWith("R") || code.startsWith("C")) i++; // the rename source follows
+  }
+  // A symlinked dir is untracked to git when its ignore rule ends in "/".
+  return paths.filter((p) => !linked.includes(p.replace(/\/$/, "")));
+}
+
+/**
+ * Commit the run's owned changes on its branch. Anything outside `owns` stays
+ * uncommitted and is dropped with the worktree: scratch files, and any edit a
+ * script made to a path another agent owns.
+ */
+export async function commitOwned(
+  wt: Worktree,
+  owned: (rel: string) => boolean,
+  message: string,
+): Promise<{ sha: string | null; committed: string[]; dropped: string[] }> {
+  const changed = await changedPaths(wt.dir, wt.linked);
+  const committed = changed.filter(owned);
+  const dropped = changed.filter((p) => !owned(p));
+  if (committed.length === 0) return { sha: null, committed, dropped };
+  await git(wt.dir, ["add", "-A", "--", ...committed]);
+  await git(wt.dir, ["commit", "--quiet", "--no-verify", "-m", message]);
+  return { sha: await git(wt.dir, ["rev-parse", "HEAD"]), committed, dropped };
+}
+
+export async function diffStat(dir: string, base: string): Promise<string> {
+  return git(dir, ["diff", "--stat", "--no-color", base, "HEAD"]);
+}
+
+export async function diffText(dir: string, base: string, maxChars = 60_000): Promise<string> {
+  const d = await git(dir, ["diff", "--no-color", base, "HEAD"]);
+  return d.length > maxChars ? `${d.slice(0, maxChars)}\n… (truncated)` : d;
+}
+
+export type LandResult =
+  | { ok: true; sha: string }
+  | { ok: false; reason: "conflict" | "checked-out" | "moved"; detail: string };
+
+/**
+ * Merge a run branch into the approved branch without a checkout.
+ *
+ *   merge-tree --write-tree target run   -> tree (exit 1 on conflict)
+ *   commit-tree tree -p target -p run    -> merge commit
+ *   update-ref refs/heads/target new old -> only if target has not moved
+ *
+ * A fast-forward is not special-cased: when target is an ancestor of the run
+ * branch, the merged tree is the run's tree and the result reads the same.
+ */
+export async function land(repo: string, target: string, runBranch: string, message: string): Promise<LandResult> {
+  if ((await checkedOutBranches(repo)).has(target)) {
+    return {
+      ok: false,
+      reason: "checked-out",
+      detail: `${target} is checked out in a working tree, and moving it there would leave that tree out of step. Check out another branch there, or set approved_branch in roster.yaml to a branch nobody works on.`,
+    };
+  }
+  const old = await resolve(repo, `refs/heads/${target}`);
+  const runSha = await resolve(repo, `refs/heads/${runBranch}`);
+  if (!old || !runSha) return { ok: false, reason: "moved", detail: "a branch is missing" };
+
+  let tree: string;
+  try {
+    tree = (await git(repo, ["merge-tree", "--write-tree", "--no-messages", old, runSha])).split("\n")[0];
+  } catch (err) {
+    const out = String((err as { stdout?: string }).stdout ?? (err as Error).message);
+    return { ok: false, reason: "conflict", detail: out.split("\n").slice(1).join("\n").trim() || out };
+  }
+
+  const sha = await git(repo, ["commit-tree", tree, "-p", old, "-p", runSha, "-m", message]);
+  try {
+    await git(repo, ["update-ref", `refs/heads/${target}`, sha, old]);
+  } catch (err) {
+    return { ok: false, reason: "moved", detail: (err as Error).message };
+  }
+  return { ok: true, sha };
+}
+
+export type CatchUp = { ok: true; renumbered: string[] } | { ok: false; detail: string };
+
+/**
+ * Before a run lands: when the run and the approved branch both changed a shared
+ * ledger since the run started, merge the approved branch into the run's branch
+ * with the ledger rebuilt (registers.ts), so the landing is clean and every ID
+ * is unique. Nothing happens when only one side touched the ledgers; the normal
+ * three-way merge in `land` handles everything else, conflicts included.
+ */
+export async function catchUpRegisters(repo: string, wt: Worktree, target: string, registers: string[]): Promise<CatchUp> {
+  const tip = await resolve(repo, `refs/heads/${target}`);
+  if (!tip) return { ok: true, renumbered: [] };
+  const head = await git(wt.dir, ["rev-parse", "HEAD"]);
+  const mb = await git(wt.dir, ["merge-base", head, tip]);
+  if (mb === tip) return { ok: true, renumbered: [] };
+  const touched = async (from: string, to: string, rel: string) =>
+    (await git(wt.dir, ["diff", "--name-only", from, to, "--", rel])).length > 0;
+
+  const rebuilt = new Map<string, string>();
+  const maps: Record<"S" | "A", IdMap> = { S: new Map(), A: new Map() };
+  for (const rel of registers) {
+    if (!(await touched(mb, head, rel)) || !(await touched(mb, tip, rel))) continue;
+    const [base, mine, theirs] = await Promise.all([mb, head, tip].map((c) => showFile(repo, c, rel).then((t) => t ?? "")));
+    let text = theirs;
+    for (const prefix of ["S", "A"] as const) {
+      const r = reconcileLedger(base, mine, text, prefix);
+      if (!r.ok) return { ok: false, detail: `${rel}: ${r.detail}` };
+      text = r.text;
+      for (const [a, b] of r.map) maps[prefix].set(a, b);
+    }
+    rebuilt.set(rel, mine.endsWith("\n") && !text.endsWith("\n") ? `${text}\n` : text);
+  }
+  if (rebuilt.size === 0) return { ok: true, renumbered: [] };
+
+  // The run's own files follow the new IDs, before the approved branch's versions come in.
+  // Edits the run made outside what it owns were never committed and die with the
+  // worktree; dropping them now keeps them out of the commits below.
+  await git(wt.dir, ["checkout", "--quiet", "--", "."]);
+  const map: IdMap = new Map([...maps.S, ...maps.A]);
+  if (map.size) {
+    const moved: string[] = [];
+    const changed = (await git(wt.dir, ["diff", "--name-only", mb, head])).split("\n").filter((p) => p && !registers.includes(p));
+    for (const rel of changed) {
+      const f = path.join(wt.dir, rel);
+      if (!/\.(md|mdx|txt|json|ya?ml|csv|html)$/i.test(rel) || !fs.existsSync(f)) continue;
+      const was = fs.readFileSync(f, "utf8");
+      if (hasOwnLedger(was)) continue;
+      const now = rewriteTags(was, map);
+      if (now === was) continue;
+      fs.writeFileSync(f, now);
+      moved.push(rel);
+    }
+    if (moved.length) {
+      await git(wt.dir, ["add", "--", ...moved]);
+      await git(wt.dir, ["commit", "--quiet", "--no-verify", "-m", "team: move this run's ledger tags to their landed IDs"]);
+    }
+  }
+
+  // Bring the approved branch in. A ledger conflict is expected and settled by the rebuilt text;
+  // any other conflict is real, so the merge is abandoned and land reports it as before.
+  try {
+    await git(wt.dir, ["merge", "--no-ff", "--no-commit", "--quiet", tip]);
+  } catch (err) {
+    // A conflict leaves MERGE_HEAD; anything else (an untracked file in the way) stops here.
+    if (!(await resolve(wt.dir, "MERGE_HEAD"))) {
+      await git(wt.dir, ["reset", "--quiet", "--hard", head]).catch(() => {});
+      return { ok: false, detail: `could not bring ${target} in: ${(err as Error).message.slice(0, 300)}` };
+    }
+  }
+  for (const [rel, text] of rebuilt) {
+    fs.writeFileSync(path.join(wt.dir, rel), text);
+    await git(wt.dir, ["add", "--", rel]);
+  }
+  const unmerged = (await git(wt.dir, ["diff", "--name-only", "--diff-filter=U"])).split("\n").filter(Boolean);
+  if (unmerged.length) {
+    await git(wt.dir, ["merge", "--abort"]).catch(() => {});
+    await git(wt.dir, ["reset", "--quiet", "--hard", head]).catch(() => {});
+    return { ok: false, detail: `conflicts with work landed since the run started: ${unmerged.join(", ")}` };
+  }
+  await git(wt.dir, ["commit", "--quiet", "--no-verify", "-m", `team: bring ${target} into this run, ledger IDs renumbered`]);
+  return { ok: true, renumbered: [...map].map(([a, b]) => `${a}->${b}`) };
+}
+
+/** Remove the worktree and, unless asked to keep it, its branch. */
+export async function removeWorktree(repo: string, wt: Worktree, keepBranch = false): Promise<void> {
+  await git(repo, ["worktree", "remove", "--force", wt.dir]).catch(() => {
+    fs.rmSync(wt.dir, { recursive: true, force: true });
+  });
+  await git(repo, ["worktree", "prune"]).catch(() => {});
+  if (!keepBranch) await git(repo, ["branch", "-D", wt.branch]).catch(() => {});
+}
+
+/**
+ * Put the repository back in step with the runs that are alive. A process that
+ * dies mid-run (a crash, a reboot, Ctrl-C) leaves its worktree and its
+ * team/<agent>/<run> branch behind, and nothing else would ever clean them.
+ * Returns what it removed, for the startup log.
+ */
+export async function reconcile(repo: string, worktreesDir: string, live: Set<string>): Promise<string[]> {
+  const removed: string[] = [];
+  await git(repo, ["worktree", "prune"]).catch(() => {});
+  if (fs.existsSync(worktreesDir)) {
+    for (const id of fs.readdirSync(worktreesDir)) {
+      if (live.has(id)) continue;
+      const dir = path.join(worktreesDir, id);
+      await git(repo, ["worktree", "remove", "--force", dir]).catch(() => fs.rmSync(dir, { recursive: true, force: true }));
+      removed.push(`worktree ${id}`);
+    }
+  }
+  await git(repo, ["worktree", "prune"]).catch(() => {});
+  const branches = (await git(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/team/"]).catch(() => ""))
+    .split("\n")
+    .filter(Boolean);
+  for (const b of branches) {
+    if (live.has(b.split("/").at(-1) ?? "")) continue;
+    await git(repo, ["branch", "-D", b]).catch(() => {});
+    removed.push(`branch ${b}`);
+  }
+  return removed;
+}
+
+/** Read a file as it stands on a branch, or null. */
+export async function showFile(repo: string, branch: string, rel: string): Promise<string | null> {
+  try {
+    return await git(repo, ["show", `${branch}:${rel}`]);
+  } catch {
+    return null;
+  }
+}

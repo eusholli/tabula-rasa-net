@@ -294,6 +294,7 @@ async function main(): Promise<void> {
   await dteam.runCommand("run radar-d", "U1", { channel: "hq", thread: "c.1" });
   await settle();
   check("run is answered in its thread", said.some((s) => s.where === "hq:c.1" && s.text.includes("result of radar-d-now-")), JSON.stringify(said));
+  check("a reply in the run thread goes to the agent that ran", threadOwner({ channel: "hq", thread: "c.1" })?.agent === "intel");
 
   dteam.tickSchedule(new Date());
   await settle();

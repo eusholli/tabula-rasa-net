@@ -120,7 +120,8 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   the answer, a stop and its reason, or a link to the card. Ask to see a file ("show me the
   latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
   line per step as the record. Reply under a scheduled job's post in `#hq` and the reply goes to
-  the agent that posted it.
+  the agent that posted it. A thread keeps the agent that started it, even after another agent
+  answers there on its request; start a reply with `strategist: ...` to send it to the other one.
 - Status. Post `status` in any agent channel or `#hq`.
 - Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
   runs as the schedule would, with the same class and skill, answers in the thread you posted in,

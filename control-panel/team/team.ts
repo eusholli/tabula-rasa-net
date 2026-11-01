@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Approver, ReplyTarget } from "./approver.ts";
 import { DATA_DIR, QUEUE_PATH, REPO_ROOT } from "./config.ts";
+import { registerThread } from "./delivery.ts";
 import * as G from "./git.ts";
 import {
   checkRequest,
@@ -332,6 +333,8 @@ export class Team {
     const id = `${s.id}-now-${Date.now()}`;
     const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, label: s.id, replyTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
     if (err) return err;
+    // A reply in this thread goes to the agent that ran, as if they had asked it.
+    if (replyTo) registerThread(replyTo, { agent: s.agent, task: s.task });
     await this.approver.log(`:arrow_forward: <@${user}> fired \`${s.id}\` now, as \`${id}\`.`);
     return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}). ${replyTo ? "The result comes back in this thread" : `The result is posted in #${s.postTo ?? "hq"}`}${s.class === "C" ? ", and anything that changes files waits on a card" : ""}.`;
   }

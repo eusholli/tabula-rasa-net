@@ -21,6 +21,8 @@ export interface InboundMessage {
   text: string;
   user: string;
   ts: string;
+  /** Set when the message is a reply in a thread: the thread's first message. */
+  threadTs?: string;
 }
 
 const MAX_SECTION = 2900;
@@ -211,8 +213,8 @@ export class SlackApprover implements Approver {
       }
       const name = this.byId.get(m.channel);
       if (!name || name === "approvals" || name === "team-log") return;
-      const reply = await this.onMessage({ channelName: name, text: m.text, user: m.user, ts: m.ts });
-      if (reply) await say({ text: reply, thread_ts: m.ts });
+      const reply = await this.onMessage({ channelName: name, text: m.text, user: m.user, ts: m.ts, threadTs: m.thread_ts });
+      if (reply) await say({ text: reply, thread_ts: m.thread_ts ?? m.ts });
     });
   }
 

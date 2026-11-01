@@ -4,6 +4,7 @@ import { available } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
 import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
+import { modelClassifier, routeHq } from "./routing.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
 import { clearOwnLocks, liveRunIds } from "./state.ts";
 import { Team } from "./team.ts";
@@ -29,6 +30,9 @@ async function main(): Promise<void> {
 
   // The message handler is built before the Team it hands work to.
   const ref = {} as { team: Team };
+  const classify = modelClassifier(creds.subscription ? "subscription" : "api");
+  // An #hq thread stays with the agent it was sent to, so a follow-up needs no name.
+  const hqThreads = new Map<string, { agent: string; asked: string }>();
   const onMessage = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
     if (/^status\b/i.test(text)) return ref.team.status();
@@ -36,20 +40,44 @@ async function main(): Promise<void> {
       const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user));
       if (trust) return trust;
     }
-    const agent = m.channelName === "hq" ? "head-of-marketing" : [...cards.values()].find((c) => c.channel === m.channelName)?.name;
-    if (!agent) return null;
     const b = /^b:\s*/i.test(text);
-    const body = text.replace(/^b:\s*/i, "");
+    let body = text.replace(/^b:\s*/i, "");
+    const thread = m.threadTs ?? m.ts;
+    let agent: string | undefined;
+    let note = "";
+    let earlier = "";
+    if (m.channelName === "hq") {
+      const prior = m.threadTs ? hqThreads.get(m.threadTs) : undefined;
+      const candidates = roster.enabled.filter((a) => cards.has(a)).map((a) => ({ name: a, description: cards.get(a)!.description }));
+      const route = await routeHq(body, candidates, classify);
+      if (prior && route.how !== "named") {
+        agent = prior.agent;
+        earlier = prior.asked;
+        note = `Follow-up for *${agent}*, which has this thread.`;
+      } else {
+        agent = route.agent;
+        body = route.body;
+        note = route.how === "named" ? `Sent to *${agent}*, as you named it.` : `Sent to *${agent}*: ${route.why}.`;
+        note += " To send a message to someone else, start it with their name, for example `strategist: ...`.";
+      }
+      hqThreads.set(thread, { agent, asked: body });
+    } else {
+      agent = [...cards.values()].find((c) => c.channel === m.channelName)?.name;
+    }
+    if (!agent) return null;
+    const task =
+      agent === "head-of-marketing" && m.channelName === "hq"
+        ? `The user, who is the CEO, posted this in #hq: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.`
+        : `The user asked you directly: "${body}"`;
     const err = ref.team.enqueue({
       id: `adhoc-${m.ts.replace(".", "")}`,
       agent,
       class: b ? "B" : "C",
-      replyTo: { channel: m.channelName, thread: m.ts },
-      task: m.channelName === "hq"
-        ? `The user, who is the CEO, posted this in #hq: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.`
-        : `The user asked you directly: "${body}"`,
+      replyTo: { channel: m.channelName, thread },
+      task: earlier ? `${task}\nThis follows their earlier message in the same thread: "${earlier.slice(0, 1500)}"` : task,
     });
-    return err ?? `Queued for *${agent}* as Class ${b ? "B" : "C"}. The answer comes back in this thread${b ? "" : ", and anything that changes files waits on a card"}.`;
+    const queued = `Queued as Class ${b ? "B" : "C"}. The answer comes back in this thread${b ? "" : ", and anything that changes files waits on a card"}.`;
+    return err ?? (note ? `${note}\n${queued}` : `Queued for *${agent}*. ${queued}`);
   };
 
   const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours);

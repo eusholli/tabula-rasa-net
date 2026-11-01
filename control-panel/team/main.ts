@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const s = settings();
   const roster = loadRoster();
   const cards = loadCards();
-  if (!fs.existsSync(ROSTER_PATH)) throw new Error(`No roster at ${ROSTER_PATH}. Copy control-panel/team/roster.example.yaml there.`);
+  if (!fs.existsSync(ROSTER_PATH)) throw new Error(`No roster at ${ROSTER_PATH}. Run npm run slack-setup in control-panel/team/, or copy roster.example.yaml there.`);
   if (!s.SLACK_BOT_TOKEN || !s.SLACK_APP_TOKEN) throw new Error("SLACK_BOT_TOKEN and SLACK_APP_TOKEN must be set in .env.");
   const creds = available();
   if (!creds.subscription && !creds.api) throw new Error("Set CLAUDE_CODE_OAUTH_TOKEN (preferred) or ANTHROPIC_API_KEY in .env.");

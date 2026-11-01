@@ -16,6 +16,8 @@ oauth_config:
       - channels:history
       - groups:history
       - channels:read
+      - channels:manage
+      - channels:join
       - app_mentions:read
 settings:
   event_subscriptions:

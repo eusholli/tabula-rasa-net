@@ -178,7 +178,8 @@ refuses to start rather than running unconfined.
 A run that fails a gate or hits an error stops and says why in `#team-log`. Nothing retries on its
 own. Every tool call a run made, with the rule's decision and its reason, is in
 `control-panel/data/team/runs/<run-id>.jsonl`; a refusal you did not expect is explained there. A landing that conflicts with work landed since the run started is refused and reported; the
-run's branch is removed, so re-run the task. A restart of the runtime discards runs that were in
+run's branch is removed, so re-run the task. Two runs adding ledger rows at once is not a conflict:
+the later run's rows take the next free IDs, its tags follow, and the landed note says which moved. A restart of the runtime discards runs that were in
 flight, because their worktrees cannot be resumed, and a card left open from before the restart
 says so when clicked. On start, the runtime and `npm run run-once` both remove the worktrees and
 `team/*` branches that dead runs left behind, and leave a live run's alone. A tool call no rule

@@ -525,7 +525,14 @@ async function landAndReport(
   summary: string,
   deps: RunnerDeps,
 ): Promise<Outcome> {
-  const res = await G.land(REPO_ROOT, deps.roster.approvedBranch, wt.branch, `team: land ${t.agent} run ${runId}\n\n${t.task.slice(0, 200)}`);
+  const caught = await G.catchUpRegisters(REPO_ROOT, wt, deps.roster.approvedBranch, SHARED_REGISTERS);
+  if (!caught.ok) {
+    logRun({ ...base, ...metrics, status: "conflict", detail: caught.detail });
+    await deps.approver.log(`:warning: *${t.agent}* could not land run ${runId} (conflict): ${caught.detail.slice(0, 600)}`);
+    return { status: "conflict", detail: caught.detail };
+  }
+  const renumbered = caught.renumbered.length ? `\nLedger rows renumbered to follow what landed first: ${caught.renumbered.join(", ")}.` : "";
+  const res = await G.land(REPO_ROOT, deps.roster.approvedBranch, wt.branch, `team: land ${t.agent} run ${runId}\n\n${t.task.slice(0, 200)}${renumbered}`);
   if (!res.ok) {
     logRun({ ...base, ...metrics, status: "conflict", detail: res.detail });
     await deps.approver.log(`:warning: *${t.agent}* could not land run ${runId} (${res.reason}): ${res.detail.slice(0, 600)}`);
@@ -536,7 +543,7 @@ async function landAndReport(
   // The log line stays short; the agent's whole summary goes in its thread, so a
   // run nobody asked for in Slack (a schedule, another agent's request) is still read in full.
   await deps.approver.log(
-    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}`,
+    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}${renumbered}`,
     summary,
   );
   return { status: "landed", sha: res.sha };

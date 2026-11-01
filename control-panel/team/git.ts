@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./registers.ts";
 
 /**
  * Git for the team runtime.
@@ -92,10 +93,14 @@ export interface Worktree {
  *   research/.cache the shared fetch cache (AGENTS.md invariant 1)
  *   node_modules   installed dependencies
  *   work dirs      each skill's ignored working state under research/<slug>/
+ *   raw dirs       each skill's ignored inputs: the platform reports a person
+ *                  drops into paid-media/raw/, outbound's audiences under
+ *                  gtm-os/raw/. A run reads them and, for audiences, writes them,
+ *                  so they must be the shared checkout's, not a missing folder.
  */
 const SHARED_IGNORED = [".env", "research/.cache", "website/node_modules", "control-panel/node_modules"];
 
-/** research/<slug>/<skill>/work and research/<slug>/<skill>/<site>/work, where they exist. */
+/** Every work/ and raw/ dir up to research/<slug>/<skill>/<x>/, where they exist. */
 function workDirs(repo: string): string[] {
   const out: string[] = [];
   const research = path.join(repo, "research");
@@ -111,7 +116,7 @@ function workDirs(repo: string): string[] {
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules") continue;
       const child = path.join(rel, e.name);
-      if (e.name === "work") out.push(child);
+      if (e.name === "work" || e.name === "raw") out.push(child);
       else if (depth < 3) walk(child, depth + 1);
     }
   };
@@ -257,6 +262,89 @@ export async function land(repo: string, target: string, runBranch: string, mess
     return { ok: false, reason: "moved", detail: (err as Error).message };
   }
   return { ok: true, sha };
+}
+
+export type CatchUp = { ok: true; renumbered: string[] } | { ok: false; detail: string };
+
+/**
+ * Before a run lands: when the run and the approved branch both changed a shared
+ * ledger since the run started, merge the approved branch into the run's branch
+ * with the ledger rebuilt (registers.ts), so the landing is clean and every ID
+ * is unique. Nothing happens when only one side touched the ledgers; the normal
+ * three-way merge in `land` handles everything else, conflicts included.
+ */
+export async function catchUpRegisters(repo: string, wt: Worktree, target: string, registers: string[]): Promise<CatchUp> {
+  const tip = await resolve(repo, `refs/heads/${target}`);
+  if (!tip) return { ok: true, renumbered: [] };
+  const head = await git(wt.dir, ["rev-parse", "HEAD"]);
+  const mb = await git(wt.dir, ["merge-base", head, tip]);
+  if (mb === tip) return { ok: true, renumbered: [] };
+  const touched = async (from: string, to: string, rel: string) =>
+    (await git(wt.dir, ["diff", "--name-only", from, to, "--", rel])).length > 0;
+
+  const rebuilt = new Map<string, string>();
+  const maps: Record<"S" | "A", IdMap> = { S: new Map(), A: new Map() };
+  for (const rel of registers) {
+    if (!(await touched(mb, head, rel)) || !(await touched(mb, tip, rel))) continue;
+    const [base, mine, theirs] = await Promise.all([mb, head, tip].map((c) => showFile(repo, c, rel).then((t) => t ?? "")));
+    let text = theirs;
+    for (const prefix of ["S", "A"] as const) {
+      const r = reconcileLedger(base, mine, text, prefix);
+      if (!r.ok) return { ok: false, detail: `${rel}: ${r.detail}` };
+      text = r.text;
+      for (const [a, b] of r.map) maps[prefix].set(a, b);
+    }
+    rebuilt.set(rel, mine.endsWith("\n") && !text.endsWith("\n") ? `${text}\n` : text);
+  }
+  if (rebuilt.size === 0) return { ok: true, renumbered: [] };
+
+  // The run's own files follow the new IDs, before the approved branch's versions come in.
+  // Edits the run made outside what it owns were never committed and die with the
+  // worktree; dropping them now keeps them out of the commits below.
+  await git(wt.dir, ["checkout", "--quiet", "--", "."]);
+  const map: IdMap = new Map([...maps.S, ...maps.A]);
+  if (map.size) {
+    const moved: string[] = [];
+    const changed = (await git(wt.dir, ["diff", "--name-only", mb, head])).split("\n").filter((p) => p && !registers.includes(p));
+    for (const rel of changed) {
+      const f = path.join(wt.dir, rel);
+      if (!/\.(md|mdx|txt|json|ya?ml|csv|html)$/i.test(rel) || !fs.existsSync(f)) continue;
+      const was = fs.readFileSync(f, "utf8");
+      if (hasOwnLedger(was)) continue;
+      const now = rewriteTags(was, map);
+      if (now === was) continue;
+      fs.writeFileSync(f, now);
+      moved.push(rel);
+    }
+    if (moved.length) {
+      await git(wt.dir, ["add", "--", ...moved]);
+      await git(wt.dir, ["commit", "--quiet", "--no-verify", "-m", "team: move this run's ledger tags to their landed IDs"]);
+    }
+  }
+
+  // Bring the approved branch in. A ledger conflict is expected and settled by the rebuilt text;
+  // any other conflict is real, so the merge is abandoned and land reports it as before.
+  try {
+    await git(wt.dir, ["merge", "--no-ff", "--no-commit", "--quiet", tip]);
+  } catch (err) {
+    // A conflict leaves MERGE_HEAD; anything else (an untracked file in the way) stops here.
+    if (!(await resolve(wt.dir, "MERGE_HEAD"))) {
+      await git(wt.dir, ["reset", "--quiet", "--hard", head]).catch(() => {});
+      return { ok: false, detail: `could not bring ${target} in: ${(err as Error).message.slice(0, 300)}` };
+    }
+  }
+  for (const [rel, text] of rebuilt) {
+    fs.writeFileSync(path.join(wt.dir, rel), text);
+    await git(wt.dir, ["add", "--", rel]);
+  }
+  const unmerged = (await git(wt.dir, ["diff", "--name-only", "--diff-filter=U"])).split("\n").filter(Boolean);
+  if (unmerged.length) {
+    await git(wt.dir, ["merge", "--abort"]).catch(() => {});
+    await git(wt.dir, ["reset", "--quiet", "--hard", head]).catch(() => {});
+    return { ok: false, detail: `conflicts with work landed since the run started: ${unmerged.join(", ")}` };
+  }
+  await git(wt.dir, ["commit", "--quiet", "--no-verify", "-m", `team: bring ${target} into this run, ledger IDs renumbered`]);
+  return { ok: true, renumbered: [...map].map(([a, b]) => `${a}->${b}`) };
 }
 
 /** Remove the worktree and, unless asked to keep it, its branch. */

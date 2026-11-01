@@ -37,7 +37,10 @@ model.
 
 Paths are under `research/<slug>/` unless they name a repo-root file. The Source and Assumption
 Ledgers stay shared registers: any agent appends with `gtm.py ledger-add`, and only `strategist`
-edits existing rows.
+edits existing rows. Two runs that start together both see the same highest ID, so both write the
+next one. At landing the runtime gives the later run's new rows the next free IDs after what
+landed first, moves that run's own tags to match, and maps a row whose source already landed onto
+the existing row (`control-panel/team/registers.ts`). The landed note names every ID it moved.
 
 ## Autonomy: the three classes, mapped to Slack
 

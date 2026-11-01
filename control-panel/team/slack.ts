@@ -350,6 +350,11 @@ export class SlackApprover implements Approver {
       await this.reply(to, `*What ops found*\n${rest || req.review}`);
       await this.reply(to, `*The agent's summary*\n${req.summary}\n\n\`\`\`${req.stat.slice(0, 1200)}\`\`\``);
       for (const f of req.files ?? []) await this.shareFile(to, f.path, f.content);
+      const attached = new Set((req.files ?? []).map((f) => f.path));
+      const missing = req.committed.filter((f) => !attached.has(f));
+      if (missing.length) {
+        await this.reply(to, `Not attached (not text, over 150 KB, or past the first six): ${missing.slice(0, 12).map((f) => `\`${f}\``).join(", ")}${missing.length > 12 ? ` and ${missing.length - 12} more` : ""}. Ask here and an agent will describe them, or read them on the run's branch.`);
+      }
       await this.reply(to, "Ask anything about this change by replying here, for example \"what would a reader object to?\" or \"show me the claim with the weakest source\". The card waits.");
     }
     const { value } = await decided;

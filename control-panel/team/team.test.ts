@@ -24,7 +24,7 @@ function check(name: string, ok: boolean, detail = ""): void {
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 async function main(): Promise<void> {
-  const { Team, dueSlot } = await import("./team.ts");
+  const { Team, dueSlot, weekStats } = await import("./team.ts");
   const { apiBudget } = await import("./runner.ts");
   const { taskStatus } = await import("./state.ts");
   type Task = import("./runner.ts").Task;
@@ -147,6 +147,114 @@ async function main(): Promise<void> {
   check("daily cap spent: refused", "refuse" in apiBudget(caps, 10));
 
   team.stop();
+
+  // ---- agent requests -------------------------------------------------------------
+  const { readRequests } = await import("./state.ts");
+  const rcards = new Map([
+    ["intel", card("intel")],
+    ["content", { ...card("content"), availableSkills: ["content-writer"] }],
+    ["web", { ...card("web"), availableSkills: ["site-ops", "geo-audit"] }],
+  ]);
+  const rroster = {
+    ...roster, enabled: ["intel", "content", "web"], approvers: ["U1"],
+    schedule: [{ id: "radar-test", agent: "intel", when: "monthly 31 23:59", class: "B", skill: "content-radar", postTo: "intel", task: "radar" }],
+    requests: { routes: ["intel->content:content-writer", "intel->web", "web->content"], maxHops: 2, routeDailyCap: 3 },
+  };
+  let trusted: string[] = [];
+  const trust = {
+    list: () => trusted,
+    set: (c: { add?: string; remove?: string; clear?: boolean }) => {
+      if (c.clear) trusted = [];
+      if (c.remove) trusted = trusted.filter((r) => r !== c.remove);
+      if (c.add && !trusted.includes(c.add)) trusted.push(c.add);
+      return trusted;
+    },
+  };
+  const logs: string[] = [];
+  const cardsShown: { id: string; route: string }[] = [];
+  let answer: "approve" | "trust" | "reject" = "approve";
+  const rapprover = {
+    ...approver,
+    log: async (t: string) => { logs.push(t); },
+    approveRequest: async (c: { id: string; route: string }) => { cardsShown.push(c); return { choice: answer, by: "U1" }; },
+  };
+  const rran: Task[] = [];
+  let next: Outcome[] = [];
+  const rrun = async (t: Task): Promise<Outcome> => { rran.push(t); return next.shift() ?? { status: "nothing-to-land" }; };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rteam = new Team(rroster as any, rcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null, trust });
+  const ask = (o: Record<string, string> = {}) => ({ to: "content", skill: "content-writer", class: "C", task: "Draft brief 1.", source: "research/content/2026-11-02/findings.md", ...o });
+
+  // An untrusted route: a card, then the receiver runs with the chain on its task.
+  next = [{ status: "landed", sha: "a", requests: [ask()] }];
+  rteam.enqueue({ id: "radar-2026-11-02", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("an untrusted route raises a card", cardsShown.length === 1 && cardsShown[0].route === "intel->content:content-writer", JSON.stringify(cardsShown));
+  const recv = rran.find((t) => t.agent === "content");
+  check("approved: the receiver runs", !!recv && recv.id.startsWith("req-r-") && recv.class === "C" && recv.skill === "content-writer", JSON.stringify(rran));
+  check("the receiver is told which file to read", !!recv && recv.task.includes("research/content/2026-11-02/findings.md"), recv?.task);
+  check("the receiver carries the chain", recv?.chain?.id === "ch-radar-2026-11-02" && recv.chain.members.join() === "intel,content", JSON.stringify(recv?.chain));
+  const ev = readRequests(0).map((r) => r.event);
+  check("the log is in order", ev.join() === "raised,approved,finished", ev.join());
+  check("#team-log has a line for each step", ["incoming_envelope", "approved by", "started", "finished"].every((k) => logs.some((l) => l.includes(k))), logs.join("\n"));
+
+  // Approve and trust: the next request on the route needs no card.
+  answer = "trust";
+  cardsShown.length = 0;
+  rran.length = 0;
+  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  rteam.enqueue({ id: "radar-2026-11-03", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("the trust button trusts the route", trusted.includes("intel->content:content-writer"), JSON.stringify(trusted));
+  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  rteam.enqueue({ id: "radar-2026-11-04", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("a trusted route starts without a card", cardsShown.length === 1 && rran.filter((t) => t.agent === "content").length === 2, `${cardsShown.length} ${rran.map((t) => t.id).join()}`);
+  check("an auto-approval is logged as one", readRequests(0).some((r) => r.event === "auto-approved" && r.by === "trust"));
+
+  // The daily cap: three raised on this route today, so the fourth is refused.
+  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  rteam.enqueue({ id: "radar-2026-11-05", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("the fourth today is refused", readRequests(0).at(-1)?.event === "refused" && /daily cap/.test(readRequests(0).at(-1)?.detail ?? ""), JSON.stringify(readRequests(0).at(-1)));
+
+  // Untrust: approvers only, and the next request on the route raises a card again.
+  check("a non-approver cannot untrust", /Only the approvers/.test((await rteam.trustCommand("untrust intel->content:content-writer", "U2")) ?? ""));
+  check("untrust removes it", /no longer trusted/.test((await rteam.trustCommand("untrust intel -> content:content-writer", "U1")) ?? "") && trusted.length === 0, JSON.stringify(trusted));
+  check("trust needs a route that exists", /not a route/.test((await rteam.trustCommand("trust intel->comms", "U1")) ?? ""));
+  await rteam.trustCommand("trust web->content", "U1");
+  await rteam.trustCommand("untrust all", "U1");
+  check("untrust all clears every route", trusted.length === 0);
+  check("routes lists them", /intel->web/.test((await rteam.trustCommand("routes", "U2")) ?? ""));
+  check("other text is not a command", (await rteam.trustCommand("trusting the process", "U1")) === null);
+  check("a goal that starts with Trust is not a command", (await rteam.trustCommand("Trust signals on the site are weak, fix that", "U1")) === null);
+  check("routes with more words is not a command", (await rteam.trustCommand("routes to market need a rethink", "U1")) === null);
+
+  // A rejected run's requests are dropped; a rejected card starts nothing.
+  rran.length = 0;
+  cardsShown.length = 0;
+  next = [{ status: "rejected" }];
+  rteam.enqueue({ id: "w-1", agent: "web", class: "C", task: "site change" });
+  await settle();
+  check("a rejected run raises nothing", cardsShown.length === 0);
+  answer = "reject";
+  next = [{ status: "nothing-to-land", requests: [{ to: "content", class: "C", task: "Write a page for the gap.", source: "research/acme/geo-audit/citation-report.json" }] }];
+  rteam.enqueue({ id: "w-2", agent: "web", class: "B", task: "geo summary" });
+  await settle();
+  check("a rejected card starts nothing", cardsShown.length === 1 && !rran.some((t) => t.agent === "content"), rran.map((t) => t.id).join());
+  check("the rejection is logged", readRequests(0).at(-1)?.event === "rejected");
+  // run <id>: a schedule entry fires now, with its skill and post_to; anything else is not a command.
+  rran.length = 0;
+  check("run names an unknown entry", /No schedule entry/.test((await rteam.runCommand("run nope", "U1")) ?? ""));
+  check("run needs an approver", /Only the approvers/.test((await rteam.runCommand("run radar-test", "U2")) ?? ""));
+  check("run is not a sentence", (await rteam.runCommand("run the numbers on pricing for me", "U1")) === null);
+  await rteam.runCommand("run radar-test", "U1");
+  await settle();
+  const fired = rran.find((t) => t.id.startsWith("radar-test-now-"));
+  check("run fires the entry now", !!fired && fired.skill === "content-radar" && fired.postTo === "intel" && fired.class === "B", JSON.stringify(rran));
+  check("the week's stats count requests", /intel->content:content-writer/.test(weekStats()), weekStats());
+  rteam.stop();
+
   console.log(failed ? `dispatch: ${failed} failed` : "dispatch: all pass");
   process.exit(failed ? 1 : 0);
 }

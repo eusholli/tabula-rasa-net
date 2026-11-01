@@ -52,9 +52,28 @@ caps:
 
 concurrency: 2
 
+# Agent-to-agent requests (agent-team.md, "Hand-offs"). An agent asks another to
+# run by ending its closing message with a team-request block; only these routes
+# are allowed, "from->to" (any of the receiver's skills) or "from->to:skill".
+# Each request raises a card in #approvals until you press "Approve and trust
+# route". Trust lives in control-panel/data/team/trusted-routes.json; in #hq,
+# "routes" lists them, "trust <route>", "untrust <route>" and "untrust all" change
+# it. Every request and decision is a line in #team-log. Class C work inside a
+# requested run still raises its own card, trusted or not.
+requests:
+  routes: []
+  #  - intel->content:content-writer   # a finding becomes a brief, then a draft
+  #  - web->content                    # a GEO or SEO gap becomes a page or a piece
+  #  - intel->web                      # a buyer question becomes a site or GEO proposal
+  #  - intel->strategist               # a market shift becomes a strategy proposal
+  max_hops: 2          # a chain of requests stops after this many hand-offs
+  route_daily_cap: 3   # requests per route per day; the next is refused and logged
+
 # when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
 # Local time. A Mac asleep at the hour runs the job when it wakes.
 # class: A runs and logs a line, B runs and posts a summary, C waits for a card.
+# post_to: an agent channel the run's closing message goes to, for output you
+# should see the same day (a live thread worth answering, say).
 schedule:
   - id: radar-daily
     agent: intel

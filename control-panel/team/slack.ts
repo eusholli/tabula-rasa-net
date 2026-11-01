@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import bolt from "@slack/bolt";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Verdict } from "./approver.ts";
 
 const { App, LogLevel } = bolt;
 
@@ -39,6 +39,11 @@ export function chunks(text: string, max: number): string[] {
   }
   if (rest.length) out.push(rest);
   return out;
+}
+
+/** A reply under the person's message, or a top-level post when there is no message to answer (a scheduled run's post_to). */
+function thread(to: ReplyTarget): { thread_ts?: string } {
+  return to.thread ? { thread_ts: to.thread } : {};
 }
 
 function section(text: string): Block {
@@ -163,6 +168,7 @@ export class SlackApprover implements Approver {
         const kept = (msg.message.blocks ?? []).filter((b) => b.type !== "actions");
         const labels: Record<string, string> = {
           approve: ":white_check_mark: Approved",
+          trust: ":white_check_mark: Approved and route trusted",
           reject: ":x: Rejected",
           wait: ":hourglass: Waiting for the reset",
           api: ":credit_card: Continuing on the API key",
@@ -248,10 +254,10 @@ export class SlackApprover implements Approver {
     const channel = this.channel(to.channel);
     for (const part of chunks(text.trim() || "(no answer)", MAX_MARKDOWN)) {
       try {
-        await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text: part, blocks: [{ type: "markdown", text: part }] as never });
+        await this.app.client.chat.postMessage({ channel, ...thread(to), text: part, blocks: [{ type: "markdown", text: part }] as never });
       } catch {
         // A workspace or client that does not take the markdown block still gets the text.
-        await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text: part });
+        await this.app.client.chat.postMessage({ channel, ...thread(to), text: part });
       }
     }
   }
@@ -260,13 +266,8 @@ export class SlackApprover implements Approver {
   async shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void> {
     const channel = this.channel(to.channel);
     try {
-      await this.app.client.files.uploadV2({
-        channel_id: channel,
-        thread_ts: to.thread,
-        filename: relPath.split("/").at(-1) ?? "file.txt",
-        title: relPath,
-        content,
-      });
+      const file = { channel_id: channel, filename: relPath.split("/").at(-1) ?? "file.txt", title: relPath, content };
+      await this.app.client.files.uploadV2(to.thread ? { ...file, thread_ts: to.thread } : file);
     } catch (err) {
       // Most likely the app predates the files:write scope: post the text instead.
       const why = (err as { data?: { error?: string } }).data?.error ?? (err as Error).message;
@@ -333,5 +334,27 @@ export class SlackApprover implements Approver {
     ], "cancel");
     const { value } = await decided;
     return value as FallbackChoice;
+  }
+
+  async approveRequest(req: RequestCard): Promise<RequestChoice> {
+    const id = randomUUID();
+    const { decided } = await this.card(id, `${req.from} asks ${req.to}: ${req.task.slice(0, 80)}`, [
+      section(`*${req.from}* asks *${req.to}* to run${req.skill ? ` \`${req.skill}\`` : ""} (Class ${req.class})\n${req.task.slice(0, 1500)}`),
+      section(`*Prompted by* \`${req.source}\``),
+      {
+        type: "context",
+        elements: [{
+          type: "mrkdwn",
+          text: `route \`${req.route}\` · request \`${req.id}\` · chain \`${req.chain}\` hop ${req.hop} · Trusting the route starts future requests on it without a card; Class C work still raises its own. Undo with \`untrust ${req.route}\` in #hq.`,
+        }],
+      },
+      buttons(id, [
+        { label: "Approve", value: "approve", style: "primary" },
+        { label: "Approve and trust route", value: "trust" },
+        { label: "Reject", value: "reject", style: "danger" },
+      ]),
+    ]);
+    const { value, user } = await decided;
+    return { choice: value === "approve" || value === "trust" ? value : "reject", by: user || "expiry" };
   }
 }

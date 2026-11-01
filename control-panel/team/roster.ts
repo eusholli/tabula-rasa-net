@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { AGENTS_DIR, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
+import { normaliseRoute, validRoute, type RequestSettings } from "./requests.ts";
 
 /**
  * Two inputs, kept apart on purpose.
@@ -40,6 +41,8 @@ export interface ScheduleEntry {
   mode?: string;
   /** What the run is asked to do. */
   task: string;
+  /** An agent channel the run's closing message is posted to, for work a person should see promptly. */
+  postTo?: string;
 }
 
 export interface Roster {
@@ -66,6 +69,8 @@ export interface Roster {
   };
   concurrency: number;
   schedule: ScheduleEntry[];
+  /** Agent-to-agent requests (requests.ts). Which routes are trusted is runtime state, see state.ts. */
+  requests: RequestSettings;
 }
 
 const DEFAULT_ROSTER: Roster = {
@@ -78,6 +83,7 @@ const DEFAULT_ROSTER: Roster = {
   caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
   concurrency: 2,
   schedule: [],
+  requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
 };
 
 function splitFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
@@ -126,6 +132,7 @@ interface RawRoster {
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
   concurrency?: number;
   schedule?: Record<string, unknown>[];
+  requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
 }
 
 export function loadRoster(file = ROSTER_PATH): Roster {
@@ -161,6 +168,19 @@ export function loadRoster(file = ROSTER_PATH): Roster {
       skill: s.skill ? String(s.skill) : undefined,
       mode: s.mode ? String(s.mode) : undefined,
       task: String(s.task ?? ""),
+      postTo: s.post_to ? String(s.post_to) : undefined,
     })),
+    requests: requestSettings(raw.requests),
+  };
+}
+
+function requestSettings(raw: RawRoster["requests"]): RequestSettings {
+  const routes = asStrings(raw?.routes).map(normaliseRoute);
+  const bad = routes.filter((r) => !validRoute(r));
+  if (bad.length) throw new Error(`roster: requests.routes has entries that are not "from->to" or "from->to:skill": ${bad.join(", ")}`);
+  return {
+    routes,
+    maxHops: Number(raw?.max_hops ?? DEFAULT_ROSTER.requests.maxHops),
+    routeDailyCap: Number(raw?.route_daily_cap ?? DEFAULT_ROSTER.requests.routeDailyCap),
   };
 }

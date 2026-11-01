@@ -41,6 +41,23 @@ export interface FallbackRequest {
 
 export type FallbackChoice = "wait" | "api" | "cancel";
 
+/** One agent asking another to run, on a route the user has not trusted yet. */
+export interface RequestCard {
+  id: string;
+  chain: string;
+  hop: number;
+  from: string;
+  to: string;
+  route: string;
+  skill?: string;
+  class: string;
+  task: string;
+  source: string;
+}
+
+/** "trust" approves this request and trusts its route from now on. Expiry is "reject". */
+export type RequestChoice = { choice: "approve" | "trust" | "reject"; by: string };
+
 /** Where a person asked for the work: a Slack channel name and the message's ts, or the terminal. */
 export interface ReplyTarget {
   channel: string;
@@ -62,4 +79,6 @@ export interface Approver {
   approveDiff(req: DiffRequest): Promise<Verdict>;
   /** The subscription's usage limit was hit. */
   chooseFallback(req: FallbackRequest): Promise<FallbackChoice>;
+  /** An agent asks another to run: start it, start it and trust the route, or refuse. */
+  approveRequest(req: RequestCard): Promise<RequestChoice>;
 }

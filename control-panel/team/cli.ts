@@ -1,5 +1,5 @@
 import readline from "node:readline/promises";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, RequestCard, RequestChoice, Verdict } from "./approver.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
 import path from "node:path";
@@ -52,6 +52,11 @@ const terminal: Approver = {
   async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
     console.log(`\nUsage limit reached. Resets ${req.resetsAt ? new Date(req.resetsAt * 1000).toLocaleString() : "at an unknown time"}.`);
     return (await yes(`Continue on the API key (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
+  },
+  async approveRequest(req: RequestCard): Promise<RequestChoice> {
+    // run-once runs one task, so a request is shown and never started from here.
+    console.log(`\n=== ${req.from} asks ${req.to} (${req.route}, Class ${req.class}): ${req.task}\nprompted by ${req.source}\n(run-once does not start requested runs; the team runtime does)\n`);
+    return { choice: "reject", by: "terminal" };
   },
 };
 

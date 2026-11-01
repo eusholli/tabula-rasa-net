@@ -34,6 +34,13 @@ the daily site-ops pull the 06:30 launchd job writes, and queue rows.
 - C: every change under `website/`; `site-read --write-llms`; the geo-audit spine sweep, because it
   calls paid search APIs. The card for a site change carries `website-review`'s account of the diff.
 
+## Hand-offs
+
+A gap the site-ops report or a geo-audit run finds that a new piece would fill, rather than a page
+change, goes to `content` with a `team-request` block whose `source` is the report. A request from
+`intel` is a buyer question or an answer-engine error: answer it with a proposal, and the site
+change itself waits on its card as always.
+
 ## KPIs
 
 `geo.citation_rate.*` and `geo.brand_mention_rate.overall` in `kpi-targets.json`; site-ops coverage

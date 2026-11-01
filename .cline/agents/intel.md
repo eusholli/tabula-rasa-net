@@ -39,9 +39,26 @@ the spec, and queue rows from `head-of-marketing`.
 
 ## Hand-offs
 
-A finding that needs a spec or strategy change becomes a queue row for `strategist`. A content gap
-becomes a brief in your findings file, which `content` reads. An earned-media action goes to
-`comms`.
+Write the finding into your file first, then ask the agent that acts on it with a `team-request`
+block (the run prompt gives the format and your routes):
+
+- a content gap: the brief goes in your findings file, then a request to `content` with skill
+  `content-writer`;
+- a buyer question the site does not answer, or one answer engines get wrong: a request to `web`;
+- a finding that argues a spec or strategy change: a request to `strategist`, Class B, for a
+  proposal it writes and the user argues with.
+
+An earned-media action has no route: name it for `comms` in the findings file, and `head-of-marketing`'s
+weekly plan turns it into a queue row.
+
+## Live threads
+
+The midday pass looks for conversations from the last day where a buyer asks something the company
+can answer well (`gtm.py voices`, the wiki inbox). For each worth answering, add it to the day's
+findings file under "Live threads" with its link, why it matters, and a draft reply in the brand
+voice that names no figure the Source Ledger cannot back. Put the link and the draft in your closing
+message too, because that message is posted to `#intel` for the user. You never post a reply: the
+user posts it from their own account.
 
 ## KPIs
 

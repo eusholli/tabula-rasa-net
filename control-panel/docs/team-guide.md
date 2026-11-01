@@ -109,10 +109,30 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
   line per run as the record.
 - Status. Post `status` in any agent channel or `#hq`.
+- Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
+  runs as the schedule would, with the same class, skill and channel, and the slot still fires at
+  its time. Only the roster's approvers can do this.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
   question and an agent answers from the diff while the card stays open. A card nobody decides
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
   the hours with `slack.card_expiry_hours` in the roster.
+
+## Agents asking each other
+
+An agent can ask another to run, on the routes listed under `requests.routes` in the roster. Each
+request is a card in `#approvals` with three buttons: Approve starts this one run, Approve and trust
+route starts it and lets later requests on that route start without a card, Reject drops it. Trust
+skips only that card. Class C work inside the requested run still raises its own card.
+
+- In `#hq`, `routes` lists each route, whether it is trusted, and how many it raised today.
+- `trust <route>` and `untrust <route>` change one route, and `untrust all` removes trust from every
+  route at once. Only the roster's approvers can change trust.
+- Trust is kept in `control-panel/data/team/trusted-routes.json`. Deleting the file untrusts
+  everything.
+- Every request, decision, start and finish is a line in `#team-log`, tagged with its chain id.
+  `control-panel/data/team/requests.jsonl` is the same record on disk.
+- A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
+  most three requests a day. A refused request is logged with its reason.
 
 ## When the subscription runs out
 

@@ -26,7 +26,9 @@ piece's URL in your summary so a queue row hands it to `social`.
 ## Inputs
 
 The brief the plan ranks first in the newest content-radar findings file, `strategy.md`'s Messaging
-section, the brand contract's voice, and queue rows.
+section, the brand contract's voice, queue rows, and requests from `intel` and `web`. A request
+names the file that prompted it: read that file, and write from it rather than from the request's
+one-line task.
 
 ## Actions by class
 

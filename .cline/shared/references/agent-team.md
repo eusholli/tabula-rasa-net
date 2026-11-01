@@ -80,7 +80,11 @@ move into a hook or a lower class, on the user's decision.
 
 ## Hand-offs
 
-Agents do not message each other. They hand off through files, as the skills always have:
+Until 2026-11-01 agents did not message each other. On 2026-11-01 the user chose to let an agent ask
+another to run, through requests the runtime records, so that a radar finding or a GEO gap reaches
+the agent that acts on it the same day rather than at the next weekly plan. A request is a proposed
+run, never a conversation: the files below are still the contract, and the request only points at
+one. Agents hand off three ways:
 
 - `cmo/queue.json` is the task board. Each row has `id`, `agent`, `skill`, `mode`, `action`
   (the `actions.md` id it serves), `class`, `depends_on`, `status` and `run_id`. `cmo` writes it in
@@ -90,6 +94,19 @@ Agents do not message each other. They hand off through files, as the skills alw
   of it from the upstream agent.
 - A direct request in an agent's Slack channel becomes a queue row with `action: adhoc` and the
   class of the work it asks for.
+- An agent request. A run ends its closing message with a `team-request` block naming `to`,
+  `skill`, `class`, `task` and `source`, the repo path of the file that prompted it. The runtime
+  (`control-panel/team/requests.ts`) records it in `control-panel/data/team/requests.jsonl`, so the
+  single-writer rule holds and `queue.json` stays `head-of-marketing`'s. Only the routes in
+  `roster.yaml` `requests.routes` are allowed. A request on an untrusted route raises a card in
+  `#approvals`: Approve, Approve and trust route, or Reject. A trusted route starts the run at once.
+  Trust only skips that card: Class C work inside the requested run still raises its own, so a
+  trusted route can never publish, send, spend or change a decision of record. `untrust <route>` or
+  `untrust all` in `#hq` takes trust away at once; trust is runtime state in
+  `control-panel/data/team/trusted-routes.json`, never company data. Guards: `max_hops` (2) hand-offs per chain, no
+  request to an agent already in the chain, `route_daily_cap` (3) per route per day, and every
+  requested run counts against the API caps. Each request, decision, start and finish is a line in
+  `#team-log`, tagged with its chain id so a cascade reads in order.
 
 ## Cadence
 
@@ -131,3 +148,8 @@ Stop scheduled runs and return to manual sessions if any of these holds after th
 weeks: the user approves more than a third of cards without opening the diff, as the card logs
 show; two agents edit the same artifact in a week despite the locks; or the weekly API spend exceeds
 the cap twice in a month. Each is a sign the design is costing more attention or money than it saves.
+
+One for agent requests, checked weekly from the Friday review's request counts: a trusted route
+whose requested runs end in two rejected Class C cards in a week is untrusted, and a route that is
+refused at its daily cap three days in a week has its sender's card narrowed before the cap is
+raised.

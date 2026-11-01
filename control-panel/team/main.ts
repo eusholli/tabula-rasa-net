@@ -32,6 +32,10 @@ async function main(): Promise<void> {
   const onMessage = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
     if (/^status\b/i.test(text)) return ref.team.status();
+    if (m.channelName === "hq") {
+      const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user));
+      if (trust) return trust;
+    }
     const agent = m.channelName === "hq" ? "head-of-marketing" : [...cards.values()].find((c) => c.channel === m.channelName)?.name;
     if (!agent) return null;
     const b = /^b:\s*/i.test(text);

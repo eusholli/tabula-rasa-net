@@ -7,7 +7,7 @@
   "scripts": {
     "start": "../node_modules/.bin/tsx main.ts",
     "run-once": "../node_modules/.bin/tsx cli.ts",
-    "test": "../node_modules/.bin/tsx policy.test.ts && ../node_modules/.bin/tsx sandbox.test.ts && ../node_modules/.bin/tsx external.test.ts && ../node_modules/.bin/tsx git.test.ts && ../node_modules/.bin/tsx team.test.ts",
+    "test": "../node_modules/.bin/tsx policy.test.ts && ../node_modules/.bin/tsx sandbox.test.ts && ../node_modules/.bin/tsx external.test.ts && ../node_modules/.bin/tsx git.test.ts && ../node_modules/.bin/tsx requests.test.ts && ../node_modules/.bin/tsx team.test.ts",
     "typecheck": "../node_modules/.bin/tsc --noEmit -p .",
     "probe": "../node_modules/.bin/tsx sandbox-probe.ts"
   },

@@ -29,8 +29,9 @@ alone edit an existing ledger row. Every other agent appends with `gtm.py ledger
 
 ## Inputs
 
-The signal report, content-radar findings, `gtm.py site-read`, `records --doc strategy`, and queue
-rows from `head-of-marketing` and `intel`.
+The signal report, content-radar findings, `gtm.py site-read`, `records --doc strategy`, queue
+rows from `head-of-marketing`, and requests from `intel`. A request gets a written proposal (B);
+the edit to the document itself is a separate Class C run the user asks for.
 
 ## Actions by class
 

@@ -16,6 +16,7 @@ import * as G from "./git.ts";
 import { externalServer } from "./external.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
 import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
+import { parseRequests, routesFrom, stripRequests, type AgentRequest, type Chain, type RawRequest } from "./requests.ts";
 import type { AgentCard, Roster, RunClass } from "./roster.ts";
 import { acquireLocks, apiSpendToday, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 
@@ -45,16 +46,24 @@ export interface Task {
   effort?: string;
   /** Set when a person asked for this: every outcome is answered there, in full. */
   replyTo?: ReplyTarget;
+  /** An agent channel the closing message is posted to, top level, when no person asked (a schedule's post_to). */
+  postTo?: string;
+  /** Set when another agent's request started this run. */
+  request?: AgentRequest;
+  /** The chain this run belongs to, so requests it raises extend it. */
+  chain?: Chain;
 }
 
-export type Outcome =
-  | { status: "landed"; sha: string }
-  | { status: "nothing-to-land" }
+/** A finished run's request blocks, handed to the dispatcher; only work that landed or changed nothing raises any. */
+export type Outcome = (
+  | { status: "landed"; sha: string; requests?: RawRequest[] }
+  | { status: "nothing-to-land"; requests?: RawRequest[] }
   | { status: "rejected" }
   | { status: "busy" }
   | { status: "usage-limit"; resetsAt?: number }
   | { status: "stopped"; reason: string }
-  | { status: "conflict"; detail: string };
+  | { status: "conflict"; detail: string }
+) & { costUsd?: number };
 
 const WORKTREES = path.join(DATA_DIR, "worktrees");
 
@@ -72,7 +81,23 @@ function teamMode(): string {
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
 }
 
-function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
+/** How to ask another agent for work, listed only for an agent with routes. */
+function requestHelp(roster: Roster, agent: string): string {
+  const routes = routesFrom(roster.requests.routes, agent);
+  if (routes.length === 0) return "";
+  return [
+    "## Asking another agent",
+    `You may ask another agent to run, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills).`,
+    "Do it by ending your closing message with one fenced block per request, tagged team-request, holding JSON:",
+    "```team-request",
+    '{"to": "<agent>", "skill": "<skill>", "class": "C", "task": "<what to do, in one or two sentences>", "source": "<repo path of the file you wrote or read that prompts it>"}',
+    "```",
+    "The receiver reads the source file itself, so write what it needs into that file and keep the task short. Class C unless the work is only findings or a proposal (B).",
+    "Raise a request only for work that cannot wait for the weekly plan, at most two per run. The user approves each one unless they have trusted the route. Never ask the agent that asked you.",
+  ].join("\n");
+}
+
+function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): string {
   return [
     `You are the ${card.name} agent on the marketing team, running unattended in your own git worktree.`,
     `This run is Class ${cls}. ${
@@ -86,11 +111,15 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
     "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
     t.replyTo
       ? "A person asked for this in Slack. They see nothing of this run except what is posted to them: not your files, not your tool output, not this transcript. Your closing message is posted to them in full, so answer them there. To let them read a file, call show_file with its repo path; it posts the file as it is on disk. Never write 'above' or 'printed', and never paste a whole document into your answer."
-      : "",
+      : t.postTo
+        ? `Your closing message is posted to #${t.postTo} in full, where the user reads it, so put anything they must act on there with its link.`
+        : "",
     "End with a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
     "",
     "## Your card",
     card.body,
+    "",
+    requestHelp(roster, card.name),
     "",
     "## Team rules",
     teamMode(),
@@ -306,9 +335,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
   // A person who asked gets the answer where they asked, whatever the outcome.
   // #team-log stays one line per run; it is the record, not the conversation.
+  const target: ReplyTarget | undefined = t.replyTo ?? (t.postTo ? { channel: t.postTo, thread: "" } : undefined);
   const answer = async (text: string) => {
-    if (!t.replyTo) return;
-    await approver.reply(t.replyTo, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
+    if (!target) return;
+    await approver.reply(target, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
   };
   const refuse = async (reason: string): Promise<Outcome> => {
     await answer(`I could not start: ${reason}.`);
@@ -358,7 +388,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       wt,
       ctx,
       skills,
-      append: systemAppend(card, t, t.class),
+      append: systemAppend(card, t, t.class, roster),
       model: modelId(t.model ?? card.model),
       effort: t.effort ?? card.effort,
       credential,
@@ -370,10 +400,15 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
         return v === "approve";
       },
-      show: t.replyTo ? (rel, content) => approver.shareFile(t.replyTo as ReplyTarget, rel, content) : undefined,
+      show: target ? (rel, content) => approver.shareFile(target, rel, content) : undefined,
     });
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
+    // Request blocks are for the runtime; the person reads the summary without them.
+    const parsed = parseRequests(r.text);
+    r.text = stripRequests(r.text);
+    if (parsed.errors.length) await approver.log(`:warning: *${t.agent}* wrote a request the runtime could not read: ${parsed.errors.join("; ")}`);
+    const requests = parsed.requests.length ? parsed.requests : undefined;
 
     if (r.usageLimit) {
       logRun({ ...base, ...metrics, status: "usage-limit" });
@@ -392,13 +427,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
       await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);
       await answer(r.text);
-      return { status: "nothing-to-land" };
+      return { status: "nothing-to-land", requests, costUsd: r.costUsd };
     }
 
     if (t.class !== "C") {
       const out = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
       await answer(`${r.text}\n\n_${out.status === "landed" ? `Landed on \`${roster.approvedBranch}\`.` : "This could not land; #team-log says why."}_`);
-      return out;
+      return out.status === "landed" ? { ...out, requests, costUsd: r.costUsd } : out;
     }
 
     await answer(`${r.text}\n\n_The changes wait on your card in #approvals._`);
@@ -421,11 +456,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
       await answer("Rejected. Nothing landed.");
-      return { status: "rejected" };
+      if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
+      return { status: "rejected", costUsd: r.costUsd + review.costUsd };
     }
     const landed = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
     await answer(landed.status === "landed" ? `Approved and landed on \`${roster.approvedBranch}\`.` : "Approved, but it could not land; #team-log says why.");
-    return landed;
+    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd } : landed;
   } catch (err) {
     const msg = (err as Error).message;
     logRun({ ...base, status: "error", detail: msg, durationMs: Date.now() - started });

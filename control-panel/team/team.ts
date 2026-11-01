@@ -1,11 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import type { Approver } from "./approver.ts";
 import { DATA_DIR, QUEUE_PATH, REPO_ROOT } from "./config.ts";
 import * as G from "./git.ts";
+import {
+  checkRequest,
+  nextChain,
+  normaliseRoute,
+  receiverChain,
+  receiverTask,
+  tag,
+  validRoute,
+  type AgentRequest,
+  type RawRequest,
+} from "./requests.ts";
 import type { AgentCard, Roster, RunClass, ScheduleEntry } from "./roster.ts";
-import { runTask, type Task } from "./runner.ts";
-import { apiSpendToday, readRuns, setTaskStatus, taskStatus } from "./state.ts";
+import { runTask, type Outcome, type Task } from "./runner.ts";
+import { apiSpendToday, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
+
+/** The trusted-route record. control-panel/data/team/trusted-routes.json in production; an in-memory list in the tests. */
+export interface TrustStore {
+  list(): string[];
+  set(change: { add?: string; remove?: string; clear?: boolean }): string[];
+}
 
 /**
  * The dispatcher: one queue of tasks, a concurrency limit from the roster, and
@@ -14,6 +32,7 @@ import { apiSpendToday, readRuns, setTaskStatus, taskStatus } from "./state.ts";
  *   the schedule in roster.yaml          (when a time comes round)
  *   cmo/queue.json on the approved branch (rows whose dependencies are done)
  *   Slack messages in #hq and agent channels
+ *   requests one agent's finished run raises for another (requests.ts)
  *
  * A usage-limit result pauses the whole queue, because every other run would
  * hit the same limit, and asks the user what to do.
@@ -29,15 +48,17 @@ export class Team {
 
   private run: typeof runTask;
   private readQueue: () => Promise<string | null>;
+  private trust: TrustStore;
 
   constructor(
     private roster: Roster,
     private cards: Map<string, AgentCard>,
     private approver: Approver,
     /** Stand-ins for the tests: the runner, and the queue file on the approved branch. */
-    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null> } = {},
+    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null>; trust?: TrustStore } = {},
   ) {
     this.run = deps.run ?? runTask;
+    this.trust = deps.trust ?? { list: () => loadTrusted(), set: (c) => setTrusted(c) };
     this.readQueue = deps.readQueue ?? (() => G.showFile(REPO_ROOT, this.roster.approvedBranch, QUEUE_PATH));
   }
 
@@ -75,6 +96,7 @@ export class Team {
 
   private async execute(t: Task): Promise<void> {
     setTaskStatus(t.id, "running");
+    if (t.request) await this.approver.log(`:arrow_forward: ${tag(t.request)} *${t.agent}* started.`);
     const out = await this.run(t, {
       roster: this.roster,
       cards: this.cards,
@@ -130,7 +152,126 @@ export class Team {
       default:
         setTaskStatus(t.id, out.status);
     }
+    if (t.request && out.status !== "busy" && out.status !== "usage-limit") await this.requestFinished(t.request, out);
+    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length) await this.submitRequests(t, out.requests);
     this.pump();
+  }
+
+  // ---- agent requests ------------------------------------------------------------
+
+  private async requestFinished(req: AgentRequest, out: Outcome): Promise<void> {
+    const cost = typeof out.costUsd === "number" ? ` ($${out.costUsd.toFixed(2)})` : "";
+    const detail = out.status === "stopped" ? out.reason : out.status === "conflict" ? out.detail : undefined;
+    logRequest({ event: "finished", id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route, detail: `${out.status}${cost}${detail ? `: ${detail.slice(0, 300)}` : ""}` });
+    await this.approver.log(`:checkered_flag: ${tag(req)} *${req.to}* finished: ${out.status}${cost}.`);
+  }
+
+  /**
+   * Requests a finished run raised. Each passes the guards or is refused, then
+   * starts at once on a trusted route or waits on a card. Every step is one line
+   * in requests.jsonl and one in #team-log, in that order.
+   */
+  async submitRequests(from: Task, raws: RawRequest[]): Promise<void> {
+    const chain = nextChain(from.agent, from.id, from.chain);
+    for (const raw of raws) {
+      const id = `r-${randomUUID().slice(0, 8)}`;
+      const base = { id, chain: chain.id, hop: chain.hop, from: from.agent, to: raw.to, skill: raw.skill, task: raw.task.slice(0, 500), source: raw.source };
+      const res = checkRequest(from.agent, raw, chain, {
+        settings: this.roster.requests,
+        enabled: (a) => this.enabled(a),
+        skillsOf: (a) => this.cards.get(a)?.availableSkills ?? [],
+        raisedToday: routeRaisedToday,
+      });
+      if (!res.ok) {
+        logRequest({ ...base, event: "refused", route: res.route, class: raw.class, detail: res.reason });
+        await this.approver.log(`:no_entry: [${chain.id} · ${id}] *${from.agent}* asked *${raw.to}*, refused: ${res.reason}.`);
+        continue;
+      }
+      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id };
+      logRequest({ ...base, event: "raised", route: req.route, class: req.class });
+      await this.approver.log(`:incoming_envelope: ${tag(req)} *${req.from}* asks *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)} (prompted by \`${req.source}\`)`);
+      if (this.trust.list().includes(req.route)) {
+        logRequest({ ...base, event: "auto-approved", route: req.route, class: req.class, by: "trust" });
+        await this.approver.log(`:white_check_mark: ${tag(req)} auto-approved: the route is trusted.`);
+        await this.startRequest(req);
+      } else {
+        // The card can wait days; the dispatcher must not.
+        void this.decideRequest(req);
+      }
+    }
+  }
+
+  private async decideRequest(req: AgentRequest): Promise<void> {
+    const base = { id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route, class: req.class };
+    const { choice, by } = await this.approver.approveRequest({
+      id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route,
+      skill: req.skill, class: req.class, task: req.task, source: req.source,
+    });
+    if (choice === "reject") {
+      logRequest({ ...base, event: "rejected", by });
+      await this.approver.log(`:x: ${tag(req)} rejected${by === "expiry" ? ": no decision in time" : ` by <@${by}>`}.`);
+      return;
+    }
+    if (choice === "trust") {
+      this.trust.set({ add: req.route });
+      logRequest({ ...base, event: "approved-and-trusted", by });
+      await this.approver.log(`:white_check_mark: ${tag(req)} approved by <@${by}>, and \`${req.route}\` is now trusted. Undo with \`untrust ${req.route}\` in #hq.`);
+    } else {
+      logRequest({ ...base, event: "approved", by });
+      await this.approver.log(`:white_check_mark: ${tag(req)} approved by <@${by}>.`);
+    }
+    await this.startRequest(req);
+  }
+
+  private async startRequest(req: AgentRequest): Promise<void> {
+    const err = this.enqueue({
+      id: `req-${req.id}`,
+      agent: req.to,
+      class: req.class,
+      skill: req.skill,
+      mode: req.mode,
+      task: receiverTask(req),
+      request: req,
+      chain: receiverChain(req),
+    });
+    if (err) await this.approver.log(`:warning: ${tag(req)} could not start: ${err}`);
+  }
+
+  /**
+   * The #hq commands over trust: routes, trust <route>, untrust <route>, untrust all.
+   * Null when the text is not one of them. Only the roster's approvers may change trust.
+   */
+  async trustCommand(text: string, user: string): Promise<string | null> {
+    // Only "routes", "untrust all", or trust/untrust with a route: a goal that starts
+    // "Trust signals are weak" must still reach head-of-marketing.
+    const m = text.trim().match(/^(routes|trust|untrust)\b\s*(.*)$/i);
+    if (!m) return null;
+    const isAll = /^untrust\s+all$/i.test(text.trim());
+    if (m[1].toLowerCase() === "routes" ? m[2].trim() !== "" : !isAll && !m[2].includes("->")) return null;
+    const verb = m[1].toLowerCase();
+    const arg = normaliseRoute(m[2] ?? "");
+    const trusted = this.trust.list();
+    if (verb === "routes") {
+      const rows = this.roster.requests.routes.map((r) => `\`${r}\` ${trusted.includes(r) ? "trusted" : "card each time"}, ${routeRaisedToday(r)}/${this.roster.requests.routeDailyCap} today`);
+      return rows.length ? `Routes:\n${rows.join("\n")}` : "No routes in roster.yaml under requests.routes.";
+    }
+    if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return "Only the approvers named in roster.yaml can change trust.";
+    if (verb === "untrust" && arg === "all") {
+      this.trust.set({ clear: true });
+      await this.approver.log(`:lock: <@${user}> removed trust from every route (${trusted.join(", ") || "none were trusted"}). Every request raises a card again.`);
+      return "Trust removed from every route.";
+    }
+    if (!validRoute(arg)) return "Name a route as from->to or from->to:skill, as `routes` lists them.";
+    if (verb === "untrust") {
+      if (!trusted.includes(arg)) return `\`${arg}\` was not trusted.`;
+      this.trust.set({ remove: arg });
+      await this.approver.log(`:lock: <@${user}> removed trust from \`${arg}\`. Its requests raise a card again.`);
+      return `\`${arg}\` is no longer trusted.`;
+    }
+    if (!this.roster.requests.routes.includes(arg)) return `\`${arg}\` is not a route in roster.yaml, so it cannot be trusted.`;
+    this.trust.set({ add: arg });
+    await this.approver.log(`:unlock: <@${user}> trusted \`${arg}\`. Its requests start without a card; Class C work still raises its own.`);
+    return `\`${arg}\` is trusted.`;
   }
 
   // ---- schedule ------------------------------------------------------------
@@ -159,6 +300,23 @@ export class Team {
     if (this.timer) clearInterval(this.timer);
   }
 
+  /**
+   * "run <schedule-id>" in #hq: fire a schedule entry now, as the schedule would,
+   * without waiting for its slot or marking the slot fired. Approvers only.
+   */
+  async runCommand(text: string, user: string): Promise<string | null> {
+    const m = text.trim().match(/^run\s+([a-z0-9][a-z0-9-]*)$/i);
+    if (!m) return null;
+    const s = this.roster.schedule.find((e) => e.id === m[1].toLowerCase());
+    if (!s) return `No schedule entry \`${m[1]}\`. The roster has: ${this.roster.schedule.map((e) => e.id).join(", ") || "none"}.`;
+    if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return "Only the approvers named in roster.yaml can fire a schedule entry.";
+    const id = `${s.id}-now-${Date.now()}`;
+    const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
+    if (err) return err;
+    await this.approver.log(`:arrow_forward: <@${user}> fired \`${s.id}\` now, as \`${id}\`.`);
+    return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}).`;
+  }
+
   tickSchedule(now: Date): void {
     const fired = this.fired();
     let changed = false;
@@ -173,6 +331,7 @@ export class Team {
         class: s.class,
         skill: s.skill,
         mode: s.mode,
+        postTo: s.postTo,
         task: s.task.replaceAll("{week_stats}", weekStats()),
       });
     }
@@ -258,6 +417,20 @@ export function weekStats(): string {
     `Runs this week by outcome: ${JSON.stringify(byStatus)}`,
     `Estimated cost: subscription $${cost("subscription").toFixed(2)} (no extra charge), API $${cost("api").toFixed(2)}`,
     `Cards by type: ${JSON.stringify(cards)}${Object.entries(cards).some(([, n]) => n > 5) ? " (a type above 5 is a candidate to move into a hook or a lower class)" : ""}`,
+    `Agent requests by route: ${requestStats()}`,
     `Stopped runs: ${done.filter((r) => r.status === "stopped" || r.status === "error").map((r) => `${r.agent}: ${r.detail ?? ""}`).join("; ") || "none"}`,
   ].join("\n");
+}
+
+/** This week's requests per route: how many were raised, and how each was decided. */
+function requestStats(): string {
+  const recs = readRequests(Date.now() - 7 * 86_400_000);
+  const by: Record<string, Record<string, number>> = {};
+  for (const r of recs) {
+    if (r.event === "finished") continue;
+    const k = r.route ?? `${r.from}->${r.to} (no route)`;
+    by[k] ??= {};
+    by[k][r.event] = (by[k][r.event] ?? 0) + 1;
+  }
+  return Object.keys(by).length ? JSON.stringify(by) : "none";
 }

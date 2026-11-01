@@ -435,7 +435,8 @@ Present, in chat:
 5. **Recommended next actions**, prioritized, as a table with the columns #, Action, Workstream,
    Owner, Evidence, Expected effect, Cost and Kill criterion. Owner is the owning skill
    (`geo-audit`, `content-radar`, `content-writer`, `website-builder`, `company-spec`,
-   `strategy`, `brand-kit`, `wiki`, `update-check`, or direct `gtm.py` work). Workstream is the
+   `strategy`, `brand-kit`, `wiki`, `update-check`, `comms`, `enablement`, `lifecycle`, or direct
+   `gtm.py` work). Workstream is the
    plan workstream the action serves, or `outside plan: <reason>`. An outside-plan action is
    allowed, and a run of them is an amendment signal worth saying out loud. Cost is a flag when
    the action spends API budget; Kill criterion is required when the action is an experiment.

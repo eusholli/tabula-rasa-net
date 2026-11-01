@@ -64,6 +64,10 @@ research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objecti
                                launch-kits/, references.md (permission per customer, no contact
                                details); each file pins strategy.md with derived_from. The decks in
                                cmo/decks/ belong to enablement too
+research/<slug>/comms/        ← comms: list.md (media and analyst list, no contact details),
+                               calendar.md (calls for speakers, awards), pitches/, releases/,
+                               briefings/, coverage.md (each row's Source Ledger ID); drafts pin
+                               strategy.md with derived_from and are audience: external
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
                                captions.json, storyboard.html, delivery.md, the HyperFrames

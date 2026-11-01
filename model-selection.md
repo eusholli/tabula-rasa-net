@@ -7,7 +7,7 @@
 
 ## Recommendation
 
-Run all twenty-one skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
+Run all twenty-two skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
 `content-writer` is not one of them: its prose quality is enforced by the two-pass edit audit
 and the verify gate, not by model tier [Inferred]. The review skills (`website-review`,
 `content-review`) also stay on the default: success there is plain-language clarity and an honest
@@ -80,6 +80,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 |---|---|---|---|---|
 | update-check | DeepSeek v4-flash | low | Qwen3-Coder-Flash, Haiku 4.5 | Mechanical digest reading |
 | enablement | Sonnet 5 | medium | Opus 5 high for a case study or a launch kit, where a customer's words or a launch's claims are at stake | Shortening decided material into seller-ready files; no script, every file `verify`-gated against the message house |
+| comms | Sonnet 5 | medium | Opus 5 high for a press release or an analyst briefing pack, where the company speaks on the record | Short drafts against the message house and a small list; no script, every draft `verify`-gated as external copy |
 | geo-audit | Sonnet 5 | low/medium | Qwen3-Coder-Flash for `--summarize` reads | Scripts make the API calls; the model reads JSON and argues noise vs trend |
 | site-ops | Sonnet 5 | medium | none | `site_ops.py` makes every API call; the model reads a digest of a few KB and ranks changes. Launch mode is a checklist walk |
 | social-ops | Sonnet 5 | low | none | `social_ops.py` fetches feeds, gates posts and calls Buffer; feed posts come from templates with no model call. A session writes at most a few short posts and reads a small digest |
@@ -100,7 +101,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
 | strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
 | video | Opus 5.5 | high | none; a cheaper model is a false economy here | The session is the user's producer and director: it argues the story, pitches ideas on every round and builds the picture, and the craft shows in the build as much as in the script. A cheap-draft process on Sonnet medium produced films that passed every check with no story in them; the strongest film built on this engine came from Opus high in a long collaborative loop [Inferred]. Render time is separate from model cost: Cycles plates, motion blur and 60 fps are opt-in per film |
-| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the twenty-one: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
+| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the twenty-two: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
 
 ## Deviation rules
 
@@ -141,7 +142,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the twenty-one skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the twenty-two skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice

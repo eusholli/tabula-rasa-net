@@ -12,7 +12,7 @@ every session buys nothing.
 
 ## What this repo is
 
-`mkt-agents` is not an application. It is a **host for twenty-one manually-invoked skills that share
+`mkt-agents` is not an application. It is a **host for twenty-two manually-invoked skills that share
 one engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the
 canonical detail; `.cline/skills/README.md` is the roster of what each one owns and where its
 output lands, read when you need to pick a skill rather than in every session.
@@ -327,7 +327,7 @@ through the admission test and write it forward if it still earns a place.
 |---|---|
 | `.clinerules/*.md` | the two scoped rule files, loaded on demand: `02-website.md` for website work, `04-control-panel.md` for the control panel. The always-on rules are in this file |
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
-| `.cline/skills/README.md` | the roster: what each of the twenty-one skills owns and where its output lands |
+| `.cline/skills/README.md` | the roster: what each of the twenty-two skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
 | `.cline/shared/scripts/gtm.py` | the shared CLI, forty subcommands, invoked with `uv run`; eight skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |

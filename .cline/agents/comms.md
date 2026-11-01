@@ -39,5 +39,3 @@ key, which `head-of-marketing` adds in Plan mode.
 ## Model
 
 Sonnet at medium.
-
-This agent's skill, `comms`, is not built yet. Until it is, the runtime refuses runs for it.

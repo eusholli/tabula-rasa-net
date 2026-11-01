@@ -17,6 +17,13 @@ research/*/work/
 # are the record.
 research/*/site-ops/*/work/
 research/*/social-ops/*/work/
+# lifecycle keeps the same in work/, and out/ holds HTML render regenerates from the sources.
+research/*/lifecycle/work/
+research/*/lifecycle/out/
+# paid-media keeps verify probes in work/ and the platform reports a person drops in raw/;
+# out/ holds the upload files and stays tracked.
+research/*/paid-media/work/
+research/*/paid-media/raw/
 # wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
 # the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked.
 # lens.json is the exception inside work/: its pinned terms and press block are the user's

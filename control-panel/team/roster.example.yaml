@@ -3,6 +3,7 @@
 # company data: commit it in the company repo and never send it upstream. It
 # holds Slack IDs, never a token (those live in .env). The cards in .cline/agents/
 # say what each agent may do; this file says which are on and when they run.
+# npm run slack-setup (from control-panel/team/) does the copy and the ids.
 
 # Approved work lands here, never on main. Only the runtime writes this
 # branch; you merge it into main when you choose. Keep it checked out nowhere.
@@ -22,7 +23,8 @@ slack:
   # says so. The usage-limit card is cancelled instead.
   card_expiry_hours: 72
   # Channel ids (right-click a channel, Copy link, take the C... part).
-  # Invite the app to each channel with /invite @Marketing Team.
+  # npm run slack-setup creates the channels, joins the bot and fills these in.
+  # By hand, invite the app to each channel with /invite @Marketing Team.
   channels:
     hq: C00000000
     approvals: C00000000

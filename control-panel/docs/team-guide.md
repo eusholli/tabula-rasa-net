@@ -66,16 +66,16 @@ whose frontmatter `slug:` names the company. The runtime reads its roster, ledge
 `research/<slug>/`, and without a slug it falls back to `research/company/`.
 
 1. Slack workspace. Create a free workspace for the company; one workspace per company is the
-   simplest arrangement. Add six channels: `#hq`, `#approvals`, `#team-log`, `#intel`,
-   `#content`, `#ops`. Add a channel per agent as you enable more.
+   simplest arrangement. Step 6 creates the channels.
 2. Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
    `control-panel/team/slack-manifest.yaml`. If a second company's app shares the workspace, change
-   `name` and `display_name` in the pasted manifest first (for example `Acme Team`) and invite that
-   name below. Install it to the workspace. Copy the Bot User OAuth
-   Token (`xoxb-...`). Under Basic Information, App-Level Tokens, create one with the
-   `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`. An app
-   made from the manifest before 2026-11-01 lacks `files:write`: add it under OAuth & Permissions,
-   Bot Token Scopes, and choose Reinstall to Workspace. Without it a file is posted as text.
+   `name` and `display_name` in the pasted manifest first (for example `Acme Team`). Install it to
+   the workspace. Copy the Bot User OAuth Token (`xoxb-...`). Under Basic Information, App-Level
+   Tokens, create one with the `connections:write` scope (`xapp-...`). An app made from the
+   manifest before 2026-11-01 lacks `files:write`, `channels:manage` and `channels:join`: add them
+   under OAuth & Permissions, Bot Token Scopes, and choose Reinstall to Workspace. Without
+   `files:write` a file is posted as text; without the other two step 6 cannot create or join a
+   channel.
 3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
    plan, not the API.
 4. Keys. In the repo-root `.env`:
@@ -88,18 +88,34 @@ whose frontmatter `slug:` names the company. The runtime reads its roster, ledge
 
    Keep `ANTHROPIC_API_KEY` if you have one. The runtime never gives it to a subscription run; it is
    used only when you choose the API on a usage-limit card.
-5. Roster. Copy `control-panel/team/roster.example.yaml` to `research/<slug>/team/roster.yaml`.
-   Put each channel's id in `slack.channels` (right-click the channel, Copy link, take the `C...`
-   part). Put your own Slack member id in `slack.approvers` (your profile, More, Copy member ID), so
-   only you can decide a card. Enable only agents that have a channel. The roster is company data:
-   commit it in the company repo, where it gets history and reaches every machine that runs the
-   team, and never send it upstream. It holds Slack IDs and no credentials.
-6. Install. Both installs are needed, because the runtime runs on the control panel's `tsx`:
+5. Install. Both installs are needed, because the runtime runs on the control panel's `tsx`:
 
    ```bash
    cd control-panel && npm install && cd team && npm install
    npm run typecheck && npm test
    ```
+
+6. Channels and roster. From `control-panel/team/`:
+
+   ```bash
+   npm run slack-setup -- --dry-run   # what it would create, join and write
+   npm run slack-setup
+   ```
+
+   It copies `roster.example.yaml` to `research/<slug>/team/roster.yaml` if there is none, creates
+   `#hq`, `#approvals`, `#team-log` and the channel of each agent under `enabled` (`#intel`,
+   `#content`, `#ops` in the example), joins the bot to any that already exist, invites the approvers
+   to each, and writes their ids into `slack.channels`. When `slack.approvers` is empty it puts in the member id of whoever
+   created the workspace, so only that person can decide a card. It prints that id: compare it with
+   your profile, More, Copy member ID, and if it is not yours run it again with
+   `--approver <your id>` after emptying the list. Enable another agent later by uncommenting it under
+   `enabled` and running the command again; it changes nothing that is already right. The roster is
+   company data: commit it in the company repo, where it gets history and reaches every machine
+   that runs the team, and never send it upstream. It holds Slack IDs and no credentials.
+
+   By hand instead: create the channels, run `/invite @Marketing Team` in each, copy the roster
+   example, and put each channel's id (right-click the channel, Copy link, take the `C...` part) in
+   `slack.channels` and your member id in `slack.approvers`. Enable only agents that have a channel.
 
 ## Try one run from the terminal first
 

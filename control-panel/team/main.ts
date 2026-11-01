@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     const text = m.text.trim();
     if (/^status\b/i.test(text)) return ref.team.status();
     if (m.channelName === "hq") {
-      const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user));
+      const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
       if (trust) return trust;
     }
     const b = /^b:\s*/i.test(text);

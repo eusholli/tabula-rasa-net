@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Approver } from "./approver.ts";
+import type { Approver, ReplyTarget } from "./approver.ts";
 import { DATA_DIR, QUEUE_PATH, REPO_ROOT } from "./config.ts";
 import * as G from "./git.ts";
 import {
@@ -303,18 +303,20 @@ export class Team {
   /**
    * "run <schedule-id>" in #hq: fire a schedule entry now, as the schedule would,
    * without waiting for its slot or marking the slot fired. Approvers only.
+   * The result comes back to the thread the command was posted in, since the
+   * person who fired it is waiting there; a scheduled firing has no thread.
    */
-  async runCommand(text: string, user: string): Promise<string | null> {
+  async runCommand(text: string, user: string, replyTo?: ReplyTarget): Promise<string | null> {
     const m = text.trim().match(/^run\s+([a-z0-9][a-z0-9-]*)$/i);
     if (!m) return null;
     const s = this.roster.schedule.find((e) => e.id === m[1].toLowerCase());
     if (!s) return `No schedule entry \`${m[1]}\`. The roster has: ${this.roster.schedule.map((e) => e.id).join(", ") || "none"}.`;
     if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return "Only the approvers named in roster.yaml can fire a schedule entry.";
     const id = `${s.id}-now-${Date.now()}`;
-    const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
+    const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, replyTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
     if (err) return err;
     await this.approver.log(`:arrow_forward: <@${user}> fired \`${s.id}\` now, as \`${id}\`.`);
-    return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}).`;
+    return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}). ${replyTo ? "The result comes back in this thread" : "The result goes to #team-log"}${s.class === "C" ? ", and anything that changes files waits on a card" : ""}.`;
   }
 
   tickSchedule(now: Date): void {

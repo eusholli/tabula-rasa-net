@@ -248,10 +248,11 @@ async function main(): Promise<void> {
   check("run names an unknown entry", /No schedule entry/.test((await rteam.runCommand("run nope", "U1")) ?? ""));
   check("run needs an approver", /Only the approvers/.test((await rteam.runCommand("run radar-test", "U2")) ?? ""));
   check("run is not a sentence", (await rteam.runCommand("run the numbers on pricing for me", "U1")) === null);
-  await rteam.runCommand("run radar-test", "U1");
+  const firedMsg = await rteam.runCommand("run radar-test", "U1", { channel: "hq", thread: "123.456" });
   await settle();
   const fired = rran.find((t) => t.id.startsWith("radar-test-now-"));
   check("run fires the entry now", !!fired && fired.skill === "content-radar" && fired.postTo === "intel" && fired.class === "B", JSON.stringify(rran));
+  check("run answers in the thread it was fired from", fired?.replyTo?.thread === "123.456" && /in this thread/.test(firedMsg ?? ""), JSON.stringify(fired?.replyTo));
   check("the week's stats count requests", /intel->content:content-writer/.test(weekStats()), weekStats());
   rteam.stop();
 

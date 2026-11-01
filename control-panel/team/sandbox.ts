@@ -112,8 +112,9 @@ export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
   const home = os.homedir();
   // A link in the worktree points at the shared checkout, where the sandbox
   // sees the real path. Writes through the cache and work-dir links have to
-  // be allowed there; node_modules and .env stay read-only or unreadable.
-  const linkedWritable = wt.linked.filter((rel) => rel !== ".env" && !rel.endsWith("node_modules")).map((rel) => path.join(REPO_ROOT, rel));
+  // be allowed there; node_modules and .env stay read-only or unreadable, and so
+  // does a website/ link: a site kept in its own repository is never changed here.
+  const linkedWritable = wt.linked.filter((rel) => rel !== ".env" && rel !== "website" && !rel.endsWith("node_modules")).map((rel) => path.join(REPO_ROOT, rel));
   return {
     enabled: true,
     failIfUnavailable: true,

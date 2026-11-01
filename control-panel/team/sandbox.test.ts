@@ -33,7 +33,7 @@ for (const h of ["example.com", "hn.algolia.com", "www.reddit.com", "plausible.i
   check(`${h} is open`, !isDeniedHost(h));
 }
 
-const wt = { dir: path.join(os.tmpdir(), "wt-run"), branch: "team/x/r", base: "0", linked: [".env", "research/.cache", "website/node_modules", "research/acme/radar/work"] };
+const wt = { dir: path.join(os.tmpdir(), "wt-run"), branch: "team/x/r", base: "0", linked: [".env", "research/.cache", "website", "website/node_modules", "research/acme/radar/work"] };
 const s = sandboxFor(wt);
 const fsRules = s.filesystem!;
 check("enabled and fails closed", s.enabled === true && s.failIfUnavailable === true && s.allowUnsandboxedCommands === false);
@@ -41,6 +41,7 @@ check("worktree writable", fsRules.allowWrite!.includes(wt.dir));
 check("cache link writable at its target", fsRules.allowWrite!.includes(path.join(REPO_ROOT, "research/.cache")));
 check("work dir link writable at its target", fsRules.allowWrite!.includes(path.join(REPO_ROOT, "research/acme/radar/work")));
 check("node_modules not writable", !fsRules.allowWrite!.some((p) => p.endsWith("node_modules")));
+check("linked site not writable", !fsRules.allowWrite!.includes(path.join(REPO_ROOT, "website")));
 check(".env not writable", !fsRules.allowWrite!.some((p) => p.endsWith(".env")));
 check("shared .env unreadable", fsRules.denyRead!.includes(path.join(REPO_ROOT, ".env")));
 check("ssh unreadable", fsRules.denyRead!.includes(path.join(os.homedir(), ".ssh")));

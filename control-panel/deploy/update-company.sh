@@ -12,6 +12,8 @@ CHECKOUT="/srv/$SLUG"
 # --ff-only: the box never resolves a merge. If main diverged here, someone committed on the
 # box by hand; fix that from an operator checkout, never with a checkout in this tree.
 sudo -u deploy -H bash -c "cd '$CHECKOUT' && git pull --ff-only \
+  && { ! grep -qE '^site_repo:[[:space:]]*[^[:space:]]' company_specification.md \
+       || /usr/local/bin/uv run .cline/shared/scripts/gtm.py site-sync; } \
   && cd control-panel && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) \
   && npm run build"
 

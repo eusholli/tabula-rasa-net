@@ -45,6 +45,8 @@ export interface PolicyContext {
   shared?: string[];
   /** For the review step: no writes at all. */
   readOnly?: boolean;
+  /** Set when the site lives in its own repository: nothing under website/ is writable. */
+  siteRepo?: string;
 }
 
 const HOME = os.homedir();
@@ -209,6 +211,12 @@ export function decide(ctx: PolicyContext, toolName: string, input: Record<strin
         return { kind: "deny", reason: `${target} is outside this run's worktree. Write repo paths relative to the current directory.` };
       }
       const rel = path.relative(ctx.worktree, abs);
+      if (ctx.siteRepo && matchLen(rel, "website/") >= 0) {
+        return {
+          kind: "deny",
+          reason: `The site is managed in its own repository, ${ctx.siteRepo}, and this repo never changes it. Put the change you would make, and why, in your summary or a draft under your own paths.`,
+        };
+      }
       if (mayWrite(ctx, rel)) return { kind: "allow" };
       const owner = ownerOf(ctx, rel);
       return {

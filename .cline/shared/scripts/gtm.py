@@ -24,6 +24,7 @@ greps the cache when it genuinely needs a detail.
             (strategy-records is the same command with --doc strategy)
   claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
+  site-sync   clone or fast-forward website/ from the spec's site_repo, an external site
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
   seo-check   enforce the publish contract: every page indexed, no link into a missing page,
@@ -4400,6 +4401,13 @@ def cmd_changes(args, paths: Paths) -> None:
     # output ("research/<slug>/wiki/raw/Some Source.md"), and a quoted path matches no
     # --path prefix, so those files fell out of the digest without a word. NUL-delimited
     # output is never quoted.
+    repo = site_repo(paths)
+    if repo and any(p.rstrip("/") == "website" for p in (args.path or [])):
+        print(f"website/ is a read-only clone of {repo}: site changes are made and reviewed "
+              f"there, not here.")
+        args.path = [p for p in args.path if p.rstrip("/") != "website"]
+        if not args.path:
+            return
     status = _git_raw(paths.root, "status", "--porcelain", "-z", "--untracked-files=all")
     if not status.strip("\0"):
         print("Working tree is clean — nothing uncommitted to review.")
@@ -8172,7 +8180,9 @@ def _sa_resolve_import(spec: str, file: Path, src: Path) -> "Path | None":
     if spec.startswith("@/"):
         base = src / spec[2:]
     elif spec.startswith("."):
-        base = (file.parent / spec).resolve()
+        # Lexical, not resolve(): a site reached through a symlink must stay under the path the
+        # caller holds, or every relative_to(site) after this raises.
+        base = Path(os.path.normpath(file.parent / spec))
     else:
         return None
     for cand in (Path(f"{base}.tsx"), Path(f"{base}.ts"), base / "index.tsx", base / "index.ts"):
@@ -8928,7 +8938,103 @@ def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
     return out, stats
 
 
+# ---------------------------------------------------------------- an external site (site_repo)
+#
+# A company whose site lives in its own repository declares it in the spec frontmatter as
+# `site_repo: <git url>`. This repo then reads the site and never changes it: `website/` is an
+# ignored clone (or, on a workstation, a symlink to one), every change to the site is made in
+# its own repository, and the commands that would write or gate it here stand down.
+# .cline/shared/references/site-repo.md is the rule.
+
+
+def site_repo(paths: Paths) -> str | None:
+    """The site's own repository, when the spec declares one; None when website/ is built here."""
+    if not paths.spec_md.exists():
+        return None
+    v = read_doc_frontmatter(paths.spec_md).get("site_repo")
+    return str(v).strip() or None if v else None
+
+
+def _site_is_default(paths: Paths, site_arg: str | None) -> bool:
+    """True when a command's --site names the company site rather than some other tree."""
+    return (paths.root / (site_arg or "website")) == paths.root / "website"
+
+
+def _repo_key(url: str) -> str:
+    """host/owner/name for any spelling of a git remote, so https and ssh forms compare equal."""
+    u = url.strip().rstrip("/")
+    u = re.sub(r"\.git$", "", u)
+    m = re.match(r"^[\w.-]+@([^:]+):(.+)$", u)          # git@github.com:owner/name
+    if m:
+        return f"{m.group(1)}/{m.group(2)}".lower()
+    p = urlparse(u)
+    return f"{p.hostname or ''}{p.path}".lower()
+
+
+def _site_git(site: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(site), *args], capture_output=True, text=True)
+
+
+def cmd_site_sync(args, paths: Paths) -> None:
+    repo = site_repo(paths)
+    site = paths.root / "website"
+    if not repo:
+        print("No site_repo in the spec frontmatter: the site is built in this repo, in website/.")
+        return
+    if (paths.root / ".git").exists():
+        ignored = subprocess.run(["git", "-C", str(paths.root), "check-ignore", "-q", "website"])
+        if ignored.returncode != 0:
+            die("website/ is not ignored here, so this repo would track the site's files. Add "
+                "`/website` (no trailing slash, so a symlink is caught too) to .gitignore first.")
+
+    if site.is_symlink() and not site.exists():
+        die(f"website is a symlink to {os.readlink(site)}, which does not exist.")
+    if not site.exists():
+        proc = subprocess.run(["git", "clone", "--quiet", repo, str(site)],
+                              capture_output=True, text=True)
+        if proc.returncode:
+            die(f"git clone {repo} failed:\n{proc.stderr.strip()}")
+        print(f"cloned {repo} into website/")
+    else:
+        if not (site / ".git").exists():
+            die(f"website/ exists and is not a git checkout. It should be a clone of {repo}; "
+                f"move it aside and run site-sync again.")
+        origin = _site_git(site, "remote", "get-url", "origin").stdout.strip()
+        if _repo_key(origin) != _repo_key(repo):
+            die(f"website/ is a checkout of {origin or 'no origin'}, and the spec declares "
+                f"{repo}. Fix whichever is wrong.")
+        fetch = _site_git(site, "fetch", "--quiet", "origin")
+        if fetch.returncode:
+            die(f"git fetch in website/ failed:\n{fetch.stderr.strip()}")
+        head = _site_git(site, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip()
+        default = head.split("/", 1)[1] if "/" in head else "main"
+        branch = _site_git(site, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        dirty = _site_git(site, "status", "--porcelain").stdout.strip()
+        if branch != default:
+            print(f"fetched; website/ is on {branch}, not {default}, so it was left as it is.")
+        elif dirty:
+            print(f"fetched; website/ has uncommitted changes, so {default} was not moved.")
+        else:
+            ff = _site_git(site, "merge", "--ff-only", "--quiet", f"origin/{default}")
+            if ff.returncode:
+                print(f"fetched; {default} has diverged from origin and was not moved:\n"
+                      f"{ff.stderr.strip()}")
+            else:
+                print(f"website/ is up to date with origin/{default}.")
+    last = _site_git(site, "log", "-1", "--format=%h %cs %s").stdout.strip()
+    print(f"site: {repo}\nhead: {last}\nThis repo reads website/ and never changes it; site "
+          f"changes are made in {repo}.")
+
+
 def cmd_design_check(args, paths: Paths) -> None:
+    repo = site_repo(paths)
+    if repo and _site_is_default(paths, args.site):
+        if args.json:
+            print(json.dumps({"stands_down": True, "site_repo": repo, "findings": []}, indent=2))
+            return
+        print(f"# Design check — stands down\n\nThe site keeps its own design contract in its own "
+              f"repository, {repo}, and that repository's checks gate it. Nothing here to check.")
+        return
     site = paths.root / (args.site or "website")
     if not site.is_dir():
         die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
@@ -9157,24 +9263,35 @@ def _sc_app_root(site: Path) -> Path | None:
     return None
 
 
-def _sc_app_route(site: Path, page: Path) -> str:
-    """The URL a `page.tsx` serves. Route groups and dynamic segments are dropped: neither is a
-    route a manifest names, and a dynamic segment has no single URL to check."""
+SC_PAGE_NAMES = ("page.tsx", "page.ts", "page.jsx")
+
+
+def _sc_static_files(site: Path, names: tuple[str, ...]) -> dict[str, Path]:
+    """route -> file for every static route file under the app directory, route groups dropped.
+
+    A file under a dynamic segment (`[id]`) is left out: it has no single URL, so it implements
+    no route a manifest, sitemap or llms.txt line can name.
+    """
     app = _sc_app_root(site)
+    out: dict[str, Path] = {}
     if app is None:
-        return ""
-    parts = [p for p in page.relative_to(app).parts[:-1]
-             if not p.startswith("(") and not p.startswith("[")]
-    return _sc_norm("/" + "/".join(parts))
+        return out
+    for name in names:
+        for f in sorted(app.rglob(name)):
+            parts = f.relative_to(app).parts[:-1]
+            if any(p in SA_SKIP_DIRS or p.startswith("[") for p in parts):
+                continue
+            route = _sc_norm("/" + "/".join(p for p in parts if not p.startswith("(")))
+            out.setdefault(route, f)
+    return out
 
 
 def _sc_page_file(site: Path, route: str) -> Path | None:
-    rel = [p for p in _sc_norm(route).strip("/").split("/") if p]
-    for app in ((site / "src" / "app"), (site / "app")):
-        cand = app / Path(*rel) / "page.tsx"
-        if cand.is_file():
-            return cand
-    return None
+    """The file that answers a route: its page, or a route handler (`app/llms.txt/route.ts`),
+    which implements a URL just as a page does."""
+    route = _sc_norm(route)
+    return (_sc_static_files(site, SC_PAGE_NAMES).get(route)
+            or _sc_static_files(site, ("route.ts", "route.tsx", "route.js")).get(route))
 
 
 def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
@@ -9185,8 +9302,12 @@ def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
     retired work-in-progress gate is not read, and gets one note so the clone can drop it.
     """
     warnings: list[str] = []
-    preferred = site / "src" / "lib" / "routes.ts"
-    cands = [preferred] + [p for p in sorted((site / "src").rglob("routes.ts*")) if p != preferred]
+    # A site with no src/ keeps lib/ at its root. Searching only lib/ there, not the whole site,
+    # keeps the walk out of node_modules.
+    src = site / "src"
+    scope = src if src.is_dir() else site / "lib"
+    preferred = (src if src.is_dir() else site) / "lib" / "routes.ts"
+    cands = [preferred] + [p for p in sorted(scope.rglob("routes.ts*")) if p != preferred]
     manifest: Path | None = None
     for cand in cands:
         if not cand.is_file():
@@ -9213,11 +9334,8 @@ def _sc_read_routes(site: Path) -> tuple[list[dict], Path | None, list[str]]:
                 f"read: every route in the manifest is published, and an unfinished page stays "
                 f"on a branch or a preview deployment. Drop the field")
     if not routes:
-        app = _sc_app_root(site)
-        if app is not None:
-            for page in sorted(app.rglob("page.tsx")):
-                routes.append({"path": _sc_app_route(site, page), "label": "", "serves": ""})
-            routes = [r for r in routes if r["path"]]
+        routes = [{"path": r, "label": "", "serves": ""}
+                  for r in sorted(_sc_static_files(site, SC_PAGE_NAMES))]
     return routes, manifest, warnings
 
 
@@ -9269,7 +9387,7 @@ def _sc_module_tree(site: Path, entry: Path) -> list[Path]:
         for m in SC_IMPORT_RE.finditer(_sc_strip_comments(_sa_read(p))):
             spec = m.group(1)
             if spec.startswith("@/"):
-                base = site / "src" / spec[2:]
+                base = (site / "src" if (site / "src").is_dir() else site) / spec[2:]
             elif spec.startswith("~/"):
                 base = site / spec[2:]
             elif spec.startswith("."):
@@ -9435,7 +9553,7 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
                                      f"{path} is listed in the sitemap and no page implements it"))
 
     llms = _sc_llms_files(site)
-    if not llms:
+    if not llms and _sc_page_file(site, "/llms.txt") is None:
         out.append(SCFinding("WARN", "llms-missing", "", 0,
                              "no public/llms.txt: the answer engines get no table of contents"))
     for p in llms:
@@ -9710,6 +9828,9 @@ def cmd_seo_check(args, paths: Paths) -> None:
         sys.exit(1 if fails else 0)
 
     print(f"# SEO check — {site.name}\n")
+    repo = site_repo(paths)
+    if repo and _site_is_default(paths, args.site):
+        print(f"Report only: the site is managed in {repo}, so any fix is made there.\n")
     print(f"Routes: {stats['routes']}  ·  manifest: {stats['manifest']}")
     if served:
         print(f"Served: {served['served']} routes fetched  ·  {served['ok']} answered 200  ·  "
@@ -9793,15 +9914,9 @@ def _sr_base_url(site: Path) -> str:
 
 
 def _sr_page_file(site: Path, route: str) -> "Path | None":
-    app = _sc_app_root(site)
-    if app is None:
-        return None
-    rel = route.strip("/")
-    base = app / rel if rel else app
-    for cand in (base / "page.tsx", base / "page.ts", base / "page.jsx"):
-        if cand.is_file():
-            return cand
-    return None
+    """The page file for a route, through route groups. A route handler is not read: it has no
+    copy a visitor meets as a page."""
+    return _sc_static_files(site, SC_PAGE_NAMES).get(_sc_norm(route))
 
 
 def _sr_section_files(page: Path, site: Path) -> list[Path]:
@@ -10086,6 +10201,10 @@ def cmd_site_read(args, paths: Paths) -> None:
     if not site.is_dir():
         die(f"no site at {_sa_site_label(paths.root, site)} — nothing to read")
 
+    repo = site_repo(paths)
+    if args.write_llms and repo and _site_is_default(paths, args.site):
+        die(f"--write-llms writes into the site, and the site is managed in {repo}. "
+            f"Regenerate llms.txt there.")
     data = _sr_read_site(site, paths.root)
     if args.write_llms:
         for p in _sr_llms(site, data):
@@ -14006,6 +14125,10 @@ def main() -> None:
     p.add_argument("--path", nargs="*",
                    help="only paths under these prefixes, e.g. website, research, company_specification.md")
     p.set_defaults(fn=cmd_changes)
+
+    p = sub.add_parser("site-sync",
+                       help="clone or update website/ from the spec's site_repo (read-only here)")
+    p.set_defaults(fn=cmd_site_sync)
 
     p = sub.add_parser("claims-sweep",
                        help="list live lines still carrying a figure strategy.md has retired")

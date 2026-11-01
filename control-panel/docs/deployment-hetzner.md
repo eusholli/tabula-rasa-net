@@ -125,7 +125,9 @@ the company's repository with write access; a clone to `/srv/<slug>` with `core.
 that checkout only; `ANTHROPIC_API_KEY` (and, with `--outbound`, `SCORE_API_TOKEN`) into
 `/srv/<slug>/.env`, mode 600; `npm ci` in `control-panel/` and in `control-panel/agent/`, which is
 not a workspace of the parent app and has its own lockfile; `npm run build`; the units; the logins;
-the Caddy site; and a smoke test.
+the Caddy site; and a smoke test. When the spec declares `site_repo`, the site lives in its own
+repository: right after the clone, `gtm.py site-sync` clones it read-only into `website/` over
+public https, with no key (`.cline/shared/references/site-repo.md`).
 
 `/srv/<slug>/.env` is loaded by the agent, scorer and pipeline units, never by the console unit:
 the console holds no API key (`.clinerules/04-control-panel.md`, invariant 4). The console unit
@@ -290,7 +292,8 @@ page, if there is one, is rewritten to list it.
 
 ## Updating one company
 
-`update-company.sh <slug>` runs `git pull --ff-only`, both `npm ci` installs and the build, then
+`update-company.sh <slug>` runs `git pull --ff-only`, `gtm.py site-sync` when the spec declares
+`site_repo`, both `npm ci` installs and the build, then
 restarts that company's enabled services. Other companies on the box are untouched. A pull that
 cannot fast-forward stops the script: it means someone committed in the box's tree by hand, which
 is fixed from an operator checkout and never with a checkout on the box.

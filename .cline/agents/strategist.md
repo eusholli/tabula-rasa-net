@@ -25,7 +25,8 @@ user settles it.
 
 `strategy.md`, `company_specification.md`, the brand contract and the token contract in
 `globals.css`, the battlecards' content, and the hygiene of the Source and Assumption Ledgers: you
-alone edit an existing ledger row. Every other agent appends with `gtm.py ledger-add`.
+alone edit an existing ledger row. Every other agent appends with `gtm.py ledger-add`. When the
+spec declares `site_repo`, `globals.css` is the site repository's, not yours (`.cline/shared/references/site-repo.md`).
 
 ## Inputs
 

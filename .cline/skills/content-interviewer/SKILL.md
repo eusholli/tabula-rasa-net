@@ -207,6 +207,9 @@ out elsewhere first is added to it, hand the gated file's path to `website-build
 and the internal frontmatter cut, `first_published` set for a piece that went out elsewhere first,
 and the emphasis pass run (its "Emphasis" section: bold and one pull quote, chosen, never reworded).
 Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
+When the spec declares `site_repo`, nothing is written under `website/`: write the post in that
+blog format beside the gated file, as `<slug>.blog.md`, and say in one line that it is ready to copy
+into `content/blog/` in the site repository (`.cline/shared/references/site-repo.md`).
 
 **Queue the promotion posts.** Once the canonical URL is live, put the gated promotion posts into
 `research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel, and

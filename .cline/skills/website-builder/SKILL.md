@@ -9,6 +9,10 @@ metadata:
 
 # website-builder
 
+**When the spec declares `site_repo`, this skill stands down.** The site is built in that
+repository, so say so in one line, name it, and do the work in a session opened there
+(`.cline/shared/references/site-repo.md`).
+
 The site in `website/` is what every human and every bot understands about this company. It is the
 statement of record, so this skill changes it directly and nothing downstream has to be kept in step
 by hand. The documents read the site; the site does not transcribe the documents.

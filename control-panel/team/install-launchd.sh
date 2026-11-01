@@ -6,20 +6,24 @@
 # exits. The Mac must be awake for scheduled runs; a run missed while asleep
 # fires when it wakes (team.ts, dueSlot).
 #
-# On the VPS a systemd unit replaces this (docs/deployment-hetzner.md). Never
-# run both: two runtimes would run every schedule twice.
+# Never run two runtimes for one company: each would run every schedule. Each
+# company instance on the Mac gets its own service, named by its slug, so
+# installing a second company never replaces the first.
 #
 # Usage:
-#   bash control-panel/team/install-launchd.sh install [repo-root]
-#   bash control-panel/team/install-launchd.sh uninstall
+#   bash control-panel/team/install-launchd.sh install [repo-root] [slug]
+#   bash control-panel/team/install-launchd.sh uninstall [repo-root] [slug]
+# Defaults: root = git toplevel (or cwd), slug = spec frontmatter.
 set -euo pipefail
 
 ACTION="${1:-}"
 ROOT="${2:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-LABEL="com.mkt-agents.team"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+SLUG="${3:-$(grep -m1 '^slug:' "$ROOT/company_specification.md" 2>/dev/null | awk '{print $2}' || true)}"
 
-[ -n "$ACTION" ] || { echo "usage: $0 install|uninstall [repo-root]" >&2; exit 1; }
+[ -n "$ACTION" ] || { echo "usage: $0 install|uninstall [repo-root] [slug]" >&2; exit 1; }
+[ -n "${SLUG:-}" ] || { echo "error: no slug: in $ROOT/company_specification.md" >&2; exit 1; }
+LABEL="com.mkt-agents.team.$SLUG"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 if [ "$ACTION" = "uninstall" ]; then
   launchctl unload "$PLIST" 2>/dev/null || true
@@ -33,6 +37,7 @@ command -v uv >/dev/null || { echo "error: uv not found on PATH (agents run the 
 TSX="$ROOT/control-panel/node_modules/.bin/tsx"
 [ -x "$TSX" ] || { echo "error: $TSX missing; run npm install in control-panel/" >&2; exit 1; }
 [ -d "$ROOT/control-panel/team/node_modules" ] || { echo "error: run npm install in control-panel/team/" >&2; exit 1; }
+[ -f "$ROOT/research/$SLUG/team/roster.yaml" ] || { echo "error: no roster at research/$SLUG/team/roster.yaml; copy control-panel/team/roster.example.yaml there" >&2; exit 1; }
 
 # launchd starts with a bare PATH; give the runtime the one this shell has for
 # node, uv and the Claude Code binary the SDK spawns.
@@ -66,4 +71,4 @@ EOF
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load -w "$PLIST"
 echo "installed $LABEL: running now, logs to $LOG"
-echo "stop with: bash control-panel/team/install-launchd.sh uninstall"
+echo "stop with: bash control-panel/team/install-launchd.sh uninstall"  # same root and slug defaults

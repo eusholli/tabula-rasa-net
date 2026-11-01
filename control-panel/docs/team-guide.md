@@ -1,10 +1,11 @@
 # Agent team guide
 
 The team runtime (`control-panel/team/`) runs the agent cards in `.cline/agents/` as members of a
-marketing team. You set goals in Slack and approve work there; the agents run on a schedule and hand
-work to each other through `cmo/queue.json`. The rules they follow are
-`.cline/shared/references/agent-team.md`. This guide covers setting it up on the Mac and using it.
-The VPS comes later, after a clean local run.
+marketing team. You set goals in Slack and approve work there; the agents run on a schedule, take work from
+`cmo/queue.json`, and ask each other to run on the routes you allow ("Agents asking each other"). The
+rules they follow are `.cline/shared/references/agent-team.md`. This guide covers setting it up on
+the Mac and using it. The VPS comes later, after a clean local run: `control-panel/deploy/systemd/`
+has no unit for the team runtime yet.
 
 ## What it will and will not do
 
@@ -53,12 +54,24 @@ git merge team-approved
 The runtime refuses to move a branch that is checked out anywhere, so never check out
 `team-approved` itself.
 
-## Setup, once
+## Setup, once per company
 
-1. Slack workspace. Create a free workspace. Add six channels: `#hq`, `#approvals`,
-   `#team-log`, `#intel`, `#content`, `#ops`. Add a channel per agent as you enable more.
+Each company instance gets its own runtime, its own Slack app and its own roster. Two runtimes on
+one Slack app would each receive part of the other's messages and button presses, because Slack
+spreads a Socket Mode app's events across every connection holding its token. Several instances on
+one Mac draw on the same Claude plan's usage limit.
+
+Before you start you need Node 20 or later, `uv`, and a filled-in `company_specification.md`
+whose frontmatter `slug:` names the company. The runtime reads its roster, ledgers and queue under
+`research/<slug>/`, and without a slug it falls back to `research/company/`.
+
+1. Slack workspace. Create a free workspace for the company; one workspace per company is the
+   simplest arrangement. Add six channels: `#hq`, `#approvals`, `#team-log`, `#intel`,
+   `#content`, `#ops`. Add a channel per agent as you enable more.
 2. Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
-   `control-panel/team/slack-manifest.yaml`. Install it to the workspace. Copy the Bot User OAuth
+   `control-panel/team/slack-manifest.yaml`. If a second company's app shares the workspace, change
+   `name` and `display_name` in the pasted manifest first (for example `Acme Team`) and invite that
+   name below. Install it to the workspace. Copy the Bot User OAuth
    Token (`xoxb-...`). Under Basic Information, App-Level Tokens, create one with the
    `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`. An app
    made from the manifest before 2026-11-01 lacks `files:write`: add it under OAuth & Permissions,
@@ -78,8 +91,15 @@ The runtime refuses to move a branch that is checked out anywhere, so never chec
 5. Roster. Copy `control-panel/team/roster.example.yaml` to `research/<slug>/team/roster.yaml`.
    Put each channel's id in `slack.channels` (right-click the channel, Copy link, take the `C...`
    part). Put your own Slack member id in `slack.approvers` (your profile, More, Copy member ID), so
-   only you can decide a card. The roster is company data and never goes upstream.
-6. Install. `cd control-panel/team && npm install`.
+   only you can decide a card. Enable only agents that have a channel. The roster is company data:
+   commit it in the company repo, where it gets history and reaches every machine that runs the
+   team, and never send it upstream. It holds Slack IDs and no credentials.
+6. Install. Both installs are needed, because the runtime runs on the control panel's `tsx`:
+
+   ```bash
+   cd control-panel && npm install && cd team && npm install
+   npm run typecheck && npm test
+   ```
 
 ## Try one run from the terminal first
 
@@ -101,8 +121,11 @@ cd control-panel/team && npm start            # in a terminal, for the first day
 bash control-panel/team/install-launchd.sh install   # then as a background service
 ```
 
-The runtime posts a start line in `#team-log`. Logs are in `control-panel/data/team/runtime.log`
-under launchd. Remove the service with `install-launchd.sh uninstall`.
+The runtime posts a start line in `#team-log`. Stop the terminal one before installing the
+service, or both run every schedule. The service is named `com.mkt-agents.team.<slug>`, so each
+company on the Mac has its own and installing one never replaces another. Logs are in
+`control-panel/data/team/runtime.log` under launchd. Remove the service with `install-launchd.sh
+uninstall`, run from the same repo.
 
 ## Using it
 

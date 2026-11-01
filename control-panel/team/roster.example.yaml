@@ -1,6 +1,7 @@
 # The team roster: instance settings for one company. Copy to
-# research/<slug>/team/roster.yaml and fill in the Slack channel ids.
-# It is company data and never goes upstream. The cards in .cline/agents/
+# research/<slug>/team/roster.yaml and fill in the Slack channel ids. It is
+# company data: commit it in the company repo and never send it upstream. It
+# holds Slack IDs, never a token (those live in .env). The cards in .cline/agents/
 # say what each agent may do; this file says which are on and when they run.
 
 # Approved work lands here, never on main. Only the runtime writes this
@@ -104,3 +105,20 @@ schedule:
     skill: cmo
     mode: Week
     task: "Write the Friday review in Week mode (cmo/references/team.md). The runtime's numbers for the week: {week_stats}"
+
+  # Listening at midday, scripts only, so it costs no paid search. Draft replies
+  # are for you to post; no agent posts in public.
+  # - id: radar-midday
+  #   agent: intel
+  #   when: weekdays 12:30
+  #   class: B
+  #   skill: content-radar
+  #   task: "Midday pass, scripts only: run gtm.py voices and gtm.py wiki-scan, nothing paid. Find conversations from the last day where a buyer asks something we can answer well, add each to today's findings under Live threads with a draft reply for me to post, and list them in your closing message. If nothing is worth answering, say so in one line."
+
+  # Search and answer-engine reporting, once web is enabled and the site is live.
+  # - id: site-ops-weekly
+  #   agent: web
+  #   when: mon 07:15
+  #   class: B
+  #   skill: site-ops
+  #   task: Write this week's site-ops report and its ranked improvement plan from the latest pull.

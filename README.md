@@ -124,6 +124,10 @@ git commit -m "Initial company specification"
 git push -u origin main
 ```
 
+To run the agent team for this company (Slack approvals, scheduled runs), follow
+`control-panel/docs/team-guide.md`, "Setup, once per company", after the spec is committed. It needs
+the control-panel install above, which is then no longer optional, and a Slack app of its own.
+
 Notes:
 
 - **`cp`, not `mv`.** Keeping `.gitignore.company` tracked in the clone is what lets upstream

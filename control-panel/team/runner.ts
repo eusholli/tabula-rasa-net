@@ -295,6 +295,13 @@ export function skillsIn(dir: string, skills: string[]): string[] {
   return skills.filter((s) => fs.existsSync(path.join(dir, ".cline", "skills", s, "SKILL.md")));
 }
 
+/** What an API run may spend: the per-run cap, cut to what is left of today's, or a refusal. */
+export function apiBudget(caps: { apiDailyUsd: number; apiPerRunUsd: number }, spentToday: number): { maxBudgetUsd: number } | { refuse: string } {
+  const left = caps.apiDailyUsd - spentToday;
+  if (left <= 0) return { refuse: `today's API cap of $${caps.apiDailyUsd} is spent` };
+  return { maxBudgetUsd: Math.min(caps.apiPerRunUsd, left) };
+}
+
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
   // A person who asked gets the answer where they asked, whatever the outcome.
@@ -315,9 +322,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const credential: Credential = t.credential ?? "subscription";
   let maxBudgetUsd: number | undefined;
   if (credential === "api") {
-    const left = roster.caps.apiDailyUsd - apiSpendToday();
-    if (left <= 0) return refuse(`today's API cap of $${roster.caps.apiDailyUsd} is spent`);
-    maxBudgetUsd = Math.min(roster.caps.apiPerRunUsd, left);
+    const b = apiBudget(roster.caps, apiSpendToday());
+    if ("refuse" in b) return refuse(b.refuse);
+    maxBudgetUsd = b.maxBudgetUsd;
   }
 
   const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;

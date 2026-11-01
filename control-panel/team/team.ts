@@ -27,11 +27,19 @@ export class Team {
   private paused = false;
   private timer: NodeJS.Timeout | null = null;
 
+  private run: typeof runTask;
+  private readQueue: () => Promise<string | null>;
+
   constructor(
     private roster: Roster,
     private cards: Map<string, AgentCard>,
     private approver: Approver,
-  ) {}
+    /** Stand-ins for the tests: the runner, and the queue file on the approved branch. */
+    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null> } = {},
+  ) {
+    this.run = deps.run ?? runTask;
+    this.readQueue = deps.readQueue ?? (() => G.showFile(REPO_ROOT, this.roster.approvedBranch, QUEUE_PATH));
+  }
 
   enabled(agent: string): boolean {
     return this.roster.enabled.includes(agent) && this.cards.has(agent);
@@ -67,7 +75,7 @@ export class Team {
 
   private async execute(t: Task): Promise<void> {
     setTaskStatus(t.id, "running");
-    const out = await runTask(t, {
+    const out = await this.run(t, {
       roster: this.roster,
       cards: this.cards,
       approver: this.approver,
@@ -173,7 +181,7 @@ export class Team {
 
   /** Rows of cmo/queue.json, read from the approved branch, whose dependencies are done. */
   async tickQueue(): Promise<void> {
-    const raw = await G.showFile(REPO_ROOT, this.roster.approvedBranch, QUEUE_PATH);
+    const raw = await this.readQueue();
     if (!raw) return;
     let rows: QueueRow[];
     try {

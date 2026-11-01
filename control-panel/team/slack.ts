@@ -59,9 +59,49 @@ function buttons(id: string, items: { label: string; value: string; style?: "pri
   };
 }
 
+/**
+ * The cards a run is parked on. Each wait ends on a click or, when nobody
+ * decides within the expiry, on its fallback value (Reject, or Cancel for the
+ * usage-limit card), so a forgotten card never holds a run and its locks forever.
+ */
+export class CardWaits {
+  private open = new Map<string, { settle: (value: string, user: string) => void; timer: NodeJS.Timeout }>();
+
+  constructor(
+    private expiryMs: number,
+    private onExpire: (id: string) => void,
+  ) {}
+
+  wait(id: string, fallback: string): Promise<{ value: string; user: string }> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.settle(id, fallback, "")) return;
+        this.onExpire(id);
+      }, this.expiryMs);
+      this.open.set(id, { settle: (value, user) => resolve({ value, user }), timer });
+    });
+  }
+
+  has(id: string): boolean {
+    return this.open.has(id);
+  }
+
+  /** Ends a wait. False when it already ended, by a click or by expiry. */
+  settle(id: string, value: string, user: string): boolean {
+    const w = this.open.get(id);
+    if (!w) return false;
+    this.open.delete(id);
+    clearTimeout(w.timer);
+    w.settle(value, user);
+    return true;
+  }
+}
+
 export class SlackApprover implements Approver {
   private app: InstanceType<typeof App>;
-  private pending = new Map<string, (value: string, user: string) => void>();
+  private waits: CardWaits;
+  /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
+  private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string }>();
   /** Card ts -> question handler, for "Ask" threads. */
   private askable = new Map<string, (q: string) => Promise<string>>();
   private byName = new Map<string, string>();
@@ -72,11 +112,13 @@ export class SlackApprover implements Approver {
     channels: Record<string, string>,
     private approvers: string[],
     private onMessage: (m: InboundMessage) => Promise<string | null>,
+    private expiryHours = 72,
   ) {
     for (const [name, id] of Object.entries(channels)) {
       this.byName.set(name, id);
       this.byId.set(id, name);
     }
+    this.waits = new CardWaits(expiryHours * 3_600_000, (id) => void this.expire(id));
     this.app = new App({ token: tokens.bot, appToken: tokens.app, socketMode: true, logLevel: LogLevel.WARN });
 
     this.app.action(/^team_/, async ({ ack, body, action }) => {
@@ -84,7 +126,7 @@ export class SlackApprover implements Approver {
       const value = (action as { value?: string }).value ?? "";
       const [id, choice] = value.split("|");
       const user = (body as { user?: { id?: string } }).user?.id ?? "someone";
-      const resolve = this.pending.get(id);
+      const open = this.waits.has(id);
       const msg = (body as { message?: { ts?: string; blocks?: Block[] }; channel?: { id?: string } });
       if (choice !== "ask" && this.approvers.length > 0 && !this.approvers.includes(user)) {
         if (msg.channel?.id) {
@@ -92,7 +134,7 @@ export class SlackApprover implements Approver {
         }
         return;
       }
-      if (choice !== "ask" && !resolve && msg.channel?.id && msg.message?.ts) {
+      if (choice !== "ask" && !open && msg.channel?.id && msg.message?.ts) {
         // A card from before a restart: the run it belonged to is gone.
         await this.app.client.chat.update({
           channel: msg.channel.id,
@@ -115,9 +157,8 @@ export class SlackApprover implements Approver {
         }
         return;
       }
-      if (!resolve) return;
-      this.pending.delete(id);
-      resolve(choice, user);
+      if (!this.waits.settle(id, choice, user)) return;
+      this.cards.delete(id);
       if (msg.channel?.id && msg.message?.ts) {
         const kept = (msg.message.blocks ?? []).filter((b) => b.type !== "actions");
         const labels: Record<string, string> = {
@@ -171,8 +212,31 @@ export class SlackApprover implements Approver {
     return r.ts;
   }
 
-  private wait(id: string): Promise<{ value: string; user: string }> {
-    return new Promise((resolve) => this.pending.set(id, (value, user) => resolve({ value, user })));
+  /** Posts a card to #approvals and parks on it until a click or the expiry. */
+  private async card(id: string, what: string, blocks: Block[], fallback = "reject"): Promise<{ ts?: string; decided: Promise<{ value: string; user: string }> }> {
+    const ts = await this.post("approvals", what, blocks);
+    this.cards.set(id, { ts, what, blocks, fallback });
+    return { ts, decided: this.waits.wait(id, fallback) };
+  }
+
+  /** Nobody decided in time: the card says so, and #team-log keeps the record. */
+  private async expire(id: string): Promise<void> {
+    const card = this.cards.get(id);
+    this.cards.delete(id);
+    if (!card) return;
+    const note = `:hourglass: ${card.fallback === "cancel" ? "Cancelled" : "Rejected"}: no decision within ${this.expiryHours} hours.`;
+    if (card.ts) {
+      this.askable.delete(card.ts);
+      await this.app.client.chat
+        .update({
+          channel: this.channel("approvals"),
+          ts: card.ts,
+          text: note,
+          blocks: [...card.blocks.filter((b) => b.type !== "actions"), { type: "context", elements: [{ type: "mrkdwn", text: note }] }] as never,
+        })
+        .catch((e) => console.error(`[team] could not mark an expired card: ${(e as Error).message}`));
+    }
+    await this.log(`${note} ${card.what}`);
   }
 
   /**
@@ -221,7 +285,7 @@ export class SlackApprover implements Approver {
 
   async approveAction(req: ActionRequest): Promise<Verdict> {
     const id = randomUUID();
-    await this.post("approvals", `${req.agent}: ${req.title}`, [
+    const { decided } = await this.card(id, `${req.agent}: ${req.title}`, [
       section(`*${req.title}*\n_${req.agent}_, run \`${req.runId}\`. The run is paused until you decide.`),
       section("```" + req.detail.slice(0, 2700) + "```"),
       buttons(id, [
@@ -229,7 +293,7 @@ export class SlackApprover implements Approver {
         { label: "Reject", value: "reject", style: "danger" },
       ]),
     ]);
-    const { value } = await this.wait(id);
+    const { value } = await decided;
     return value === "approve" ? "approve" : "reject";
   }
 
@@ -237,7 +301,7 @@ export class SlackApprover implements Approver {
     const id = randomUUID();
     const files = req.committed.map((f) => `\`${f}\``).join("\n");
     const dropped = req.dropped.length ? `\n_Not landing (outside what ${req.agent} owns): ${req.dropped.slice(0, 8).join(", ")}_` : "";
-    const ts = await this.post("approvals", `${req.agent} wants to land: ${req.task.slice(0, 80)}`, [
+    const { ts, decided } = await this.card(id, `${req.agent} wants to land: ${req.task.slice(0, 80)}`, [
       section(`*${req.agent}* finished: ${req.task}`),
       section(`*What ops found*\n${req.review}`),
       section(`*The agent's summary*\n${req.summary}`),
@@ -250,14 +314,14 @@ export class SlackApprover implements Approver {
       ]),
     ]);
     if (ts) this.askable.set(ts, req.ask);
-    const { value } = await this.wait(id);
+    const { value } = await decided;
     return value === "approve" ? "approve" : "reject";
   }
 
   async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
     const id = randomUUID();
     const when = req.resetsAt ? `<!date^${Math.floor(req.resetsAt)}^{date_short_pretty} {time}|${new Date(req.resetsAt * 1000).toISOString()}>` : "an unknown time";
-    await this.post("approvals", "Subscription usage limit reached", [
+    const { decided } = await this.card(id, `${req.agent}: subscription usage limit reached`, [
       section(
         `*The subscription's usage limit is reached.* The queue is paused.\n_${req.agent}_ was on: ${req.task.slice(0, 200)}\nThe limit resets at ${when}.\nOn the API key this run is capped at $${req.perRunCapUsd.toFixed(2)}; $${req.dailyLeftUsd.toFixed(2)} of today's cap is left.`,
       ),
@@ -266,8 +330,8 @@ export class SlackApprover implements Approver {
         { label: "Continue on API key", value: "api" },
         { label: "Cancel this run", value: "cancel", style: "danger" },
       ]),
-    ]);
-    const { value } = await this.wait(id);
+    ], "cancel");
+    const { value } = await decided;
     return value as FallbackChoice;
   }
 }

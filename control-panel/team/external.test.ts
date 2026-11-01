@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { handleRequest, handleShow } from "./external.ts";
-import { chunks } from "./slack.ts";
+import { CardWaits, chunks } from "./slack.ts";
 
 /**
  * request_external: nothing runs without Approve, and what runs is the command
@@ -73,6 +73,20 @@ const parts = chunks(long, 11_000);
 check("long answers split under the limit", parts.length > 1 && parts.every((p) => p.length <= 11_000));
 check("splitting loses nothing", parts.join("\n") === long);
 check("short answers stay whole", chunks("hi", 11_000).length === 1);
+
+// A card nobody decides ends on its fallback, once, and a late click changes nothing.
+const expired: string[] = [];
+const waits = new CardWaits(30, (id) => expired.push(id));
+const stale = await waits.wait("c1", "reject");
+check("an undecided card is rejected at expiry", stale.value === "reject" && expired.join() === "c1");
+check("a click after expiry is ignored", waits.settle("c1", "approve", "U1") === false);
+const usage = await waits.wait("c2", "cancel");
+check("the usage-limit card is cancelled at expiry", usage.value === "cancel");
+const clicked = waits.wait("c3", "reject");
+waits.settle("c3", "approve", "U1");
+const decided = await clicked;
+await new Promise((r) => setTimeout(r, 60));
+check("a click before expiry wins and nothing expires", decided.value === "approve" && !expired.includes("c3"));
 
 fs.rmSync(cwd, { recursive: true, force: true });
 console.log(failed ? `external: ${failed} failed` : "external: all pass");

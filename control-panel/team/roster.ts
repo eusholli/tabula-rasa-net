@@ -49,6 +49,8 @@ export interface Roster {
   channels: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
   approvers: string[];
+  /** Hours a card waits for a decision before it is rejected (Cancel for the usage-limit card). */
+  cardExpiryHours: number;
   enabled: string[];
   caps: {
     /** Per-run budget when a run is on the API key. */
@@ -65,6 +67,7 @@ const DEFAULT_ROSTER: Roster = {
   approvedBranch: "team-approved",
   channels: {},
   approvers: [],
+  cardExpiryHours: 72,
   enabled: [],
   caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
   concurrency: 2,
@@ -111,7 +114,7 @@ export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
 /** roster.yaml as written, before defaults. */
 interface RawRoster {
   approved_branch?: string;
-  slack?: { channels?: Record<string, string>; approvers?: unknown };
+  slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
   enabled?: unknown;
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
   concurrency?: number;
@@ -126,6 +129,7 @@ export function loadRoster(file = ROSTER_PATH): Roster {
     approvedBranch: String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch),
     channels: (raw.slack?.channels ?? {}) as Record<string, string>,
     approvers: asStrings(raw.slack?.approvers),
+    cardExpiryHours: Number(raw.slack?.card_expiry_hours ?? DEFAULT_ROSTER.cardExpiryHours),
     enabled: asStrings(raw.enabled),
     caps: {
       apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),

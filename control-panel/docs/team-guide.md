@@ -30,7 +30,8 @@ on macOS, bubblewrap on Linux). It may write only in the run's own worktree, the
 tmp. It cannot read `.env`, `~/.ssh`, `~/.claude` or the other credential files, it never sees the
 Claude or Slack tokens, and it cannot commit. The hosts that cost money or speak for the company
 (paid search, model APIs, Buffer, Resend, Attio, IndexNow, Slack webhooks) are blocked; every
-other site is open, because link checks and page fetches reach anywhere. The only way past a
+other site is open, because link checks and page fetches reach anywhere. You chose that blocklist
+over an allowlist on 2026-11-01. The only way past a
 blocked host is the `request_external` tool, which is what puts the card in front of you. The
 list of blocked hosts is `control-panel/team/sandbox.ts`, and its test fails when `.env.example`
 gains a key nobody has classified.
@@ -109,7 +110,9 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   line per run as the record.
 - Status. Post `status` in any agent channel or `#hq`.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
-  question and an agent answers from the diff while the card stays open.
+  question and an agent answers from the diff while the card stays open. A card nobody decides
+  within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
+  the hours with `slack.card_expiry_hours` in the roster.
 
 ## When the subscription runs out
 

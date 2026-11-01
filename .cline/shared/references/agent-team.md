@@ -53,6 +53,9 @@ one lands.
 Publishing, sending, enabling spend, committing to `main`, and any edit to `strategy.md`,
 `company_specification.md` or `brand-contract.md` are Class C without exception. A Class C card names
 what the action changes outside the repo, and nothing changes there until the user approves it.
+A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
+usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a
+forgotten card frees its run and its locks rather than holding them indefinitely; silence is a no.
 
 Approval fatigue is the risk in this design: a user who sees forty cards a day approves them
 unread. So the runtime batches a run's changes into one card, B work never raises a card, and a

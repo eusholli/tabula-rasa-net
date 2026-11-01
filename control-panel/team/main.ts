@@ -48,7 +48,7 @@ async function main(): Promise<void> {
     return err ?? `Queued for *${agent}* as Class ${b ? "B" : "C"}. The answer comes back in this thread${b ? "" : ", and anything that changes files waits on a card"}.`;
   };
 
-  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage);
+  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours);
   const team = new Team(roster, cards, slack);
   ref.team = team;
   await slack.start();

@@ -118,13 +118,17 @@ def load_config(d: Path) -> dict:
 
 
 def load_state(d: Path) -> dict:
-    st = read_json(d / "work" / "state.json", {}) or {}
+    """What is in Resend under which ids. Tracked, not in work/: an agent-team run pushes
+    from a worktree that is deleted afterwards, and only committed files survive it, so a
+    record kept in an ignored file would let the next run create the same draft again.
+    It holds ids, subjects and campaigns, never an address."""
+    st = read_json(d / "pushed.json", {}) or {}
     st.setdefault("pushed", {})
     return st
 
 
 def save_state(d: Path, st: dict) -> None:
-    write_json(d / "work" / "state.json", st)
+    write_json(d / "pushed.json", st)
 
 
 # --- Resend ---------------------------------------------------------------------------

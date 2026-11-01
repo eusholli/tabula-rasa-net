@@ -114,12 +114,15 @@ with tempfile.TemporaryDirectory() as t:
     sent = calls[0][2]
     check("the broadcast body has no send or schedule field", not ({"send", "scheduled_at"} & set(sent)), str(sent.keys()))
     check("a second push does not create a second draft", L.cmd_push(args, root) == 0 and len(calls) == 1)
+    import shutil
+    shutil.rmtree(d / "work")
+    check("the push record survives losing work/", L.cmd_push(args, root) == 0 and len(calls) == 1, str(calls))
 
     calls.clear()
     sargs = argparse.Namespace(slug=None, file=str(seq), dry_run=False)
     check("sequence push", L.cmd_push(sargs, root) == 0)
     check("sequence pushes unpublished templates only", [(m, p) for m, p, _ in calls] == [("POST", "/templates")] * 2, str(calls))
-    st = json.loads((d / "work" / "state.json").read_text())
+    st = json.loads((d / "pushed.json").read_text())
     check("state records template ids", len(st["pushed"][str(seq.relative_to(root))]["steps"]) == 2)
 
 print(f"lifecycle: {failed} failed" if failed else "lifecycle: all pass")

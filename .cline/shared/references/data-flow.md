@@ -58,7 +58,7 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
 research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment
                                ids), emails/ and sequences/ (the gated sources), out/ (rendered
                                HTML), data/<date>.json (counts from the daily pull, no addresses),
-                               work/state.json (Resend ids)
+                               pushed.json (Resend ids, tracked), work/ (run.log, ignored)
 research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
                                (sales summaries of research/<slug>/battlecards/), case-studies/,
                                launch-kits/, references.md (permission per customer, no contact

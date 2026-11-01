@@ -33,8 +33,9 @@ bash .cline/skills/lifecycle/install-schedule.sh install
 
 Everything lands in `research/<slug>/lifecycle/`: `config.json` (sender, domain, postal address,
 segments), `emails/` (one file per broadcast), `sequences/` (one file per sequence), `out/` (the
-rendered HTML and text, for reading before a push), `data/<date>.json` (what `pull` read) and
-`work/` (`state.json`, which files are in Resend under which ids, and `run.log`).
+rendered HTML and text, for reading before a push), `data/<date>.json` (what `pull` read),
+`pushed.json` (which files are in Resend under which ids; tracked, because a team run's worktree is
+deleted after it lands) and `work/` (`run.log`, ignored).
 
 ## The one rule
 
@@ -47,7 +48,9 @@ something now writes the file, pushes it, and tells the user it is waiting in Re
 
 In an agent-team run, `push` and `automation` reach Resend only through `request_external`, so
 each is a card the user approves before the draft exists. `render`, `check` and `report` run in
-the run's sandbox.
+the run's sandbox. The run commits `pushed.json` with the rest of its work. When the user
+rejects a run after its push was approved, the draft already exists in Resend with no record here,
+so the run's summary says so and the user deletes the draft there.
 
 ## The plan gate
 
@@ -113,7 +116,7 @@ Each file passes these gates before Resend sees it, and `render` and `push` run 
 Links to the company's own domain get `utm_source`, `utm_medium=email` and `utm_campaign`, so
 `site-ops` can say which email sent which visitor. Other links go out as written.
 
-`push` sends each file once and records the ids in `work/state.json`. Editing a pushed file
+`push` sends each file once and records the ids in `pushed.json`. Editing a pushed file
 changes nothing in Resend, so make later edits there.
 
 ## Launch mode

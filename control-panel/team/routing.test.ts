@@ -24,6 +24,8 @@ check("JSON inside prose is read", parseRoute('Sure. {"agent": "Content", "why":
 check("an agent not enabled is refused", parseRoute('{"agent":"web","why":"x"}', agents) === null);
 check("no JSON is refused", parseRoute("intel", agents) === null);
 check("the prompt lists the agents", routerPrompt("hi", cands).includes("- intel: intel card"));
+check("the prompt says who can ask whom", routerPrompt("hi", [{ name: "intel", description: "x.", asks: ["strategist"] }]).includes("It can ask strategist"));
+check("a trailing full stop is dropped from why", parseRoute('{"agent":"intel","why":"listening."}', agents)?.why === "listening");
 
 const main = async () => {
   let calls = 0;

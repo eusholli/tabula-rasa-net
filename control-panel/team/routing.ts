@@ -16,6 +16,8 @@ export const DEFAULT_AGENT = "head-of-marketing";
 export interface Candidate {
   name: string;
   description: string;
+  /** The agents this one may send a team-request to (roster requests.routes). */
+  asks?: string[];
 }
 
 export interface Route {
@@ -42,9 +44,11 @@ export function routerPrompt(text: string, candidates: Candidate[]): string {
   return [
     "You route one message from the CEO of a company to the marketing agent best placed to act on it.",
     "The agents:",
-    ...candidates.map((c) => `- ${c.name}: ${c.description}`),
+    ...candidates.map((c) => `- ${c.name}: ${c.description}${c.asks?.length ? ` It can ask ${c.asks.join(" and ")} to do work.` : ""}`),
     "",
-    `Pick ${DEFAULT_AGENT} for a goal, a plan, a priority, a question about the team, or anything that spans several agents or that you are unsure of.`,
+    "A message telling an agent to ask, hand off to, or raise a team-request to another agent goes to the agent that would send it, not to the one named as receiving it.",
+    "Pick the one agent that owns the work or the decision, even when it would use another agent's findings to do it.",
+    `Pick ${DEFAULT_AGENT} for a goal, a plan, a priority, a question about the team, work that needs several agents to each do a part, or anything you are unsure of.`,
     "Answer with one line of JSON and nothing else: {\"agent\": \"<name>\", \"why\": \"<under 15 words, in plain English>\"}",
     "",
     "The message:",
@@ -60,7 +64,7 @@ export function parseRoute(answer: string, agents: string[]): { agent: string; w
     const v = JSON.parse(m[0]) as { agent?: unknown; why?: unknown };
     const agent = String(v.agent ?? "").toLowerCase().trim();
     if (!agents.includes(agent)) return null;
-    return { agent, why: String(v.why ?? "").replace(/\s+/g, " ").trim().slice(0, 160) };
+    return { agent, why: String(v.why ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "").slice(0, 160) };
   } catch {
     return null;
   }

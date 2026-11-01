@@ -31,10 +31,14 @@ plan admits.
 
 ## Actions by class
 
-- A: `pipeline-digest`, `score` on an existing contract, the daily metrics pull of any adapter.
-- B: a batch review sheet; nurture and newsletter drafts as files; ad copy variants as files.
-- C: `signal-run` and `enrich` when they spend credits; every send, every ESP draft created in the
-  vendor, every campaign created even paused, and every change that turns on spend.
+- A: `pipeline-digest`, `score` on an existing contract, the daily metrics pull of any adapter,
+  `paid_media.py report`.
+- B: a batch review sheet; nurture and newsletter drafts as files; campaign briefs, ad copy and
+  `paid_media.py export` upload files, every ad paused.
+- C: `signal-run` and `enrich` when they spend credits; every send, and every ESP draft created in
+  the vendor. A brief's budget is the user's number, set when the brief's run is approved and
+  again in the platform. Uploading a campaign and turning on spend are the user's acts there;
+  this agent has no way to do either.
 
 ## KPIs
 
@@ -43,6 +47,3 @@ plan admits.
 ## Model
 
 Sonnet at medium. Opus at high when re-tuning a scoring weight on pipeline evidence.
-
-`paid-media` is not built yet. Until it is, the runtime enables `outbound` and `lifecycle` for this
-agent.

@@ -59,6 +59,11 @@ research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal
                                ids), emails/ and sequences/ (the gated sources), out/ (rendered
                                HTML), data/<date>.json (counts from the daily pull, no addresses),
                                pushed.json (Resend ids, tracked), work/ (run.log, ignored)
+research/<slug>/paid-media/   ← paid-media: briefs/ (budget and kill criterion per campaign),
+                               ads/ (the gated copy), out/<campaign>-<platform>.csv (upload
+                               files, every ad paused, tracked), spend.json (campaign totals per
+                               period, no people), raw/ (dropped-in platform reports, ignored),
+                               work/ (verify probes, ignored)
 research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
                                (sales summaries of research/<slug>/battlecards/), case-studies/,
                                launch-kits/, references.md (permission per customer, no contact

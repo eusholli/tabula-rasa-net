@@ -64,8 +64,10 @@ concurrency: 2
 # it. Every request and decision is a line in #team-log. Class C work inside a
 # requested run still raises its own card, trusted or not.
 requests:
-  routes: []
-  #  - intel->content:content-writer   # a finding becomes a brief, then a draft
+  # Each route's receiver must be enabled. The first is on because content is;
+  # uncomment the others as you enable web and strategist.
+  routes:
+    - intel->content:content-writer   # a finding becomes a brief, then a draft
   #  - web->content                    # a GEO or SEO gap becomes a page or a piece
   #  - intel->web                      # a buyer question becomes a site or GEO proposal
   #  - intel->strategist               # a market shift becomes a strategy proposal
@@ -83,7 +85,7 @@ schedule:
     when: weekdays 07:00
     class: B
     skill: content-radar
-    task: Run today's content radar and write the findings. Name the agent that should act on each one.
+    task: Run today's content radar and write the findings. Name the agent that should act on each one, and raise a team-request to it where your card says to.
 
   - id: hygiene-weekly
     agent: ops

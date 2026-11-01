@@ -109,7 +109,9 @@ whose frontmatter `slug:` names the company. The runtime reads its roster, ledge
    created the workspace, so only that person can decide a card. It prints that id: compare it with
    your profile, More, Copy member ID, and if it is not yours run it again with
    `--approver <your id>` after emptying the list. Enable another agent later by uncommenting it under
-   `enabled` and running the command again; it changes nothing that is already right. The roster is
+   `enabled` and running the command again; it changes nothing that is already right. The example turns
+   on one hand-off route, `intel->content:content-writer`; when you enable `strategist` or `web`,
+   uncomment its route under `requests.routes` too. The roster is
    company data: commit it in the company repo, where it gets history and reaches every machine
    that runs the team, and never send it upstream. It holds Slack IDs and no credentials.
 

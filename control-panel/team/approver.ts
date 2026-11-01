@@ -26,6 +26,12 @@ export interface DiffRequest {
   dropped: string[];
   costUsd: number;
   credential: string;
+  /** The branch Approve commits to. */
+  landsOn: string;
+  /** Set when another agent asked for this run: who, and in their words. */
+  requestedBy?: { from: string; id: string; chain: string; task: string };
+  /** The changed text files as they are in the worktree, attached under the card so they can be read before deciding. */
+  files?: { path: string; content: string }[];
   /** Called when the user asks a question about this run. */
   ask: (question: string) => Promise<string>;
 }

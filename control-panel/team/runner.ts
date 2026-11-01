@@ -450,6 +450,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       dropped: commit.dropped,
       costUsd: r.costUsd + review.costUsd,
       credential,
+      landsOn: roster.approvedBranch,
+      requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
+      files: readableFiles((wt as G.Worktree).dir, commit.committed),
       ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question, runId),
     }));
     if (verdict === "reject") {
@@ -473,6 +476,23 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     releaseLocks(card.owns, runId);
     clearLive(runId);
   }
+}
+
+/** Up to six changed text files, small enough to read in Slack, for the card's thread. */
+function readableFiles(dir: string, paths: string[]): { path: string; content: string }[] {
+  const out: { path: string; content: string }[] = [];
+  for (const p of paths) {
+    if (out.length >= 6) break;
+    if (!/\.(md|mdx|txt|json|ya?ml|csv|html|css|ts|tsx|js|py)$/i.test(p)) continue;
+    const f = path.join(dir, p);
+    try {
+      if (fs.statSync(f).size > 150_000) continue;
+      out.push({ path: p, content: fs.readFileSync(f, "utf8") });
+    } catch {
+      /* deleted in this run */
+    }
+  }
+  return out;
 }
 
 function firstLine(s: string): string {
@@ -518,7 +538,10 @@ async function explainDiff(
   const r = await runQuery({
     prompt: [
       `The ${t.agent} agent finished this task: ${t.task}`,
-      "Explain its changes to the user in plain language, the way your review skill does, in at most 12 short lines: what changed, what a reader of the site or the document would notice, anything that looks wrong or unsupported, and whether verify passes on the changed documents.",
+      "Explain its changes to the user in plain language, the way your review skill does. Start with exactly these two lines, each one sentence, no bold:",
+      "Verdict: what this change is and whether you would land it.",
+      "Deciding: the one thing the user is really deciding by approving, in their terms (for example: whether this draft is a good enough spine to take to an interview).",
+      "Then a blank line and at most 12 short lines: what changed, what a reader of the site or the document would notice, anything that looks wrong or unsupported, and whether verify passes on the changed documents.",
       "Do not commit and do not edit. The user decides with the card your account goes on.",
       "",
       "```diff",

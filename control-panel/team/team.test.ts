@@ -255,6 +255,11 @@ async function main(): Promise<void> {
   check("the week's stats count requests", /intel->content:content-writer/.test(weekStats()), weekStats());
   rteam.stop();
 
+  const { splitReview } = await import("./slack.ts");
+  const sr = splitReview("**Verdict: a new unpublished draft, land it.**\nDeciding: whether this spine is good enough for the interview.\n\n- detail one");
+  check("the review's verdict and decision are split out", sr.verdict === "a new unpublished draft, land it." && sr.deciding.startsWith("whether") && sr.rest === "- detail one", JSON.stringify(sr));
+  check("a review without them keeps its text", splitReview("just text").rest === "just text" && splitReview("just text").verdict === "");
+
   console.log(failed ? `dispatch: ${failed} failed` : "dispatch: all pass");
   process.exit(failed ? 1 : 0);
 }

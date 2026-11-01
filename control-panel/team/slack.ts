@@ -46,6 +46,23 @@ function thread(to: ReplyTarget): { thread_ts?: string } {
   return to.thread ? { thread_ts: to.thread } : {};
 }
 
+/** The ops review's opening "Verdict:" and "Deciding:" lines, and what follows them. */
+export function splitReview(review: string): { verdict: string; deciding: string; rest: string } {
+  const lines = review.split("\n");
+  let verdict = "";
+  let deciding = "";
+  const rest: string[] = [];
+  for (const l of lines) {
+    const t = l.replace(/^[*_\s]+|[*_\s]+$/g, "");
+    const v = t.match(/^verdict:\s*(.+)$/i);
+    const d = t.match(/^deciding:\s*(.+)$/i);
+    if (v && !verdict) verdict = v[1].replace(/\*+/g, "");
+    else if (d && !deciding) deciding = d[1].replace(/\*+/g, "");
+    else rest.push(l);
+  }
+  return { verdict, deciding, rest: rest.join("\n").trim() };
+}
+
 function section(text: string): Block {
   return { type: "section", text: { type: "mrkdwn", text: text.length > MAX_SECTION ? `${text.slice(0, MAX_SECTION)}…` : text } };
 }
@@ -298,23 +315,43 @@ export class SlackApprover implements Approver {
     return value === "approve" ? "approve" : "reject";
   }
 
+  /**
+   * The card says what is being decided and what each button does, in a few
+   * lines. The ops review in full, the agent's summary and the changed files
+   * themselves go in the card's thread, where any reply is a question answered
+   * from the diff while the card stays open.
+   */
   async approveDiff(req: DiffRequest): Promise<Verdict> {
     const id = randomUUID();
-    const files = req.committed.map((f) => `\`${f}\``).join("\n");
+    const { verdict, deciding, rest } = splitReview(req.review);
+    const n = req.committed.length;
+    const asked = req.requestedBy
+      ? `*${req.requestedBy.from}* asked *${req.agent}* for this: ${req.requestedBy.task.slice(0, 400)}`
+      : `*${req.agent}* was asked: ${req.task.slice(0, 400)}`;
     const dropped = req.dropped.length ? `\n_Not landing (outside what ${req.agent} owns): ${req.dropped.slice(0, 8).join(", ")}_` : "";
-    const { ts, decided } = await this.card(id, `${req.agent} wants to land: ${req.task.slice(0, 80)}`, [
-      section(`*${req.agent}* finished: ${req.task}`),
-      section(`*What ops found*\n${req.review}`),
-      section(`*The agent's summary*\n${req.summary}`),
-      section(`*Files*\n${files}${dropped}\n\`\`\`${req.stat.slice(0, 1200)}\`\`\``),
-      { type: "context", elements: [{ type: "mrkdwn", text: `run \`${req.runId}\` · $${req.costUsd.toFixed(2)} · ${req.credential}` }] },
+    const { ts, decided } = await this.card(id, `${req.agent} wants to land ${n} file(s): ${(req.requestedBy?.task ?? req.task).slice(0, 80)}`, [
+      section(asked),
+      section([verdict && `*Ops verdict:* ${verdict}`, deciding && `*You are deciding:* ${deciding}`].filter(Boolean).join("\n") || `*Ops review:* ${req.review.slice(0, 600)}`),
+      section(
+        `*Approve* commits ${n} file(s) to \`${req.landsOn}\`. Nothing is published, posted or sent, and nothing reaches main until you merge that branch. *Reject* discards them.\n` +
+          `${req.committed.slice(0, 8).map((f) => `\`${f}\``).join("\n")}${n > 8 ? `\n…and ${n - 8} more` : ""}${dropped}`,
+      ),
+      section(":thread: *Open the thread* for the full review, the agent's summary and the files to read. Reply there with any question and an agent answers from the diff; the card stays open."),
+      { type: "context", elements: [{ type: "mrkdwn", text: `run \`${req.runId}\` · $${req.costUsd.toFixed(2)} · ${req.credential}${req.requestedBy ? ` · request \`${req.requestedBy.id}\` · chain \`${req.requestedBy.chain}\`` : ""}` }] },
       buttons(id, [
         { label: "Approve", value: "approve", style: "primary" },
         { label: "Reject", value: "reject", style: "danger" },
         { label: "Ask", value: "ask" },
       ]),
     ]);
-    if (ts) this.askable.set(ts, req.ask);
+    if (ts) {
+      this.askable.set(ts, req.ask);
+      const to = { channel: "approvals", thread: ts };
+      await this.reply(to, `*What ops found*\n${rest || req.review}`);
+      await this.reply(to, `*The agent's summary*\n${req.summary}\n\n\`\`\`${req.stat.slice(0, 1200)}\`\`\``);
+      for (const f of req.files ?? []) await this.shareFile(to, f.path, f.content);
+      await this.reply(to, "Ask anything about this change by replying here, for example \"what would a reader object to?\" or \"show me the claim with the weakest source\". The card waits.");
+    }
     const { value } = await decided;
     return value === "approve" ? "approve" : "reject";
   }
@@ -341,6 +378,13 @@ export class SlackApprover implements Approver {
     const { decided } = await this.card(id, `${req.from} asks ${req.to}: ${req.task.slice(0, 80)}`, [
       section(`*${req.from}* asks *${req.to}* to run${req.skill ? ` \`${req.skill}\`` : ""} (Class ${req.class})\n${req.task.slice(0, 1500)}`),
       section(`*Prompted by* \`${req.source}\``),
+      section(
+        `*Approve* starts one run of *${req.to}*${req.skill ? ` with \`${req.skill}\`` : ""}, on the subscription and under the usual caps. ` +
+          (req.class === "C"
+            ? "Its changes come back to you as their own card before anything lands."
+            : `As Class ${req.class} its changes land on the approved branch without a further card; nothing is published or sent.`) +
+          " *Reject* drops the request.",
+      ),
       {
         type: "context",
         elements: [{

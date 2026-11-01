@@ -36,6 +36,9 @@ research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/,
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/site-ops/<domain>/  ← site-ops, one per live site: site.json, data/<source>/<date>.json
                                from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md
+research/<slug>/social-ops/<domain>/  ← social-ops, one per site: site.json, templates/, posts/,
+                               data/posts/<date>.json, state.json (feed entries drafted, Buffer
+                               ids, tracked), work/ (run.log, ignored)
 research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
                                describes the site: the site describes itself.
                                decisions/<id>.md from 2026-10-17, written by website-builder:

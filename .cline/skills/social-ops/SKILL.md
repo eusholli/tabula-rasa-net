@@ -26,13 +26,22 @@ uv run $S draft --site example.org [--backfill 3]
 uv run $S push --site example.org [--dry-run]
 uv run $S pull --site example.org
 uv run $S report --site example.org [--json]
+uv run .cline/skills/social-ops/test_social_ops.py --with-verify   # after any change to the script
 bash .cline/skills/social-ops/install-schedule.sh install example.org
 ```
 
 Everything for one site lands in `research/<slug>/social-ops/<domain>/`: `site.json` (channels and
 feeds), `templates/` (the feed templates), `posts/` (one file per post), `data/posts/<date>.json`
-(status and metrics from `pull`) and `work/` (`state.json`, which feed entries and post files are
-done, and `run.log`).
+(status and metrics from `pull`), `state.json` (which feed entries are drafted and which post files
+are in Buffer under which ids; tracked, because a team run's worktree is deleted after it lands)
+and `work/` (`run.log`, ignored). A site set up before 2026-11-01 kept that record in
+`work/state.json`; the script reads it once and writes it forward.
+
+In an agent-team run, `push` and `run` reach Buffer only through `request_external`, and the run
+commits `state.json` with its post files. When the user rejects a run after its push was approved,
+the drafts exist in Buffer with no record here, so the run's summary says so and the user deletes
+them there. Run the 07:15 launchd job or the team's pushes for a site, not both: each keeps its own
+record until the run branch is merged, and the second would push the same file again.
 
 ## The one rule
 
@@ -76,7 +85,7 @@ The X text, 280 characters with every link counted as 23.
 A section heading is a channel key from `site.json` or a service name (`linkedin`, `twitter`, `x`
 for short), and a channel key wins over its service. A channel with no section is skipped and
 logged. `push` sends each file to each channel once, and records the Buffer post id in
-`work/state.json`; editing a pushed file changes nothing in Buffer, so make further edits there.
+`state.json`; editing a pushed file changes nothing in Buffer, so make further edits there.
 
 Each file passes three gates before it leaves:
 

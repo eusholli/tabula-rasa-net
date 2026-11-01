@@ -120,14 +120,22 @@ def log(d: Path, msg: str) -> None:
 
 
 def load_state(d: Path) -> dict:
-    st = read_json(d / "work" / "state.json", {}) or {}
+    """Which feed entries are drafted and which post files are in Buffer under which ids.
+    Tracked, not in work/: an agent-team run pushes from a worktree that is deleted once the
+    run lands, and only committed files survive it, so a record kept in an ignored file let
+    the next run create the same Buffer drafts again. It holds feed entry ids and Buffer post
+    ids, never a person. A site set up before the move still has work/state.json; it is read
+    once and carried over on the next save."""
+    st = read_json(d / "state.json", None)
+    if st is None:
+        st = read_json(d / "work" / "state.json", {}) or {}
     st.setdefault("seen", {})     # feed url -> entry ids already turned into posts
     st.setdefault("pushed", {})   # post file name -> {channel key: buffer post id}
     return st
 
 
 def save_state(d: Path, st: dict) -> None:
-    write_json(d / "work" / "state.json", st)
+    write_json(d / "state.json", st)
 
 
 # --- Buffer ---------------------------------------------------------------------------
@@ -340,6 +348,13 @@ def cmd_draft(args, root: Path) -> int:
     site = json.loads((d / "site.json").read_text())
     st = load_state(d)
     made = 0
+    # A second guard beside `seen`: an entry that already has a post file is never drafted
+    # again, whatever date the new file name would carry.
+    drafted = set()
+    for p in (d / "posts").glob("*.md"):
+        src = split_front(p.read_text())[0].get("source")
+        if src:
+            drafted.add(str(src))
     for f in site.get("feeds", []):
         try:
             entries = fetch_feed(f["url"])
@@ -364,8 +379,9 @@ def cmd_draft(args, root: Path) -> int:
             h = hashlib.sha1(e["id"].encode()).hexdigest()[:6]
             name = f"{dt.date.today().isoformat()}-{slugify(e['title'])[:50]}-{h}.md"
             path = d / "posts" / name
-            if path.exists():
+            if path.exists() or e["id"] in drafted:
                 continue
+            path.parent.mkdir(parents=True, exist_ok=True)
             text = (f"---\ncampaign: {slugify(e['title'])[:40]}\n"
                     f"channels: [{', '.join(f.get('channels', []))}]\n"
                     f"source: {e['id']}\n---\n\n"
@@ -413,6 +429,7 @@ def verify_gate(root: Path, d: Path, path: Path) -> tuple[bool, str]:
     # verify skips every line containing "http", and a post often carries its link on the
     # line it is written on. So the gate reads a copy with each link swapped for a word.
     probe = d / "work" / "verify-probe.md"
+    probe.parent.mkdir(parents=True, exist_ok=True)   # absent in a fresh team-run worktree
     probe.write_text(URL_RE.sub("LINK", path.read_text()))
     # launchd runs with a bare PATH; `uv run` exports its own path as UV.
     uv = os.environ.get("UV") or shutil.which("uv") or "uv"

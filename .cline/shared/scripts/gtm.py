@@ -13750,13 +13750,25 @@ def funnel_rows(out: Path) -> tuple[list[dict], list[str]]:
             rows.append({"owner": owner, "stage": stage, "channel": channel, "metric": metric,
                          "value": value, "source": rel(src)})
 
+    # Each skill names its campaign the way its own script tags links: the file's `campaign:`
+    # frontmatter, else social-ops slugs the file stem and lifecycle and paid-media use it bare.
     campaigns: dict[str, str] = {}
-    for dom in sorted((out / "social-ops").glob("*/posts")):
-        for f in dom.glob("*.md"):
-            campaigns[f.stem] = "social-ops"
+
+    def claim(files, owner: str, fallback) -> None:
+        for f in files:
+            try:
+                fm = parse_frontmatter(f.read_text(encoding="utf-8"))[0]
+            except OSError:
+                fm = {}
+            c = str(fm.get("campaign") or "").strip() or fallback(f.stem)
+            campaigns[c] = owner
+
+    claim((out / "social-ops").glob("*/posts/*.md"), "social-ops",
+          lambda st: re.sub(r"[^a-z0-9]+", "-", st.lower()).strip("-")[:60] or "post")
     for sub in ("emails", "sequences"):
-        for f in (out / "lifecycle" / sub).glob("*.md"):
-            campaigns[f.stem] = "lifecycle"
+        claim((out / "lifecycle" / sub).glob("*.md"), "lifecycle", lambda st: st)
+    for sub in ("briefs", "ads"):
+        claim((out / "paid-media" / sub).glob("*.md"), "paid-media", lambda st: st)
     spend_f = out / "paid-media" / "spend.json"
     spend = {}
     if spend_f.exists():

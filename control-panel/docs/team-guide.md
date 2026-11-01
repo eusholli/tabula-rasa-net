@@ -155,3 +155,6 @@ Each run first brings your new commits on `main` into `team-approved`. When they
 approved work, the run stops and says so; merge `team-approved` into `main`, resolve it there, and
 the next run carries on. A card waiting on you does not hold up the schedule: other runs start
 while it is open.
+
+A run sees `main`, not the branch you have checked out. A skill added on a branch is refused by
+name ("not on main yet") until that branch is merged into `main`.

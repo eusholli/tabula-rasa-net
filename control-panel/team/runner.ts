@@ -290,6 +290,11 @@ async function waiting<T>(deps: RunnerDeps, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The card's skills whose SKILL.md exists in the given tree. */
+export function skillsIn(dir: string, skills: string[]): string[] {
+  return skills.filter((s) => fs.existsSync(path.join(dir, ".cline", "skills", s, "SKILL.md")));
+}
+
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
   // A person who asked gets the answer where they asked, whatever the outcome.
@@ -331,6 +336,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       throw new Error(`could not bring main into ${roster.approvedBranch} (${sync.reason}): ${sync.detail.slice(0, 400)}. Merge ${roster.approvedBranch} into main and resolve it there.`);
     }
     wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
+    // The roster saw the skills in the checked-out tree; the run sees main. A skill on an
+    // unmerged branch is missing here, and a run without its SKILL.md drafts blind.
+    const skills = skillsIn(wt.dir, card.availableSkills);
+    if (t.skill && !skills.includes(t.skill)) {
+      throw new Error(`${t.skill} is not on main yet, so the run cannot load it. Merge the branch that adds it into main`);
+    }
+    if (skills.length === 0) throw new Error(`none of ${t.agent}'s skills is on main yet`);
     logRun({ ...base, status: "started" });
 
     const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS };
@@ -338,7 +350,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       prompt: t.task,
       wt,
       ctx,
-      skills: card.availableSkills,
+      skills,
       append: systemAppend(card, t, t.class),
       model: modelId(t.model ?? card.model),
       effort: t.effort ?? card.effort,

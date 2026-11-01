@@ -48,6 +48,15 @@ function thread(to: ReplyTarget): { thread_ts?: string } {
   return to.thread ? { thread_ts: to.thread } : {};
 }
 
+/**
+ * Slack escapes &, < and > in message text, so "intel->strategist" arrives as
+ * "intel-&gt;strategist". Links and mentions arrive as <url|label> and <@U123>,
+ * which are kept as Slack sent them.
+ */
+export function slackText(text: string): string {
+  return text.replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+}
+
 /** The ops review's opening "Verdict:" and "Deciding:" lines, and what follows them. */
 export function splitReview(review: string): { verdict: string; deciding: string; rest: string } {
   const lines = review.split("\n");
@@ -207,13 +216,13 @@ export class SlackApprover implements Approver {
       const m = message as { channel: string; text?: string; user?: string; ts: string; thread_ts?: string; bot_id?: string; subtype?: string };
       if (m.bot_id || m.subtype || !m.text || !m.user) return;
       if (m.thread_ts && this.askable.has(m.thread_ts)) {
-        const answer = await this.askable.get(m.thread_ts)!(m.text);
+        const answer = await this.askable.get(m.thread_ts)!(slackText(m.text));
         await say({ text: answer.slice(0, 3900), thread_ts: m.thread_ts });
         return;
       }
       const name = this.byId.get(m.channel);
       if (!name || name === "approvals" || name === "team-log") return;
-      const reply = await this.onMessage({ channelName: name, text: m.text, user: m.user, ts: m.ts, threadTs: m.thread_ts });
+      const reply = await this.onMessage({ channelName: name, text: slackText(m.text), user: m.user, ts: m.ts, threadTs: m.thread_ts });
       if (reply) await say({ text: reply, thread_ts: m.thread_ts ?? m.ts });
     });
   }

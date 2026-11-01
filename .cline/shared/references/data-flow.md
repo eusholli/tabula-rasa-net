@@ -44,7 +44,9 @@ research/<slug>/website/     ← dated notes and dated <date>-site-audit.md repo
                                decisions/<id>.md from 2026-10-17, written by website-builder:
                                why a page is built as it is (fold, order, ask), one per choice
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
-research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md;
+research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md,
+                               queue.json (the team's task board), budget.md, weeks/<date>-plan.md
+                               and weeks/<date>-review.md (Week mode);
                                decisions/<id>.md from 2026-09-27, keyed by heading slug rather
                                than by number, since the plan's sections carry no numbers
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to

@@ -20,8 +20,8 @@ budget or an audience.
 ## What you own
 
 `gtm-os/` (ICP rules, signal registry, messaging blocks, batch sheets), `lifecycle/` and
-`paid-media/`. Spend lines you add to `cmo/budget.md` go through a queue row for
-`head-of-marketing`.
+`paid-media/`. Spend you import is named in your run summary, and `head-of-marketing` adds it
+to `cmo/budget.md`; you never write `cmo/`.
 
 ## Inputs
 

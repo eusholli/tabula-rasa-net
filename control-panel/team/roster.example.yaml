@@ -75,11 +75,13 @@ schedule:
     when: mon 08:00
     class: B
     skill: cmo
-    task: Write this week's plan from the operating plan and the action ledger, with queue rows for each task, and post it as the plan of the week.
+    mode: Week
+    task: Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week.
 
   - id: friday-review
     agent: head-of-marketing
     when: fri 16:00
     class: B
     skill: cmo
-    task: "Write the Friday review of the week's work. The runtime's numbers for the week: {week_stats}"
+    mode: Week
+    task: "Write the Friday review in Week mode (cmo/references/team.md). The runtime's numbers for the week: {week_stats}"

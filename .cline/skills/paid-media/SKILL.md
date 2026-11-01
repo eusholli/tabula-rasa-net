@@ -170,8 +170,9 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
   asks through a queue row, so two agents never fight over one budget.
 - **Every campaign stops on a number.** No brief without a kill criterion and a spend floor to
   judge it at.
-- **The spend record stays here until `cmo` keeps a budget ledger.** When it does, each month's
-  spend goes to `head-of-marketing` as a queue row; this skill never writes `cmo/`.
+- **Spend reaches `cmo/budget.md` through `head-of-marketing`.** After each `import`, the run
+  summary names the campaign, the period and the total from `spend.json`, and `cmo` adds the line
+  (`cmo/references/team.md`). This skill never writes `cmo/`.
 - **No people in the repo.** Audience files stay under `gtm-os/raw/`, reports keep campaign totals,
   and nothing here holds a name, email or job title.
 - **Earned and paid stay apart.** A sponsored article or paid award entry is `comms`' call to raise

@@ -23,6 +23,10 @@ The wiki vault and its signal report, content-radar findings files and deep-rese
 run `company-spec` only for its harvest and diff steps, and you write nothing into
 `company_specification.md`: that is `strategist`'s.
 
+When the user names something you reported ("today's findings", "the survey figure"), read your
+own files first: `research/content/latest` and the dated `findings.md` files under
+`research/content/`, which sit outside `research/<slug>/`. Search the rest of the repo only after.
+
 ## Inputs
 
 The ingest queue the 07:00 `wiki-scan` fills, `gtm.py diff` and `gtm.py blocked`, `strategy.md`,

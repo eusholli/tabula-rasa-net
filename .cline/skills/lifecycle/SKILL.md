@@ -171,4 +171,6 @@ changes nothing in Resend, so make later edits there.
   pipeline stays with `outbound`.
 - **Outbound is not email marketing.** A one-to-one message to a scored account is `outbound`'s
   batch sheet, sent by a person from their own inbox. This skill writes to people who asked.
-- **No email code or keys in a site repo.** The site may publish a form; the rest is here.
+- **The site adds contacts and nothing else.** A signup form may create a contact in a segment
+  through Resend's API, with the key in the host's environment, never in the repo. Writing,
+  staging and reading email stay here.

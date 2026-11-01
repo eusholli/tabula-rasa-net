@@ -30,12 +30,20 @@ slack:
     content: C00000000
     ops: C00000000
 
-# Start with the vertical slice and add agents once it runs cleanly.
+# Every agent card in .cline/agents/, one line each, so the list of what can be
+# enabled is always here. Start with the vertical slice, uncomment more once it
+# runs cleanly, and give each agent you ask directly its channel under slack.channels.
 enabled:
   - head-of-marketing
   - intel
   - content
   - ops
+#  - comms
+#  - demand
+#  - enablement
+#  - social
+#  - strategist
+#  - web
 
 caps:
   api_per_run_usd: 2      # a run on the API key stops when it reaches this

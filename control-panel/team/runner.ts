@@ -517,8 +517,11 @@ async function landAndReport(
   }
   logRun({ ...base, ...metrics, status: "landed", detail: res.sha, ...(t.class === "C" ? { card: { type: "diff", decision: "approve" } } : {}) });
   const files = commit.committed.slice(0, 6).map((f) => `\`${f}\``).join(", ");
+  // The log line stays short; the agent's whole summary goes in its thread, so a
+  // run nobody asked for in Slack (a schedule, another agent's request) is still read in full.
   await deps.approver.log(
-    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${summary.slice(0, 1200)}`,
+    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}`,
+    summary,
   );
   return { status: "landed", sha: res.sha };
 }

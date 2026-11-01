@@ -75,8 +75,8 @@ export interface Approver {
   reply(to: ReplyTarget, text: string): Promise<void>;
   /** A file from the run's worktree, exactly as it is on disk, where the person asked. */
   shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void>;
-  /** One line to #team-log. */
-  log(text: string): Promise<void>;
+  /** One line to #team-log; `detail`, when given, goes in full in that line's thread. */
+  log(text: string, detail?: string): Promise<void>;
   /** A post to #hq. */
   announce(text: string): Promise<void>;
   /** A Class C action inside a run: the run waits on the answer. */

@@ -295,8 +295,13 @@ export class SlackApprover implements Approver {
     }
   }
 
-  async log(text: string): Promise<void> {
-    await this.post("team-log", text).catch((e) => console.error(`[team] slack log failed: ${(e as Error).message}`));
+  async log(text: string, detail?: string): Promise<void> {
+    try {
+      const ts = await this.post("team-log", text);
+      if (ts && detail?.trim()) await this.reply({ channel: "team-log", thread: ts }, detail);
+    } catch (e) {
+      console.error(`[team] slack log failed: ${(e as Error).message}`);
+    }
   }
 
   async announce(text: string): Promise<void> {

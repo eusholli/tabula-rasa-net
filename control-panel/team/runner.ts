@@ -92,10 +92,19 @@ function teamMode(): string {
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
 }
 
-/** How to ask another agent for work, listed only for an agent with routes. */
+/**
+ * How to ask another agent for work. A card may tell its agent to hand off with a
+ * team-request, so an agent with no routes is told plainly not to write one, or it
+ * improvises a block the runtime cannot read.
+ */
 function requestHelp(roster: Roster, agent: string): string {
   const routes = routesFrom(roster.requests.routes, agent);
-  if (routes.length === 0) return "";
+  if (routes.length === 0) {
+    return [
+      "## Asking another agent",
+      "You have no request routes in this roster, so do not write a team-request block. Name the agent that should act, and what it should do, in your closing message instead.",
+    ].join("\n");
+  }
   return [
     "## Asking another agent",
     `You may ask another agent to run, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills).`,

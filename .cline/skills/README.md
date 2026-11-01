@@ -1,6 +1,6 @@
 # The skills: what each one owns, and where its output lands
 
-`mkt-agents` is a host for twenty skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for twenty-one skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map: what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -28,7 +28,7 @@ need to know which skill to reach for; a session already inside a skill does not
   in plain language, gets approval, and commits on request (all but the site's own decision
   records, which go with `website-review`). It is the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
-  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `lifecycle`, `cmo`, `outbound`, `video`).
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `lifecycle`, `enablement`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -50,6 +50,12 @@ need to know which skill to reach for; a session already inside a skill does not
   it in Resend as an unsent broadcast or unpublished templates a person sends there. It stays idle
   until the operating plan's Channels table admits email. Output lands in
   `research/<slug>/lifecycle/`.
+- **`enablement`** turns `strategy.md`'s Buyers and Messaging, the battlecards and the launch
+  plans into what a seller or a buyer's champion uses: one-pagers, talk tracks, an objection guide,
+  battlecard summaries, case studies packaged from interview-built pieces, launch kits and decks.
+  It keeps the reference tracker, with each customer's permission on record before anything names
+  them, and decides nothing the strategy has not. Output lands in `research/<slug>/enablement/`
+  and `research/<slug>/cmo/decks/`.
 - **`brand-kit`** owns `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual
   direction) and the token contract in `website/src/app/globals.css`, via `extract` (scrape
   evidence), `init` (adversarial interview), `import` (start from an existing site or repo) and
@@ -116,7 +122,7 @@ brings Class C work to Slack for approval. The rules for those runs are
 `.cline/shared/references/agent-team.md`. What follows still holds for every session a person
 starts, and records the doctrine as it stood before.
 
-All twenty are **manually invoked**. There is no cron automation, because review cadence is a
+All twenty-one are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
 none is a skill run:

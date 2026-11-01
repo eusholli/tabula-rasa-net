@@ -41,5 +41,3 @@ Approved references on file; enablement items the sales lead uses, as the user r
 ## Model
 
 Sonnet at medium. Opus at high for an interview-built case study.
-
-This agent's skill, `enablement`, is not built yet. Until it is, the runtime refuses runs for it.

@@ -59,6 +59,11 @@ research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal
                                ids), emails/ and sequences/ (the gated sources), out/ (rendered
                                HTML), data/<date>.json (counts from the daily pull, no addresses),
                                work/state.json (Resend ids)
+research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
+                               (sales summaries of research/<slug>/battlecards/), case-studies/,
+                               launch-kits/, references.md (permission per customer, no contact
+                               details); each file pins strategy.md with derived_from. The decks in
+                               cmo/decks/ belong to enablement too
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
                                captions.json, storyboard.html, delivery.md, the HyperFrames

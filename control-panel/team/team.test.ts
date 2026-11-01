@@ -323,7 +323,11 @@ async function main(): Promise<void> {
   check("a refused request is said in the thread too", said.some((s) => s.where === `hq:${thread}` && /refused/.test(s.text) && s.text.includes("comms")), JSON.stringify(said));
   dteam.stop();
 
-  const { splitReview, slackText } = await import("./slack.ts");
+  const { splitReview, slackText, clip, emoji } = await import("./slack.ts");
+  const c = clip("Weigh the survey figure (46% of enterprise engineering orgs place accountability for failures", 80);
+  check("a clipped line ends on a word", c.endsWith("…") && !/accountabil…/.test(c) && c.length <= 81, c);
+  check("a short line is not clipped", clip("short", 80) === "short");
+  check("shortcodes become characters", emoji(":raised_hand: wait :x: no :nope:") === "✋ wait ❌ no :nope:");
   check("Slack's escaped arrow is read as a route", slackText("untrust intel-&gt;strategist") === "untrust intel->strategist");
   check("an escaped ampersand is read back", slackText("Q&amp;A &lt;draft&gt;") === "Q&A <draft>");
   const sr = splitReview("**Verdict: a new unpublished draft, land it.**\nDeciding: whether this spine is good enough for the interview.\n\n- detail one");

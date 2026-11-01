@@ -29,6 +29,23 @@ const MAX_SECTION = 2900;
 /** Slack takes 12,000 characters of markdown blocks per message. */
 const MAX_MARKDOWN = 11_000;
 
+/** The markdown block shows `:x:` as text, so the runtime's own shortcodes go out as the characters. */
+const EMOJI: Record<string, string> = {
+  raised_hand: "✋", x: "❌", no_entry: "⛔", incoming_envelope: "📨", warning: "⚠️", hourglass: "⌛",
+  white_check_mark: "✅", octagonal_sign: "🛑", thread: "🧵", arrow_forward: "▶️", checkered_flag: "🏁", lock: "🔒", unlock: "🔓",
+};
+export function emoji(text: string): string {
+  return text.replace(/:([a-z_]+):/g, (m, name: string) => EMOJI[name] ?? m);
+}
+
+/** At most n characters, cut at a word and marked, never mid-word. */
+export function clip(text: string, n: number): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > n / 2 ? cut.lastIndexOf(" ") : n).replace(/[\s,.;:(]+$/, "")}…`;
+}
+
 /** Splits text into pieces of at most `max` characters, at a line break where one is near. */
 export function chunks(text: string, max: number): string[] {
   const out: string[] = [];
@@ -294,12 +311,14 @@ export class SlackApprover implements Approver {
    */
   async reply(to: ReplyTarget, text: string): Promise<void> {
     const channel = this.channel(to.channel);
-    for (const part of chunks(text.trim() || "(no answer)", MAX_MARKDOWN)) {
+    for (const part of chunks(emoji(text.trim() || "(no answer)"), MAX_MARKDOWN)) {
+      // No link previews: an agent's answer cites sources, and a preview card per link buries it.
+      const opts = { channel, ...thread(to), text: part, unfurl_links: false, unfurl_media: false };
       try {
-        await this.app.client.chat.postMessage({ channel, ...thread(to), text: part, blocks: [{ type: "markdown", text: part }] as never });
+        await this.app.client.chat.postMessage({ ...opts, blocks: [{ type: "markdown", text: part }] as never });
       } catch {
         // A workspace or client that does not take the markdown block still gets the text.
-        await this.app.client.chat.postMessage({ channel, ...thread(to), text: part });
+        await this.app.client.chat.postMessage(opts);
       }
     }
   }
@@ -307,12 +326,13 @@ export class SlackApprover implements Approver {
   /** A new post in Markdown, the first part top level and any rest in its thread. */
   async post(name: string, text: string): Promise<ReplyTarget | undefined> {
     const channel = this.channel(name);
-    const [first, ...rest] = chunks(text.trim() || "(no answer)", MAX_MARKDOWN);
+    const [first, ...rest] = chunks(emoji(text.trim() || "(no answer)"), MAX_MARKDOWN);
+    const opts = { channel, text: first, unfurl_links: false, unfurl_media: false };
     let ts: string | undefined;
     try {
-      ts = (await this.app.client.chat.postMessage({ channel, text: first, blocks: [{ type: "markdown", text: first }] as never })).ts;
+      ts = (await this.app.client.chat.postMessage({ ...opts, blocks: [{ type: "markdown", text: first }] as never })).ts;
     } catch {
-      ts = (await this.app.client.chat.postMessage({ channel, text: first })).ts;
+      ts = (await this.app.client.chat.postMessage(opts)).ts;
     }
     if (!ts) return undefined;
     const to = { channel: name, thread: ts };
@@ -375,7 +395,7 @@ export class SlackApprover implements Approver {
       ? `*${req.requestedBy.from}* asked *${req.agent}* for this: ${req.requestedBy.task.slice(0, 400)}`
       : `*${req.agent}* was asked: ${req.task.slice(0, 400)}`;
     const dropped = req.dropped.length ? `\n_Not landing (outside what ${req.agent} owns): ${req.dropped.slice(0, 8).join(", ")}_` : "";
-    const { ts, decided } = await this.card(id, `${req.agent} wants to land ${n} file(s): ${(req.requestedBy?.task ?? req.task).slice(0, 80)}`, [
+    const { ts, decided } = await this.card(id, `${req.agent} wants to land ${n} file(s): ${clip(req.requestedBy?.task ?? req.task, 100)}`, [
       section(asked),
       section([verdict && `*Ops verdict:* ${verdict}`, deciding && `*You are deciding:* ${deciding}`].filter(Boolean).join("\n") || `*Ops review:* ${req.review.slice(0, 600)}`),
       section(
@@ -426,7 +446,7 @@ export class SlackApprover implements Approver {
 
   async approveRequest(req: RequestCard): Promise<RequestChoice> {
     const id = randomUUID();
-    const { decided } = await this.card(id, `${req.from} asks ${req.to}: ${req.task.slice(0, 80)}`, [
+    const { decided } = await this.card(id, `${req.from} asks ${req.to}: ${clip(req.task, 100)}`, [
       section(`*${req.from}* asks *${req.to}* to run${req.skill ? ` \`${req.skill}\`` : ""} (Class ${req.class})\n${req.task.slice(0, 1500)}`),
       section(`*Prompted by* \`${req.source}\``),
       section(

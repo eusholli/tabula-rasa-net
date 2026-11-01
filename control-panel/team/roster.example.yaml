@@ -7,6 +7,12 @@
 # branch; you merge it into main when you choose. Keep it checked out nowhere.
 approved_branch: team-approved
 
+# Runs start from this branch. Leave it at main. To try an engine branch before
+# merging it, set base_branch to that branch AND approved_branch to a throwaway
+# name (the runtime refuses team-approved here), then delete that branch after.
+# base_branch: engine/my-change
+# approved_branch: team-approved-test
+
 slack:
   # Slack user ids allowed to press Approve or Reject (profile, More, Copy member ID).
   # Leave empty and anyone in the workspace can decide a card.

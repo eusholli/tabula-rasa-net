@@ -64,10 +64,10 @@ export async function checkedOutBranches(repo: string): Promise<Set<string>> {
  * Make sure the approved branch exists. It starts from `main` (or HEAD on a
  * repo with no main) the first time and is only ever moved by `land`.
  */
-export async function ensureApprovedBranch(repo: string, branch: string): Promise<string> {
+export async function ensureApprovedBranch(repo: string, branch: string, from = "main"): Promise<string> {
   const existing = await resolve(repo, `refs/heads/${branch}`);
   if (existing) return existing;
-  const base = (await resolve(repo, "refs/heads/main")) ?? (await resolve(repo, "HEAD"));
+  const base = (await resolve(repo, `refs/heads/${from}`)) ?? (await resolve(repo, "HEAD"));
   if (!base) throw new Error("repository has no commits");
   await git(repo, ["update-ref", `refs/heads/${branch}`, base, ""]);
   return base;

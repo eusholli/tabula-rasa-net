@@ -158,3 +158,16 @@ while it is open.
 
 A run sees `main`, not the branch you have checked out. A skill added on a branch is refused by
 name ("not on main yet") until that branch is merged into `main`.
+
+To try a branch before merging it, set two lines in the roster and restart the runtime:
+
+```yaml
+base_branch: engine/my-change
+approved_branch: team-approved-test
+```
+
+Runs then start from that branch, and approved work lands on `team-approved-test`, so `main` and
+`team-approved` stay as they were. The runtime refuses a `base_branch` without its own
+`approved_branch`, because approved test work on `team-approved` would reach `main` with your next
+merge of it. When the test is done, remove both lines, restart, and delete the test branch with
+`git branch -D team-approved-test`; merge `engine/my-change` into `main` only when you decide to.

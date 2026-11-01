@@ -330,19 +330,19 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential };
 
   try {
-    await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch);
-    const sync = await G.syncFrom(REPO_ROOT, roster.approvedBranch, "main");
+    await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
+    const sync = await G.syncFrom(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
     if (sync && !sync.ok) {
-      throw new Error(`could not bring main into ${roster.approvedBranch} (${sync.reason}): ${sync.detail.slice(0, 400)}. Merge ${roster.approvedBranch} into main and resolve it there.`);
+      throw new Error(`could not bring ${roster.baseBranch} into ${roster.approvedBranch} (${sync.reason}): ${sync.detail.slice(0, 400)}. Merge ${roster.approvedBranch} into ${roster.baseBranch} and resolve it there.`);
     }
     wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
-    // The roster saw the skills in the checked-out tree; the run sees main. A skill on an
+    // The roster saw the skills in the checked-out tree; the run sees the base branch. A skill on an
     // unmerged branch is missing here, and a run without its SKILL.md drafts blind.
     const skills = skillsIn(wt.dir, card.availableSkills);
     if (t.skill && !skills.includes(t.skill)) {
-      throw new Error(`${t.skill} is not on main yet, so the run cannot load it. Merge the branch that adds it into main`);
+      throw new Error(`${t.skill} is not on ${roster.baseBranch} yet, so the run cannot load it. Merge the branch that adds it into ${roster.baseBranch}`);
     }
-    if (skills.length === 0) throw new Error(`none of ${t.agent}'s skills is on main yet`);
+    if (skills.length === 0) throw new Error(`none of ${t.agent}'s skills is on ${roster.baseBranch} yet`);
     logRun({ ...base, status: "started" });
 
     const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS };

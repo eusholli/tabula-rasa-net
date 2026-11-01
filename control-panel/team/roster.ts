@@ -45,6 +45,11 @@ export interface ScheduleEntry {
 export interface Roster {
   /** Branch approved work lands on. Bot-only; the operator merges it. */
   approvedBranch: string;
+  /**
+   * Branch every run starts from, merged into approvedBranch first. main, except to
+   * test an unmerged engine branch, and then only with its own approvedBranch.
+   */
+  baseBranch: string;
   /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
   channels: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
@@ -65,6 +70,7 @@ export interface Roster {
 
 const DEFAULT_ROSTER: Roster = {
   approvedBranch: "team-approved",
+  baseBranch: "main",
   channels: {},
   approvers: [],
   cardExpiryHours: 72,
@@ -114,6 +120,7 @@ export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
 /** roster.yaml as written, before defaults. */
 interface RawRoster {
   approved_branch?: string;
+  base_branch?: string;
   slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
   enabled?: unknown;
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
@@ -125,8 +132,17 @@ export function loadRoster(file = ROSTER_PATH): Roster {
   if (!fs.existsSync(file)) return DEFAULT_ROSTER;
   const raw = (YAML.parse(fs.readFileSync(file, "utf8")) ?? {}) as RawRoster;
   const caps = raw.caps ?? {};
+  const approvedBranch = String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch);
+  const baseBranch = String(raw.base_branch ?? DEFAULT_ROSTER.baseBranch);
+  // A test branch merged into the real approved branch would reach main with the next
+  // merge of team-approved, which nobody decided. A test gets an approved branch of its own.
+  if (baseBranch !== DEFAULT_ROSTER.baseBranch && approvedBranch === DEFAULT_ROSTER.approvedBranch) {
+    throw new Error(`roster: base_branch ${baseBranch} needs its own approved_branch, not ${approvedBranch}`);
+  }
+  if (baseBranch === approvedBranch) throw new Error("roster: base_branch and approved_branch must differ");
   return {
-    approvedBranch: String(raw.approved_branch ?? DEFAULT_ROSTER.approvedBranch),
+    approvedBranch,
+    baseBranch,
     channels: (raw.slack?.channels ?? {}) as Record<string, string>,
     approvers: asStrings(raw.slack?.approvers),
     cardExpiryHours: Number(raw.slack?.card_expiry_hours ?? DEFAULT_ROSTER.cardExpiryHours),

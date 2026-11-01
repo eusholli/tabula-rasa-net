@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as G from "./git.ts";
+import { loadRoster } from "./roster.ts";
 
 /**
  * Landing approved work without a checkout, against a throwaway repository:
@@ -141,6 +142,31 @@ async function main(): Promise<void> {
   check("live worktree kept", fs.existsSync(alive.dir));
   check("live branch kept", (await G.resolve(repo, `refs/heads/${alive.branch}`)) !== null);
   await G.removeWorktree(repo, alive);
+
+  // 10. A test base branch gets its own approved branch, started from it, and main stays put.
+  await G.git(repo, ["branch", "engine/x", "main"]);
+  fs.writeFileSync(path.join(repo, "skill.md"), "new skill\n");
+  await G.git(repo, ["add", "skill.md"]);
+  await G.git(repo, ["commit", "--quiet", "-m", "on main for now"]);
+  await G.git(repo, ["update-ref", "refs/heads/engine/x", "HEAD"]);
+  await G.git(repo, ["reset", "--quiet", "--hard", "HEAD~1"]);
+  const mainNow = await G.resolve(repo, "main");
+  await G.ensureApprovedBranch(repo, "team-approved-test", "engine/x");
+  check("test approved branch starts at the base", (await G.resolve(repo, "team-approved-test")) === (await G.resolve(repo, "engine/x")));
+  check("base's skill visible to a run", (await G.showFile(repo, "team-approved-test", "skill.md")) === "new skill");
+  check("main has no test skill", (await G.showFile(repo, "main", "skill.md")) === null);
+  check("main unmoved by test base", (await G.resolve(repo, "main")) === mainNow);
+
+  // 11. The roster refuses a test base that would land on the real approved branch.
+  const rf = path.join(tmp, "roster.yaml");
+  fs.writeFileSync(rf, "base_branch: engine/x\n");
+  let refused = false;
+  try { loadRoster(rf); } catch { refused = true; }
+  check("base_branch alone refused", refused);
+  fs.writeFileSync(rf, "base_branch: engine/x\napproved_branch: team-approved-test\n");
+  const r = loadRoster(rf);
+  check("base_branch with own approved branch read", r.baseBranch === "engine/x" && r.approvedBranch === "team-approved-test");
+  check("default base is main", loadRoster(path.join(tmp, "absent.yaml")).baseBranch === "main");
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");

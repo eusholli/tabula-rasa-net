@@ -13723,6 +13723,152 @@ def cmd_pipeline_digest(args, paths: Paths) -> None:
         print(f"Slack: HTTP {r.status_code}")
 
 
+# ---------------------------------------------------------------- funnel
+
+
+def _latest_json(d: Path) -> tuple[Path | None, Any]:
+    files = sorted(d.glob("*.json")) if d.is_dir() else []
+    if not files:
+        return None, None
+    try:
+        return files[-1], json.loads(files[-1].read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return files[-1], None
+
+
+def funnel_rows(out: Path) -> tuple[list[dict], list[str]]:
+    """One row per count, each under the skill that owns the data it came from. Nothing is
+    added across owners: a site visitor, a Buffer click and a CRM account are different
+    people counted by different tools, and a sum of them would be a number nobody measured.
+    Visitors by utm_campaign are credited to the owner whose file set that campaign name."""
+    rows: list[dict] = []
+    gaps: list[str] = []
+    rel = lambda f: str(f.relative_to(out.parents[1])) if f else ""
+
+    def add(owner: str, stage: str, metric: str, value: Any, src: Path | None, channel: str = "") -> None:
+        if isinstance(value, (int, float)):
+            rows.append({"owner": owner, "stage": stage, "channel": channel, "metric": metric,
+                         "value": value, "source": rel(src)})
+
+    campaigns: dict[str, str] = {}
+    for dom in sorted((out / "social-ops").glob("*/posts")):
+        for f in dom.glob("*.md"):
+            campaigns[f.stem] = "social-ops"
+    for sub in ("emails", "sequences"):
+        for f in (out / "lifecycle" / sub).glob("*.md"):
+            campaigns[f.stem] = "lifecycle"
+    spend_f = out / "paid-media" / "spend.json"
+    spend = {}
+    if spend_f.exists():
+        try:
+            spend = json.loads(spend_f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            gaps.append(f"{rel(spend_f)} does not parse")
+    for c in spend:
+        campaigns[c] = "paid-media"
+
+    sites = sorted(p for p in (out / "site-ops").glob("*/data/plausible") if p.is_dir())
+    if not sites:
+        gaps.append("site-ops: no Plausible pull yet")
+    for pd in sites:
+        f, d = _latest_json(pd)
+        dom = pd.parents[1].name
+        if not isinstance(d, dict):
+            gaps.append(f"site-ops {dom}: no readable pull")
+            continue
+        wk = d.get("week") or {}
+        add("site-ops", "visit", f"web.{dom}.visitors_7d", (wk.get("totals") or {}).get("visitors"), f)
+        add("site-ops", "engaged", f"web.{dom}.engaged_7d", (wk.get("engaged") or {}).get("visitors"), f)
+        for r in wk.get("channel") or []:
+            add("site-ops", "visit", f"web.{dom}.visitors_7d.channel", r.get("visitors"), f, r.get("label", ""))
+        for r in wk.get("utm_campaign") or []:
+            label = r.get("label", "")
+            owner = campaigns.get(label, "unmatched")
+            add(owner, "visit", f"web.{dom}.visitors_7d.campaign", r.get("visitors"), f, label)
+        ai = (d.get("ai_30d") or {}).get("totals") or {}
+        add("site-ops", "visit", f"web.{dom}.ai_visitors_30d", ai.get("visitors"), f, "AI Assistants")
+
+    soc = sorted(p for p in (out / "social-ops").glob("*/data/posts") if p.is_dir())
+    if not soc:
+        gaps.append("social-ops: no Buffer pull yet")
+    for pd in soc:
+        f, d = _latest_json(pd)
+        if not isinstance(d, list):
+            continue
+        dom = pd.parents[1].name
+        by_status: dict[str, int] = {}
+        clicks: dict[str, float] = {}
+        for p in d:
+            by_status[p.get("status") or "unknown"] = by_status.get(p.get("status") or "unknown", 0) + 1
+            for m in p.get("metrics") or []:
+                if m.get("type") == "clicks" and isinstance(m.get("value"), (int, float)):
+                    ch = p.get("channel", "")
+                    clicks[ch] = clicks.get(ch, 0) + m["value"]
+        for st, n in sorted(by_status.items()):
+            add("social-ops", "reach", f"social.{dom}.posts.{st}", n, f)
+        for ch, n in sorted(clicks.items()):
+            add("social-ops", "click", f"social.{dom}.clicks", n, f, ch)
+
+    f, d = _latest_json(out / "lifecycle" / "data")
+    if not isinstance(d, dict):
+        gaps.append("lifecycle: no Resend pull yet")
+    else:
+        for seg, v in sorted((d.get("segments") or {}).items()):
+            add("lifecycle", "subscribe", "email.contacts", (v or {}).get("contacts"), f, seg)
+            add("lifecycle", "subscribe", "email.unsubscribed", (v or {}).get("unsubscribed"), f, seg)
+        tot = (d.get("metrics") or {}).get("totals") or {}
+        for k in ("delivered", "opened", "clicked"):
+            add("lifecycle", "click" if k == "clicked" else "reach", f"email.{k}_90d", tot.get(k), f)
+
+    if not spend:
+        gaps.append("paid-media: no spend.json (the channel is off until the plan admits it)")
+    for c, rec in sorted(spend.items()):
+        for k in ("spend", "clicks", "conversions"):
+            v = sum(float((p or {}).get(k) or 0) for p in (rec.get("periods") or {}).values())
+            add("paid-media", {"spend": "cost", "clicks": "click", "conversions": "convert"}[k],
+                f"paid.{k}", round(v, 2), spend_f, c)
+
+    pf = out / "gtm-os" / "pipeline.json"
+    if not pf.exists():
+        gaps.append("outbound: no pipeline.json (run pipeline-pull)")
+    else:
+        try:
+            tot = json.loads(pf.read_text(encoding="utf-8")).get("totals") or {}
+        except json.JSONDecodeError:
+            tot = {}
+            gaps.append("outbound: pipeline.json does not parse")
+        for k, stage in (("accounts_attributed", "account"), ("accounts_contacted", "contact"),
+                         ("replies", "reply"), ("deals", "deal"), ("pipeline_value", "deal")):
+            add("outbound", stage, f"pipeline.{k}", tot.get(k), pf)
+    return rows, gaps
+
+
+def cmd_funnel(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    rows, gaps = funnel_rows(paths.out)
+    doc = {"generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "rule": "each count stays under its owner; nothing is summed across owners",
+           "rows": rows, "gaps": gaps,
+           "metric_keys": sorted({r["metric"] for r in rows})}
+    if args.json:
+        print(json.dumps(doc, indent=2))
+    else:
+        owner = None
+        for r in sorted(rows, key=lambda r: (r["owner"], r["metric"], r["channel"])):
+            if r["owner"] != owner:
+                owner = r["owner"]
+                print(f"\n{owner}")
+            ch = f" [{r['channel']}]" if r["channel"] else ""
+            print(f"  {r['stage']:<9} {r['metric']}{ch}: {r['value']}   ({r['source']})")
+        for g in gaps:
+            print(f"gap: {g}")
+    if args.write:
+        dest = gtmos_dir(paths) / "funnel.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        eprint(f"wrote {dest.relative_to(paths.root)}")
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -14106,6 +14252,11 @@ def main() -> None:
     p = sub.add_parser("pipeline-digest", help="print the pipeline digest from pipeline.json")
     p.add_argument("--slack", action="store_true", help="also post it to SLACK_WEBHOOK_URL")
     p.set_defaults(fn=cmd_pipeline_digest)
+
+    p = sub.add_parser("funnel", help="counts by owner across site, social, email, paid and pipeline; never summed")
+    p.add_argument("--json", action="store_true", help="print the rollup as JSON")
+    p.add_argument("--write", action="store_true", help="also write gtm-os/funnel.json")
+    p.set_defaults(fn=cmd_funnel)
 
     args = ap.parse_args()
     global CURRENT_CMD

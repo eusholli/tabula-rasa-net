@@ -1,4 +1,4 @@
-# The data flow — where every artifact lands, and the coupling that will bite you
+# The data flow: where every artifact lands, and the coupling that will bite you
 
 Loaded when a session needs to know what writes a path, what reads it, or why two documents
 have to agree. Each path's full detail lives in the `SKILL.md` of the skill that owns it; this
@@ -53,6 +53,9 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                icp-contract.json, signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
                                pipeline.json (PII-free CRM counts, from `pipeline-pull`),
+                               funnel.json (counts by owner from site-ops, social-ops,
+                               lifecycle, paid-media and pipeline.json, never summed, from
+                               `gtm.py funnel --write`, which the ops agent owns),
                                runs.json (count-only signal, enrich and hiring runs, from
                                `accounts --push`), and raw/, gitignored, which holds anything
                                naming a person or a target company: account lists, raw/signals/
@@ -99,7 +102,7 @@ control-panel/               ← status dashboard over the artifacts (Next.js, r
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
-`competitive-snapshot.md`/`battlecards.md` output — that pattern belonged to the retired one-shot
+`competitive-snapshot.md`/`battlecards.md` output. That pattern belonged to the retired one-shot
 report pipeline. The per-competitor files under `battlecards/` are not that pattern: each is a
 living document `company-spec` debates and edits in place, split out so a session that reads the
 spec whole does not pay for every dossier. `company-spec` edits `company_specification.md` **in place**; `strategy` edits

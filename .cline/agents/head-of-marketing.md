@@ -50,7 +50,8 @@ counts per week and the share approved without opening the diff, from the run lo
 
 ## Evals
 
-`.cline/skills/cmo/evals/` and `.cline/skills/client-update/evals/`, when they exist.
+None yet: `agent-team.md`, "Drift and evals", says why. When they exist they sit in
+`.cline/skills/cmo/evals/` and `.cline/skills/client-update/evals/`.
 
 ## Model
 

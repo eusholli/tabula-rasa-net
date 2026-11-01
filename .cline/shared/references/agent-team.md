@@ -114,10 +114,16 @@ and summed in the Friday review.
 
 ## Drift and evals
 
-Each skill an agent runs keeps 5 to 10 fixed cases in `.cline/skills/<name>/evals/`. `gtm.py eval`
-scores them, and the runtime runs them after any change to that skill's `SKILL.md` and once a month.
-A skill whose evals fail is paused for agent runs until the user looks at it; interactive sessions
-are unaffected.
+Three things hold a skill's output steady today. `verify` gates every document a run writes, and a
+failure stops the run. `ops` explains each diff on its card before the user decides. The skills with
+scripts carry offline tests beside them (`test_lifecycle.py`, `test_paid_media.py`,
+`test_social_ops.py`), and the runtime's own are `npm test` in `control-panel/team/`.
+
+Evals are not built. The plan was 5 to 10 fixed cases per skill in `.cline/skills/<name>/evals/`,
+scored by a `gtm.py eval` that the runtime would run after any change to that skill's `SKILL.md`,
+pausing a skill that fails. Scoring a skill rather than its gate means running the model on each
+case, which spends, so it waits for the user's word after the local smoke test. Until then a change
+to a `SKILL.md` reaches agent runs unchecked except by `verify` and the card.
 
 ## Kill criteria
 

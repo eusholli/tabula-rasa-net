@@ -44,5 +44,5 @@ plan admits.
 
 Sonnet at medium. Opus at high when re-tuning a scoring weight on pipeline evidence.
 
-`lifecycle` and `paid-media` are not built yet. Until they are, the runtime enables `outbound` alone
-for this agent.
+`paid-media` is not built yet. Until it is, the runtime enables `outbound` and `lifecycle` for this
+agent.

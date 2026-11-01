@@ -1,6 +1,6 @@
 # The skills: what each one owns, and where its output lands
 
-`mkt-agents` is a host for nineteen skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for twenty skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map: what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -28,7 +28,7 @@ need to know which skill to reach for; a session already inside a skill does not
   in plain language, gets approval, and commits on request (all but the site's own decision
   records, which go with `website-review`). It is the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
-  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `cmo`, `outbound`, `video`).
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `lifecycle`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -44,6 +44,12 @@ need to know which skill to reach for; a session already inside a skill does not
   network's length limit, UTM-tags the site's own links, and creates them in Buffer as drafts a
   person approves there. It never publishes, likes, reshares or comments. Output lands in
   `research/<slug>/social-ops/<domain>/`.
+- **`lifecycle`** writes and stages a company's email through Resend: newsletters built from
+  published pieces, and nurture and onboarding sequences from `strategy.md`'s Messaging. It gates
+  each email with `verify`, subject limits, an unsubscribe link and a postal address, and creates
+  it in Resend as an unsent broadcast or unpublished templates a person sends there. It stays idle
+  until the operating plan's Channels table admits email. Output lands in
+  `research/<slug>/lifecycle/`.
 - **`brand-kit`** owns `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual
   direction) and the token contract in `website/src/app/globals.css`, via `extract` (scrape
   evidence), `init` (adversarial interview), `import` (start from an existing site or repo) and
@@ -110,7 +116,7 @@ brings Class C work to Slack for approval. The rules for those runs are
 `.cline/shared/references/agent-team.md`. What follows still holds for every session a person
 starts, and records the doctrine as it stood before.
 
-All nineteen are **manually invoked**. There is no cron automation, because review cadence is a
+All twenty are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
 none is a skill run:
@@ -139,6 +145,9 @@ none is a skill run:
   07:15 local. It writes post files from new feed entries through the site's templates and
   pushes them to Buffer as drafts: no model call, and nothing published. Each draft waits in
   Buffer for a person to approve, edit or delete it.
+- `lifecycle`'s `install-schedule.sh` sets a launchd job firing `lifecycle.py pull` at 07:30
+  local. It reads the status and metrics of what this repo pushed to Resend and counts each
+  segment's contacts: no model call, no addresses kept, and nothing created or sent.
 
 ## Adding a skill
 

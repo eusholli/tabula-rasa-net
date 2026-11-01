@@ -55,6 +55,10 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                raw/enrich/ evidence, raw/summaries.json (homepage one-liners),
                                and the pull's last-companies, last-deals, last-engagement and
                                last-meta files, which the console's /outbound grid reads
+research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment
+                               ids), emails/ and sequences/ (the gated sources), out/ (rendered
+                               HTML), data/<date>.json (counts from the daily pull, no addresses),
+                               work/state.json (Resend ids)
 research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
                                captions.json, storyboard.html, delivery.md, the HyperFrames

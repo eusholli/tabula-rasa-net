@@ -13,6 +13,10 @@ per-API, not per-session: reading the docs for an API you already know is a tax 
 Migrated from `website/AGENTS.md` (which Cline also reads natively). The `website-builder` skill's
 `SKILL.md` holds the build and verify loop for the site.
 
+**When the spec declares `site_repo`, `website/` here is read-only.** The site is a clone of its own
+repository, the rules below are honoured in that repository, and this repo reads the site and never
+writes it. `.cline/shared/references/site-repo.md` says what still runs here and what moves there.
+
 ## The site is the source of truth, and the user is the author
 
 `website/` is the only artifact in this repo a buyer ever sees, and it is the company's statement of

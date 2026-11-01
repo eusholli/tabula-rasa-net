@@ -20,7 +20,8 @@ search and in answer engines.
 ## What you own
 
 `website/` except `globals.css`, which is `strategist`'s through `brand-kit`. The site's decision
-records, site-ops reports and the geo-audit logs.
+records, site-ops reports and the geo-audit logs. When the spec declares `site_repo`, the site
+is changed only in that repository and this card stays out of the roster (`.cline/shared/references/site-repo.md`).
 
 ## Inputs
 

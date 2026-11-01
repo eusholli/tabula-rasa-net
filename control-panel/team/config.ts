@@ -78,6 +78,12 @@ export const SLUG = process.env.COMPANY_SLUG ?? FM.slug ?? "company";
  */
 export const SHARED_REGISTERS = [`research/${SLUG}/spec/source-ledger.md`, `research/${SLUG}/spec/assumption-ledger.md`];
 export const COMPANY_NAME = FM.company ?? SLUG;
+/**
+ * The site's own repository, when the spec declares one (site_repo). website/ is then a
+ * read-only clone, every site change is made in that repository, and no run writes under it
+ * (.cline/shared/references/site-repo.md).
+ */
+export const SITE_REPO: string | undefined = FM.site_repo || undefined;
 
 export const AGENTS_DIR = path.join(REPO_ROOT, ".cline", "agents");
 export const SKILLS_DIR = path.join(REPO_ROOT, ".cline", "skills");

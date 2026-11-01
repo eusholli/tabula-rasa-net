@@ -84,6 +84,13 @@ as_deploy git -C "$CHECKOUT" config core.sshCommand "$SSH_CMD"
 [[ -f "$CHECKOUT/control-panel/package.json" ]] || {
   echo "$CHECKOUT has no control-panel/: merge upstream/main into this company's repo first" >&2; exit 1; }
 
+# A site managed in its own repository (site_repo in the spec frontmatter) is cloned read-only
+# into website/ over public https: this repo never pushes to it, so it needs no key.
+if grep -qE '^site_repo:[[:space:]]*[^[:space:]]' "$CHECKOUT/company_specification.md" 2>/dev/null; then
+  step "Site clone (read-only)"
+  as_deploy bash -c "cd '$CHECKOUT' && /usr/local/bin/uv run .cline/shared/scripts/gtm.py site-sync"
+fi
+
 step "Secrets in $CHECKOUT/.env"
 DOTENV="$CHECKOUT/.env"
 as_deploy touch "$DOTENV"; chmod 600 "$DOTENV"

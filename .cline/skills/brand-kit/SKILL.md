@@ -16,6 +16,11 @@ Owns one document and one file of code. Everything else this skill produces exis
 | `research/<slug>/brand-kit/brand-contract.md` | Voice, the lexicon, visual direction: the governing idea, aesthetic, depth and geometry, the signature, motion, texture |
 | `website/src/app/globals.css` | Colour, type, spacing, radius: the token contract. Not a transcription of the document — the values live here, and changing one changes every page |
 
+When the spec declares `site_repo`, the site and its `globals.css` live in that repository and
+this skill never writes them: `extract` and `reference` run as before, `import` stands down (the
+declaration already names the site), the contract documents the brand, and a token change is
+handed to a session in the site repository (`.cline/shared/references/site-repo.md`).
+
 **This skill decides nothing about a page.** Not a route, not a section order, not a heading, not a
 button label, not a slug. Those live in the site, which is the company's statement of record
 (`.clinerules/02-website.md` rule 2), and `website-builder` changes them at the user's request. A

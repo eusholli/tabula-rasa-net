@@ -91,6 +91,8 @@ export interface Worktree {
  *                  quietly and a run reports "no signal" that is really a
  *                  missing key. The policy still refuses the model reading it.
  *   research/.cache the shared fetch cache (AGENTS.md invariant 1)
+ *   website        only when it is ignored: a site kept in its own repository
+ *                  (site_repo) is a read-only clone the runs read and never change
  *   node_modules   installed dependencies
  *   work dirs      each skill's ignored working state under research/<slug>/
  *   raw dirs       each skill's ignored inputs: the platform reports a person
@@ -98,7 +100,7 @@ export interface Worktree {
  *                  gtm-os/raw/. A run reads them and, for audiences, writes them,
  *                  so they must be the shared checkout's, not a missing folder.
  */
-const SHARED_IGNORED = [".env", "research/.cache", "website/node_modules", "control-panel/node_modules"];
+const SHARED_IGNORED = [".env", "research/.cache", "website", "website/node_modules", "control-panel/node_modules"];
 
 /** Every work/ and raw/ dir up to research/<slug>/<skill>/<x>/, where they exist. */
 function workDirs(repo: string): string[] {

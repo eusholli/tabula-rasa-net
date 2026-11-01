@@ -133,6 +133,12 @@ Notes:
 - **`cp`, not `mv`.** Keeping `.gitignore.company` tracked in the clone is what lets upstream
   improvements to the instance-mode ignore rules merge cleanly later — you then re-apply them
   with another `cp`.
+- **A site that lives in its own repository** (a community project, or a public site beside this
+  private repo) is declared, not copied in. Add `site_repo: <https-url>` to the spec frontmatter and
+  `/website` to `.gitignore` (no trailing slash, so it also catches a symlink, and re-add it after
+  any later `cp .gitignore.company .gitignore`). Then run `uv run .cline/shared/scripts/gtm.py
+  site-sync`, or `ln -s ../<site> website` where the site is already cloned beside this repo. This
+  repo then reads the site and never writes it: `.cline/shared/references/site-repo.md`.
 - The first `uv run` auto-installs `gtm.py`'s dependencies (PEP 723 inline metadata; needs uv and
   Python 3.12+). No venv, no `pip install`.
 - **Point Claude Code's memory at the clone**, per machine, in `.claude/settings.local.json`, which

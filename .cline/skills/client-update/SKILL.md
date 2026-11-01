@@ -125,6 +125,9 @@ git diff <since>..HEAD -- strategy.md          # for the appendix's [new] marks
 git log --since=<since> --oneline -- website/  # what shipped
 ```
 
+When the spec declares `site_repo`, `website/` is a clone of the site's own repository, so read
+what shipped with `git -C website log --since=<since> --oneline` instead.
+
 For the website section, narrow to what a visitor would notice — `website/content/**` pages and
 copy, `website/src/**` layout and components. A dependency bump or a config change is not a shipped
 page and must not read to a client as one. Then run

@@ -39,6 +39,8 @@ const ctx: PolicyContext = {
 // intel's view of the same tree: the narrower findings pattern is its own.
 const intel: PolicyContext = { ...ctx, owns: ["research/content/*/findings.md", "research/content/latest", "research/acme/wiki/"] };
 const review: PolicyContext = { ...ctx, owns: [], readOnly: true };
+// web's view when the site lives in its own repository: website/ is owned and still refused.
+const external: PolicyContext = { ...ctx, owns: ["website/", "research/acme/website/"], siteRepo: "https://github.com/acme/site.git" };
 
 const cases: { name: string; tool: string; input: Record<string, unknown>; want: Kind; c?: PolicyContext }[] = [
   // Reads.
@@ -55,6 +57,9 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "write scratch in tmp", tool: "Write", input: { file_path: "/tmp/scratch.txt" }, want: "allow" },
   { name: "edit strategy.md as content", tool: "Edit", input: { file_path: "strategy.md" }, want: "deny" },
   { name: "write the website as content", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "deny" },
+  { name: "web writes its own site", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "allow", c: { ...external, siteRepo: undefined } },
+  { name: "nobody writes an external site", tool: "Edit", input: { file_path: "website/app/globals.css" }, want: "deny", c: external },
+  { name: "an external site's decision records stay writable", tool: "Write", input: { file_path: "research/acme/website/decisions/d1.md" }, want: "allow", c: external },
   { name: "write the shared checkout", tool: "Write", input: { file_path: `${ROOT}/research/content/a.md` }, want: "deny" },
   { name: "content cannot write radar findings", tool: "Write", input: { file_path: "research/content/2026-10-31/findings.md" }, want: "deny" },
   { name: "intel writes radar findings", tool: "Write", input: { file_path: "research/content/2026-10-31/findings.md" }, want: "allow", c: intel },

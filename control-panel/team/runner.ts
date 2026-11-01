@@ -11,7 +11,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Approver, ReplyTarget } from "./approver.ts";
 import { runEnv, type Credential } from "./auth.ts";
-import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
+import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { Conversation, destinationFor } from "./delivery.ts";
 import * as G from "./git.ts";
 import { externalServer } from "./external.ts";
@@ -389,7 +389,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (skills.length === 0) throw new Error(`none of ${t.agent}'s skills is on ${roster.baseBranch} yet`);
     logRun({ ...base, status: "started" });
 
-    const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS };
+    const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS, siteRepo: SITE_REPO };
     const r = await runQuery({
       prompt: t.task,
       wt,

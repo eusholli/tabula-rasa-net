@@ -115,7 +115,9 @@ async function main(): Promise<void> {
   check("approved unmoved after conflicting sync", (await G.resolve(repo, "team-approved")) === approvedBefore);
 
   // 8. Ignored files the scripts need are linked into a run; tracked ones are not.
-  fs.writeFileSync(path.join(repo, ".gitignore"), ".env\nresearch/acme/radar/work/\n");
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".env\nresearch/acme/radar/work/\n/website\n");
+  fs.mkdirSync(path.join(repo, "website/app"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "website/app/page.tsx"), "x");
   await G.git(repo, ["add", ".gitignore"]);
   await G.git(repo, ["commit", "--quiet", "-m", "ignore"]);
   fs.writeFileSync(path.join(repo, ".env"), "KEY=1\n");
@@ -129,6 +131,7 @@ async function main(): Promise<void> {
   const w7 = await G.createWorktree(repo, wts, "intel", "r7", "team-approved");
   check(".env linked", fs.lstatSync(path.join(w7.dir, ".env")).isSymbolicLink());
   check("ignored work dir linked", fs.lstatSync(path.join(w7.dir, "research/acme/radar/work")).isSymbolicLink());
+  check("ignored site clone linked", fs.lstatSync(path.join(w7.dir, "website")).isSymbolicLink() && w7.linked.includes("website"));
   check("tracked work dir left alone", !fs.lstatSync(path.join(w7.dir, "research/acme/tracked/work")).isSymbolicLink());
   check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
   await G.removeWorktree(repo, w7);

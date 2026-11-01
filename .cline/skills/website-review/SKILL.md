@@ -23,6 +23,9 @@ uv run $G changes --path website research/<slug>/website
 
 ## Phase 0 — Scope
 
+When the spec declares `site_repo`, there is nothing here to review or commit under `website/`:
+the site's changes are reviewed in its own repository (`.cline/shared/references/site-repo.md`). Say so and stop.
+
 Review only the uncommitted (staged and unstaged) tracked changes under `website/` and
 `research/<slug>/website/`, plus any new untracked files in either. The second path holds the
 decision records and briefs `website-builder` writes in the same session as the page change. A

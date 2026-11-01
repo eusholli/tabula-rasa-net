@@ -9,6 +9,11 @@ import { sandboxEnv } from "./sandbox.ts";
  * small model from the enabled agents' card descriptions. Anything unclear,
  * and any goal or plan, goes to head-of-marketing, which was #hq's only
  * reader before. The agent channels still work for anyone who wants them.
+ *
+ * The router answers one question, who should do this, and the agent it picks
+ * does the work: the user's message is the approval. Team-requests
+ * (requests.ts) are a different thing, work an agent proposes from its own
+ * findings that nobody asked for, so the router knows nothing about routes.
  */
 
 export const DEFAULT_AGENT = "head-of-marketing";
@@ -16,8 +21,6 @@ export const DEFAULT_AGENT = "head-of-marketing";
 export interface Candidate {
   name: string;
   description: string;
-  /** The agents this one may send a team-request to (roster requests.routes). */
-  asks?: string[];
 }
 
 export interface Route {
@@ -44,9 +47,8 @@ export function routerPrompt(text: string, candidates: Candidate[]): string {
   return [
     "You route one message from the CEO of a company to the marketing agent best placed to act on it.",
     "The agents:",
-    ...candidates.map((c) => `- ${c.name}: ${c.description}${c.asks?.length ? ` It can ask ${c.asks.join(" and ")} to do work.` : ""}`),
+    ...candidates.map((c) => `- ${c.name}: ${c.description}`),
     "",
-    "A message telling an agent to ask, hand off to, or raise a team-request to another agent goes to the agent that would send it, not to the one named as receiving it.",
     "Pick the one agent that owns the work or the decision, even when it would use another agent's findings to do it.",
     `Pick ${DEFAULT_AGENT} for a goal, a plan, a priority, a question about the team, work that needs several agents to each do a part, or anything you are unsure of.`,
     "Answer with one line of JSON and nothing else: {\"agent\": \"<name>\", \"why\": \"<under 15 words, in plain English>\"}",

@@ -48,11 +48,7 @@ async function main(): Promise<void> {
     let earlier = "";
     if (m.channelName === "hq") {
       const prior = m.threadTs ? hqThreads.get(m.threadTs) : undefined;
-      const candidates = roster.enabled.filter((a) => cards.has(a)).map((a) => ({
-        name: a,
-        description: cards.get(a)!.description,
-        asks: [...new Set(roster.requests.routes.filter((r) => r.startsWith(`${a}->`)).map((r) => r.slice(a.length + 2).split(":")[0]))],
-      }));
+      const candidates = roster.enabled.filter((a) => cards.has(a)).map((a) => ({ name: a, description: cards.get(a)!.description }));
       const route = await routeHq(body, candidates, classify);
       if (prior && route.how !== "named") {
         agent = prior.agent;

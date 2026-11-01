@@ -41,7 +41,17 @@ export interface FallbackRequest {
 
 export type FallbackChoice = "wait" | "api" | "cancel";
 
+/** Where a person asked for the work: a Slack channel name and the message's ts, or the terminal. */
+export interface ReplyTarget {
+  channel: string;
+  thread: string;
+}
+
 export interface Approver {
+  /** The run's answer, in full, where the person asked. */
+  reply(to: ReplyTarget, text: string): Promise<void>;
+  /** A file from the run's worktree, exactly as it is on disk, where the person asked. */
+  shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void>;
   /** One line to #team-log. */
   log(text: string): Promise<void>;
   /** A post to #hq. */

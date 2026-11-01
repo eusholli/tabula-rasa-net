@@ -75,7 +75,9 @@ Architecture invariants (do not undo):
    operator merges. Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
    confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
    Class C work goes through the `request_external` tool, which runs a command outside the sandbox
-   only after a Slack Approve. Its hook (`team/policy.ts`) decides only what the SDK hands over
+   only after a Slack Approve. A run a person asked for answers in that person's thread whatever
+   the outcome, and its `show_file` tool posts a worktree file there as it is on disk, because the
+   person sees nothing of the run but what is posted. Its hook (`team/policy.ts`) decides only what the SDK hands over
    structured (ownership of Write and Edit paths, reads, unknown tools) and answers `allow` or
    `deny`, never `ask`; it does not parse shell. Verify with `npm run typecheck && npm test` in
    `team/`, and `npm run probe` after a change to the policy, the sandbox or the SDK. Setup is `docs/team-guide.md`. Nothing it needs is a

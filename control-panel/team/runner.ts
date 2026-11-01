@@ -9,7 +9,7 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { Approver } from "./approver.ts";
+import type { Approver, ReplyTarget } from "./approver.ts";
 import { runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
 import * as G from "./git.ts";
@@ -43,6 +43,8 @@ export interface Task {
   /** Override the card's model for this run. */
   model?: string;
   effort?: string;
+  /** Set when a person asked for this: every outcome is answered there, in full. */
+  replyTo?: ReplyTarget;
 }
 
 export type Outcome =
@@ -82,6 +84,9 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
     "Your shell is sandboxed. It writes only inside this worktree and the shared caches, it cannot read credentials, and the hosts that cost money or post for the company are blocked. Never run git: the runtime commits your owned files when you stop.",
     "Anything that spends money, sends, posts or creates something in a vendor tool (a paid harvest, deep-research --go, a Buffer push, an IndexNow ping) goes through the request_external tool with the exact command and a one-line reason. The user approves it in Slack. If they decline, continue without it and say so.",
     "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
+    t.replyTo
+      ? "A person asked for this in Slack. They see nothing of this run except what is posted to them: not your files, not your tool output, not this transcript. Your closing message is posted to them in full, so answer them there. To let them read a file, call show_file with its repo path; it posts the file as it is on disk. Never write 'above' or 'printed', and never paste a whole document into your answer."
+      : "",
     "End with a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
     "",
     "## Your card",
@@ -128,6 +133,8 @@ export async function runQuery(opts: {
   maxTurns: number;
   maxBudgetUsd?: number;
   onAction: (title: string, detail: string) => Promise<boolean>;
+  /** Registers show_file, posting to the person who asked. Absent for scheduled runs and the review step. */
+  show?: (relPath: string, content: string) => Promise<void>;
   /** One line per tool decision, so a run's refusals can be read afterwards. */
   traceFile?: string;
 }): Promise<QueryResult> {
@@ -206,6 +213,7 @@ export async function runQuery(opts: {
                 cwd: opts.wt.dir,
                 env,
                 approve: opts.onAction,
+                show: opts.show,
                 trace,
                 unowned: async () => (await G.changedPaths(opts.wt.dir, opts.wt.linked)).filter((p) => !mayWrite(opts.ctx, p)),
               }),
@@ -284,20 +292,26 @@ async function waiting<T>(deps: RunnerDeps, fn: () => Promise<T>): Promise<T> {
 
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
+  // A person who asked gets the answer where they asked, whatever the outcome.
+  // #team-log stays one line per run; it is the record, not the conversation.
+  const answer = async (text: string) => {
+    if (!t.replyTo) return;
+    await approver.reply(t.replyTo, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
+  };
+  const refuse = async (reason: string): Promise<Outcome> => {
+    await answer(`I could not start: ${reason}.`);
+    return { status: "stopped", reason };
+  };
   const card = cards.get(t.agent);
-  if (!card) return { status: "stopped", reason: `no card for agent ${t.agent}` };
-  if (card.availableSkills.length === 0) {
-    return { status: "stopped", reason: `${t.agent} has no built skill yet (${card.skills.join(", ")})` };
-  }
-  if (t.skill && !card.availableSkills.includes(t.skill)) {
-    return { status: "stopped", reason: `${t.agent} may not run ${t.skill}, or it is not built` };
-  }
+  if (!card) return refuse(`no card for agent ${t.agent}`);
+  if (card.availableSkills.length === 0) return refuse(`${t.agent} has no built skill yet (${card.skills.join(", ")})`);
+  if (t.skill && !card.availableSkills.includes(t.skill)) return refuse(`${t.agent} may not run ${t.skill}, or it is not built`);
 
   const credential: Credential = t.credential ?? "subscription";
   let maxBudgetUsd: number | undefined;
   if (credential === "api") {
     const left = roster.caps.apiDailyUsd - apiSpendToday();
-    if (left <= 0) return { status: "stopped", reason: `today's API cap of $${roster.caps.apiDailyUsd} is spent` };
+    if (left <= 0) return refuse(`today's API cap of $${roster.caps.apiDailyUsd} is spent`);
     maxBudgetUsd = Math.min(roster.caps.apiPerRunUsd, left);
   }
 
@@ -337,17 +351,20 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
         return v === "approve";
       },
+      show: t.replyTo ? (rel, content) => approver.shareFile(t.replyTo as ReplyTarget, rel, content) : undefined,
     });
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
 
     if (r.usageLimit) {
       logRun({ ...base, ...metrics, status: "usage-limit" });
+      await answer("The subscription's usage limit stopped this. A card in #approvals asks whether to wait for the reset or continue on the API key.");
       return { status: "usage-limit", resetsAt: r.usageLimit.resetsAt };
     }
     if (!r.ok) {
       logRun({ ...base, ...metrics, status: "stopped", detail: r.error });
       await approver.log(`:octagonal_sign: *${t.agent}* stopped (${r.error}) on: ${t.task.slice(0, 120)}\n${r.text.slice(0, 1500)}`);
+      await answer(`I stopped (${r.error}).${r.text ? `\n\n${r.text}` : ""}`);
       return { status: "stopped", reason: r.error ?? "unknown" };
     }
 
@@ -355,13 +372,17 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (!commit.sha) {
       logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
       await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);
+      await answer(r.text);
       return { status: "nothing-to-land" };
     }
 
     if (t.class !== "C") {
-      return await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+      const out = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+      await answer(`${r.text}\n\n_${out.status === "landed" ? `Landed on \`${roster.approvedBranch}\`.` : "This could not land; #team-log says why."}_`);
+      return out;
     }
 
+    await answer(`${r.text}\n\n_The changes wait on your card in #approvals._`);
     const stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t, runId);
     const verdict = await waiting(deps, () => approver.approveDiff({
@@ -380,13 +401,17 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (verdict === "reject") {
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
+      await answer("Rejected. Nothing landed.");
       return { status: "rejected" };
     }
-    return await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+    const landed = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
+    await answer(landed.status === "landed" ? `Approved and landed on \`${roster.approvedBranch}\`.` : "Approved, but it could not land; #team-log says why.");
+    return landed;
   } catch (err) {
     const msg = (err as Error).message;
     logRun({ ...base, status: "error", detail: msg, durationMs: Date.now() - started });
     await approver.log(`:warning: *${t.agent}* run ${runId} failed: ${msg.slice(0, 800)}`);
+    await answer(`The run failed: ${msg.slice(0, 800)}`);
     return { status: "stopped", reason: msg };
   } finally {
     if (wt) await G.removeWorktree(REPO_ROOT, wt);

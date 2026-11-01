@@ -40,11 +40,12 @@ async function main(): Promise<void> {
       id: `adhoc-${m.ts.replace(".", "")}`,
       agent,
       class: b ? "B" : "C",
+      replyTo: { channel: m.channelName, thread: m.ts },
       task: m.channelName === "hq"
         ? `The user, who is the CEO, posted this in #hq: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.`
         : `The user asked you directly: "${body}"`,
     });
-    return err ?? `Queued for *${agent}* as Class ${b ? "B" : "C"}${b ? "" : "; you will get a card before anything lands"}.`;
+    return err ?? `Queued for *${agent}* as Class ${b ? "B" : "C"}. The answer comes back in this thread${b ? "" : ", and anything that changes files waits on a card"}.`;
   };
 
   const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage);

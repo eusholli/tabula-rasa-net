@@ -52,7 +52,9 @@ The runtime refuses to move a branch that is checked out anywhere, so never chec
 2. Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
    `control-panel/team/slack-manifest.yaml`. Install it to the workspace. Copy the Bot User OAuth
    Token (`xoxb-...`). Under Basic Information, App-Level Tokens, create one with the
-   `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`.
+   `connections:write` scope (`xapp-...`). In each channel run `/invite @Marketing Team`. An app
+   made from the manifest before 2026-11-01 lacks `files:write`: add it under OAuth & Permissions,
+   Bot Token Scopes, and choose Reinstall to Workspace. Without it a file is posted as text.
 3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
    plan, not the API.
 4. Keys. In the repo-root `.env`:
@@ -101,6 +103,10 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   approve.
 - Ask one agent. Post in its channel. A request runs as Class C by default, so you get a card
   before anything lands. Start the message with `b:` to let it land without a card.
+- Answers. Every request is answered in a thread under your message, in full, whatever happened:
+  the answer, a stop and its reason, or a pointer to the card. Ask to see a file ("show me the
+  latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
+  line per run as the record.
 - Status. Post `status` in any agent channel or `#hq`.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
   question and an agent answers from the diff while the card stays open.

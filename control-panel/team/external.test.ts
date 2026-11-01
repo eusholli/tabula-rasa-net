@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { handleRequest } from "./external.ts";
+import { handleRequest, handleShow } from "./external.ts";
+import { chunks } from "./slack.ts";
 
 /**
  * request_external: nothing runs without Approve, and what runs is the command
@@ -50,6 +51,28 @@ check("approved runs in the worktree with the run env", fs.existsSync(marker) &&
 
 const failing = await handleRequest(deps(true), { command: "exit 3", why: "test" });
 check("a failing command reports its exit", failing.isError === true && JSON.stringify(failing.content).includes("exit 3"));
+
+// show_file posts the file as it is on disk, and only from the worktree.
+const posted: { rel: string; content: string }[] = [];
+const showDeps = { cwd, show: async (rel: string, content: string) => void posted.push({ rel, content }), trace: () => {} };
+fs.mkdirSync(path.join(cwd, "research"), { recursive: true });
+const draft = "# A draft\n\nWith **bold** and a line.\n";
+fs.writeFileSync(path.join(cwd, "research", "post.md"), draft);
+fs.writeFileSync(path.join(cwd, ".env"), "SECRET=1\n");
+const shownFile = await handleShow(showDeps, { path: "research/post.md" });
+check("show_file posts the exact bytes", !shownFile.isError && posted.length === 1 && posted[0].content === draft && posted[0].rel === path.join("research", "post.md"));
+for (const p of ["../outside.md", "/etc/hosts", ".env", "research/missing.md", "research"]) {
+  const r = await handleShow(showDeps, { path: p });
+  check(`show_file refuses ${p}`, r.isError === true);
+}
+check("refusals post nothing", posted.length === 1);
+
+// Long answers are split at line breaks and lose nothing.
+const long = Array.from({ length: 400 }, (_, i) => `line ${i} ${"x".repeat(60)}`).join("\n");
+const parts = chunks(long, 11_000);
+check("long answers split under the limit", parts.length > 1 && parts.every((p) => p.length <= 11_000));
+check("splitting loses nothing", parts.join("\n") === long);
+check("short answers stay whole", chunks("hi", 11_000).length === 1);
 
 fs.rmSync(cwd, { recursive: true, force: true });
 console.log(failed ? `external: ${failed} failed` : "external: all pass");

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import bolt from "@slack/bolt";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, Verdict } from "./approver.ts";
 
 const { App, LogLevel } = bolt;
 
@@ -24,6 +24,22 @@ export interface InboundMessage {
 }
 
 const MAX_SECTION = 2900;
+/** Slack takes 12,000 characters of markdown blocks per message. */
+const MAX_MARKDOWN = 11_000;
+
+/** Splits text into pieces of at most `max` characters, at a line break where one is near. */
+export function chunks(text: string, max: number): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const nl = rest.lastIndexOf("\n", max);
+    const cut = nl > max / 2 ? nl : max;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n/, "");
+  }
+  if (rest.length) out.push(rest);
+  return out;
+}
 
 function section(text: string): Block {
   return { type: "section", text: { type: "mrkdwn", text: text.length > MAX_SECTION ? `${text.slice(0, MAX_SECTION)}…` : text } };
@@ -157,6 +173,42 @@ export class SlackApprover implements Approver {
 
   private wait(id: string): Promise<{ value: string; user: string }> {
     return new Promise((resolve) => this.pending.set(id, (value, user) => resolve({ value, user })));
+  }
+
+  /**
+   * The run's answer, in the thread under the person's message. Agents write
+   * standard Markdown, which the markdown block renders; a long answer goes in
+   * several messages, split on line breaks, rather than being cut short.
+   */
+  async reply(to: ReplyTarget, text: string): Promise<void> {
+    const channel = this.channel(to.channel);
+    for (const part of chunks(text.trim() || "(no answer)", MAX_MARKDOWN)) {
+      try {
+        await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text: part, blocks: [{ type: "markdown", text: part }] as never });
+      } catch {
+        // A workspace or client that does not take the markdown block still gets the text.
+        await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text: part });
+      }
+    }
+  }
+
+  /** A worktree file as an attachment in the thread, so it can be read and downloaded as it is. */
+  async shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void> {
+    const channel = this.channel(to.channel);
+    try {
+      await this.app.client.files.uploadV2({
+        channel_id: channel,
+        thread_ts: to.thread,
+        filename: relPath.split("/").at(-1) ?? "file.txt",
+        title: relPath,
+        content,
+      });
+    } catch (err) {
+      // Most likely the app predates the files:write scope: post the text instead.
+      const why = (err as { data?: { error?: string } }).data?.error ?? (err as Error).message;
+      console.error(`[team] file upload failed (${why}); posting ${relPath} as text`);
+      await this.reply(to, `\`${relPath}\` _(posted as text: the upload failed with ${why}; add the files:write scope and reinstall the app)_\n\n${content}`);
+    }
   }
 
   async log(text: string): Promise<void> {

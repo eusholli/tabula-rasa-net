@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import { decide, matchLen, REQUEST_EXTERNAL, type PolicyContext } from "./policy.ts";
+import { decide, matchLen, REQUEST_EXTERNAL, SHOW_FILE, type PolicyContext } from "./policy.ts";
 import { parseCard } from "./roster.ts";
 
 /**
@@ -77,6 +77,13 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/geo-audit/run_audit.py --plan-only" }, want: "allow" },
   { name: "request_external", tool: REQUEST_EXTERNAL, input: { command: "uv run .cline/shared/scripts/gtm.py harvest", why: "x" }, want: "allow" },
   { name: "review may not request_external", tool: REQUEST_EXTERNAL, input: { command: "x", why: "x" }, want: "deny", c: review },
+
+  // show_file posts a worktree file to the person who asked.
+  { name: "show a draft", tool: SHOW_FILE, input: { path: "research/content/2026-11-01/post.md" }, want: "allow" },
+  { name: "show another agent's file", tool: SHOW_FILE, input: { path: "strategy.md" }, want: "allow" },
+  { name: "show nothing outside the worktree", tool: SHOW_FILE, input: { path: "/etc/hosts" }, want: "deny" },
+  { name: "show never the .env", tool: SHOW_FILE, input: { path: ".env" }, want: "deny" },
+  { name: "show never ~/.ssh", tool: SHOW_FILE, input: { path: "~/.ssh/id_ed25519" }, want: "deny" },
 
   // Everything else.
   { name: "load a skill", tool: "Skill", input: { skill: "content-writer" }, want: "allow" },

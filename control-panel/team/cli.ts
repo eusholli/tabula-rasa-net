@@ -22,6 +22,12 @@ async function yes(prompt: string): Promise<boolean> {
 }
 
 const terminal: Approver = {
+  async reply(_to, text) {
+    console.log(`\n[reply]\n${text}\n`);
+  },
+  async shareFile(_to, relPath, content) {
+    console.log(`\n[file] ${relPath}\n${"-".repeat(60)}\n${content}\n${"-".repeat(60)}\n`);
+  },
   async log(text) {
     console.log(`\n[team-log] ${text}\n`);
   },
@@ -70,7 +76,7 @@ async function main(): Promise<void> {
   const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
   if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);
   const roster = loadRoster();
-  const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), credential: (api ? "api" : "subscription") as "api" | "subscription" };
+  const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), replyTo: { channel: "terminal", thread: "" }, credential: (api ? "api" : "subscription") as "api" | "subscription" };
   const deps = { roster, cards: loadCards(), approver: terminal };
   let out = await runTask(task, deps);
   if (out.status === "usage-limit") {

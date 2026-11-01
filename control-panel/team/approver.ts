@@ -11,6 +11,8 @@ export interface ActionRequest {
   title: string;
   /** The exact command or call, shown verbatim on the card. */
   detail: string;
+  /** The conversation the run is in, which is told the card is waiting. */
+  thread?: ReplyTarget;
 }
 
 export interface DiffRequest {
@@ -34,6 +36,7 @@ export interface DiffRequest {
   files?: { path: string; content: string }[];
   /** Called when the user asks a question about this run. */
   ask: (question: string) => Promise<string>;
+  thread?: ReplyTarget;
 }
 
 export interface FallbackRequest {
@@ -43,6 +46,7 @@ export interface FallbackRequest {
   resetsAt?: number;
   perRunCapUsd: number;
   dailyLeftUsd: number;
+  thread?: ReplyTarget;
 }
 
 export type FallbackChoice = "wait" | "api" | "cancel";
@@ -59,12 +63,17 @@ export interface RequestCard {
   class: string;
   task: string;
   source: string;
+  thread?: ReplyTarget;
 }
 
 /** "trust" approves this request and trusts its route from now on. Expiry is "reject". */
 export type RequestChoice = { choice: "approve" | "trust" | "reject"; by: string };
 
-/** Where a person asked for the work: a Slack channel name and the message's ts, or the terminal. */
+/**
+ * A conversation in Slack: a channel name and the ts of the message that starts
+ * the thread, or the terminal. Each card type takes one as `thread`, and is
+ * pointed to from there, so the person reading the conversation sees it waiting.
+ */
 export interface ReplyTarget {
   channel: string;
   thread: string;
@@ -73,6 +82,8 @@ export interface ReplyTarget {
 export interface Approver {
   /** The run's answer, in full, where the person asked. */
   reply(to: ReplyTarget, text: string): Promise<void>;
+  /** A new top-level post, in Markdown; its thread is where the rest of the conversation goes. */
+  post(channel: string, text: string): Promise<ReplyTarget | undefined>;
   /** A file from the run's worktree, exactly as it is on disk, where the person asked. */
   shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void>;
   /** One line to #team-log; `detail`, when given, goes in full in that line's thread. */

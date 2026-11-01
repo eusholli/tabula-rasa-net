@@ -12,6 +12,7 @@ import {
 import type { Approver, ReplyTarget } from "./approver.ts";
 import { runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, settings } from "./config.ts";
+import { Conversation, destinationFor } from "./delivery.ts";
 import * as G from "./git.ts";
 import { externalServer } from "./external.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
@@ -44,10 +45,16 @@ export interface Task {
   /** Override the card's model for this run. */
   model?: string;
   effort?: string;
-  /** Set when a person asked for this: every outcome is answered there, in full. */
+  /**
+   * The thread the run answers in: where a person asked, or where the chain an
+   * agent's request belongs to started. Without one the run opens a post in
+   * #hq (delivery.ts), so every outcome reaches a place the user reads.
+   */
   replyTo?: ReplyTarget;
-  /** An agent channel the closing message is posted to, top level, when no person asked (a schedule's post_to). */
+  /** A channel to open that post in instead of #hq (a schedule's post_to). */
   postTo?: string;
+  /** The job's name in the post's heading: a schedule id or a queue row. */
+  label?: string;
   /** Set when another agent's request started this run. */
   request?: AgentRequest;
   /** The chain this run belongs to, so requests it raises extend it. */
@@ -63,7 +70,11 @@ export type Outcome = (
   | { status: "usage-limit"; resetsAt?: number }
   | { status: "stopped"; reason: string }
   | { status: "conflict"; detail: string }
-) & { costUsd?: number };
+) & {
+  costUsd?: number;
+  /** The thread the run's words went to, so requests it raised are reported there too. */
+  thread?: ReplyTarget;
+};
 
 const WORKTREES = path.join(DATA_DIR, "worktrees");
 
@@ -109,12 +120,9 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): 
     "Your shell is sandboxed. It writes only inside this worktree and the shared caches, it cannot read credentials, and the hosts that cost money or post for the company are blocked. Never run git: the runtime commits your owned files when you stop.",
     "Anything that spends money, sends, posts or creates something in a vendor tool (a paid harvest, deep-research --go, a Buffer push, an IndexNow ping) goes through the request_external tool with the exact command and a one-line reason. The user approves it in Slack. If they decline, continue without it and say so.",
     "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
-    t.replyTo
-      ? "A person asked for this in Slack. They see nothing of this run except what is posted to them: not your files, not your tool output, not this transcript. Your closing message is posted to them in full, so answer them there. To let them read a file, call show_file with its repo path; it posts the file as it is on disk. Never write 'above' or 'printed', and never paste a whole document into your answer."
-      : t.postTo
-        ? `Your closing message is posted to #${t.postTo} in full, where the user reads it, so put anything they must act on there with its link.`
-        : "",
-    "End with a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
+    `${t.request ? `${t.request.from} asked for this run, and your closing message goes to the user in the Slack thread the request came from` : t.replyTo ? "A person asked for this in Slack, and your closing message goes to them in that thread" : `This run was not asked for by a person (it is ${t.label ?? t.id}), and your closing message is posted to #${t.postTo ?? "hq"}, where the user reads it as if they had asked`}, in full. They see nothing else of this run: not your files, not your tool output, not this transcript. Never write 'above' or 'printed', and never paste a whole document. To let them read a file, call show_file with its repo path; it posts the file as it is on disk.`,
+    "Lead your closing message with what the user needs to know or act on, in one or two sentences, with links. If you found nothing new, say so in one line and stop there.",
+    "Then a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
     "",
     "## Your card",
     card.body,
@@ -335,14 +343,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
   // A person who asked gets the answer where they asked, whatever the outcome.
   // #team-log stays one line per run; it is the record, not the conversation.
-  const target: ReplyTarget | undefined = t.replyTo ?? (t.postTo ? { channel: t.postTo, thread: "" } : undefined);
-  const answer = async (text: string) => {
-    if (!target) return;
-    await approver.reply(target, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
-  };
+  // Every run's words go where the user reads them (delivery.ts decides where).
+  // #team-log stays one line per step; it is the record, not the conversation.
+  const conv = new Conversation(approver, destinationFor(t), { agent: t.agent, task: t.task });
+  const answer = (text: string) => conv.say(text);
   const refuse = async (reason: string): Promise<Outcome> => {
     await answer(`I could not start: ${reason}.`);
-    return { status: "stopped", reason };
+    return { status: "stopped", reason, thread: conv.thread };
   };
   const card = cards.get(t.agent);
   if (!card) return refuse(`no card for agent ${t.agent}`);
@@ -396,11 +403,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       maxBudgetUsd,
       traceFile: path.join(DATA_DIR, "runs", `${runId}.jsonl`),
       onAction: async (title, detail) => {
-        const v = await waiting(deps, () => approver.approveAction({ runId, agent: t.agent, title, detail }));
+        const thread = await conv.target();
+        const v = await waiting(deps, () => approver.approveAction({ runId, agent: t.agent, title, detail, thread }));
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
         return v === "approve";
       },
-      show: target ? (rel, content) => approver.shareFile(target, rel, content) : undefined,
+      show: (rel, content) => conv.share(rel, content),
     });
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
@@ -412,14 +420,14 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
     if (r.usageLimit) {
       logRun({ ...base, ...metrics, status: "usage-limit" });
-      await answer("The subscription's usage limit stopped this. A card in #approvals asks whether to wait for the reset or continue on the API key.");
-      return { status: "usage-limit", resetsAt: r.usageLimit.resetsAt };
+      await answer("The subscription's usage limit stopped this. A card asks whether to wait for the reset or continue on the API key.");
+      return { status: "usage-limit", resetsAt: r.usageLimit.resetsAt, thread: conv.thread };
     }
     if (!r.ok) {
       logRun({ ...base, ...metrics, status: "stopped", detail: r.error });
       await approver.log(`:octagonal_sign: *${t.agent}* stopped (${r.error}) on: ${t.task.slice(0, 120)}\n${r.text.slice(0, 1500)}`);
       await answer(`I stopped (${r.error}).${r.text ? `\n\n${r.text}` : ""}`);
-      return { status: "stopped", reason: r.error ?? "unknown" };
+      return { status: "stopped", reason: r.error ?? "unknown", thread: conv.thread };
     }
 
     const commit = await G.commitOwned(wt, (p) => mayWrite(ctx, p), `team(${t.agent}): ${t.task.slice(0, 60)}\n\nrun ${runId}, class ${t.class}`);
@@ -427,16 +435,16 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
       await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);
       await answer(r.text);
-      return { status: "nothing-to-land", requests, costUsd: r.costUsd };
+      return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
     }
 
     if (t.class !== "C") {
       const out = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
-      await answer(`${r.text}\n\n_${out.status === "landed" ? `Landed on \`${roster.approvedBranch}\`.` : "This could not land; #team-log says why."}_`);
-      return out.status === "landed" ? { ...out, requests, costUsd: r.costUsd } : out;
+      await answer(`${r.text}\n\n_${landedNote(out, roster.approvedBranch)}_`);
+      return out.status === "landed" ? { ...out, requests, costUsd: r.costUsd, thread: conv.thread } : { ...out, thread: conv.thread };
     }
 
-    await answer(`${r.text}\n\n_The changes wait on your card in #approvals._`);
+    await answer(r.text);
     const stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t, runId);
     const verdict = await waiting(deps, () => approver.approveDiff({
@@ -454,23 +462,24 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
       files: readableFiles((wt as G.Worktree).dir, commit.committed),
       ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question, runId),
+      thread: conv.thread,
     }));
     if (verdict === "reject") {
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
       await answer("Rejected. Nothing landed.");
       if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
-      return { status: "rejected", costUsd: r.costUsd + review.costUsd };
+      return { status: "rejected", costUsd: r.costUsd + review.costUsd, thread: conv.thread };
     }
     const landed = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
-    await answer(landed.status === "landed" ? `Approved and landed on \`${roster.approvedBranch}\`.` : "Approved, but it could not land; #team-log says why.");
-    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd } : landed;
+    await answer(landed.status === "landed" ? `Approved and landed on \`${roster.approvedBranch}\`.` : `Approved, but ${landedNote(landed, roster.approvedBranch)}`);
+    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd, thread: conv.thread } : { ...landed, thread: conv.thread };
   } catch (err) {
     const msg = (err as Error).message;
     logRun({ ...base, status: "error", detail: msg, durationMs: Date.now() - started });
     await approver.log(`:warning: *${t.agent}* run ${runId} failed: ${msg.slice(0, 800)}`);
     await answer(`The run failed: ${msg.slice(0, 800)}`);
-    return { status: "stopped", reason: msg };
+    return { status: "stopped", reason: msg, thread: conv.thread };
   } finally {
     if (wt) await G.removeWorktree(REPO_ROOT, wt);
     releaseLocks(card.owns, runId);
@@ -493,6 +502,13 @@ function readableFiles(dir: string, paths: string[]): { path: string; content: s
     }
   }
   return out;
+}
+
+/** What happened at landing, in words for the conversation. */
+function landedNote(out: Outcome, branch: string): string {
+  if (out.status === "landed") return `Landed on \`${branch}\`.`;
+  if (out.status === "conflict") return `it could not land: it conflicts with work landed since the run started (${out.detail.slice(0, 300)}). Ask again to re-run it on the current branch.`;
+  return `it could not land (${out.status}).`;
 }
 
 function firstLine(s: string): string {

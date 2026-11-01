@@ -1,4 +1,5 @@
 import type { RunClass } from "./roster.ts";
+import type { ReplyTarget } from "./approver.ts";
 
 /**
  * Agent-to-agent requests. A request is a proposed run for another agent, never
@@ -49,6 +50,8 @@ export interface AgentRequest {
   chain: Chain;
   /** The run that raised it. */
   fromTask: string;
+  /** The thread the chain's first run spoke in; the receiver answers there too. */
+  replyTo?: ReplyTarget;
 }
 
 export interface RequestSettings {

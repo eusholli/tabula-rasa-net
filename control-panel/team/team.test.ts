@@ -256,6 +256,72 @@ async function main(): Promise<void> {
   check("the week's stats count requests", /intel->content:content-writer/.test(weekStats()), weekStats());
   rteam.stop();
 
+  // ---- every way a run starts is answered where the user reads ------------------------
+  // The stand-in runner speaks through a real Conversation, as runTask does, so
+  // this checks the destination each path gets, end to end through the dispatcher.
+  const { Conversation, destinationFor, threadOwner } = await import("./delivery.ts");
+  const said: { where: string; text: string }[] = [];
+  let posts = 0;
+  const dapprover = {
+    ...rapprover,
+    reply: async (to: { channel: string; thread: string }, text: string) => { said.push({ where: `${to.channel}:${to.thread}`, text }); },
+    post: async (channel: string, text: string) => {
+      const to = { channel, thread: `p.${++posts}` };
+      said.push({ where: `${channel}:${to.thread} (new post)`, text });
+      return to;
+    },
+    approveRequest: async (c: { thread?: { thread: string } }) => { said.push({ where: `card for ${c.thread?.thread ?? "nowhere"}`, text: "" }); return { choice: "approve" as const, by: "U1" }; },
+  };
+  let dnext: Outcome[] = [];
+  const drun = async (t: Task): Promise<Outcome> => {
+    const conv = new Conversation(dapprover as never, destinationFor(t), { agent: t.agent, task: t.task });
+    await conv.say(`result of ${t.id}`);
+    return { ...(dnext.shift() ?? { status: "nothing-to-land" }), thread: conv.thread };
+  };
+  const droster = {
+    ...rroster,
+    schedule: [{ id: "radar-d", agent: "intel", when: "daily 00:00", class: "B" as const, task: "radar" }],
+  };
+  let dqueue: string | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dteam = new Team(droster as any, rcards as any, dapprover as any, { run: drun as any, readQueue: async () => dqueue, trust });
+  const where = (id: string) => said.find((s) => s.text.includes(`result of ${id}`));
+
+  dteam.enqueue({ id: "adhoc-1", agent: "intel", class: "C", task: "a question", replyTo: { channel: "hq", thread: "m.1" } });
+  await settle();
+  check("a message is answered in its thread", where("adhoc-1")?.where === "hq:m.1", JSON.stringify(said));
+
+  await dteam.runCommand("run radar-d", "U1", { channel: "hq", thread: "c.1" });
+  await settle();
+  check("run is answered in its thread", said.some((s) => s.where === "hq:c.1" && s.text.includes("result of radar-d-now-")), JSON.stringify(said));
+
+  dteam.tickSchedule(new Date());
+  await settle();
+  const sched = said.find((s) => /result of radar-d-\d{4}/.test(s.text));
+  check("a schedule opens a post in #hq headed by agent and job", !!sched && /\(new post\)/.test(sched.where) && sched.where.startsWith("hq:") && sched.text.startsWith("*intel* · radar-d"), JSON.stringify(sched));
+  check("a reply under that post goes to its agent", threadOwner({ channel: "hq", thread: sched?.where.split(":")[1].split(" ")[0] ?? "" })?.agent === "intel");
+
+  dqueue = JSON.stringify([{ id: "q-9", agent: "content", task: "a row", status: "queued" }]);
+  await dteam.tickQueue();
+  await settle();
+  const qrow = where("q-9");
+  check("a queue row opens a post in #hq", !!qrow && /\(new post\)/.test(qrow.where) && qrow.text.includes("queue row q-9"), JSON.stringify(qrow));
+
+  // A scheduled run's request: the card points from the run's post, and the
+  // receiver answers in that same thread, labelled as the requester's.
+  said.length = 0;
+  trusted = [];
+  dnext = [{ status: "nothing-to-land", requests: [{ to: "web", class: "B", task: "Check the gap.", source: "research/content/2026-11-02/findings.md" }, { to: "comms", class: "B", task: "Pitch it.", source: "x.md" }] }];
+  dteam.enqueue({ id: "radar-x", agent: "intel", class: "B", label: "radar-x", task: "radar" });
+  await settle();
+  const post = said.find((s) => s.text.includes("result of radar-x"));
+  const thread = post?.where.split(":")[1].split(" ")[0];
+  check("the request's card is pointed to from the run's post", said.some((s) => s.where === `card for ${thread}`), JSON.stringify(said));
+  const recvd = said.find((s) => s.text.includes("result of req-r-"));
+  check("the receiver answers in the requester's thread, labelled", recvd?.where === `hq:${thread}` && recvd.text.startsWith("*web*, on *intel*'s request"), JSON.stringify(recvd));
+  check("a refused request is said in the thread too", said.some((s) => s.where === `hq:${thread}` && /refused/.test(s.text) && s.text.includes("comms")), JSON.stringify(said));
+  dteam.stop();
+
   const { splitReview, slackText } = await import("./slack.ts");
   check("Slack's escaped arrow is read as a route", slackText("untrust intel-&gt;strategist") === "untrust intel->strategist");
   check("an escaped ampersand is read back", slackText("Q&amp;A &lt;draft&gt;") === "Q&A <draft>");

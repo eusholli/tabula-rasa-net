@@ -127,6 +127,7 @@ export class Team {
           resetsAt: out.resetsAt,
           perRunCapUsd: Math.min(this.roster.caps.apiPerRunUsd, left),
           dailyLeftUsd: left,
+          thread: out.thread,
         });
         if (choice === "api") {
           this.paused = false;
@@ -138,10 +139,13 @@ export class Team {
             this.paused = false;
             this.pump();
           }, ms);
-          await this.approver.log(`:hourglass: Queue paused until ${new Date(Date.now() + ms).toLocaleString()}.`);
+          const until = `:hourglass: Queue paused until ${new Date(Date.now() + ms).toLocaleString()}.`;
+          await this.approver.log(until);
+          await this.say(out.thread, `${until} This run starts again then.`);
         } else {
           this.paused = false;
           setTaskStatus(t.id, "cancelled");
+          await this.say(out.thread, "Cancelled at the usage limit. Nothing landed.");
         }
         break;
       }
@@ -153,7 +157,7 @@ export class Team {
         setTaskStatus(t.id, out.status);
     }
     if (t.request && out.status !== "busy" && out.status !== "usage-limit") await this.requestFinished(t.request, out);
-    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length) await this.submitRequests(t, out.requests);
+    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length) await this.submitRequests(t, out.requests, out.thread ?? t.replyTo);
     this.pump();
   }
 
@@ -171,7 +175,7 @@ export class Team {
    * starts at once on a trusted route or waits on a card. Every step is one line
    * in requests.jsonl and one in #team-log, in that order.
    */
-  async submitRequests(from: Task, raws: RawRequest[]): Promise<void> {
+  async submitRequests(from: Task, raws: RawRequest[], thread?: ReplyTarget): Promise<void> {
     const chain = nextChain(from.agent, from.id, from.chain);
     for (const raw of raws) {
       const id = `r-${randomUUID().slice(0, 8)}`;
@@ -185,14 +189,16 @@ export class Team {
       if (!res.ok) {
         logRequest({ ...base, event: "refused", route: res.route, class: raw.class, detail: res.reason });
         await this.approver.log(`:no_entry: [${chain.id} · ${id}] *${from.agent}* asked *${raw.to}*, refused: ${res.reason}.`);
+        await this.say(thread, `:no_entry: *${from.agent}* asked *${raw.to}* to ${raw.task.slice(0, 200)}. The runtime refused it: ${res.reason}.`);
         continue;
       }
-      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id };
+      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, replyTo: thread };
       logRequest({ ...base, event: "raised", route: req.route, class: req.class });
       await this.approver.log(`:incoming_envelope: ${tag(req)} *${req.from}* asks *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)} (prompted by \`${req.source}\`)`);
       if (this.trust.list().includes(req.route)) {
         logRequest({ ...base, event: "auto-approved", route: req.route, class: req.class, by: "trust" });
         await this.approver.log(`:white_check_mark: ${tag(req)} auto-approved: the route is trusted.`);
+        await this.say(thread, `:incoming_envelope: *${req.from}* asked *${req.to}* to ${req.task.slice(0, 200)}. \`${req.route}\` is trusted, so it starts now; the answer comes here.`);
         await this.startRequest(req);
       } else {
         // The card can wait days; the dispatcher must not.
@@ -205,11 +211,12 @@ export class Team {
     const base = { id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route, class: req.class };
     const { choice, by } = await this.approver.approveRequest({
       id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route,
-      skill: req.skill, class: req.class, task: req.task, source: req.source,
+      skill: req.skill, class: req.class, task: req.task, source: req.source, thread: req.replyTo,
     });
     if (choice === "reject") {
       logRequest({ ...base, event: "rejected", by });
       await this.approver.log(`:x: ${tag(req)} rejected${by === "expiry" ? ": no decision in time" : ` by <@${by}>`}.`);
+      await this.say(req.replyTo, `:x: *${req.from}*'s request to *${req.to}* was ${by === "expiry" ? "rejected: no decision in time" : "rejected"}. Nothing runs.`);
       return;
     }
     if (choice === "trust") {
@@ -233,8 +240,18 @@ export class Team {
       task: receiverTask(req),
       request: req,
       chain: receiverChain(req),
+      replyTo: req.replyTo,
     });
-    if (err) await this.approver.log(`:warning: ${tag(req)} could not start: ${err}`);
+    if (err) {
+      await this.approver.log(`:warning: ${tag(req)} could not start: ${err}`);
+      await this.say(req.replyTo, `:warning: *${req.from}*'s request to *${req.to}* could not start: ${err}`);
+    }
+  }
+
+  /** A line in a run's conversation, when it has one. */
+  private async say(thread: ReplyTarget | undefined, text: string): Promise<void> {
+    if (!thread) return;
+    await this.approver.reply(thread, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
   }
 
   /**
@@ -304,7 +321,7 @@ export class Team {
    * "run <schedule-id>" in #hq: fire a schedule entry now, as the schedule would,
    * without waiting for its slot or marking the slot fired. Approvers only.
    * The result comes back to the thread the command was posted in, since the
-   * person who fired it is waiting there; a scheduled firing has no thread.
+   * person who fired it is waiting there; a scheduled firing opens a post in #hq.
    */
   async runCommand(text: string, user: string, replyTo?: ReplyTarget): Promise<string | null> {
     const m = text.trim().match(/^run\s+([a-z0-9][a-z0-9-]*)$/i);
@@ -313,10 +330,10 @@ export class Team {
     if (!s) return `No schedule entry \`${m[1]}\`. The roster has: ${this.roster.schedule.map((e) => e.id).join(", ") || "none"}.`;
     if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return "Only the approvers named in roster.yaml can fire a schedule entry.";
     const id = `${s.id}-now-${Date.now()}`;
-    const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, replyTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
+    const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, label: s.id, replyTo, task: s.task.replaceAll("{week_stats}", weekStats()) });
     if (err) return err;
     await this.approver.log(`:arrow_forward: <@${user}> fired \`${s.id}\` now, as \`${id}\`.`);
-    return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}). ${replyTo ? "The result comes back in this thread" : "The result goes to #team-log"}${s.class === "C" ? ", and anything that changes files waits on a card" : ""}.`;
+    return `Fired \`${s.id}\` for *${s.agent}* (Class ${s.class}). ${replyTo ? "The result comes back in this thread" : `The result is posted in #${s.postTo ?? "hq"}`}${s.class === "C" ? ", and anything that changes files waits on a card" : ""}.`;
   }
 
   tickSchedule(now: Date): void {
@@ -334,6 +351,7 @@ export class Team {
         skill: s.skill,
         mode: s.mode,
         postTo: s.postTo,
+        label: s.id,
         task: s.task.replaceAll("{week_stats}", weekStats()),
       });
     }
@@ -366,6 +384,7 @@ export class Team {
         class: (r.class ?? "C") as RunClass,
         skill: r.skill,
         mode: r.mode,
+        label: `queue row ${r.id}`,
         task: r.task ?? `Run ${r.skill ?? "your skill"}${r.mode ? ` in ${r.mode} mode` : ""} for action ${r.action ?? "adhoc"} in cmo/actions.md.`,
       });
     }

@@ -241,16 +241,30 @@ export class SlackApprover implements Approver {
     return id;
   }
 
-  private async post(name: string, text: string, blocks?: Block[]): Promise<string | undefined> {
+  private async postIn(name: string, text: string, blocks?: Block[]): Promise<string | undefined> {
     const r = await this.app.client.chat.postMessage({ channel: this.channel(name), text, ...(blocks ? { blocks } : {}) });
     return r.ts;
   }
 
   /** Posts a card to #approvals and parks on it until a click or the expiry. */
-  private async card(id: string, what: string, blocks: Block[], fallback = "reject"): Promise<{ ts?: string; decided: Promise<{ value: string; user: string }> }> {
-    const ts = await this.post("approvals", what, blocks);
+  private async card(id: string, what: string, blocks: Block[], fallback = "reject", thread?: ReplyTarget): Promise<{ ts?: string; decided: Promise<{ value: string; user: string }> }> {
+    const ts = await this.postIn("approvals", what, blocks);
     this.cards.set(id, { ts, what, blocks, fallback });
+    if (thread && ts) await this.pointTo(thread, ts, what);
     return { ts, decided: this.waits.wait(id, fallback) };
+  }
+
+  /** The conversation is told a card waits on the person, with a link straight to it. */
+  private async pointTo(thread: ReplyTarget, ts: string, what: string): Promise<void> {
+    if (thread.channel === "approvals") return;
+    let where = "in #approvals";
+    try {
+      const r = await this.app.client.chat.getPermalink({ channel: this.channel("approvals"), message_ts: ts });
+      if (r.permalink) where = `<${r.permalink}|in #approvals>`;
+    } catch {
+      /* the channel name will do */
+    }
+    await this.reply(thread, `:raised_hand: Waiting on your decision ${where}: ${what}`).catch((e) => console.error(`[team] card pointer failed: ${(e as Error).message}`));
   }
 
   /** Nobody decided in time: the card says so, and #team-log keeps the record. */
@@ -290,6 +304,22 @@ export class SlackApprover implements Approver {
     }
   }
 
+  /** A new post in Markdown, the first part top level and any rest in its thread. */
+  async post(name: string, text: string): Promise<ReplyTarget | undefined> {
+    const channel = this.channel(name);
+    const [first, ...rest] = chunks(text.trim() || "(no answer)", MAX_MARKDOWN);
+    let ts: string | undefined;
+    try {
+      ts = (await this.app.client.chat.postMessage({ channel, text: first, blocks: [{ type: "markdown", text: first }] as never })).ts;
+    } catch {
+      ts = (await this.app.client.chat.postMessage({ channel, text: first })).ts;
+    }
+    if (!ts) return undefined;
+    const to = { channel: name, thread: ts };
+    if (rest.length) await this.reply(to, rest.join("\n"));
+    return to;
+  }
+
   /** A worktree file as an attachment in the thread, so it can be read and downloaded as it is. */
   async shareFile(to: ReplyTarget, relPath: string, content: string): Promise<void> {
     const channel = this.channel(to.channel);
@@ -306,7 +336,7 @@ export class SlackApprover implements Approver {
 
   async log(text: string, detail?: string): Promise<void> {
     try {
-      const ts = await this.post("team-log", text);
+      const ts = await this.postIn("team-log", text);
       if (ts && detail?.trim()) await this.reply({ channel: "team-log", thread: ts }, detail);
     } catch (e) {
       console.error(`[team] slack log failed: ${(e as Error).message}`);
@@ -314,7 +344,7 @@ export class SlackApprover implements Approver {
   }
 
   async announce(text: string): Promise<void> {
-    await this.post("hq", text).catch((e) => console.error(`[team] slack hq failed: ${(e as Error).message}`));
+    await this.postIn("hq", text).catch((e) => console.error(`[team] slack hq failed: ${(e as Error).message}`));
   }
 
   async approveAction(req: ActionRequest): Promise<Verdict> {
@@ -326,7 +356,7 @@ export class SlackApprover implements Approver {
         { label: "Approve", value: "approve", style: "primary" },
         { label: "Reject", value: "reject", style: "danger" },
       ]),
-    ]);
+    ], "reject", req.thread);
     const { value } = await decided;
     return value === "approve" ? "approve" : "reject";
   }
@@ -359,7 +389,7 @@ export class SlackApprover implements Approver {
         { label: "Reject", value: "reject", style: "danger" },
         { label: "Ask", value: "ask" },
       ]),
-    ]);
+    ], "reject", req.thread);
     if (ts) {
       this.askable.set(ts, req.ask);
       const to = { channel: "approvals", thread: ts };
@@ -389,7 +419,7 @@ export class SlackApprover implements Approver {
         { label: "Continue on API key", value: "api" },
         { label: "Cancel this run", value: "cancel", style: "danger" },
       ]),
-    ], "cancel");
+    ], "cancel", req.thread);
     const { value } = await decided;
     return value as FallbackChoice;
   }
@@ -418,7 +448,7 @@ export class SlackApprover implements Approver {
         { label: "Approve and trust route", value: "trust" },
         { label: "Reject", value: "reject", style: "danger" },
       ]),
-    ]);
+    ], "reject", req.thread);
     const { value, user } = await decided;
     return { choice: value === "approve" || value === "trust" ? value : "reject", by: user || "expiry" };
   }

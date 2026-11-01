@@ -46,9 +46,17 @@ one lands.
 
 | Class | Runs when | What reaches Slack |
 |---|---|---|
-| A, mechanical | on its schedule, or when another agent queues it | one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
-| B, delegable | on its schedule, or when `cmo` queues it | a short summary in `#team-log` with a link to the file it wrote. It lands on `team-approved` without a card, never on `main` |
-| C, human-gated | only after the user presses Approve | an approval card in `#approvals` with the review skill's plain-language account of the diff |
+| A, mechanical | on its schedule, or when another agent queues it | its closing message, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
+| B, delegable | on its schedule, or when `cmo` queues it | its closing message, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main` |
+| C, human-gated | only after the user presses Approve | its closing message, and an approval card in `#approvals` with the review skill's plain-language account of the diff |
+
+No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
+asked for it, so every run's closing message, and every stop, failure, conflict or rejection, goes to
+a place the user reads: the thread they asked in; for a run another agent requested, the thread its
+chain started in, labelled with who asked; and for a schedule or queue row, a new post in `#hq`
+headed by the agent and the job. A reply under that post goes to the same agent. A card waits in
+`#approvals`, and the conversation links to it. A run that found nothing new says so in one line.
+`#team-log` stays the ordered record, one line per step.
 
 Publishing, sending, enabling spend, committing to `main`, and any edit to `strategy.md`,
 `company_specification.md` or `brand-contract.md` are Class C without exception. A Class C card names
@@ -73,7 +81,7 @@ move into a hook or a lower class, on the user's decision.
    runtime writes: A and B work when the run ends, C work after Approve. The user merges
    `team-approved` into `main`, so nothing an agent does reaches `main` without the user.
 4. A failure stops the run. A `verify` failure, a failing gate, or a tool error goes to `#team-log`
-   with the output, and the agent does not retry or guess past it. The user or `cmo` decides what
+   and to the run's conversation with the output, and the agent does not retry or guess past it. The user or `cmo` decides what
    happens next.
 5. A run never acts on a stale decision. If `verify` reports a stale `derived_from` pin on the plan
    or on `strategy.md`, execution runs wait and `cmo` queues the Plan or strategy session first.

@@ -16,9 +16,16 @@ The three classes decide what reaches you:
 
 | Class | What happens | Where you see it |
 |---|---|---|
-| A | runs on schedule, lands, logs a line | `#team-log` |
-| B | runs on schedule, writes findings or drafts, lands, posts a summary | `#team-log` |
-| C | runs, then ops explains the diff and a card waits for you | `#approvals` |
+| A | runs on schedule, lands, logs a line | its result in `#hq`, a line in `#team-log` |
+| B | runs on schedule, writes findings or drafts, lands | its result in `#hq`, a line in `#team-log` |
+| C | runs, then ops explains the diff and a card waits for you | its result in `#hq`, the card in `#approvals` |
+
+No run is silent. A run you asked for answers in your thread. A scheduled job or a queue row opens
+a new post in `#hq`, headed by the agent and the job (`*intel* · radar-daily`), with what it found
+or a one-line "nothing new", so you read it as if you had asked. A run another agent requested
+answers in the thread its chain started in, labelled "strategist, on intel's request". A card
+always sits in `#approvals`, and the conversation links to it. A stop, failure or conflict is said
+in the same place.
 
 Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
 paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The card
@@ -110,13 +117,14 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   with `b:` to let it land without a card. The agent channels still take messages, for anyone who
   prefers them.
 - Answers. Every request is answered in a thread under your message, in full, whatever happened:
-  the answer, a stop and its reason, or a pointer to the card. Ask to see a file ("show me the
+  the answer, a stop and its reason, or a link to the card. Ask to see a file ("show me the
   latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
-  line per run as the record.
+  line per step as the record. Reply under a scheduled job's post in `#hq` and the reply goes to
+  the agent that posted it.
 - Status. Post `status` in any agent channel or `#hq`.
 - Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
-  runs as the schedule would, with the same class, skill and channel, and the slot still fires at
-  its time. Only the roster's approvers can do this.
+  runs as the schedule would, with the same class and skill, answers in the thread you posted in,
+  and the slot still fires at its time. Only the roster's approvers can do this.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
   question and an agent answers from the diff while the card stays open. A card nobody decides
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change

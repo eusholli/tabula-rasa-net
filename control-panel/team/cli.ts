@@ -25,6 +25,10 @@ const terminal: Approver = {
   async reply(_to, text) {
     console.log(`\n[reply]\n${text}\n`);
   },
+  async post(channel, text) {
+    console.log(`\n[#${channel}]\n${text}\n`);
+    return { channel, thread: "terminal" };
+  },
   async shareFile(_to, relPath, content) {
     console.log(`\n[file] ${relPath}\n${"-".repeat(60)}\n${content}\n${"-".repeat(60)}\n`);
   },

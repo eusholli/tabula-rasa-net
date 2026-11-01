@@ -72,8 +72,8 @@ requests:
 # when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
 # Local time. A Mac asleep at the hour runs the job when it wakes.
 # class: A runs and logs a line, B runs and posts a summary, C waits for a card.
-# post_to: an agent channel the run's closing message goes to, for output you
-# should see the same day (a live thread worth answering, say).
+# A run's closing message is posted in #hq, headed by the agent and the job.
+# post_to: another channel to post it in instead. Rarely needed.
 schedule:
   - id: radar-daily
     agent: intel

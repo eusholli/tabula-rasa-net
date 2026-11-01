@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory() as t:
     (root / "company_specification.md").write_text("---\nslug: acme\n---\n")
     d = root / "research" / "acme" / "social-ops" / "example.org"
     (d / "templates").mkdir(parents=True)
+    (d / "posts").mkdir()
     (d / "templates" / "feed.md").write_text(TEMPLATE)
     S.write_json(d / "site.json", SITE)
     os.chdir(root)
@@ -84,8 +85,10 @@ with tempfile.TemporaryDirectory() as t:
     posts = sorted((d / "posts").glob("*.md"))
     check("one new post file", len(posts) == 1, str(posts))
 
-    # Losing the record entirely still does not draft that entry again: its post file names the source.
-    (d / "state.json").unlink()
+    # Losing the record entirely still does not draft that entry again: its post file names the
+    # source. The file is renamed to an earlier day first, so today's name would not collide.
+    posts[0].rename(d / "posts" / ("2026-10-31-" + posts[0].name[11:]))
+    (d / "state.json").unlink(missing_ok=True)
     shutil.rmtree(d / "work", ignore_errors=True)
     S.cmd_draft(argparse.Namespace(site=None, backfill=10), root)
     names = sorted(p.name for p in (d / "posts").glob("*.md"))
@@ -109,7 +112,7 @@ with tempfile.TemporaryDirectory() as t:
 
     # A site set up before the move: its record in work/state.json is read and carried over.
     st = json.loads((d / "state.json").read_text())
-    (d / "state.json").unlink()
+    (d / "state.json").unlink(missing_ok=True)
     S.write_json(d / "work" / "state.json", st)
     check("legacy work/state.json is honoured", S.cmd_push(pargs, root) == 0 and len(calls) == 2, str(calls))
     check("legacy record carried to state.json", (d / "state.json").exists()

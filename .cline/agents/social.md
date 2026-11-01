@@ -20,15 +20,18 @@ there. Community listening is `intel`'s, through the wiki.
 
 ## Inputs
 
-The 07:15 launchd `social_ops.py run` (no model call), new pieces under `research/content/`, and
-queue rows.
+New pieces under `research/content/`, the site's feeds through `social_ops.py draft`, and queue
+rows. While the team pushes for a site, the 07:15 launchd job for that site stays uninstalled:
+each keeps its own push record until a run branch merges, and both running would push the same
+file twice.
 
 ## Actions by class
 
-- A: `social_ops.py status`.
+- A: `social_ops.py report` and `draft`, which read files and the site's own feeds.
 - B: a session-written post saved as a file on your run branch.
 - C: any command that pushes to Buffer. A Buffer draft still waits for a person in Buffer; the card
-  approves creating it, not publishing it.
+  approves creating it, not publishing it. `pull` and `check` only read Buffer, but the sandbox
+  blocks its host, so they go through `request_external` too.
 
 ## KPIs
 

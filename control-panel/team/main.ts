@@ -4,7 +4,7 @@ import { available } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
 import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
-import { registerThread, threadOwner } from "./delivery.ts";
+import { noteSaid, registerThread, threadOwner } from "./delivery.ts";
 import { modelClassifier, routeHq } from "./routing.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
 import { clearOwnLocks, liveRunIds } from "./state.ts";
@@ -45,6 +45,7 @@ async function main(): Promise<void> {
     let agent: string | undefined;
     let note = "";
     let earlier = "";
+    let said = "";
     if (m.channelName === "hq") {
       // A thread stays with its agent, so a follow-up needs no name. That covers a
       // thread a person started and a post a scheduled run opened (delivery.ts).
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
       if (prior && route.how !== "named") {
         agent = prior.agent;
         earlier = prior.task;
+        said = prior.said ?? "";
         note = `Follow-up for *${agent}*, which has this thread.`;
       } else {
         agent = route.agent;
@@ -61,7 +63,8 @@ async function main(): Promise<void> {
         note = route.how === "named" ? `Sent to *${agent}*, as you named it.` : `Sent to *${agent}*: ${route.why}.`;
         note += " To send a message to someone else, start it with their name, for example `strategist: ...`.";
       }
-      if (!prior || route.how === "named") registerThread({ channel: "hq", thread }, { agent, task: body });
+      if (!prior || route.how === "named") registerThread({ channel: "hq", thread }, { agent, task: body, said: prior?.said });
+      noteSaid({ channel: "hq", thread }, "the user", body);
     } else {
       agent = [...cards.values()].find((c) => c.channel === m.channelName)?.name;
     }
@@ -75,7 +78,9 @@ async function main(): Promise<void> {
       agent,
       class: b ? "B" : "C",
       replyTo: { channel: m.channelName, thread },
-      task: earlier ? `${task}\nThis follows earlier work in the same thread, which began: "${earlier.slice(0, 1500)}"` : task,
+      task: earlier
+        ? `${task}\nThis follows earlier work in the same thread, which began: "${earlier.slice(0, 1500)}"${said ? `\nWhat was said in the thread before this message, oldest first:\n${said}` : ""}`
+        : task,
     });
     const queued = `Queued as Class ${b ? "B" : "C"}. The answer comes back in this thread${b ? "" : ", and anything that changes files waits on a card"}.`;
     return err ?? (note ? `${note}\n${queued}` : `Queued for *${agent}*. ${queued}`);

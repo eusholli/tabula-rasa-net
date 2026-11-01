@@ -300,6 +300,7 @@ async function main(): Promise<void> {
   await settle();
   const sched = said.find((s) => /result of radar-d-\d{4}/.test(s.text));
   check("a schedule opens a post in #hq headed by agent and job", !!sched && /\(new post\)/.test(sched.where) && sched.where.startsWith("hq:") && sched.text.startsWith("*intel* · radar-d"), JSON.stringify(sched));
+  check("the thread keeps what the run said, for a follow-up", /result of radar-d-\d{4}/.test(threadOwner({ channel: "hq", thread: sched?.where.split(":")[1].split(" ")[0] ?? "" })?.said ?? ""));
   check("a reply under that post goes to its agent", threadOwner({ channel: "hq", thread: sched?.where.split(":")[1].split(" ")[0] ?? "" })?.agent === "intel");
 
   dqueue = JSON.stringify([{ id: "q-9", agent: "content", task: "a row", status: "queued" }]);

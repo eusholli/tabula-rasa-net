@@ -111,8 +111,8 @@ under launchd. Remove the service with `install-launchd.sh uninstall`.
   and why. A goal, a plan or anything unclear goes to head-of-marketing, which turns a goal into a
   `cmo` Plan-mode proposal with queue rows; the approved plan does not change until you approve.
   To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...` (`hom:`
-  means head-of-marketing). A reply in the same thread goes to the same agent, with your first
-  message as context, unless it names another.
+  means head-of-marketing). A reply in the same thread goes to the same agent, with what was
+  said in the thread so far as context, unless it names another.
 - A request runs as Class C by default, so you get a card before anything lands. Start the message
   with `b:` to let it land without a card. The agent channels still take messages, for anyone who
   prefers them.

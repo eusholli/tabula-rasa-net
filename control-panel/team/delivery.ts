@@ -71,13 +71,17 @@ export class Conversation {
       if (this.dest.kind === "post" && !this.opened) {
         this.opened = await this.approver.post(this.dest.channel, `${this.dest.heading}\n\n${text}`);
         this.headed = true;
-        if (this.opened) registerThread(this.opened, this.owner);
+        if (this.opened) {
+          registerThread(this.opened, this.owner);
+          noteSaid(this.opened, this.owner.agent, text);
+        }
         return;
       }
       if (!this.opened) return;
       const lead = this.dest.heading && !this.headed ? `${this.dest.heading}\n\n` : "";
       this.headed = true;
       await this.approver.reply(this.opened, `${lead}${text}`);
+      noteSaid(this.opened, this.owner.agent, text);
     } catch (e) {
       console.error(`[team] reply failed: ${(e as Error).message}`);
     }
@@ -96,7 +100,11 @@ export interface ThreadOwner {
   agent: string;
   /** What the thread is about, given to the agent with a follow-up. */
   task: string;
+  /** The latest of what was said in the thread, so a follow-up can refer to an earlier answer. */
+  said?: string;
 }
+
+const MAX_SAID = 6000;
 
 const MAX_THREADS = 500;
 const threads = new Map<string, ThreadOwner>();
@@ -125,8 +133,21 @@ export function registerThread(to: ReplyTarget, owner: ThreadOwner): void {
   if (!to.thread) return;
   load();
   threads.delete(key(to));
-  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500) });
+  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500), said: owner.said });
   while (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
+  save();
+}
+
+/** Adds to what was said in a thread the runtime knows; a thread it does not know is left alone. */
+export function noteSaid(to: ReplyTarget, who: string, text: string): void {
+  load();
+  const owner = threads.get(key(to));
+  if (!owner || !text.trim() || /^_Working on it\._$/.test(text.trim())) return;
+  owner.said = `${owner.said ?? ""}\n\n${who}: ${text.trim()}`.slice(-MAX_SAID);
+  save();
+}
+
+function save(): void {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(threadsFile(), JSON.stringify(Object.fromEntries(threads), null, 1));

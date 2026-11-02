@@ -5,6 +5,8 @@
 #   box.sh status [slug]              services, last good commit, pin and waiting restarts
 #   box.sh logs <slug> [unit] [-f]    unit: console, agent, team, sync, score (default team)
 #   box.sh secret <slug> <NAME>       reads the value on stdin, writes .env, restarts what reads it
+#   box.sh env <slug> [--overwrite]   merges keys from stdin (remote.sh env) into .env
+#   box.sh keys <slug>                checks every key in .env with free calls (gtm.py keys-check)
 #   box.sh pause <slug>               stops the team, the agent and the sync timer at once
 #   box.sh resume <slug>              starts them again, drops any pin and syncs
 #   box.sh rollback <slug> <sha>      goes to that commit and stays there until resume
@@ -15,7 +17,7 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB=/usr/local/lib/mkt-agents
-CMD="${1:?usage: box.sh status|logs|secret|pause|resume|rollback|sync|units|backup ...}"
+CMD="${1:?usage: box.sh status|logs|secret|env|keys|pause|resume|rollback|sync|units|backup ...}"
 shift
 
 company() {  # validate a slug and that it is set up here
@@ -65,6 +67,102 @@ secret)
   for u in "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s"; do
     if enabled "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
   done
+  ;;
+env)
+  # stdin: NAME=<base64 value> lines, and @GSC_JSON=<base64 file> for the Search Console key,
+  # from remote.sh env. A key the box lacks is added; one it holds with another value is kept
+  # unless --overwrite, since the box may hold its own on purpose (its own Slack app, say).
+  # Only key names are printed, never a value.
+  company "${1:-}"; s="$1"; over=0; [[ "${2:-}" == --overwrite ]] && over=1
+  dotenv="/srv/$s/.env"; keys_dir="$(getent passwd deploy | cut -d: -f6)/keys"
+  install -d -m 700 -o deploy -g deploy "$keys_dir"
+  payload="$(mktemp)"; chmod 600 "$payload"; cat > "$payload"
+  rc=0; changed="$(python3 - "$payload" "$dotenv" "$keys_dir/$s-gsc.json" "$over" <<'PY'
+import base64, os, re, sys
+payload, dotenv, gsc_path, over = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+def value(raw):
+    """A .env value as python-dotenv reads it: quoted (escapes inside double quotes), or bare
+    with any # comment cut."""
+    raw = raw.strip()
+    if raw[:1] in ("'", '"'):
+        q, out, i = raw[0], [], 1
+        while i < len(raw):
+            c = raw[i]
+            if q == '"' and c == "\\" and i + 1 < len(raw):
+                out.append(raw[i + 1]); i += 2; continue
+            if c == q:
+                return "".join(out)
+            out.append(c); i += 1
+        return raw
+    return re.sub(r"(^|\s+)#.*$", "", raw).strip()
+def parse(line):
+    m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", line)
+    return (m.group(1), value(m.group(2))) if m else (None, None)
+def fmt(v):
+    if re.fullmatch(r"[A-Za-z0-9_./:@+,=-]*", v):
+        return v
+    return "'" + v + "'" if "'" not in v else '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+lines = open(dotenv).read().splitlines() if os.path.exists(dotenv) else []
+have = {}
+for i, l in enumerate(lines):
+    k, v = parse(l)
+    if k:
+        have[k] = (i, v)
+incoming = {}
+for l in open(payload).read().splitlines():
+    k, _, b = l.partition("=")
+    if k:
+        incoming[k] = base64.b64decode(b).decode()
+added, replaced, kept, same = [], [], [], []
+if "@GSC_JSON" in incoming:
+    blob = incoming.pop("@GSC_JSON").encode()
+    old = open(gsc_path, "rb").read() if os.path.exists(gsc_path) else None
+    if old != blob:
+        fd = os.open(gsc_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.write(fd, blob); os.close(fd)
+    cur = have.get("GSC_SERVICE_ACCOUNT_FILE", (None, ""))[1]
+    # A box path that works is the box's own; a Mac path or a missing file is replaced.
+    if cur and cur != gsc_path and os.path.isfile(cur) and not over:
+        incoming.pop("GSC_SERVICE_ACCOUNT_FILE", None); kept.append("GSC_SERVICE_ACCOUNT_FILE")
+    else:
+        incoming["GSC_SERVICE_ACCOUNT_FILE"] = gsc_path
+        if old != blob and cur == gsc_path:
+            replaced.append("GSC_SERVICE_ACCOUNT_FILE (the JSON file)")
+for k, v in incoming.items():
+    if k in have:
+        if have[k][1] == v:
+            same.append(k); continue
+        if not over and have[k][1]:
+            kept.append(k); continue
+        lines[have[k][0]] = f"{k}={fmt(v)}"; replaced.append(k)
+    else:
+        lines.append(f"{k}={fmt(v)}"); added.append(k)
+only_box = sorted(k for k in have if k not in incoming and k != "GSC_SERVICE_ACCOUNT_FILE")
+with open(dotenv, "w") as f:
+    f.write("\n".join(lines) + "\n")
+for label, ks in (("added", added), ("replaced", replaced), ("unchanged", same),
+                  ("kept the box's value (remote.sh env --overwrite replaces it)", kept),
+                  ("only on the box, kept", only_box)):
+    if ks:
+        print(f"  {label}: {' '.join(ks)}", file=sys.stderr)
+print(1 if added or replaced else 0)
+PY
+)" || rc=$?
+  rm -f "$payload"
+  (( rc == 0 )) || { echo "could not merge the keys; .env is unchanged" >&2; exit 1; }
+  chown deploy:deploy "$dotenv"; chmod 600 "$dotenv"
+  if [[ -f "$keys_dir/$s-gsc.json" ]]; then chown deploy:deploy "$keys_dir/$s-gsc.json"; chmod 600 "$keys_dir/$s-gsc.json"; fi
+  if [[ "$changed" == 1 ]]; then
+    # Each service reads .env when it starts. Restarting the team stops live runs; their cards say so.
+    for u in "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s"; do
+      if enabled "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
+    done
+  fi
+  ;;
+keys)
+  # The operator's command, so it runs outside the team sandbox and its vendor host block.
+  company "${1:-}"; s="$1"
+  sudo -u deploy -H bash -c "cd /srv/$s && /usr/local/bin/uv run --quiet .cline/shared/scripts/gtm.py keys-check"
   ;;
 pause)
   company "${1:-}"; s="$1"

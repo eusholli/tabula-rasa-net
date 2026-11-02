@@ -114,6 +114,8 @@ From then on, pushing to GitHub is the deploy. The day-to-day commands:
 |---|---|
 | Is everything up? | `remote.sh status HOST [slug]` |
 | Read logs | `remote.sh logs HOST <slug> [team\|console\|agent\|sync\|score] [-f]` |
+| Copy the Mac clone's keys to the box | `remote.sh env HOST <slug> [--overwrite]`, run from that company's clone |
+| Check every key the box holds | `remote.sh keys HOST <slug>` (free calls only; also part of `status HOST <slug>`) |
 | Add or change a key | `remote.sh secret HOST <slug> NAME` (prompts, writes `.env`, restarts what reads it) |
 | Apply a push now | `remote.sh sync HOST <slug>` |
 | Stop a company's agents at once | `remote.sh pause HOST <slug>`, then `remote.sh resume HOST <slug>` |
@@ -191,6 +193,30 @@ so the sync timer does not repeat it, and a re-run keeps any line of the company
 `/etc/mkt-agents/` that the script does not own. Then come the units, the logins, the Caddy site and a smoke test. When the spec declares `site_repo`, the site lives in its own
 repository: right after the clone, `gtm.py site-sync` clones it read-only into `website/` over
 public https, with no key (`.cline/shared/references/site-repo.md`).
+
+### Keys: the rest come from the Mac
+
+`add-company.sh` asks only for the keys the services need to start. Every other key the skills
+read (Serper, Plausible, Search Console, Bing Webmaster, the answer engines for `geo-audit`,
+Pangram, Manus, Buffer, the CRM) stays in the company's clone on the Mac until someone copies it.
+Each script runs without its key and reports no signal, so a box that was never given
+`SERPER_API_KEY` looks like a quiet market. Three things close that gap:
+
+- `remote.sh env HOST <slug>`, run from the company's clone, reads that clone's `.env` and sends
+  each key over stdin, never on a command line. A key the box lacks is added; one the box already
+  holds with another value is kept unless `--overwrite`, since the box may hold its own on purpose.
+  It prints key names only. It leaves the box's own settings behind (`TEAM_PUBLISH`, ports,
+  `MKT_AGENTS_ROOT`, `BLENDER_BIN`) and any value that is a path on the Mac. The Search Console
+  key is a path to a JSON file, so the file itself goes to `/home/deploy/keys/<slug>-gsc.json`,
+  mode 600, and the key is set to that path. That directory is outside the sandbox's `denyRead`
+  list, so a sandboxed `site_ops.py` can still read it. It restarts what reads `.env` only when a
+  key changed, then runs the check below. `move-team` runs it for you.
+- `gtm.py keys-check`, which `remote.sh keys HOST <slug>` runs on the box, prints each credential
+  as `ok`, `missing`, `invalid` or `set` (not verifiable for free). It verifies a key only with a
+  call that costs nothing and sends nothing: model lists, account reads, auth tests, a one-day
+  Plausible read. Search, answer, detection and posting keys are reported as set, never guessed.
+  It exits 1 on an invalid key. It runs at the end of `add-company.sh` and in `status HOST <slug>`.
+- The team's start line in `#team-log` names every credential that is not set, by name only.
 
 `/srv/<slug>/.env` is loaded by the agent, scorer and pipeline units, never by the console unit:
 the console holds no API key (`.clinerules/04-control-panel.md`, invariant 4). The console unit

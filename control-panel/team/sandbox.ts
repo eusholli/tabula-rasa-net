@@ -25,6 +25,18 @@ import type { Worktree } from "./git.ts";
  * .env.example gains a key that VENDORS, FREE_READS or NOT_VENDOR does not name.
  */
 
+/**
+ * The credentials a skill reads that this environment does not set, by name. A script without
+ * its key runs and reports no signal, so the team's start line names them rather than leaving a
+ * box that was never given SERPER_API_KEY to look like a quiet market. Never a value.
+ */
+export function missingCredentials(env: Record<string, string | undefined>): string[] {
+  return [...Object.keys(VENDORS), ...FREE_READS]
+    .filter((k) => k !== "INDEXNOW" && !MODEL_ENV.includes(k))
+    .filter((k) => !(env[k] ?? "").trim())
+    .sort();
+}
+
 /** Every key in .env.example that reaches a vendor, and the hosts it costs money or speaks on. */
 export const VENDORS: Record<string, { hosts: string[]; why: string }> = {
   EXA_API_KEY: { hosts: ["api.exa.ai"], why: "paid search" },

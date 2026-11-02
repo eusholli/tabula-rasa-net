@@ -130,9 +130,10 @@ if [[ "$TEAM" == --team ]]; then
 fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   ask_key SCORE_API_TOKEN 0 "bearer token Clay sends to /score, Enter to skip"
-  echo "CRM and enrichment keys for the outbound jobs: copy them from your local .env into $DOTENV"
-  echo "(see .env.example for the names). The timers run without them and degrade."
 fi
+echo "The other keys the skills use (search, analytics, answer engines, CRM) come from the"
+echo "company's clone on the Mac: remote.sh env HOST $SLUG, run there, copies them. Each script"
+echo "runs without its key, but reports no signal, so copy them before the first run."
 
 step "Install and build"
 # Each install leaves a .mkt-lock marker, the hash of the lockfile it installed from, so the sync
@@ -241,4 +242,8 @@ echo "Done. Open https://$HOST and send a message on /chat to confirm the agent 
 if [[ "$TEAM" == --team ]]; then
   echo "team:    $(systemctl is-active "mkt-team@$SLUG") (its start line appears in #team-log)"
 fi
+echo
+echo "Keys on this box (free calls only; values are never printed):"
+sudo -u deploy -H bash -c "cd /srv/$SLUG && /usr/local/bin/uv run --quiet .cline/shared/scripts/gtm.py keys-check" || true
+echo "Copy the missing ones from the company's clone on the Mac: remote.sh env HOST $SLUG"
 echo "Logs from the Mac: remote.sh logs HOST $SLUG [console|agent|team|sync]"

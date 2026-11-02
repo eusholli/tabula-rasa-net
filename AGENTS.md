@@ -70,6 +70,7 @@ uv run $G site-sync                           # clone or update a site_repo site
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
 uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a link or index entry leads nowhere
 uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
+uv run $G keys-check                          # each .env credential ok/missing/invalid; free calls, no values
 uv run $G site-audit --domain example.org     # any live site, by URL: page rules, AI crawlers, schema, thin pages
 uv run $G keywords --from strategy            # volume and difficulty (DataForSEO keys; n/a without, never guessed)
 uv run $G deep-research "<brief>" --expect 6  # deep-research: PLAN ONLY. prints the prompt, spends nothing
@@ -82,7 +83,7 @@ uv run $G wiki-find "verification gate"       # wiki: lens-ranked search across 
 Nine more subcommands belong to the wiki alone and are listed in `wiki/SKILL.md`, among them
 `x-list`, the one command that writes to X. Nine belong to `outbound` and are listed there and in
 `.cline/shared/references/gtm-os.md`, among them `score-serve`, the one live endpoint. That is
-forty-four in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
+forty-five in all, plus `strategy-records`, which is `records --doc strategy` under its old name.
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill can pull the one section, page or
 digest it needs instead of reading a whole document into context, which is invariant 1 applied to
 this repo's own files rather than to the web. `spec --sections` takes `--file <doc>`, so it prints
@@ -331,7 +332,7 @@ through the admission test and write it forward if it still earns a place.
 | `.cline/skills/<name>/SKILL.md` | the skills, one directory each, each its own phase-by-phase orchestrator |
 | `.cline/skills/README.md` | the roster: what each of the twenty-four skills owns and where its output lands |
 | `.cline/shared/references/*.md` | reference documents the skills load on demand, including `design-floor.md` and `site-architecture.md`, which every website session carries |
-| `.cline/shared/scripts/gtm.py` | the shared CLI, forty-four subcommands, invoked with `uv run`; nine skills also ship scripts of their own |
+| `.cline/shared/scripts/gtm.py` | the shared CLI, forty-five subcommands, invoked with `uv run`; nine skills also ship scripts of their own |
 | `.cline/shared/vendor/` | pinned third-party rules, tracked for drift by the `update-check` skill |
 | `.agents/skills/` | symlinks into `.cline/skills/`, so agents.md clients see the same skill files |
 | `.claude/skills/` | the same symlinks again, for Claude Code |

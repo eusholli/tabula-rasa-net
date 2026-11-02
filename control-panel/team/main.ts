@@ -6,6 +6,7 @@ import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
 import { noteSaid, registerThread, threadOwner } from "./delivery.ts";
 import { modelClassifier, routeHq } from "./routing.ts";
+import { missingCredentials } from "./sandbox.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
 import { clearOwnLocks, liveRunIds } from "./state.ts";
 import { Team } from "./team.ts";
@@ -108,7 +109,9 @@ async function main(): Promise<void> {
 
   const on = roster.enabled.filter((a) => cards.has(a));
   console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}`);
-  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. Approved work lands on \`${roster.approvedBranch}\`.`);
+  const gone = missingCredentials(s);
+  const keys = gone.length ? ` Keys not set here, so the skills that read them report no signal: ${gone.join(", ")}.` : "";
+  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. Approved work lands on \`${roster.approvedBranch}\`.${keys}`);
 
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

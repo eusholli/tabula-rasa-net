@@ -151,6 +151,10 @@ It needs no API key. It makes no model calls at all.
 
 - **Status stuck on "Reconnecting"**: the agent process (port 8787) isn't running, or just
   restarted. Check its terminal or log output; the console app itself doesn't need a restart.
+- **"This conversation was closed after it sat idle"**: a conversation nobody has had open or used
+  for 30 minutes is closed, and its transcript is saved for the collector. The page goes back to the
+  name form, and submitting it starts a fresh conversation. The operator can change the 30 minutes
+  with `CONSOLE_SESSION_IDLE_MINUTES` in the agent's `.env`.
 - **"busy" / 409 on send**: this conversation is already working on something, or another tab is
   pointed at the same session. Wait for it, or press Stop.
 - **Chat errors immediately on load**: usually a missing or invalid `ANTHROPIC_API_KEY` in the

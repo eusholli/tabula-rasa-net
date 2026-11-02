@@ -1,9 +1,11 @@
 import http from "node:http";
 import { loadEnv, PORT, REPO_ROOT } from "./config.ts";
 import {
+  closeAll,
   createSession,
   getSession,
   listSessions,
+  reapIdle,
   runningSessionIds,
   type Session,
 } from "./session.ts";
@@ -240,9 +242,23 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[agent] repo root ${REPO_ROOT}`);
 });
 
+// Idle conversations are closed so the registry does not only grow. See reapable().
+const reaper = setInterval(() => {
+  reapIdle()
+    .then((gone) => gone.length && console.log(`[agent] closed ${gone.length} idle conversation(s)`))
+    .catch((e) => console.error(`[agent] reaper: ${(e as Error).message}`));
+}, 60_000);
+reaper.unref();
+
+let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    clearInterval(reaper);
     server.close();
-    process.exit(0);
+    // Settle each open transcript before exiting, so a restart does not drop
+    // the last turn of a conversation.
+    closeAll().finally(() => process.exit(0));
   });
 }

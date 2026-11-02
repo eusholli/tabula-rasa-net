@@ -56,6 +56,9 @@ function readIdentity(): Identity | null {
   }
 }
 
+/** The agent closed this conversation, after it sat idle, or restarted since. */
+class GoneError extends Error {}
+
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/agent${path}`, {
     method: body === undefined ? "GET" : "POST",
@@ -63,6 +66,9 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await res.json()) as T & { message?: string; error?: string };
+  if (res.status === 404 && path.startsWith("/session/")) {
+    throw new GoneError("This conversation was closed after it sat idle. Start a new one.");
+  }
   if (!res.ok) throw new Error(data.message ?? data.error ?? `request failed (${res.status})`);
   return data;
 }
@@ -74,6 +80,28 @@ export function useAgentStream(): ChatApi {
   const [needsIdentity, setNeedsIdentity] = useState(false);
   const [knownIdentity, setKnownIdentity] = useState<Identity | null>(null);
   const sourceRef = useRef<EventSource | null>(null);
+
+  // The agent closes a conversation nobody has touched for a while. A tab left
+  // open across that goes back to the identity form, which starts a fresh one.
+  const forget = useCallback(() => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    sourceRef.current?.close();
+    setSessionId(null);
+    setConnected(false);
+    setNeedsIdentity(true);
+  }, []);
+
+  const call = useCallback(
+    async <T,>(path: string, body?: unknown): Promise<T> => {
+      try {
+        return await api<T>(path, body);
+      } catch (e) {
+        if (e instanceof GoneError) forget();
+        throw e;
+      }
+    },
+    [forget],
+  );
 
   // Rejoin the stored conversation if the server still has it. If it does not,
   // wait: a session is only created once someone has said who they are.
@@ -110,7 +138,17 @@ export function useAgentStream(): ChatApi {
     sourceRef.current = source;
 
     source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false);
+    source.onerror = () => {
+      setConnected(false);
+      // EventSource gives up only on a non-200 answer, which here means the
+      // conversation no longer exists. A dropped connection it retries itself.
+      if (source.readyState !== EventSource.CLOSED) return;
+      api<{ sessions: { id: string }[] }>("/sessions")
+        .then(({ sessions }) => {
+          if (!sessions.some((s) => s.id === sessionId)) forget();
+        })
+        .catch(() => {});
+    };
     source.onmessage = (e) => {
       try {
         dispatch(JSON.parse(e.data) as ConsoleEvent);
@@ -123,28 +161,28 @@ export function useAgentStream(): ChatApi {
       source.close();
       sourceRef.current = null;
     };
-  }, [sessionId]);
+  }, [sessionId, forget]);
 
   const send = useCallback(
     async (text: string) => {
       if (!sessionId || !text.trim()) return;
-      await api(`/session/${sessionId}/message`, { text });
+      await call(`/session/${sessionId}/message`, { text });
     },
-    [sessionId],
+    [sessionId, call],
   );
 
   const respond = useCallback(
     async (requestId: string, approved: boolean) => {
       if (!sessionId) return;
-      await api(`/session/${sessionId}/approve`, { requestId, approved });
+      await call(`/session/${sessionId}/approve`, { requestId, approved });
     },
-    [sessionId],
+    [sessionId, call],
   );
 
   const interrupt = useCallback(async () => {
     if (!sessionId) return;
-    await api(`/session/${sessionId}/interrupt`, {});
-  }, [sessionId]);
+    await call(`/session/${sessionId}/interrupt`, {});
+  }, [sessionId, call]);
 
   const startNew = useCallback(async (who: Identity) => {
     const identity = { name: who.name.trim(), role: who.role.trim() };

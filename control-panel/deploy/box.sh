@@ -52,7 +52,7 @@ logs)
   company "${1:-}"; s="$1"; unit="${2:-team}"; follow=""
   [[ "${3:-}" == -f || "$unit" == -f ]] && follow=-f
   [[ "$unit" == -f ]] && unit=team
-  case "$unit" in console|agent|team|sync|score|chat-collect) ;; *) echo "unit is console, agent, team, sync or score" >&2; exit 2 ;; esac
+  case "$unit" in console|agent|team|sync|score|chat-collect) ;; *) echo "unit is console, agent, team, sync, score or chat-collect" >&2; exit 2 ;; esac
   journalctl -u "mkt-$unit@$s" -n 200 --no-pager $follow
   ;;
 secret)

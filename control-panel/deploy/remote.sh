@@ -104,7 +104,8 @@ env)
 import base64, os, re, sys
 BOX_OWN = {"TEAM_PUBLISH", "CONSOLE_HOST", "CONSOLE_PORT", "AGENT_PORT", "AGENT_ORIGIN", "SCORE_PORT",
            "MKT_AGENTS_ROOT", "CONTROL_DB_PATH", "TEAM_DATA_DIR", "BLENDER_BIN", "INDEX", "TZ",
-           "NEXT_DIST_DIR"}
+           "NEXT_DIST_DIR", "CONTROL_PANEL_TOKEN", "CONSOLE_GIT_REMOTE", "CONSOLE_CHAT_BRANCH",
+           "PIPELINE_GIT_REMOTE", "PIPELINE_BRANCH"}
 def value(raw):
     """A .env value as python-dotenv reads it: quoted (escapes inside double quotes), or bare
     with any # comment cut."""

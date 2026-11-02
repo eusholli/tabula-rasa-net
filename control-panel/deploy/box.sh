@@ -98,10 +98,17 @@ def value(raw):
 def parse(line):
     m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$", line)
     return (m.group(1), value(m.group(2))) if m else (None, None)
-def fmt(v):
+def fmt(v, k):
+    # Single quotes where needed: the team's parser, systemd and python-dotenv all take them
+    # literally. None of them reads escapes the same way, so a value holding both quote marks
+    # is refused rather than written in a form one of them would misread.
     if re.fullmatch(r"[A-Za-z0-9_./:@+,=-]*", v):
         return v
-    return "'" + v + "'" if "'" not in v else '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if "'" not in v:
+        return "'" + v + "'"
+    if '"' not in v and "$" not in v and "\\" not in v:
+        return '"' + v + '"'
+    raise SystemExit(f"{k} holds characters no .env reader agrees on; set it with remote.sh secret")
 lines = open(dotenv).read().splitlines() if os.path.exists(dotenv) else []
 have = {}
 for i, l in enumerate(lines):
@@ -121,22 +128,29 @@ if "@GSC_JSON" in incoming:
         fd = os.open(gsc_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         os.write(fd, blob); os.close(fd)
     cur = have.get("GSC_SERVICE_ACCOUNT_FILE", (None, ""))[1]
+    incoming.pop("GSC_SERVICE_ACCOUNT_FILE", None)
     # A box path that works is the box's own; a Mac path or a missing file is replaced.
     if cur and cur != gsc_path and os.path.isfile(cur) and not over:
-        incoming.pop("GSC_SERVICE_ACCOUNT_FILE", None); kept.append("GSC_SERVICE_ACCOUNT_FILE")
+        kept.append("GSC_SERVICE_ACCOUNT_FILE")
+    elif cur != gsc_path:
+        line = f"GSC_SERVICE_ACCOUNT_FILE={gsc_path}"
+        if "GSC_SERVICE_ACCOUNT_FILE" in have:
+            lines[have["GSC_SERVICE_ACCOUNT_FILE"][0]] = line; replaced.append("GSC_SERVICE_ACCOUNT_FILE")
+        else:
+            lines.append(line); added.append("GSC_SERVICE_ACCOUNT_FILE")
+    elif old != blob:
+        replaced.append("GSC_SERVICE_ACCOUNT_FILE (the JSON file)")
     else:
-        incoming["GSC_SERVICE_ACCOUNT_FILE"] = gsc_path
-        if old != blob and cur == gsc_path:
-            replaced.append("GSC_SERVICE_ACCOUNT_FILE (the JSON file)")
+        same.append("GSC_SERVICE_ACCOUNT_FILE")
 for k, v in incoming.items():
     if k in have:
         if have[k][1] == v:
             same.append(k); continue
         if not over and have[k][1]:
             kept.append(k); continue
-        lines[have[k][0]] = f"{k}={fmt(v)}"; replaced.append(k)
+        lines[have[k][0]] = f"{k}={fmt(v, k)}"; replaced.append(k)
     else:
-        lines.append(f"{k}={fmt(v)}"); added.append(k)
+        lines.append(f"{k}={fmt(v, k)}"); added.append(k)
 only_box = sorted(k for k in have if k not in incoming and k != "GSC_SERVICE_ACCOUNT_FILE")
 with open(dotenv, "w") as f:
     f.write("\n".join(lines) + "\n")

@@ -72,11 +72,14 @@ resume)
   company "${1:-}"; s="$1"
   rm -f "/etc/mkt-agents/$s.paused"
   # --restart-now: the agent and team are stopped, so there is no live work to wait for.
-  "$LIB/sync-company.sh" "$s" --unpin --restart-now
+  # A failed sync has already rolled back to the last good commit, and the company is still
+  # resumed, so everything below runs either way; the timer retries on the next push.
+  rc=0; "$LIB/sync-company.sh" "$s" --unpin --restart-now || rc=$?
   for u in "mkt-agent@$s" "mkt-team@$s"; do
     if enabled "$u"; then systemctl start "$u"; fi
   done
   systemctl start "mkt-sync@$s.timer"
+  if (( rc )); then echo "$s resumed on the last good commit; the sync failed (above)"; exit "$rc"; fi
   echo "$s resumed and following GitHub main"
   ;;
 rollback)

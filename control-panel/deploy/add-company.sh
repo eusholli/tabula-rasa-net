@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Add one company's console to a box prepared by bootstrap-server.sh. Interactive, so use -t:
+# Add one company to a box prepared by bootstrap-server.sh: its console, and with --team its agent
+# team. Interactive. Run it from the Mac through remote.sh, which copies this folder over first:
 #
-#   ssh -t root@HOST /root/deploy/add-company.sh <slug> <git-remote> <console-host> [--outbound]
-#   ssh -t root@HOST /root/deploy/add-company.sh acme https://github.com/you/acme.git acme.console.example.com --outbound
+#   ./control-panel/deploy/remote.sh add HOST <slug> <git-remote> <console-host> [--team] [--outbound]
+#   ./control-panel/deploy/remote.sh add HOST acme https://github.com/you/acme.git acme.console.example.com --team
 #
 # <slug> names the checkout (/srv/<slug>) and the systemd instances (mkt-console@<slug>).
 # The research/<slug>/ directory is still read from company_specification.md's frontmatter.
@@ -10,10 +11,19 @@
 # No other company's files, units or Caddy block are touched.
 set -euo pipefail
 
-usage() { echo "usage: add-company.sh <slug> <git-remote> <console-host> [--outbound]" >&2; exit 1; }
-SLUG="${1:-}"; REMOTE="${2:-}"; HOST="${3:-}"; OUTBOUND="${4:-}"
+usage() { echo "usage: add-company.sh <slug> <git-remote> <console-host> [--team] [--outbound] [--tz Area/City]" >&2; exit 1; }
+SLUG="${1:-}"; REMOTE="${2:-}"; HOST="${3:-}"
 [[ -n "$SLUG" && -n "$REMOTE" && -n "$HOST" ]] || usage
-[[ -z "$OUTBOUND" || "$OUTBOUND" == --outbound ]] || usage
+shift 3
+OUTBOUND=""; TEAM=""; TEAM_TZ=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --outbound) OUTBOUND=--outbound; shift ;;
+    --team) TEAM=--team; shift ;;
+    --tz) TEAM_TZ="${2:?--tz needs a zone like Europe/London}"; shift 2 ;;
+    *) usage ;;
+  esac
+done
 [[ "$SLUG" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "slug: lowercase letters, digits and hyphens" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 [[ -d /etc/mkt-agents ]] || { echo "run bootstrap-server.sh first" >&2; exit 1; }
@@ -37,6 +47,7 @@ fi
 step "Ports"
 if [[ -f "$ENV_FILE" ]]; then
   INDEX="$(sed -n 's/^INDEX=//p' "$ENV_FILE")"
+  [[ -n "$TEAM_TZ" ]] || TEAM_TZ="$(sed -n 's/^TZ=//p' "$ENV_FILE")"
   echo "existing company, keeping index $INDEX"
 else
   INDEX=1
@@ -50,6 +61,10 @@ CONSOLE_PORT=$((3100 + INDEX)); AGENT_PORT=$((8787 + INDEX)); SCORE_PORT=$((8900
 # Not secret, so no API key here: every unit loads this file, the console included.
 # CONTROL_PANEL_TOKEN is deliberately absent. Caddy forwards the public Host header, so with it
 # set the dashboard's own "Sync now" button would get a 401. Basic auth guards every route.
+# The lines this script owns are rewritten; any other line (an operator's addition, the console's
+# NEXT_DIST_DIR) is kept, so a re-run changes nothing it does not mean to.
+OWNED='^(INDEX|CONSOLE_HOST|CONSOLE_PORT|AGENT_PORT|AGENT_ORIGIN|SCORE_PORT|TZ|TEAM_PUBLISH)='
+KEPT="$(grep -vE "$OWNED" "$ENV_FILE" 2>/dev/null || true)"
 cat > "$ENV_FILE" <<EOF
 INDEX=$INDEX
 CONSOLE_HOST=$HOST
@@ -57,7 +72,10 @@ CONSOLE_PORT=$CONSOLE_PORT
 AGENT_PORT=$AGENT_PORT
 AGENT_ORIGIN=http://127.0.0.1:$AGENT_PORT
 SCORE_PORT=$SCORE_PORT
+TZ=${TEAM_TZ:-UTC}
+TEAM_PUBLISH=main
 EOF
+if [[ -n "$KEPT" ]]; then echo "$KEPT" >> "$ENV_FILE"; fi
 chmod 600 "$ENV_FILE"
 echo "console :$CONSOLE_PORT  agent :$AGENT_PORT  score :$SCORE_PORT (all loopback)"
 
@@ -104,18 +122,66 @@ ask_key() {  # name, required(1/0), hint
   [[ -n "$value" ]] && { sed -i "/^$name=/d" "$DOTENV"; echo "$name=$value" >> "$DOTENV"; }
   return 0
 }
-ask_key ANTHROPIC_API_KEY 1 "required, the console agent's model calls"
+ask_key ANTHROPIC_API_KEY 1 "required, this company's own key: the console agent, and team runs with no subscription token"
+if [[ "$TEAM" == --team ]]; then
+  ask_key SLACK_BOT_TOKEN 1 "xoxb-..., the team's Slack app for this company"
+  ask_key SLACK_APP_TOKEN 1 "xapp-..., Socket Mode token of the same app"
+  ask_key CLAUDE_CODE_OAUTH_TOKEN 0 "optional subscription token from claude setup-token; Enter to run on the API key"
+fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   ask_key SCORE_API_TOKEN 0 "bearer token Clay sends to /score, Enter to skip"
-  echo "CRM and enrichment keys for the outbound jobs: copy them from your local .env into $DOTENV"
-  echo "(see .env.example for the names). The timers run without them and degrade."
 fi
+echo "The other keys the skills use (search, analytics, answer engines, CRM) come from the"
+echo "company's clone on the Mac: remote.sh env HOST $SLUG, run there, copies them. Each script"
+echo "runs without its key, but reports no signal, so copy them before the first run."
 
 step "Install and build"
-as_deploy bash -c "cd '$CHECKOUT/control-panel' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && npm run build"
+# Each install leaves a .mkt-lock marker, the hash of the lockfile it installed from, so the sync
+# timer knows the packages are current and does not reinstall them. The console builds into
+# .next-a or .next-b, whichever it is not serving, as sync-company.sh does.
+mark() { sha256sum "$1/package-lock.json" | cut -c1-64 | as_deploy tee "$1/node_modules/.mkt-lock" >/dev/null; }
+CP="$CHECKOUT/control-panel"
+DIST="$(sed -n 's/^NEXT_DIST_DIR=//p' "$ENV_FILE" | tail -1)"
+if [[ "$DIST" == .next-a ]]; then DIST=.next-b; else DIST=.next-a; fi
+as_deploy bash -c "cd '$CP' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && rm -rf '$DIST' && NEXT_DIST_DIR=$DIST npm run build"
+mark "$CP"; mark "$CP/agent"
+sed -i '/^NEXT_DIST_DIR=/d' "$ENV_FILE"; echo "NEXT_DIST_DIR=$DIST" >> "$ENV_FILE"
+HEAD_SHA="$(as_deploy git -C "$CHECKOUT" rev-parse HEAD)"
+for f in good "done" dist; do echo "$HEAD_SHA" > "/etc/mkt-agents/$SLUG.$f"; done
+rm -f "/etc/mkt-agents/$SLUG.pending" "/etc/mkt-agents/$SLUG.bad"
+LOCK="$CHECKOUT/.git/mkt-tree.lock"
+[[ -e "$LOCK" ]] || install -m 664 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /dev/null "$LOCK"
+
+if [[ "$TEAM" == --team ]]; then
+  step "Agent team"
+  RSLUG="$(sed -n 's/^slug:[[:space:]]*//p' "$CHECKOUT/company_specification.md" | head -1 | tr -d "\"' ")"
+  [[ -f "$CHECKOUT/research/$RSLUG/team/roster.yaml" ]] || {
+    echo "no roster at research/$RSLUG/team/roster.yaml. Run npm run slack-setup on your Mac, commit the roster, push, and run this again." >&2; exit 1; }
+  as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm ci --no-audit --no-fund"
+  mark "$CP/team"
+  echo "Checking the sandbox every agent command runs in (npm run probe)..."
+  if ! as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm run --silent probe"; then
+    echo "The sandbox probe failed, so the team is not started: every run would refuse to start." >&2
+    echo "See 'The sandbox on Ubuntu' in control-panel/docs/deployment.md." >&2
+    exit 1
+  fi
+  echo "schedules run on $(sed -n 's/^TZ=//p' "$ENV_FILE") time"
+fi
 
 step "Services"
-UNITS=("mkt-agent@$SLUG.service" "mkt-console@$SLUG.service" "mkt-chat-collect@$SLUG.timer")
+UNITS=("mkt-agent@$SLUG.service" "mkt-console@$SLUG.service" "mkt-chat-collect@$SLUG.timer" "mkt-sync@$SLUG.timer")
+# A new team starts only once remote.sh env has copied the company's keys: started now, its
+# catch-up schedules would run and publish with only the keys typed above. Its unit stays disabled,
+# which every other script reads as "no team here", and box.sh env enables it when this marker is
+# present. A team already running (add run again, or move-team) keeps running.
+TEAM_WAITS="/etc/mkt-agents/$SLUG.team-waits"
+if [[ "$TEAM" == --team ]]; then
+  if systemctl is-enabled --quiet "mkt-team@$SLUG.service" 2>/dev/null; then
+    UNITS+=("mkt-team@$SLUG.service")
+  else
+    touch "$TEAM_WAITS"
+  fi
+fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   UNITS+=("mkt-score@$SLUG.service" "mkt-pipeline-pull@$SLUG.timer" "mkt-outbound-refresh@$SLUG.timer")
 fi
@@ -181,7 +247,22 @@ for _ in $(seq 1 30); do
 done
 echo "agent:   $(curl -s "127.0.0.1:$AGENT_PORT/health" || echo DOWN)"
 echo "console: HTTP $(curl -s -o /dev/null -w '%{http_code}' "127.0.0.1:$CONSOLE_PORT")"
-echo "public:  HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://$HOST" || echo 000) (401 expected; 000 means DNS or the certificate is not ready yet)"
+# A new certificate takes a few seconds, so give it a minute before reporting 000.
+for _ in $(seq 1 12); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "https://$HOST" || true)"
+  [[ "$code" != 000 ]] && break
+  sleep 5
+done
+echo "public:  HTTP $code (401 expected; 000 means DNS or the certificate is not ready yet)"
 echo
 echo "Done. Open https://$HOST and send a message on /chat to confirm the agent end to end."
-echo "Logs: journalctl -u mkt-console@$SLUG -u mkt-agent@$SLUG -f"
+if [[ -e "$TEAM_WAITS" ]]; then
+  echo "team:    waiting for its keys. It starts when you run remote.sh env HOST $SLUG from the company's clone."
+elif [[ "$TEAM" == --team ]]; then
+  echo "team:    $(systemctl is-active "mkt-team@$SLUG") (its start line appears in #team-log)"
+fi
+echo
+echo "Keys on this box (free calls only; values are never printed):"
+sudo -u deploy -H bash -c "cd /srv/$SLUG && /usr/local/bin/uv run --quiet .cline/shared/scripts/gtm.py keys-check" || true
+echo "Copy the missing ones from the company's clone on the Mac: remote.sh env HOST $SLUG"
+echo "Logs from the Mac: remote.sh logs HOST $SLUG [console|agent|team|sync]"

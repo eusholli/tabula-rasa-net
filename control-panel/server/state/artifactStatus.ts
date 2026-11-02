@@ -118,7 +118,7 @@ export function artifactStatus(): ArtifactStatus[] {
     card(
       "website",
       "Website",
-      latestReport ? ageOf(path.join(paths.websiteReports, latestReport)) : null,
+      latestReport ? ageOf(path.join(/*turbopackIgnore: true*/ paths.websiteReports, latestReport)) : null,
       [
         { label: "audits", value: String(reports.length) },
         { label: "latest", value: latestReport ?? "none yet" },

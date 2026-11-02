@@ -51,7 +51,7 @@ one lands.
 | Class | Runs when | What reaches Slack |
 |---|---|---|
 | A, mechanical | on its schedule, or when another agent queues it | its closing message, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
-| B, delegable | on its schedule, or when `cmo` queues it | its closing message, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main` |
+| B, delegable | on its schedule, or when `cmo` queues it | its closing message, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
 | C, human-gated | only after the user presses Approve | its closing message, and an approval card in `#approvals` with the review skill's plain-language account of the diff |
 
 No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
@@ -83,7 +83,11 @@ move into a hook or a lower class, on the user's decision.
 3. Every run works in its own git worktree on a `team/<agent>/<run-id>` branch. Nothing is checked
    out in the shared tree. Finished work lands with plumbing on `team-approved`, a branch only the
    runtime writes: A and B work when the run ends, C work after Approve. The user merges
-   `team-approved` into `main`, so nothing an agent does reaches `main` without the user.
+   `team-approved` into `main`, so nothing an agent does reaches `main` without the user. On a
+   server the roster's `publish: main` (or `TEAM_PUBLISH=main`) has the runtime push each landing
+   to GitHub's `main` at once. The user's decision is then the schedule and the class for A and B
+   work, and the Approve for C; a clash with `main` is pushed as `team-conflict/<run-id>` for the
+   user to merge. `docs/deployment.md` in `control-panel/` has the flow.
 4. A failure stops the run. A `verify` failure, a failing gate, or a tool error goes to `#team-log`
    and to the run's conversation with the output, and the agent does not retry or guess past it. The user or `cmo` decides what
    happens next.

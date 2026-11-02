@@ -10,7 +10,7 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { Approver, ReplyTarget } from "./approver.ts";
-import { runEnv, type Credential } from "./auth.ts";
+import { defaultCredential, runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { Conversation, destinationFor } from "./delivery.ts";
 import * as G from "./git.ts";
@@ -63,7 +63,7 @@ export interface Task {
 
 /** A finished run's request blocks, handed to the dispatcher; only work that landed or changed nothing raises any. */
 export type Outcome = (
-  | { status: "landed"; sha: string; requests?: RawRequest[] }
+  | { status: "landed"; sha: string; requests?: RawRequest[]; note?: string }
   | { status: "nothing-to-land"; requests?: RawRequest[] }
   | { status: "rejected" }
   | { status: "busy" }
@@ -365,7 +365,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   if (card.availableSkills.length === 0) return refuse(`${t.agent} has no built skill yet (${card.skills.join(", ")})`);
   if (t.skill && !card.availableSkills.includes(t.skill)) return refuse(`${t.agent} may not run ${t.skill}, or it is not built`);
 
-  const credential: Credential = t.credential ?? "subscription";
+  const credential: Credential = t.credential ?? defaultCredential();
   let maxBudgetUsd: number | undefined;
   if (credential === "api") {
     const b = apiBudget(roster.caps, apiSpendToday());
@@ -481,7 +481,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       return { status: "rejected", costUsd: r.costUsd + review.costUsd, thread: conv.thread };
     }
     const landed = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
-    await answer(landed.status === "landed" ? `Approved and landed on \`${roster.approvedBranch}\`.` : `Approved, but ${landedNote(landed, roster.approvedBranch)}`);
+    await answer(landed.status === "landed" ? `Approved. ${landedNote(landed, roster.approvedBranch)}` : `Approved, but ${landedNote(landed, roster.approvedBranch)}`);
     return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd, thread: conv.thread } : { ...landed, thread: conv.thread };
   } catch (err) {
     const msg = (err as Error).message;
@@ -515,7 +515,7 @@ function readableFiles(dir: string, paths: string[]): { path: string; content: s
 
 /** What happened at landing, in words for the conversation. */
 function landedNote(out: Outcome, branch: string): string {
-  if (out.status === "landed") return `Landed on \`${branch}\`.`;
+  if (out.status === "landed") return out.note ?? `Landed on \`${branch}\`.`;
   if (out.status === "conflict") return `it could not land: it conflicts with work landed since the run started (${out.detail.slice(0, 300)}). Ask again to re-run it on the current branch.`;
   return `it could not land (${out.status}).`;
 }
@@ -534,6 +534,24 @@ async function landAndReport(
   summary: string,
   deps: RunnerDeps,
 ): Promise<Outcome> {
+  const roster = deps.roster;
+  // A site change held for a second look never touches the approved branch: landing it there
+  // would carry it to main with the next publish. The run's own branch goes up for review.
+  if (roster.publish === "main" && roster.publishWebsite === "branch" && commit.committed.some((f) => f === "website" || f.startsWith("website/"))) {
+    const name = `team-review/${runId}`;
+    const pushed = await G.pushForReview(REPO_ROOT, wt.branch, name);
+    if (!pushed.ok) {
+      logRun({ ...base, ...metrics, status: "conflict", detail: pushed.detail });
+      await deps.approver.log(`:warning: *${t.agent}* run ${runId} changes the site and could not be pushed for review: ${pushed.detail}`);
+      return { status: "conflict", detail: `the site change could not be pushed for review (${pushed.detail})` };
+    }
+    const sha = await G.git(REPO_ROOT, ["rev-parse", wt.branch]);
+    const link = await G.compareUrl(REPO_ROOT, name);
+    const note = `This changes the website, so it went to GitHub as branch \`${name}\` for a second look rather than to main${link ? ` (<${link}|compare>)` : ""}. Merge it on your Mac when you are happy.`;
+    logRun({ ...base, ...metrics, status: "landed", detail: `review ${name} ${sha}` });
+    await deps.approver.log(`:mag: *${t.agent}* (${t.class}) pushed \`${name}\` for review.\n${firstLine(summary)}`, summary);
+    return { status: "landed", sha, note };
+  }
   const caught = await G.catchUpRegisters(REPO_ROOT, wt, deps.roster.approvedBranch, SHARED_REGISTERS);
   if (!caught.ok) {
     logRun({ ...base, ...metrics, status: "conflict", detail: caught.detail });
@@ -548,14 +566,32 @@ async function landAndReport(
     return { status: "conflict", detail: res.detail };
   }
   logRun({ ...base, ...metrics, status: "landed", detail: res.sha, ...(t.class === "C" ? { card: { type: "diff", decision: "approve" } } : {}) });
+  const note = roster.publish === "main" ? await publishLanded(roster, runId) : undefined;
   const files = commit.committed.slice(0, 6).map((f) => `\`${f}\``).join(", ");
   // The log line stays short; the agent's whole summary goes in its thread, so a
   // run nobody asked for in Slack (a schedule, another agent's request) is still read in full.
   await deps.approver.log(
-    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}${renumbered}`,
+    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}${note ? ` (${note})` : ""}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}${renumbered}`,
     summary,
   );
-  return { status: "landed", sha: res.sha };
+  return { status: "landed", sha: res.sha, note };
+}
+
+/**
+ * publish: main. Push the approved branch to main on GitHub and say what happened in
+ * words for the thread. Nothing here can lose the work: a conflict leaves it on a
+ * pushed team-conflict/ branch, and a failure leaves it on the approved branch,
+ * where the next publish carries it.
+ */
+async function publishLanded(roster: Roster, runId: string): Promise<string> {
+  const lockFile = path.join(REPO_ROOT, ".git", "mkt-tree.lock");
+  const p = await G.publish(REPO_ROOT, roster.approvedBranch, { runId, main: roster.baseBranch, lockFile });
+  if (p.ok) return `Merged to main on GitHub (${p.sha.slice(0, 8)}).`;
+  if (p.reason === "conflict" && p.branch) {
+    const link = await G.compareUrl(REPO_ROOT, p.branch, roster.baseBranch);
+    return `It clashes with main on GitHub, so it is saved there as branch \`${p.branch}\`${link ? ` (<${link}|compare>)` : ""}. Merge it on your Mac. The team carries on from GitHub's main.`;
+  }
+  return `It could not reach GitHub yet (${p.detail.slice(0, 200)}). It is safe on \`${roster.approvedBranch}\` here, and the next approval carries it.`;
 }
 
 /** ops reads the diff and explains it, the way content-review and website-review do, without committing. */

@@ -278,7 +278,7 @@ Then read, in this order (all cheap):
    through `uv run .cline/shared/scripts/gtm.py pipeline-digest` rather than opened. If
    `origin/pipeline-data` exists, merge it first (`git fetch origin && git merge
    origin/pipeline-data`, then push main and delete the branch, the `new-chat` ritual in
-   `deployment-hetzner.md`), or name it as unmerged. Flag three things: a segment or source signal whose deals run well ahead
+   `deployment.md`), or name it as unmerged. Flag three things: a segment or source signal whose deals run well ahead
    of or behind what its weights in `icp-rules.yaml` predicted, deals with no source signal (the
    attribution leak, which makes every other number unreliable), and accounts scored under an old
    contract version. Compare conversion only within one contract version, and divide by

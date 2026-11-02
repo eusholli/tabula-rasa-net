@@ -99,6 +99,8 @@ export class Session {
   private openText = new Map<string, string>();
 
   phase: SessionPhase = "idle";
+  /** Last event, viewer attach or viewer detach, in ms. The reaper reads it. */
+  lastActive = Date.now();
   costUsd = 0;
   turns = 0;
   title = "New conversation";
@@ -120,6 +122,7 @@ export class Session {
   // ---- event plumbing ----------------------------------------------------
 
   private emit(event: EmittedEvent): ConsoleEvent {
+    this.lastActive = Date.now();
     const full = { ...event, seq: ++this.seq } as ConsoleEvent;
     if (isHistorical(full)) {
       this.history.push(full);
@@ -162,7 +165,11 @@ export class Session {
     };
     fn(snapshot);
     this.subscribers.add(fn);
-    return () => this.subscribers.delete(fn);
+    this.lastActive = Date.now();
+    return () => {
+      this.subscribers.delete(fn);
+      this.lastActive = Date.now();
+    };
   }
 
   get viewerCount(): number {
@@ -465,6 +472,57 @@ export function createSession(participant?: Partial<Participant>): Session {
   const s = new Session(participant);
   sessions.set(s.id, s);
   return s;
+}
+
+/**
+ * Whether a conversation can be closed. Nobody is watching it, it is not mid-run
+ * or waiting on an approval, and nothing has happened in it for `idleMs`.
+ *
+ * Without this the registry only grew. Every conversation kept its CLI process
+ * until the agent restarted, `/health` never reported zero sessions so the sync
+ * deferred every agent update, and the chat collector treated every transcript
+ * as still open and collected none of them.
+ */
+export function reapable(
+  s: Pick<Session, "phase" | "viewerCount" | "lastActive">,
+  now: number,
+  idleMs: number,
+): boolean {
+  if (s.phase === "running" || s.phase === "awaiting_approval") return false;
+  if (s.viewerCount > 0) return false;
+  return now - s.lastActive >= idleMs;
+}
+
+/** Minutes a conversation may sit idle before it is closed. Read late, after loadEnv. */
+export function idleMs(): number {
+  const n = Number(process.env.CONSOLE_SESSION_IDLE_MINUTES ?? 30);
+  return (Number.isFinite(n) && n > 0 ? n : 30) * 60_000;
+}
+
+/** Close and forget every idle conversation. Its transcript settles on the way out. */
+export async function reapIdle(now = Date.now(), limit = idleMs()): Promise<string[]> {
+  const gone: string[] = [];
+  for (const s of [...sessions.values()]) {
+    if (!reapable(s, now, limit)) continue;
+    sessions.delete(s.id);
+    gone.push(s.id);
+    await s.close().catch((e) => console.error(`[agent] closing ${s.id}: ${(e as Error).message}`));
+  }
+  return gone;
+}
+
+/**
+ * Close every conversation, for shutdown. Bounded, because systemd sends
+ * SIGKILL after its own timeout and a transcript half-settled then is worse
+ * than one the next start never had.
+ */
+export async function closeAll(timeoutMs = 10_000): Promise<void> {
+  const all = [...sessions.values()];
+  sessions.clear();
+  await Promise.race([
+    Promise.allSettled(all.map((s) => s.close())),
+    new Promise((r) => setTimeout(r, timeoutMs).unref()),
+  ]);
 }
 
 export function getSession(id: string): Session | undefined {

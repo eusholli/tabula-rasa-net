@@ -53,6 +53,20 @@ export interface Roster {
    * test an unmerged engine branch, and then only with its own approvedBranch.
    */
   baseBranch: string;
+  /**
+   * Where approved work goes after it lands on approvedBranch. "none" leaves it
+   * there for the operator to merge (a Mac). "main" pushes it to the remote's main
+   * at once (a server, git.ts publish()). A publish: line in the roster wins;
+   * without one, TEAM_PUBLISH in the environment (a server sets it) decides, so one
+   * roster serves both.
+   */
+  publish: "none" | "main";
+  /**
+   * With publish: main, "main" sends an approved website/ change to main like any
+   * other, so a site deployed from main goes live; "branch" pushes it as
+   * team-review/<run-id> for a second look instead.
+   */
+  publishWebsite: "main" | "branch";
   /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
   channels: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
@@ -76,6 +90,8 @@ export interface Roster {
 const DEFAULT_ROSTER: Roster = {
   approvedBranch: "team-approved",
   baseBranch: "main",
+  publish: "none",
+  publishWebsite: "main",
   channels: {},
   approvers: [],
   cardExpiryHours: 72,
@@ -127,6 +143,8 @@ export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
 interface RawRoster {
   approved_branch?: string;
   base_branch?: string;
+  publish?: string;
+  publish_website?: string;
   slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
   enabled?: unknown;
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
@@ -147,9 +165,19 @@ export function loadRoster(file = ROSTER_PATH): Roster {
     throw new Error(`roster: base_branch ${baseBranch} needs its own approved_branch, not ${approvedBranch}`);
   }
   if (baseBranch === approvedBranch) throw new Error("roster: base_branch and approved_branch must differ");
+  // An explicit roster line wins, so holding a company's work is a push from the Mac; the
+  // server's TEAM_PUBLISH only sets the default.
+  const publish = String(raw.publish || process.env.TEAM_PUBLISH || DEFAULT_ROSTER.publish);
+  if (publish !== "none" && publish !== "main") throw new Error(`roster: publish is "none" or "main", not ${publish}`);
+  // A test base branch publishing to main would put unmerged engine work there.
+  if (publish === "main" && baseBranch !== DEFAULT_ROSTER.baseBranch) throw new Error("roster: publish: main needs base_branch main");
+  const publishWebsite = String(raw.publish_website ?? DEFAULT_ROSTER.publishWebsite);
+  if (publishWebsite !== "main" && publishWebsite !== "branch") throw new Error(`roster: publish_website is "main" or "branch", not ${publishWebsite}`);
   return {
     approvedBranch,
     baseBranch,
+    publish,
+    publishWebsite,
     channels: (raw.slack?.channels ?? {}) as Record<string, string>,
     approvers: asStrings(raw.slack?.approvers),
     cardExpiryHours: Number(raw.slack?.card_expiry_hours ?? DEFAULT_ROSTER.cardExpiryHours),

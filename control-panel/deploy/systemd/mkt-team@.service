@@ -1,0 +1,26 @@
+# The agent team for one company: Slack over Socket Mode (outbound only, no port), schedules,
+# and one git worktree per run. It reads the company's .env itself (team/config.ts) and builds
+# each run's environment key by key, so the unit does not load .env.
+# The company's env file sets TZ, the clock the schedules read, and TEAM_PUBLISH=main, which
+# sends approved work to GitHub on Approve.
+[Unit]
+Description=mkt-agents team runtime (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/%i/control-panel/team
+EnvironmentFile=/etc/mkt-agents/%i.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/srv/%i/control-panel/node_modules/.bin/tsx main.ts
+# Always, not on-failure: `restart` in #hq exits cleanly and expects to come back.
+Restart=always
+RestartSec=10
+# The runtime plus one Claude process per live run.
+MemoryHigh=3G
+MemoryMax=4G
+
+[Install]
+WantedBy=multi-user.target

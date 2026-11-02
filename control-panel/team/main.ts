@@ -6,8 +6,9 @@ import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
 import { noteSaid, registerThread, threadOwner } from "./delivery.ts";
 import { modelClassifier, routeHq } from "./routing.ts";
+import { missingCredentials } from "./sandbox.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
-import { clearOwnLocks, liveRunIds } from "./state.ts";
+import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { Team } from "./team.ts";
 
 /**
@@ -26,15 +27,29 @@ async function main(): Promise<void> {
 
   // A previous process's runs cannot be resumed: they died with it.
   clearOwnLocks();
+  const stopped = interruptStale();
   const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
   if (removed.length) console.log(`[team] cleaned up after dead runs: ${removed.join(", ")}`);
 
   // The message handler is built before the Team it hands work to.
-  const ref = {} as { team: Team };
+  const ref = {} as { team: Team; slack?: SlackApprover };
+  const shutdown = async () => {
+    ref.team?.stop();
+    await ref.slack?.stop().catch(() => {});
+    process.exit(0);
+  };
   const classify = modelClassifier(creds.subscription ? "subscription" : "api");
   const onMessage = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
     if (/^status\b/i.test(text)) return ref.team.status();
+    // The server defers an engine update while runs are live (deploy/sync-company.sh).
+    // `restart` applies it now: the process exits and systemd starts the new code.
+    if (m.channelName === "hq" && /^restart$/i.test(text)) {
+      if (roster.approvers.length && !roster.approvers.includes(m.user)) return "Only an approver can restart the team.";
+      const live = liveRunIds();
+      setTimeout(() => void shutdown(), 2000);
+      return `Restarting now.${live.size ? ` ${live.size} open run(s) stop with it and land nothing: ${[...live].join(", ")}. Ask again for any you still want.` : ""}`;
+    }
     if (m.channelName === "hq") {
       const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
       if (trust) return trust;
@@ -86,21 +101,23 @@ async function main(): Promise<void> {
     return err ?? (note ? `${note}\n${queued}` : `Queued for *${agent}*. ${queued}`);
   };
 
-  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours);
+  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours, { publish: roster.publish, publishWebsite: roster.publishWebsite });
   const team = new Team(roster, cards, slack);
   ref.team = team;
+  ref.slack = slack;
   await slack.start();
   team.start();
 
   const on = roster.enabled.filter((a) => cards.has(a));
   console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}`);
-  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. Approved work lands on \`${roster.approvedBranch}\`.`);
+  const gone = missingCredentials(s);
+  const keys = gone.length ? ` Keys not set here, so the skills that read them report no signal: ${gone.join(", ")}.` : "";
+  const lands = roster.publish === "main" ? "Approved work is pushed to `main` on GitHub." : `Approved work lands on \`${roster.approvedBranch}\`.`;
+  const lost = stopped.length
+    ? ` Stopped by the last restart, before they landed: ${stopped.join(", ")}. A queue row among them runs again; ask in #hq for any other you still want.`
+    : "";
+  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. ${lands}${keys}${lost}`);
 
-  const shutdown = async () => {
-    team.stop();
-    await slack.stop().catch(() => {});
-    process.exit(0);
-  };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 }

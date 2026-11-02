@@ -14,7 +14,7 @@ only. It reaches the `strategy` skill and no other, and it cannot change a file.
 produce is one transcript per conversation, written by the server rather than the model, which the
 next `/strategy` run reads and argues through. It talks to a sibling process, `agent/`, the only
 thing here that holds an API key; the Next.js app you're reading about below never does. See
-`docs/console-guide.md` for how to use it and `docs/deployment-hetzner.md` for production.
+`docs/console-guide.md` for how to use it and `docs/deployment.md` for production.
 
 - **Latest CMO briefing**: an executive summary of the newest briefing the cmo skill wrote
   (flag counts, the status table, the top recommended actions), parsed deterministically

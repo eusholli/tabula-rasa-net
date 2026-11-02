@@ -19,7 +19,7 @@ queue or bypass this split (e.g. giving the Next.js app its own API key, or expo
 port) without an explicit user decision. A third piece, `agent/collect-chats.ts`, runs hourly on
 the host rather than as a service: it collapses the conversation transcripts onto a `new-chat`
 branch for the operator to merge. It holds no API key and makes no model calls. See
-`docs/console-guide.md` and `docs/deployment-hetzner.md` for how it's used and deployed.
+`docs/console-guide.md` and `docs/deployment.md` for how it's used and deployed.
 
 Architecture invariants (do not undo):
 
@@ -59,7 +59,9 @@ Architecture invariants (do not undo):
    `agent/collect-chats.ts` build commits with plumbing against a private `GIT_INDEX_FILE`
    (`hash-object` → `read-tree` → `update-index` → `write-tree` → `commit-tree` → `update-ref`),
    so `HEAD`, the working tree and the operator's index never move. Anything added later does the
-   same.
+   same. On a server two things do move the tree, both under the checkout's lock
+   (`.git/mkt-tree.lock`) and both staying on `main`: `deploy/sync-company.sh`'s `reset --hard` to
+   GitHub's `main`, and the team's `git merge --ff-only` after a publish. Neither ever checks out.
 7. **`permissionMode: "auto"`, never `bypassPermissions`.** The console runs the model classifier
    rather than the shipped `"default"`, deliberately: invariant 5 makes the destructive surface
    empty, so the remaining decisions are ones a client cannot meaningfully judge, and a prompt
@@ -72,7 +74,10 @@ Architecture invariants (do not undo):
    team (`.cline/shared/references/agent-team.md`): scheduled runs, a Slack gateway and approval
    cards. It writes, so each run works in its own git worktree, and its commits land with plumbing
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
-   operator merges. Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
+   operator merges. The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
+   runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
+   force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
+   `publish`). Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
    confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
    Class C work goes through the `request_external` tool, which runs a command outside the sandbox
    only after a Slack Approve. A run a person asked for answers in that person's thread whatever

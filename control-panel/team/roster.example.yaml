@@ -5,9 +5,22 @@
 # say what each agent may do; this file says which are on and when they run.
 # npm run slack-setup (from control-panel/team/) does the copy and the ids.
 
-# Approved work lands here, never on main. Only the runtime writes this
-# branch; you merge it into main when you choose. Keep it checked out nowhere.
+# Approved work lands here first. Only the runtime writes this branch. Keep it
+# checked out nowhere.
 approved_branch: team-approved
+
+# What happens next. none: it waits on approved_branch and you merge it into main
+# when you choose (the Mac). main: it is pushed to main on GitHub the moment you
+# approve, and a clash with main is pushed as team-conflict/<run-id> for you to
+# merge on the Mac. Leave the line out and the place decides: a server sets
+# TEAM_PUBLISH=main, a Mac sets nothing, so one roster serves both. Write the
+# line, commit and push to hold a server's work on approved_branch.
+# publish: none
+
+# With publish: main, an approved website/ change reaches main like any other, so
+# a site that deploys from main goes live. branch: push it as team-review/<run-id>
+# instead, and merge it yourself when you have looked.
+# publish_website: main
 
 # Runs start from this branch. Leave it at main. To try an engine branch before
 # merging it, set base_branch to that branch AND approved_branch to a throwaway

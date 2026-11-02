@@ -91,7 +91,7 @@ Walk the user through it; the engine holds no vendor credential apart from the C
    copies `icp_contract_version`, `icp_segment`, `source_signal` and `outbound_channel` from the
    company to each new deal.
 2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit and the Caddy
-   route from `control-panel/docs/deployment-hetzner.md`. Check with
+   route from `control-panel/docs/deployment.md`. Check with
    `curl -H "Authorization: Bearer $SCORE_API_TOKEN" https://<host>/score/health`.
 3. **Enrichment.** Write `gtm-os/enrich.yaml`: one question per contract field, phrased the
    way the rule means it, and `skip:` for a field no public page states in a checkable form. Run

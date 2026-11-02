@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import bolt from "@slack/bolt";
 import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Verdict } from "./approver.ts";
+import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
 
 const { App, LogLevel } = bolt;
 
@@ -163,6 +164,7 @@ export class SlackApprover implements Approver {
     private approvers: string[],
     private onMessage: (m: InboundMessage) => Promise<string | null>,
     private expiryHours = 72,
+    private mode: PublishMode = { publish: "none", publishWebsite: "main" },
   ) {
     for (const [name, id] of Object.entries(channels)) {
       this.byName.set(name, id);
@@ -399,7 +401,7 @@ export class SlackApprover implements Approver {
       section(asked),
       section([verdict && `*Ops verdict:* ${verdict}`, deciding && `*You are deciding:* ${deciding}`].filter(Boolean).join("\n") || `*Ops review:* ${req.review.slice(0, 600)}`),
       section(
-        `*Approve* commits ${n} file(s) to \`${req.landsOn}\`. Nothing is published, posted or sent, and nothing reaches main until you merge that branch. *Reject* discards them.\n` +
+        `${diffLanding(n, req.landsOn, req.committed, this.mode)}\n` +
           `${req.committed.slice(0, 8).map((f) => `\`${f}\``).join("\n")}${n > 8 ? `\n…and ${n - 8} more` : ""}${dropped}`,
       ),
       section(":thread: *Open the thread* for the full review, the agent's summary and the files to read. Reply there with any question and an agent answers from the diff; the card stays open."),
@@ -451,9 +453,7 @@ export class SlackApprover implements Approver {
       section(`*Prompted by* \`${req.source}\``),
       section(
         `*Approve* starts one run of *${req.to}*${req.skill ? ` with \`${req.skill}\`` : ""}, on the subscription and under the usual caps. ` +
-          (req.class === "C"
-            ? "Its changes come back to you as their own card before anything lands."
-            : `As Class ${req.class} its changes land on the approved branch without a further card; nothing is published or sent.`) +
+          requestLanding(req.class, this.mode) +
           " *Reject* drops the request.",
       ),
       {

@@ -26,7 +26,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 async function main(): Promise<void> {
   const { Team, dueSlot, weekStats } = await import("./team.ts");
   const { apiBudget } = await import("./runner.ts");
-  const { taskStatus } = await import("./state.ts");
+  const { interruptStale, setTaskStatus, taskStatus } = await import("./state.ts");
   type Task = import("./runner.ts").Task;
   type Outcome = import("./runner.ts").Outcome;
 
@@ -103,6 +103,18 @@ async function main(): Promise<void> {
   await settle();
   check("a done row never runs again", ran.length === 2, ran.map((t) => t.id).join());
   check("a disabled agent's row never runs", !ran.some((t) => t.id === "q-3"));
+  // A row the last process was running when it died runs again; a dead schedule does not.
+  setTaskStatus("q-5", "running");
+  setTaskStatus("sched-x", "paused");
+  const stale = interruptStale();
+  check("a dead process's running and paused tasks are interrupted", stale.join() === "q-5,sched-x"
+    && taskStatus()["q-5"]?.status === "interrupted" && taskStatus()["sched-x"]?.status === "interrupted", JSON.stringify(stale));
+  check("nothing else is touched", taskStatus()["q-1"]?.status === "done");
+  queueFile = JSON.stringify({ tasks: [{ id: "q-5", agent: "comms", task: "cut off by a restart", status: "queued" }] });
+  await team.tickQueue();
+  await settle();
+  check("an interrupted queue row runs again", ran.map((t) => t.id).join() === "q-1,q-2,q-5", ran.map((t) => t.id).join());
+  ran.length = 2;
   queueFile = "not json";
   await team.tickQueue();
   check("a broken queue file is ignored", ran.length === 2);

@@ -245,6 +245,19 @@ export function taskStatus(): Record<string, { status: string; runId?: string; a
   }
 }
 
+/**
+ * On start, a task the previous process left running or paused died with it, and its
+ * status would say otherwise forever. Each one becomes "interrupted"; tickQueue offers a
+ * queue row in that state again, and the ids go into the start line for the rest.
+ */
+export function interruptStale(): string[] {
+  const all = taskStatus();
+  const ids = Object.keys(all).filter((id) => all[id].status === "running" || all[id].status === "paused");
+  for (const id of ids) all[id] = { status: "interrupted", runId: all[id].runId, at: new Date().toISOString() };
+  if (ids.length) fs.writeFileSync(STATUS_FILE, JSON.stringify(all, null, 2));
+  return ids;
+}
+
 export function setTaskStatus(id: string, status: string, runId?: string): void {
   const all = taskStatus();
   all[id] = { status, runId, at: new Date().toISOString() };

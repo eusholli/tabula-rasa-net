@@ -191,7 +191,7 @@ skill exports from a scored list. Google Customer Match needs emails or phone nu
 used at all the audience is built inside the CRM or sequencer, never by the engine.
 
 **Hosting.** `gtm.py score-serve` binds to loopback; Caddy exposes `/score` with TLS. The
-systemd units are in `control-panel/docs/deployment-hetzner.md`.
+systemd units are in `control-panel/docs/deployment.md`.
 
 ## What runs on a timer
 

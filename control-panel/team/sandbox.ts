@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SandboxSettings } from "@anthropic-ai/claude-agent-sdk";
@@ -23,6 +24,18 @@ import type { Worktree } from "./git.ts";
  * by the setting that unlocks each vendor, and sandbox.test.ts fails when
  * .env.example gains a key that VENDORS, FREE_READS or NOT_VENDOR does not name.
  */
+
+/**
+ * The credentials a skill reads that this environment does not set, by name. A script without
+ * its key runs and reports no signal, so the team's start line names them rather than leaving a
+ * box that was never given SERPER_API_KEY to look like a quiet market. Never a value.
+ */
+export function missingCredentials(env: Record<string, string | undefined>): string[] {
+  return [...Object.keys(VENDORS), ...FREE_READS]
+    .filter((k) => k !== "INDEXNOW" && !MODEL_ENV.includes(k))
+    .filter((k) => !(env[k] ?? "").trim())
+    .sort();
+}
 
 /** Every key in .env.example that reaches a vendor, and the hosts it costs money or speaks on. */
 export const VENDORS: Record<string, { hosts: string[]; why: string }> = {
@@ -59,12 +72,12 @@ export const FREE_READS = [
 /** Keys that hold no credential for an outside service: settings, model names, local ports, our own tokens. */
 export const NOT_VENDOR = [
   "AGENT_ORIGIN", "AGENT_PORT", "ANTHROPIC_MODEL", "BLENDER_BIN", "COMPANY_SLUG", "COMPANY_WEBSITE",
-  "CONSOLE_CHAT_BRANCH", "CONSOLE_CHAT_QUIET_SECONDS", "CONSOLE_EFFORT", "CONSOLE_GIT_REMOTE", "CONSOLE_MODEL",
+  "CONSOLE_CHAT_BRANCH", "CONSOLE_CHAT_QUIET_SECONDS", "CONSOLE_EFFORT", "CONSOLE_GIT_REMOTE", "CONSOLE_MODEL", "CONSOLE_SESSION_IDLE_MINUTES",
   "CONTROL_DB_PATH", "CONTROL_PANEL_TOKEN", "ENRICH_PROFILE", "ENRICH_REUSE_DAYS", "ENRICH_TIMEOUT",
   "GEO_AUDIT_TARGET_DOMAIN", "GOOGLE_MODEL", "HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_SKIP_SKILLS",
   "MANUS_AGENT_PROFILE", "MANUS_TIMEOUT", "MKT_AGENTS_ROOT", "OPENAI_MODEL", "PERPLEXITY_MODEL",
   "PIPELINE_BRANCH", "PIPELINE_GIT_REMOTE", "PLAUSIBLE_GOAL", "PLAUSIBLE_SITE_ID", "SCORE_PORT",
-  "SIGNAL_PROFILE", "SIGNAL_TIMEOUT", "SKIP_CHANNELS", "TEAM_DATA_DIR", "TEAM_MODEL_OPUS",
+  "SIGNAL_PROFILE", "SIGNAL_TIMEOUT", "SKIP_CHANNELS", "TEAM_DATA_DIR", "TEAM_MODEL_OPUS", "TEAM_PUBLISH",
   "TEAM_SIMULATE_USAGE_LIMIT", "WIKI_JUDGE_MODEL", "X_LIST_IDS", "X_OAUTH_REDIRECT", "X_SEARCH",
   // The runtime's own credentials, hidden from every command by MODEL_ENV below.
   "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_APP_TOKEN", "SLACK_BOT_TOKEN",
@@ -113,6 +126,9 @@ export function isDeniedHost(host: string): boolean {
  */
 export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
   const home = os.homedir();
+  // bubblewrap can make writable only a path that exists. On a fresh box nothing has made the
+  // cache yet, so it stayed read-only and every uv run failed with "Failed to initialize cache".
+  fs.mkdirSync(SANDBOX_UV_CACHE, { recursive: true });
   // A link in the worktree points at the shared checkout, where the sandbox
   // sees the real path. Writes through the cache and work-dir links have to
   // be allowed there; node_modules and .env stay read-only or unreadable, and so

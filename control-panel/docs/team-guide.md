@@ -4,8 +4,8 @@ The team runtime (`control-panel/team/`) runs the agent cards in `.cline/agents/
 marketing team. You set goals in Slack and approve work there; the agents run on a schedule, take work from
 `cmo/queue.json`, and ask each other to run on the routes you allow ("Agents asking each other"). The
 rules they follow are `.cline/shared/references/agent-team.md`. This guide covers setting it up on
-the Mac and using it. The VPS comes later, after a clean local run: `control-panel/deploy/systemd/`
-has no unit for the team runtime yet.
+the Mac and using it. Once a company runs cleanly on the Mac, its team can move to a server
+("Moving a company's team to the server", below, and `deployment.md`).
 
 ## What it will and will not do
 
@@ -44,7 +44,8 @@ blocked host is the `request_external` tool, which is what puts the card in fron
 list of blocked hosts is `control-panel/team/sandbox.ts`, and its test fails when `.env.example`
 gains a key nobody has classified.
 
-Approved work lands on the `team-approved` branch, never on `main`. Only the runtime writes that
+On the Mac, approved work lands on the `team-approved` branch, never on `main`. (On a server it goes
+straight to `main`; see "Moving a company's team to the server".) Only the runtime writes that
 branch. You merge it into `main` when you choose, the same way you merge `new-chat`:
 
 ```bash
@@ -164,6 +165,10 @@ uninstall`, run from the same repo.
   the agent that posted it. A thread keeps the agent that started it, even after another agent
   answers there on its request; start a reply with `strategist: ...` to send it to the other one.
 - Status. Post `status` in any agent channel or `#hq`.
+- Restart the runtime. Post `restart` in `#hq` to restart it at once, for example to apply an
+  engine update the server is holding back for live runs. It lists the runs that will stop first;
+  their cards stop working. Under launchd or on a server it comes straight back. Only the roster's
+  approvers can do this.
 - Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
   runs as the schedule would, with the same class and skill, answers in the thread you posted in,
   and the slot still fires at its time. Only the roster's approvers can do this.
@@ -189,7 +194,35 @@ skips only that card. Class C work inside the requested run still raises its own
 - A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
   most three requests a day. A refused request is logged with its reason.
 
+## Moving a company's team to the server
+
+Run one runtime per company, never two: each would run every schedule and answer every message.
+When a company's team has run cleanly on the Mac for a few days, from that company's clone:
+
+```bash
+git pull && git push                                    # the roster and cards are on GitHub
+./control-panel/deploy/remote.sh move-team HOST <slug>
+```
+
+It removes this Mac's launchd service for the company first, then starts `mkt-team@<slug>` on the
+box, after asking for the Slack tokens and running `npm run probe` there. The box's schedules use
+this Mac's time zone. `deployment.md`, "The agent team", has the detail.
+
+Three things change once the team runs there:
+
+- Approved work goes to GitHub's `main` at once (`TEAM_PUBLISH=main` on the box). A and B work lands
+  as the run ends and C work when you press Approve; each publish is a line in `#team-log`. Set
+  `publish: none` in the roster and push it to keep everything on `team-approved` instead, as on the Mac.
+- So `main` on GitHub moves without you. On the Mac, `git pull` before you start and again before
+  you push.
+- The box follows GitHub: a change to a card, the roster or the runtime reaches it within 15
+  minutes of your push, and the team restarts to load it once no run is live.
+
 ## When the subscription runs out
+
+A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and the company's
+`ANTHROPIC_API_KEY` when it is not. With no token every run is on the API key, so every run counts
+against `caps.api_per_run_usd` and `caps.api_daily_usd`: set them for each company.
 
 When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
 three choices: wait for the reset, continue on the API key, or cancel. On the API a run stops at

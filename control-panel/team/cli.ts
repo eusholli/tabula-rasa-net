@@ -1,5 +1,6 @@
 import readline from "node:readline/promises";
 import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, RequestCard, RequestChoice, Verdict } from "./approver.ts";
+import { defaultCredential } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
 import path from "node:path";
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
   const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
   if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);
   const roster = loadRoster();
-  const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), replyTo: { channel: "terminal", thread: "" }, credential: (api ? "api" : "subscription") as "api" | "subscription" };
+  const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), replyTo: { channel: "terminal", thread: "" }, credential: api ? ("api" as const) : defaultCredential() };
   const deps = { roster, cards: loadCards(), approver: terminal };
   let out = await runTask(task, deps);
   if (out.status === "usage-limit") {

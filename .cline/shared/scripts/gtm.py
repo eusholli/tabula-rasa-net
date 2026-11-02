@@ -51,6 +51,8 @@ greps the cache when it genuinely needs a detail.
                any skill writing a gated document adds the row it cites
   memory-check enforce the memory contract: one shared directory, an honest index, nothing
                stored that a command already answers; exits 1
+  keys-check   each credential in .env: ok, missing, invalid or set; free calls only,
+               values never printed; exits 1 on an invalid key
   icp-contract compile gtm-os/icp-rules.yaml into the versioned ICP contract (--check gates it)
   score        score accounts against the contract: --csv batch, --row one, --selftest
   score-serve  POST /score for Clay's HTTP API column (bearer token, account fields only)
@@ -14707,6 +14709,160 @@ def cmd_funnel(args, paths: Paths) -> None:
 # ---------------------------------------------------------------- cli
 
 
+# --- keys-check -------------------------------------------------------------------------
+#
+# Every credential the skills read, each with the one call that proves it works at no cost. A
+# key with no such call is reported as set, never guessed at: a search, a model answer, a post
+# or a detection score all spend money or speak, and this command does neither. Values are never
+# printed. The list covers the credentials in .env.example; settings (model names, ports,
+# profiles) are not checked.
+
+def _kc_http(method: str, url: str, **kw) -> tuple[int | None, str]:
+    try:
+        r = httpx.request(method, url, timeout=15, **kw)
+        return r.status_code, r.text[:200]
+    except httpx.HTTPError as e:
+        return None, type(e).__name__
+
+
+def _kc_verdict(status: int | None, detail: str, ok_note: str = "") -> tuple[str, str]:
+    if status is None:
+        return "error", f"no answer ({detail})"
+    if 200 <= status < 300:
+        return "ok", ok_note
+    if status in (401, 403):
+        return "invalid", f"HTTP {status}"
+    return "error", f"HTTP {status}"
+
+
+def _kc_plausible_site(root: Path) -> str | None:
+    if os.environ.get("PLAUSIBLE_SITE_ID"):
+        return os.environ["PLAUSIBLE_SITE_ID"]
+    for f in sorted(root.glob("research/*/site-ops/*/site.json")):
+        try:
+            sid = json.loads(f.read_text()).get("plausible_site_id")
+        except (OSError, ValueError):
+            continue
+        if sid:
+            return sid
+    return None
+
+
+def _kc_check(name: str, v: str, root: Path) -> tuple[str, str]:
+    if name == "ANTHROPIC_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://api.anthropic.com/v1/models",
+                                     headers={"x-api-key": v, "anthropic-version": "2023-06-01"}))
+    if name == "OPENAI_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://api.openai.com/v1/models",
+                                     headers={"Authorization": f"Bearer {v}"}))
+    if name == "GOOGLE_API_KEY":
+        st, d = _kc_http("GET", "https://generativelanguage.googleapis.com/v1beta/models",
+                         params={"key": v, "pageSize": 1})
+        return ("invalid", f"HTTP {st}") if st == 400 else _kc_verdict(st, d)
+    if name == "BING_WEBMASTER_API_KEY":
+        st, d = _kc_http("GET", "https://ssl.bing.com/webmaster/api.svc/json/GetUserSites",
+                         params={"apikey": v})
+        return ("invalid", f"HTTP {st}") if st == 400 else _kc_verdict(st, d)
+    if name == "PLAUSIBLE_API_KEY":
+        sid = _kc_plausible_site(root)
+        if not sid:
+            return "set", "not verified: no site.json or PLAUSIBLE_SITE_ID names the site to read"
+        st, d = _kc_http("POST", "https://plausible.io/api/v2/query",
+                         headers={"Authorization": f"Bearer {v}"},
+                         json={"site_id": sid, "metrics": ["visitors"], "date_range": "day"})
+        return _kc_verdict(st, d, f"reads {sid}")
+    if name == "GSC_SERVICE_ACCOUNT_FILE":
+        p = Path(v.strip().strip('"').strip("'")).expanduser()
+        if not p.is_file():
+            return "invalid", f"no file at {p}"
+        try:
+            data = json.loads(p.read_text())
+        except (OSError, ValueError):
+            return "invalid", f"{p} is not JSON"
+        if data.get("type") != "service_account" or not data.get("private_key"):
+            return "invalid", f"{p} is not a service-account key"
+        return "set", ("file is a service-account key; site_ops.py check confirms "
+                       "Search Console access")
+    if name == "SLACK_BOT_TOKEN":
+        st, d = _kc_http("POST", "https://slack.com/api/auth.test",
+                         headers={"Authorization": f"Bearer {v}"})
+        if st == 200:
+            return ("ok", "") if '"ok":true' in d.replace(" ", "") else ("invalid", "auth.test refused it")
+        return _kc_verdict(st, d)
+    if name == "RESEND_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://api.resend.com/domains",
+                                     headers={"Authorization": f"Bearer {v}"}))
+    if name == "ATTIO_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://api.attio.com/v2/self",
+                                     headers={"Authorization": f"Bearer {v}"}))
+    if name in ("DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"):
+        login, pw = os.environ.get("DATAFORSEO_LOGIN", ""), os.environ.get("DATAFORSEO_PASSWORD", "")
+        if not (login and pw):
+            return "set", "not verified: needs both DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD"
+        st, d = _kc_http("GET", "https://api.dataforseo.com/v3/appendix/user_data", auth=(login, pw))
+        return _kc_verdict(st, d)
+    if name in ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"):
+        cid, sec = os.environ.get("REDDIT_CLIENT_ID", ""), os.environ.get("REDDIT_CLIENT_SECRET", "")
+        if not (cid and sec):
+            return "set", "not verified: needs both REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET"
+        st, d = _kc_http("POST", "https://www.reddit.com/api/v1/access_token", auth=(cid, sec),
+                         data={"grant_type": "client_credentials"},
+                         headers={"User-Agent": "mkt-agents keys-check"})
+        return _kc_verdict(st, d)
+    if name == "SLACK_WEBHOOK_URL":
+        return "set", "not verifiable for free: the only check is a post"
+    return "set", "not verifiable for free"
+
+
+# Credential keys in .env.example order. A pair (DataForSEO, Reddit) is checked once.
+KEYS_CHECKED = [
+    "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN",
+    "SERPER_API_KEY", "EXA_API_KEY", "BRAVE_API_KEY", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET",
+    "X_API_BEARER_TOKEN", "X_CLIENT_ID", "X_CLIENT_SECRET", "X_OAUTH_REFRESH_TOKEN",
+    "OPENAI_API_KEY", "GOOGLE_API_KEY", "PERPLEXITY_API_KEY", "PANGRAM_API_KEY",
+    "PLAUSIBLE_API_KEY", "GSC_SERVICE_ACCOUNT_FILE", "BING_WEBMASTER_API_KEY",
+    "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD", "BUFFER_API_KEY", "RESEND_API_KEY",
+    "MANUS_API_KEY", "SCORE_API_TOKEN", "ATTIO_API_KEY", "SLACK_WEBHOOK_URL",
+]
+
+
+def cmd_keys_check(args, paths: Paths) -> None:
+    """One line per credential: ok, missing, invalid, set (not verifiable for free) or error.
+
+    Only free calls: model lists, account reads, auth tests. Nothing that searches, answers,
+    posts, sends or scores. Exits 1 when a key is invalid, so a box with a bad key is caught at
+    setup rather than by a run that quietly reports no signal."""
+    from concurrent.futures import ThreadPoolExecutor
+    names = args.only or KEYS_CHECKED
+    pairs = {"DATAFORSEO_PASSWORD": "DATAFORSEO_LOGIN", "REDDIT_CLIENT_SECRET": "REDDIT_CLIENT_ID"}
+
+    def one(n: str) -> tuple[str, str]:
+        v = os.environ.get(n, "").strip()
+        if not v:
+            return "missing", ""
+        if n in pairs and os.environ.get(pairs[n], "").strip():
+            return "pair", ""   # checked once, under the other half of the credential
+        return _kc_check(n, v, paths.root)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        found = dict(zip(names, ex.map(one, names)))
+    for n, (st, _) in found.items():
+        if st == "pair":
+            found[n] = found.get(pairs[n]) or _kc_check(pairs[n], os.environ[pairs[n]], paths.root)
+    width = max(len(n) for n in names)
+    for n in names:
+        st, note = found[n]
+        if args.missing_only and st != "missing":
+            continue
+        print(f"  {n:<{width}}  {st:<8} {note}".rstrip())
+    counts: dict[str, int] = {}
+    for st, _ in found.values():
+        counts[st] = counts.get(st, 0) + 1
+    print("keys: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
+    if counts.get("invalid"):
+        sys.exit(1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         prog="gtm.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -14902,6 +15058,13 @@ def main() -> None:
                    help="DataForSEO location code (default 2840, United States)")
     p.add_argument("--language", default="en", help="language code (default en)")
     p.set_defaults(fn=cmd_keywords)
+
+    p = sub.add_parser("keys-check",
+                       help="each credential in .env: ok, missing, invalid or set; free calls only, "
+                            "values never printed; exits 1 on an invalid key")
+    p.add_argument("--only", nargs="*", help="check just these key names")
+    p.add_argument("--missing-only", action="store_true", help="list only the keys that are not set")
+    p.set_defaults(fn=cmd_keys_check)
 
     p = sub.add_parser("memory-check",
                        help="enforce the memory contract: one shared directory, an honest index, "

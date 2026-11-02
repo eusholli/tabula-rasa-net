@@ -459,4 +459,4 @@ This split is a deliberate architecture invariant, not an implementation detail 
 console is optional: a clone that only wants the dashboard can skip `control-panel/agent/`
 entirely and ignore the console-specific env vars below. See `control-panel/README.md`,
 `control-panel/docs/console-guide.md` (what the chat can and can't do, day to day), and
-`control-panel/docs/deployment-hetzner.md` (running it on a shared host) for the rest.
+`control-panel/docs/deployment.md` (running it on a shared host) for the rest.

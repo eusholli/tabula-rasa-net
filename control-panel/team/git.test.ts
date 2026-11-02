@@ -134,6 +134,13 @@ async function main(): Promise<void> {
   check("ignored site clone linked", fs.lstatSync(path.join(w7.dir, "website")).isSymbolicLink() && w7.linked.includes("website"));
   check("tracked work dir left alone", !fs.lstatSync(path.join(w7.dir, "research/acme/tracked/work")).isSymbolicLink());
   check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  // bubblewrap's empty mount points under protected names are not changes; a written one is.
+  fs.writeFileSync(path.join(w7.dir, ".bashrc"), "");
+  fs.mkdirSync(path.join(w7.dir, "research/acme"), { recursive: true });
+  fs.writeFileSync(path.join(w7.dir, "research/acme/.mcp.json"), "");
+  check("sandbox mount points are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  fs.writeFileSync(path.join(w7.dir, ".bashrc"), "export X=1\n");
+  check("a written protected file is a change", (await G.changedPaths(w7.dir, w7.linked)).includes(".bashrc"));
   await G.removeWorktree(repo, w7);
 
   // 9. A dead run's worktree and branch are cleaned up; a live run's are left.
@@ -237,6 +244,94 @@ async function main(): Promise<void> {
   check("ignored raw dir linked", fs.existsSync(path.join(rr.dir, "research/acme/paid-media/raw/report.csv")) && fs.lstatSync(path.join(rr.dir, "research/acme/paid-media/raw")).isSymbolicLink());
   check("raw link is not a change", (await G.changedPaths(rr.dir, rr.linked)).length === 0);
   await G.removeWorktree(repo, rr);
+
+  // 15. publish: approved work reaches the remote's main, as a fast-forward, with retries, and a
+  // conflict goes to a branch of its own while the approved branch follows the remote.
+  const origin = path.join(tmp, "origin.git");
+  const srv = path.join(tmp, "srv");
+  const mac = path.join(tmp, "mac");
+  await G.git(tmp, ["init", "--quiet", "--bare", "-b", "main", origin]);
+  await G.git(tmp, ["clone", "--quiet", repo, mac]);
+  await G.git(mac, ["push", "--quiet", origin, "HEAD:refs/heads/main"]);
+  await G.git(tmp, ["clone", "--quiet", origin, srv]);
+  await G.git(mac, ["remote", "set-url", "origin", origin]);
+  await G.git(mac, ["fetch", "--quiet", "origin"]);
+  const srvWts = path.join(tmp, "srv-wt");
+  const landRun = async (id: string, file: string, text: string) => {
+    await G.ensureApprovedBranch(srv, "team-approved");
+    await G.syncFrom(srv, "team-approved", "main");
+    const w = await G.createWorktree(srv, srvWts, "content", id, "team-approved");
+    fs.mkdirSync(path.dirname(path.join(w.dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(w.dir, file), text);
+    await G.commitOwned(w, () => true, id);
+    const l = await G.land(srv, "team-approved", w.branch, id);
+    await G.removeWorktree(srv, w);
+    return l;
+  };
+  check("p1 lands", (await landRun("p1", "p.md", "one\n")).ok);
+  const p1 = await G.publish(srv, "team-approved", { runId: "p1" });
+  check("publish fast-forwards the remote", p1.ok && (await G.git(origin, ["rev-parse", "main"])) === (p1.ok ? p1.sha : ""), JSON.stringify(p1));
+  check("published file on remote main", (await G.showFile(origin, "main", "p.md")) === "one");
+  check("server checkout moved with it", fs.readFileSync(path.join(srv, "p.md"), "utf8") === "one\n");
+  check("approved branch is main after publish", (await G.resolve(srv, "team-approved")) === (await G.resolve(srv, "main")));
+  check("nothing new: next sync is a no-op", (await G.syncFrom(srv, "team-approved", "main")) === null);
+
+  // The Mac pushes something else; the server's next publish merges onto it.
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  fs.writeFileSync(path.join(mac, "mac.md"), "from the mac\n");
+  await G.git(mac, ["add", "mac.md"]);
+  await G.git(mac, ["commit", "--quiet", "-m", "mac work"]);
+  await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+  check("p2 lands", (await landRun("p2", "q.md", "two\n")).ok);
+  const p2 = await G.publish(srv, "team-approved", { runId: "p2" });
+  check("publish merges onto a moved remote", p2.ok && (await G.showFile(origin, "main", "mac.md")) === "from the mac" && (await G.showFile(origin, "main", "q.md")) === "two", JSON.stringify(p2));
+
+  // A push rejected because the remote moved in between is refetched and retried.
+  check("p3 lands", (await landRun("p3", "r.md", "three\n")).ok);
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  let raced = false;
+  const p3 = await G.publish(srv, "team-approved", {
+    runId: "p3",
+    testOnlyBeforePush: async (attempt) => {
+      if (attempt !== 1) return;
+      fs.writeFileSync(path.join(mac, "race.md"), "raced\n");
+      await G.git(mac, ["add", "race.md"]);
+      await G.git(mac, ["commit", "--quiet", "-m", "race"]);
+      await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+      raced = true;
+    },
+  });
+  check("rejected push retried", raced && p3.ok && (await G.showFile(origin, "main", "race.md")) === "raced" && (await G.showFile(origin, "main", "r.md")) === "three", JSON.stringify(p3));
+
+  // A clash with the remote goes to team-conflict/<run>, and the approved branch follows the remote.
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  fs.writeFileSync(path.join(mac, "p.md"), "mac edit\n");
+  await G.git(mac, ["commit", "--quiet", "-am", "mac edits p.md"]);
+  await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+  const remoteBefore = await G.git(origin, ["rev-parse", "main"]);
+  check("p4 lands", (await landRun("p4", "p.md", "server edit\n")).ok);
+  const approvedP4 = await G.resolve(srv, "team-approved");
+  const p4 = await G.publish(srv, "team-approved", { runId: "p4" });
+  check("conflict reported with a branch", !p4.ok && p4.reason === "conflict" && p4.branch === "team-conflict/p4", JSON.stringify(p4));
+  check("remote main untouched by conflict", (await G.git(origin, ["rev-parse", "main"])) === remoteBefore);
+  check("conflict branch holds the work", (await G.git(origin, ["rev-parse", "team-conflict/p4"])) === approvedP4);
+  check("approved branch follows the remote", (await G.resolve(srv, "team-approved")) === remoteBefore);
+
+  // 16. The checkout follows a publish only when no service code changed: the sync timer moves it
+  // onto code, because it builds and checks what it brings in.
+  check("service code: console source", G.touchesServiceCode(["control-panel/app/page.tsx"]));
+  check("service code: agent card", G.touchesServiceCode([".cline/agents/web.md"]));
+  check("service code: roster", G.touchesServiceCode(["research/acme/team/roster.yaml"]));
+  check("not service code: docs and research", !G.touchesServiceCode(["control-panel/docs/x.md", "control-panel/deploy/box.sh", "research/acme/a.md", "website/page.tsx"]));
+  check("p6 lands", (await landRun("p6", "control-panel/docs/note.md", "doc\n")).ok);
+  const p6 = await G.publish(srv, "team-approved", { runId: "p6" });
+  check("docs-only publish moves the checkout", p6.ok && fs.existsSync(path.join(srv, "control-panel/docs/note.md")), JSON.stringify(p6));
+  const srvMain = await G.resolve(srv, "main");
+  check("p5 lands", (await landRun("p5", "control-panel/x.ts", "code\n")).ok);
+  const p5 = await G.publish(srv, "team-approved", { runId: "p5" });
+  check("code publish reaches the remote", p5.ok && (await G.showFile(origin, "main", "control-panel/x.ts")) === "code", JSON.stringify(p5));
+  check("code publish leaves the checkout", !fs.existsSync(path.join(srv, "control-panel/x.ts")) && (await G.resolve(srv, "main")) === srvMain);
+  check("approved branch still follows the remote", p5.ok && (await G.resolve(srv, "team-approved")) === p5.sha);
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");

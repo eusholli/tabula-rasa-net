@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { REPO_ROOT } from "./config.ts";
-import { deniedHosts, FREE_READS, isDeniedHost, NOT_VENDOR, SANDBOX_UV_CACHE, sandboxFor, VENDORS } from "./sandbox.ts";
+import { deniedHosts, FREE_READS, isDeniedHost, missingCredentials, NOT_VENDOR, SANDBOX_UV_CACHE, sandboxFor, VENDORS } from "./sandbox.ts";
 
 /**
  * The sandbox's contract, without a model. Whether the operating system honours
@@ -51,6 +51,10 @@ const hidden = (s.credentials!.envVars ?? []).map((e) => (e as { name: string })
 check("sandbox uv cache is its own", fsRules.allowWrite!.includes(SANDBOX_UV_CACHE) && !fsRules.allowWrite!.some((p) => p.startsWith(path.join(os.homedir(), ".cache"))));
 for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "SLACK_BOT_TOKEN", "CONTROL_PANEL_TOKEN", "EXA_API_KEY", "BUFFER_API_KEY", "RESEND_API_KEY", "ATTIO_API_KEY"]) check(`${k} hidden from commands`, hidden.includes(k));
 check("review cannot write the worktree", !sandboxFor(wt, true).filesystem!.allowWrite!.includes(wt.dir));
+
+const gone = missingCredentials({ SERPER_API_KEY: "x", PLAUSIBLE_API_KEY: "  ", ANTHROPIC_API_KEY: "" });
+check("missing credentials named", gone.includes("PLAUSIBLE_API_KEY") && !gone.includes("SERPER_API_KEY"), gone.join(","));
+check("runtime and non-key entries left out", !gone.includes("ANTHROPIC_API_KEY") && !gone.includes("INDEXNOW"));
 
 console.log(failed ? `sandbox: ${failed} failed` : "sandbox: all pass");
 if (failed) process.exit(1);

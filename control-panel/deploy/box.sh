@@ -65,10 +65,12 @@ secret)
 pause)
   company "${1:-}"; s="$1"
   systemctl stop "mkt-sync@$s.timer" "mkt-team@$s" "mkt-agent@$s"
+  touch "/etc/mkt-agents/$s.paused"   # sync-company.sh does nothing while this is here
   echo "$s paused: team, agent and sync are stopped until remote.sh resume. The console still shows the dashboard."
   ;;
 resume)
   company "${1:-}"; s="$1"
+  rm -f "/etc/mkt-agents/$s.paused"
   # --restart-now: the agent and team are stopped, so there is no live work to wait for.
   "$LIB/sync-company.sh" "$s" --unpin --restart-now
   for u in "mkt-agent@$s" "mkt-team@$s"; do
@@ -79,6 +81,8 @@ resume)
   ;;
 rollback)
   company "${1:-}"; s="$1"; sha="${2:?rollback needs a commit}"
+  [[ ! -e "/etc/mkt-agents/$s.paused" ]] || {
+    echo "$s is paused. A rollback restarts the team and the agent, so run remote.sh resume HOST $s first." >&2; exit 1; }
   "$LIB/sync-company.sh" "$s" --target "$sha" --restart-now
   echo "$s is pinned at ${sha:0:8}. New commits on GitHub are not applied here until remote.sh resume."
   echo "The team keeps running on this commit; work you approve still goes to GitHub."

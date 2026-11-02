@@ -350,7 +350,8 @@ goes to GitHub's `main`; the box's checkout stays where it is until you resume. 
 - Each deploy key reaches one repository. Deleting it in GitHub cuts the box off that company at
   once.
 - The history lives in three places: GitHub, your Mac clone and the box. `remote.sh pause` stops a
-  company's team, agent and sync in seconds.
+  company's team, agent and sync in seconds, and the console stays up. Until `remote.sh resume`, a
+  `remote.sh sync` does nothing and a rollback is refused, since either would start the team again.
 
 ## Sizing
 

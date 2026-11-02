@@ -37,6 +37,13 @@ done
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 CONF="/etc/mkt-agents/$SLUG.env"
 [[ -f "$CONF" ]] || { echo "no company '$SLUG' on this box" >&2; exit 1; }
+# remote.sh pause stopped the team and the agent. A sync would restart them for a team/ or agent/
+# change, and its health check would then find the paused agent silent and roll the box back.
+# remote.sh resume clears the mark and syncs.
+if [[ -e "/etc/mkt-agents/$SLUG.paused" ]]; then
+  echo "$SLUG is paused, so nothing was synced. remote.sh resume HOST $SLUG syncs and starts it again."
+  exit 0
+fi
 CHECKOUT="/srv/$SLUG"
 CP="$CHECKOUT/control-panel"
 STATE="/etc/mkt-agents/$SLUG"

@@ -86,8 +86,9 @@ export default function OverviewPage() {
           <BriefingSummaryCard b={data.briefing} />
         ) : (
           <div className="panel-empty p-5 text-small text-neutral-600">
-            No briefing yet. Run the cmo skill (/cmo) in a Cline session; it writes dated,
-            verify-gated briefings to research/&lt;slug&gt;/cmo/.
+            No briefing yet. The cmo skill writes one in Review mode, dated and verify-gated, to
+            research/&lt;slug&gt;/cmo/. Ask head-of-marketing in #hq for a status briefing, or run /cmo in a
+            session.
           </div>
         )}
       </section>

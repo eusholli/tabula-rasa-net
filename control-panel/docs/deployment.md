@@ -382,6 +382,11 @@ command as `deploy`:
      card can stay open for days, so a waiting restart posts once in `#team-log`; post `restart`
      in `#hq` to apply it at once, which stops those runs. Changes to the agent cards or the
      roster restart the team too.
+   - A run a restart stops lands nothing. The new process marks it `interrupted` in
+     `data/team/task-status.json` and names it in its start line in `#team-log`. A `queue.json`
+     row runs again by itself; a scheduled or ad-hoc run waits for you to ask again in `#hq`.
+     `remote.sh env` and `remote.sh secret` restart the team without waiting, so run them when
+     no card is open.
 5. Every service it restarted has to pass a check, including one restarted by a later sync
    because it was waiting: the console and the agent must answer within 90 and 60 seconds, and
    the team must still be the same process 20 seconds after it starts, since `Restart=always`

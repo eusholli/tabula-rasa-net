@@ -8,7 +8,7 @@ import { noteSaid, registerThread, threadOwner } from "./delivery.ts";
 import { modelClassifier, routeHq } from "./routing.ts";
 import { missingCredentials } from "./sandbox.ts";
 import { SlackApprover, type InboundMessage } from "./slack.ts";
-import { clearOwnLocks, liveRunIds } from "./state.ts";
+import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { Team } from "./team.ts";
 
 /**
@@ -27,6 +27,7 @@ async function main(): Promise<void> {
 
   // A previous process's runs cannot be resumed: they died with it.
   clearOwnLocks();
+  const stopped = interruptStale();
   const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
   if (removed.length) console.log(`[team] cleaned up after dead runs: ${removed.join(", ")}`);
 
@@ -111,7 +112,11 @@ async function main(): Promise<void> {
   console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}`);
   const gone = missingCredentials(s);
   const keys = gone.length ? ` Keys not set here, so the skills that read them report no signal: ${gone.join(", ")}.` : "";
-  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. Approved work lands on \`${roster.approvedBranch}\`.${keys}`);
+  const lands = roster.publish === "main" ? "Approved work is pushed to `main` on GitHub." : `Approved work lands on \`${roster.approvedBranch}\`.`;
+  const lost = stopped.length
+    ? ` Stopped by the last restart, before they landed: ${stopped.join(", ")}. A queue row among them runs again; ask in #hq for any other you still want.`
+    : "";
+  await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. ${lands}${keys}${lost}`);
 
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

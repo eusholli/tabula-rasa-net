@@ -376,7 +376,8 @@ export class Team {
     for (const r of rows) {
       if (!r.id || !r.agent) continue;
       const current = st[r.id]?.status ?? r.status ?? "queued";
-      if (current !== "queued") continue;
+      // An interrupted row died with a previous process before it landed, so it runs again.
+      if (current !== "queued" && current !== "interrupted") continue;
       const deps = r.depends_on ?? [];
       if (!deps.every((d) => st[d]?.status === "done" || rows.find((x) => x.id === d)?.status === "done")) continue;
       if (!this.enabled(r.agent)) continue;

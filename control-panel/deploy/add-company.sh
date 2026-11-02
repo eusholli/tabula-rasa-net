@@ -170,7 +170,18 @@ fi
 
 step "Services"
 UNITS=("mkt-agent@$SLUG.service" "mkt-console@$SLUG.service" "mkt-chat-collect@$SLUG.timer" "mkt-sync@$SLUG.timer")
-if [[ "$TEAM" == --team ]]; then UNITS+=("mkt-team@$SLUG.service"); fi
+# A new team starts only once remote.sh env has copied the company's keys: started now, its
+# catch-up schedules would run and publish with only the keys typed above. Its unit stays disabled,
+# which every other script reads as "no team here", and box.sh env enables it when this marker is
+# present. A team already running (add run again, or move-team) keeps running.
+TEAM_WAITS="/etc/mkt-agents/$SLUG.team-waits"
+if [[ "$TEAM" == --team ]]; then
+  if systemctl is-enabled --quiet "mkt-team@$SLUG.service" 2>/dev/null; then
+    UNITS+=("mkt-team@$SLUG.service")
+  else
+    touch "$TEAM_WAITS"
+  fi
+fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   UNITS+=("mkt-score@$SLUG.service" "mkt-pipeline-pull@$SLUG.timer" "mkt-outbound-refresh@$SLUG.timer")
 fi
@@ -245,7 +256,9 @@ done
 echo "public:  HTTP $code (401 expected; 000 means DNS or the certificate is not ready yet)"
 echo
 echo "Done. Open https://$HOST and send a message on /chat to confirm the agent end to end."
-if [[ "$TEAM" == --team ]]; then
+if [[ -e "$TEAM_WAITS" ]]; then
+  echo "team:    waiting for its keys. It starts when you run remote.sh env HOST $SLUG from the company's clone."
+elif [[ "$TEAM" == --team ]]; then
   echo "team:    $(systemctl is-active "mkt-team@$SLUG") (its start line appears in #team-log)"
 fi
 echo

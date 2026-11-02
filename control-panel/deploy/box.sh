@@ -44,6 +44,7 @@ status)
       "$(sed -n 's/^NEXT_DIST_DIR=//p' "$st.env" | tail -1)"
     [[ -f "$st.pin" ]] && printf '  PINNED at  %s (remote.sh resume to follow GitHub again)\n' "$(cut -c1-8 "$st.pin")"
     [[ -f "$st.bad" ]] && printf '  failed     %s (skipped until a newer push)\n' "$(cut -c1-8 "$st.bad")"
+    [[ -e "$st.team-waits" ]] && printf '  team       waiting for its keys (remote.sh env HOST %s starts it)\n' "$s"
     [[ -s "$st.pending" ]] && printf '  waiting    %s (restart when live work ends, then health-checked)\n' "$(paste -sd' ' "$st.pending")"
   done
   free -h | sed -n '1,2p'
@@ -171,6 +172,17 @@ PY
     for u in "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s"; do
       if enabled "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
     done
+  fi
+  # A team add-company.sh held back for its keys starts now that they are here.
+  if [[ -e "/etc/mkt-agents/$s.team-waits" ]]; then
+    if [[ -e "/etc/mkt-agents/$s.paused" ]]; then
+      echo "the team has its keys; $s is paused, so it starts with remote.sh resume"
+      systemctl enable --quiet "mkt-team@$s"
+    else
+      systemctl enable --now --quiet "mkt-team@$s"
+      echo "started mkt-team@$s: its start line in #team-log names any key still unset"
+    fi
+    rm -f "/etc/mkt-agents/$s.team-waits"
   fi
   ;;
 keys)

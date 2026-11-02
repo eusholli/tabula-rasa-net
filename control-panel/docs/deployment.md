@@ -102,10 +102,13 @@ the Mac, from the repository root.
    ./control-panel/deploy/remote.sh add HOST globex git@github.com:you/globex.git globex.console.example.com
    ```
 
-   `--team` adds the agent team (its prerequisites are under "The agent team" below). `--outbound`
+   `--team` adds the agent team (its prerequisites are under "The agent team" below). A new team
+   does not start yet: it waits for step 5, so its first runs have the company's keys. `--outbound`
    adds the scoring endpoint and the two outbound timers; leave it off for a company that does not
    run the `outbound` skill. Flags go in any order.
-5. Run `remote.sh backup HOST`, and turn on branch protection for `main` on each company
+5. From each company's clone, run `remote.sh env HOST <slug>` to copy its keys. This starts the
+   team that step 4 added.
+6. Run `remote.sh backup HOST`, and turn on branch protection for `main` on each company
    repository (see "Keeping control of the company repositories").
 
 From then on, pushing to GitHub is the deploy. The day-to-day commands:
@@ -151,8 +154,8 @@ unprivileged user namespace. Ubuntu 24.04 and later let only programs whose AppA
 one, so without help every team run refuses to start. `bootstrap-server.sh` writes a profile,
 `/etc/apparmor.d/mkt-agents-bwrap`, that gives `/usr/bin/bwrap` alone that permission. This is the
 narrow fix Ubuntu documents; the box-wide restriction stays on. It then checks that `deploy` can
-start a sandbox with its own network, and `remote.sh add --team` runs `npm run probe` and starts the
-team only when the probe passes.
+start a sandbox with its own network, and `remote.sh add --team` runs `npm run probe` and goes on only when
+the probe passes.
 
 Ubuntu 25.04 and later also enable a stricter bwrap profile of their own,
 `/etc/apparmor.d/bwrap-userns-restrict` from the `apparmor` package. It denies every capability to
@@ -210,7 +213,10 @@ Each script runs without its key and reports no signal, so a box that was never 
   key is a path to a JSON file, so the file itself goes to `/home/deploy/keys/<slug>-gsc.json`,
   mode 600, and the key is set to that path. That directory is outside the sandbox's `denyRead`
   list, so a sandboxed `site_ops.py` can still read it. It restarts what reads `.env` only when a
-  key changed, then runs the check below. `move-team` runs it for you.
+  key changed, then runs the check below. `move-team` runs it for you. A team `add --team` set up
+  fresh stays stopped and disabled, marked by `/etc/mkt-agents/<slug>.team-waits`, until this
+  command has run: started earlier, its catch-up schedules would publish runs made without the
+  keys. `env` enables and starts it, or only enables it while the company is paused.
 - `gtm.py keys-check`, which `remote.sh keys HOST <slug>` runs on the box, prints each credential
   as `ok`, `missing`, `invalid` or `set` (not verifiable for free). It verifies a key only with a
   call that costs nothing and sends nothing: model lists, account reads, auth tests, a one-day

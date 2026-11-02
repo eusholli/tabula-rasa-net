@@ -4,6 +4,7 @@ import path from "node:path";
 import { defaultCredential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS } from "./config.ts";
 import * as G from "./git.ts";
+import { loadRoster } from "./roster.ts";
 import { runQuery } from "./runner.ts";
 import { clearLive, markLive } from "./state.ts";
 
@@ -44,7 +45,11 @@ const commands = [
 
 const runId = `probe-${Date.now()}`;
 markLive(runId);
-const wt = await G.createWorktree(REPO_ROOT, path.join(DATA_DIR, "worktrees"), "probe", runId, "team-approved");
+// A fresh clone has only main. A real run creates the approved branch before its worktree
+// (runner.ts), so the probe does the same rather than assume an earlier run made it.
+const roster = loadRoster();
+await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
+const wt = await G.createWorktree(REPO_ROOT, path.join(DATA_DIR, "worktrees"), "probe", runId, roster.approvedBranch);
 let text = "";
 try {
   const r = await runQuery({

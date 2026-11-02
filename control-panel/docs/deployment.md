@@ -75,7 +75,11 @@ the Mac, from the repository root.
 
 1. Order an Ubuntu 24.04 VPS and add your SSH key while ordering. On OVHcloud that is a VPS-3; its
    image logs in as `ubuntu`, with passwordless sudo, which is `remote.sh`'s default. For a box that
-   logs in as root, put `--user root` before the command.
+   logs in as root, put `--user root` before the command. Ordered without a key, the box comes with
+   an emailed password that expires at first login, and a command passed to `ssh` cannot change it.
+   Log in once with `ssh -t ubuntu@HOST` and set a new password, then run `ssh-copy-id ubuntu@HOST`
+   and check that `ssh ubuntu@HOST sudo -n true` succeeds with no prompt: bootstrap turns password
+   login off.
 2. Point DNS at it before adding any company. A wildcard A record, `*.console.example.com`, means
    no later company needs a DNS change; the index host `console.example.com` needs an A record of
    its own, since the wildcard does not match it. Caddy requests each certificate as soon as a
@@ -90,7 +94,7 @@ the Mac, from the repository root.
 
    The second argument is optional. It serves one page that links every company's console on the
    box, behind the operator's login only. The output ends with "bubblewrap works for deploy"; if it
-   prints a warning instead, read "The sandbox on Ubuntu 24.04" below before adding a team.
+   prints a warning instead, read "The sandbox on Ubuntu" below before adding a team.
 4. Add each company. The script prompts for the deploy key, the keys and the logins:
 
    ```bash
@@ -138,15 +142,22 @@ different engine versions, so a sync never installs them from a checkout. When a
 The Agent SDK carries its own Linux binary as a platform package, so neither the console nor the
 team needs a separate CLI. The box has no Claude Code and no tmux for anyone to work in, by design.
 
-### The sandbox on Ubuntu 24.04
+### The sandbox on Ubuntu
 
 Every shell command a team run makes goes through bubblewrap (`team/sandbox.ts`), which needs an
-unprivileged user namespace. Ubuntu 24.04 lets only programs whose AppArmor profile allows it create
+unprivileged user namespace. Ubuntu 24.04 and later let only programs whose AppArmor profile allows it create
 one, so without help every team run refuses to start. `bootstrap-server.sh` writes a profile,
 `/etc/apparmor.d/mkt-agents-bwrap`, that gives `/usr/bin/bwrap` alone that permission. This is the
 narrow fix Ubuntu documents; the box-wide restriction stays on. It then checks that `deploy` can
-start a sandbox, and `remote.sh add --team` runs `npm run probe` and starts the team only when the
-probe passes.
+start a sandbox with its own network, and `remote.sh add --team` runs `npm run probe` and starts the
+team only when the probe passes.
+
+Ubuntu 25.04 and later ship that profile in the `apparmor` package, as
+`/etc/apparmor.d/bwrap-userns-restrict`. Two profiles on `/usr/bin/bwrap` conflict, the kernel logs
+`conflicting profile attachments`, and bwrap fails with `setting up uid map: Permission denied` or
+`loopback: Failed RTM_NEWADDR`. On such a box bootstrap uses the packaged profile, writes none of
+its own, and removes one an earlier bootstrap wrote, so re-running `remote.sh bootstrap HOST` repairs
+it.
 
 If the check fails anyway, the last resort is switching the restriction off for the whole box
 (`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, made permanent in `/etc/sysctl.d/`). That

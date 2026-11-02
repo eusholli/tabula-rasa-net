@@ -5,7 +5,7 @@
 #   remote.sh [--user ubuntu] <command> HOST [args]
 #
 # Setting up:
-#   bootstrap HOST <letsencrypt-email> [index-host]    prepare a fresh Ubuntu 24.04 box
+#   bootstrap HOST <letsencrypt-email> [index-host]    prepare a fresh Ubuntu 24.04+ box
 #   units HOST                                         install changed unit templates and scripts
 #   add HOST <slug> <git-remote> <console-host> [--team] [--outbound]
 #   move-team HOST <slug>    run from that company's clone: stop its team on this Mac, start it there

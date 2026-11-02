@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare a fresh Ubuntu 24.04 box to host the console and agent team for one or more companies.
+# Prepare a fresh Ubuntu 24.04 (or later) box to host the console and agent team for one or more companies.
 # Run it from the Mac, which copies this folder over and runs it with sudo:
 #
 #   ./control-panel/deploy/remote.sh bootstrap HOST <letsencrypt-email> [index-host]
@@ -19,7 +19,7 @@ NODE_MAJOR=22
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 # shellcheck source=/dev/null
 . /etc/os-release
-[[ "${ID:-}" == ubuntu ]] || echo "warning: written for Ubuntu 24.04, found ${PRETTY_NAME:-unknown}" >&2
+[[ "${ID:-}" == ubuntu ]] || echo "warning: written for Ubuntu 24.04 or later, found ${PRETTY_NAME:-unknown}" >&2
 
 step() { printf '\n== %s\n' "$*"; }
 export DEBIAN_FRONTEND=noninteractive
@@ -86,12 +86,23 @@ fi
 
 step "Sandbox for the agent team (bubblewrap)"
 # Every shell command a team run makes goes through bubblewrap, which needs an unprivileged user
-# namespace. Ubuntu 24.04 lets only programs whose AppArmor profile allows it create one. This
+# namespace. Ubuntu 24.04 and later let only programs whose AppArmor profile allows it create one. This
 # profile gives bwrap alone that permission, the narrow fix Ubuntu documents; the box-wide switch
 # (kernel.apparmor_restrict_unprivileged_userns) stays on.
 # Nobody works on this box by hand. Changes are made on the Mac and pushed to GitHub, and the box
 # follows GitHub (sync-company.sh), so there is no Claude Code or tmux for deploy here.
-if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == 1 ]]; then
+# Ubuntu 25.04 and later ship that profile themselves (bwrap-userns-restrict, from the apparmor
+# package). Two profiles on /usr/bin/bwrap conflict, AppArmor then attaches neither, and bwrap
+# fails with "setting up uid map" or "loopback: Failed RTM_NEWADDR". So ours is written only when
+# no packaged profile covers bwrap, and removed from a box that has both.
+PACKAGED_BWRAP=/etc/apparmor.d/bwrap-userns-restrict
+if [[ -f "$PACKAGED_BWRAP" ]]; then
+  if [[ -f /etc/apparmor.d/mkt-agents-bwrap ]]; then
+    apparmor_parser -R /etc/apparmor.d/mkt-agents-bwrap 2>/dev/null || true
+    rm -f /etc/apparmor.d/mkt-agents-bwrap
+  fi
+  apparmor_parser -r "$PACKAGED_BWRAP"
+elif [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == 1 ]]; then
   cat > /etc/apparmor.d/mkt-agents-bwrap <<'EOF'
 # Written by bootstrap-server.sh: lets bubblewrap make the user namespace its sandbox needs.
 abi <abi/4.0>,
@@ -104,11 +115,13 @@ profile mkt-agents-bwrap /usr/bin/bwrap flags=(unconfined) {
 EOF
   apparmor_parser -r /etc/apparmor.d/mkt-agents-bwrap
 fi
-if sudo -u "$DEPLOY_USER" -H bwrap --ro-bind / / true 2>/dev/null; then
+# --unshare-net as the team's sandbox does: setting up the loopback is the step that fails when
+# bwrap has its namespace but not the capabilities inside it.
+if sudo -u "$DEPLOY_USER" -H bwrap --ro-bind / / --unshare-net true 2>/dev/null; then
   echo "bubblewrap works for $DEPLOY_USER"
 else
   echo "warning: bubblewrap cannot start a sandbox for $DEPLOY_USER, so agent team runs would refuse to start." >&2
-  echo "  The console is unaffected. See 'The sandbox on Ubuntu 24.04' in docs/deployment.md." >&2
+  echo "  The console is unaffected. See 'The sandbox on Ubuntu' in docs/deployment.md." >&2
 fi
 
 step "Caddy (automatic HTTPS)"

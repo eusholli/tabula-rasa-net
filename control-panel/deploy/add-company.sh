@@ -144,7 +144,7 @@ if [[ "$TEAM" == --team ]]; then
   echo "Checking the sandbox every agent command runs in (npm run probe)..."
   if ! as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm run --silent probe"; then
     echo "The sandbox probe failed, so the team is not started: every run would refuse to start." >&2
-    echo "See 'The sandbox on Ubuntu 24.04' in control-panel/docs/deployment.md." >&2
+    echo "See 'The sandbox on Ubuntu' in control-panel/docs/deployment.md." >&2
     exit 1
   fi
   echo "schedules run on $(sed -n 's/^TZ=//p' "$ENV_FILE") time"

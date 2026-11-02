@@ -261,6 +261,7 @@ async function main(): Promise<void> {
     await G.ensureApprovedBranch(srv, "team-approved");
     await G.syncFrom(srv, "team-approved", "main");
     const w = await G.createWorktree(srv, srvWts, "content", id, "team-approved");
+    fs.mkdirSync(path.dirname(path.join(w.dir, file)), { recursive: true });
     fs.writeFileSync(path.join(w.dir, file), text);
     await G.commitOwned(w, () => true, id);
     const l = await G.land(srv, "team-approved", w.branch, id);
@@ -315,6 +316,22 @@ async function main(): Promise<void> {
   check("remote main untouched by conflict", (await G.git(origin, ["rev-parse", "main"])) === remoteBefore);
   check("conflict branch holds the work", (await G.git(origin, ["rev-parse", "team-conflict/p4"])) === approvedP4);
   check("approved branch follows the remote", (await G.resolve(srv, "team-approved")) === remoteBefore);
+
+  // 16. The checkout follows a publish only when no service code changed: the sync timer moves it
+  // onto code, because it builds and checks what it brings in.
+  check("service code: console source", G.touchesServiceCode(["control-panel/app/page.tsx"]));
+  check("service code: agent card", G.touchesServiceCode([".cline/agents/web.md"]));
+  check("service code: roster", G.touchesServiceCode(["research/acme/team/roster.yaml"]));
+  check("not service code: docs and research", !G.touchesServiceCode(["control-panel/docs/x.md", "control-panel/deploy/box.sh", "research/acme/a.md", "website/page.tsx"]));
+  check("p6 lands", (await landRun("p6", "control-panel/docs/note.md", "doc\n")).ok);
+  const p6 = await G.publish(srv, "team-approved", { runId: "p6" });
+  check("docs-only publish moves the checkout", p6.ok && fs.existsSync(path.join(srv, "control-panel/docs/note.md")), JSON.stringify(p6));
+  const srvMain = await G.resolve(srv, "main");
+  check("p5 lands", (await landRun("p5", "control-panel/x.ts", "code\n")).ok);
+  const p5 = await G.publish(srv, "team-approved", { runId: "p5" });
+  check("code publish reaches the remote", p5.ok && (await G.showFile(origin, "main", "control-panel/x.ts")) === "code", JSON.stringify(p5));
+  check("code publish leaves the checkout", !fs.existsSync(path.join(srv, "control-panel/x.ts")) && (await G.resolve(srv, "main")) === srvMain);
+  check("approved branch still follows the remote", p5.ok && (await G.resolve(srv, "team-approved")) === p5.sha);
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");

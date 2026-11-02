@@ -331,7 +331,10 @@ command as `deploy`:
 3. Before resetting, it checks for commits on the box that GitHub lacks. That should never happen,
    but if it does it pushes them as `server-rescue/<time>` first and says so in `#team-log`.
 4. It compares GitHub's `main` with the last commit it handled (`<slug>.done`), not with where the
-   tree is, since the team's publish moves the tree forward too. Each service restarts only when
+   tree is, since the team's publish moves the tree forward too. The publish moves it only when
+   the work changed no service code (`control-panel/` outside its docs, the agent cards, the
+   roster); anything else waits for this timer, so nothing unbuilt or unchecked can start on a
+   crash or a `restart`. Each service restarts only when
    its own code changed:
    - The console builds into whichever of `.next-a` and `.next-b` it is not serving, and switches
      (`NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`) only when the build succeeds. A failed

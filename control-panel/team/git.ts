@@ -294,11 +294,24 @@ async function conflict(repo: string, remote: string, approved: string, ours: st
 }
 
 /**
+ * Code a service on the box runs, as sync-company.sh's patterns name it: the console, the agent
+ * and the team, less docs and Markdown, plus the agent cards and the roster the team reads at
+ * start. Only the sync timer moves the checkout onto such a change, because only it builds,
+ * restarts and checks what it brings in.
+ */
+const SERVICE_CODE = /^control-panel\/|^\.cline\/agents\/|^research\/[^/]+\/team\/roster\.yaml$/;
+const NOT_SERVICE_CODE = /^control-panel\/(docs|deploy)\/|\.md$/;
+export function touchesServiceCode(files: string[]): boolean {
+  return files.some((f) => SERVICE_CODE.test(f) && !(f.startsWith("control-panel/") && NOT_SERVICE_CODE.test(f)));
+}
+
+/**
  * Bring local main to a commit that contains it. When main is the checked-out
  * branch of the shared checkout, that is a fast-forward merge of the tree (the
  * same move `git pull` makes), taken under the deploy scripts' lock. Otherwise
  * the ref moves with a compare-and-swap. Best effort: the sync timer resets the
- * checkout to the remote anyway, so a failure here is never an error.
+ * checkout to the remote anyway, so a failure here is never an error. A change to
+ * service code is left for the sync timer (touchesServiceCode).
  */
 async function moveLocal(repo: string, main: string, sha: string, lockFile?: string): Promise<void> {
   const old = await resolve(repo, `refs/heads/${main}`);
@@ -306,6 +319,11 @@ async function moveLocal(repo: string, main: string, sha: string, lockFile?: str
   // A server pinned at an older commit (remote.sh rollback) stays there; sync-company.sh writes
   // this marker while the pin holds. The publish itself is already on GitHub.
   if (fs.existsSync(path.join(repo, ".git", "mkt-pinned"))) return;
+  // Code nobody has built or checked stays off the tree. Were it moved here, a crash, a reboot or
+  // `restart` in #hq before the next sync would start it, and a failure would have no good commit
+  // to fall back to. The sync timer moves the tree within 15 minutes, with the build and the check.
+  const files = (await git(repo, ["diff", "--name-only", old, sha]).catch(() => "control-panel/unknown")).split("\n").filter(Boolean);
+  if (touchesServiceCode(files)) return;
   const head = await git(repo, ["symbolic-ref", "--quiet", "HEAD"]).catch(() => "");
   if (head !== `refs/heads/${main}`) {
     if ((await checkedOutBranches(repo)).has(main)) return;

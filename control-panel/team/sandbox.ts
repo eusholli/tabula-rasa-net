@@ -42,6 +42,9 @@ export const VENDORS: Record<string, { hosts: string[]; why: string }> = {
   // Not a .env key: site_ops.py keeps the IndexNow key in site.json.
   INDEXNOW: { hosts: ["api.indexnow.org", "www.bing.com"], why: "submits URLs to search engines" },
   RESEND_API_KEY: { hosts: ["api.resend.com"], why: "creates and sends email" },
+  // gtm.py keywords: the login and password are one credential, so both block the same host.
+  DATAFORSEO_LOGIN: { hosts: ["api.dataforseo.com"], why: "paid keyword and results data" },
+  DATAFORSEO_PASSWORD: { hosts: ["api.dataforseo.com"], why: "paid keyword and results data" },
 };
 
 /** Keys that reach a vendor only to read, at no charge. Listed so the test can tell them from a new key nobody classified. */

@@ -82,6 +82,7 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | enablement | Sonnet 5 | medium | Opus 5 high for a case study or a launch kit, where a customer's words or a launch's claims are at stake | Shortening decided material into seller-ready files; no script, every file `verify`-gated against the message house |
 | comms | Sonnet 5 | medium | Opus 5 high for a press release or an analyst briefing pack, where the company speaks on the record | Short drafts against the message house and a small list; no script, every draft `verify`-gated as external copy |
 | geo-audit | Sonnet 5 | low/medium | Qwen3-Coder-Flash for `--summarize` reads | Scripts make the API calls; the model reads JSON and argues noise vs trend |
+| site-audit | Sonnet 5 | medium | none | `gtm.py site-audit` fetches and checks every page; the model reads a digest of about 3KB, weighs each finding against `seo-rules.md` and ranks at most seven fixes |
 | site-ops | Sonnet 5 | medium | none | `site_ops.py` makes every API call; the model reads a digest of a few KB and ranks changes. Launch mode is a checklist walk |
 | social-ops | Sonnet 5 | low | none | `social_ops.py` fetches feeds, gates posts and calls Buffer; feed posts come from templates with no model call. A session writes at most a few short posts and reads a small digest |
 | brand-kit `extract` | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |

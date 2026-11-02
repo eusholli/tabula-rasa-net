@@ -29,6 +29,10 @@ greps the cache when it genuinely needs a detail.
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
   seo-check   enforce the publish contract: every page indexed, no link into a missing page,
               nothing rendered that reports on us; exits 1 (--serve <url> adds the rendered rules)
+  site-audit  audit any live domain by URL: served page rules, AI crawler access, schema types,
+              trust pages, thin and near-duplicate page families, split queries; exits 1 on FAIL
+  keywords    search volume, difficulty and the top results for our queries (DataForSEO keys;
+              n/a without them, never estimated)
   deep-research dispatch a brief to an external research agent, then verify every URL and
                quote it returns against our own fetch (--go required to spend)
   wiki-scan    hash + extract wiki raw/ into the ingest queue; print bounded digest
@@ -9858,6 +9862,706 @@ def cmd_seo_check(args, paths: Paths) -> None:
               "to a missing page, and no rendered sentence reports on us.")
     sys.exit(1 if fails else 0)
 
+# ---------------------------------------------------------------- site-audit (any live domain)
+#
+# seo-check stands to what this repo's own source publishes and reads the route manifest to do
+# it, so it reaches nothing on a site whose source lives elsewhere. site-audit asks the same
+# questions of the live site, by domain, from what any visitor or crawler can fetch: the sitemap,
+# robots.txt and the served HTML. It never reads website/ and never writes there, so it runs the
+# same way on a site built here and on one a company manages in its own repository.
+#
+# The page checks reuse seo-check's served rules (_sc_scan_served) so the two never drift, and add
+# what only a live fetch can answer: whether the answer engines' crawlers are let in, which schema
+# types each page declares, whether the trust pages a new domain is judged on exist, and which
+# generated pages say almost nothing their siblings do not. The thresholds and the evidence behind
+# each rule are .cline/skills/site-audit/references/seo-rules.md.
+
+SA_UA = "Mozilla/5.0 (compatible; gtm-site-audit/1.0; +https://github.com/) audit-bot"
+
+# Answer-engine crawlers, fetched as themselves. A spoofed user agent is not the real crawler: a
+# CDN that verifies crawler IPs may answer the real one differently, so a block here is a finding
+# to confirm in the CDN's bot settings, and a 200 is not proof the real crawler gets through.
+SA_AI_AGENTS = {
+    "GPTBot": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; "
+              "+https://openai.com/gptbot)",
+    "OAI-SearchBot": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; "
+                     "OAI-SearchBot/1.0; +https://openai.com/searchbot)",
+    "ClaudeBot": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; "
+                 "+claudebot@anthropic.com)",
+    "PerplexityBot": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; "
+                     "PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+}
+# robots.txt tokens read. A search crawler blocked is a failure; an AI token blocked is a choice
+# the company may have made on purpose, so it warns and names what the token controls.
+SA_SEARCH_TOKENS = ("googlebot", "bingbot")
+SA_AI_TOKENS = {
+    "gptbot": "OpenAI model training",
+    "oai-searchbot": "ChatGPT search results",
+    "chatgpt-user": "pages a ChatGPT user asks for",
+    "claudebot": "Anthropic model training",
+    "claude-searchbot": "Claude search results",
+    "perplexitybot": "Perplexity search results",
+    "google-extended": "Gemini training and grounding (not Google Search or AI Overviews)",
+}
+SA_BLOG_SEGMENTS = {"blog", "posts", "articles", "news", "insights", "journal"}
+SA_ARTICLE_TYPES = {"Article", "BlogPosting", "NewsArticle", "TechArticle"}
+SA_TRUST = {
+    "about": ("about", "who we are", "team", "our story"),
+    "contact or legal": ("contact", "legal", "imprint", "impressum", "terms", "company"),
+    "privacy": ("privacy",),
+}
+# Thin and near-duplicate thresholds (seo-rules.md, "Generated pages"). Constants, not flags, so
+# a run cannot quietly loosen them.
+SA_SHINGLE = 5
+SA_TEMPLATE_SHARE = 0.8      # a shingle on more than this share of a group's pages is template
+SA_GROUP_MIN = 5             # a group smaller than this is not a template family
+SA_THIN_MEDIAN = 150         # median unique words per page in a group below this warns
+SA_THIN_PAGE = 50            # a single page with fewer unique words than this is named
+SA_DUP_JACCARD = 0.8         # two pages sharing more than this of their unique text warn
+SA_CANNIBAL_DAYS = 28
+
+SA_LDJSON_RE = re.compile(
+    r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>", re.S | re.I)
+SA_META_ROBOTS_RE = re.compile(
+    r"<meta\b[^>]*name=[\"'](?:robots|googlebot)[\"'][^>]*content=[\"']([^\"']*)[\"']", re.I)
+SA_TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title>", re.S | re.I)
+SA_DESC_RE = re.compile(r"<meta\b[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']*)",
+                        re.I)
+SA_CANON_HREF_RE = re.compile(
+    r"<link\b[^>]*rel=[\"']canonical[\"'][^>]*href=[\"']([^\"']+)[\"']", re.I)
+SA_AUTHOR_META_RE = re.compile(r"<meta\b[^>]*name=[\"']author[\"']|rel=[\"']author[\"']", re.I)
+
+
+def _sa_site_dir(paths: Paths, domain: str) -> Path:
+    return paths.out / "site-ops" / domain
+
+
+def _sa_origin(paths: Paths, domain: str) -> str:
+    cfg = _sa_site_dir(paths, domain) / "site.json"
+    if cfg.exists():
+        try:
+            origin = json.loads(cfg.read_text()).get("origin")
+            if origin:
+                return origin.rstrip("/")
+        except Exception:  # noqa: BLE001
+            pass
+    return f"https://{domain}"
+
+
+def _sa_sitemap_urls(paths: Paths, domain: str, origin: str, sitemap: str | None
+                     ) -> tuple[dict[str, str], str]:
+    """{url: lastmod} and where the list came from. site-ops' snapshot first: it is already on disk."""
+    if not sitemap:
+        snaps = sorted((_sa_site_dir(paths, domain) / "data" / "sitemap").glob("*.json"))
+        if snaps:
+            try:
+                data = json.loads(snaps[-1].read_text())
+                if isinstance(data, dict) and data:
+                    return {u: str(v or "") for u, v in data.items()}, f"site-ops {snaps[-1].name}"
+            except Exception:  # noqa: BLE001
+                pass
+    start = sitemap or origin + "/sitemap.xml"
+    out: dict[str, str] = {}
+    queue, seen = [start], set()
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers={"user-agent": SA_UA}) as c:
+        if not sitemap:
+            # A sitemap robots.txt declares beats a guessed path; /sitemap.xml stays the fallback.
+            try:
+                rr = c.get(origin + "/robots.txt")
+                declared = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", rr.text) if rr.status_code == 200 else []
+            except Exception:  # noqa: BLE001
+                declared = []
+            if declared:
+                queue = declared
+                start = declared[0] if len(declared) == 1 else f"robots.txt ({len(declared)} sitemaps)"
+        while queue and len(seen) < 20:
+            sm = queue.pop(0)
+            if sm in seen:
+                continue
+            seen.add(sm)
+            try:
+                r = c.get(sm)
+            except Exception as e:  # noqa: BLE001
+                eprint(f"site-audit: {sm}: {e}")
+                continue
+            if r.status_code != 200:
+                eprint(f"site-audit: {sm} answered {r.status_code}")
+                continue
+            if "<sitemapindex" in r.text:
+                queue += re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", r.text)
+                continue
+            for block in re.findall(r"<url>(.*?)</url>", r.text, re.S):
+                loc = re.search(r"<loc>\s*([^<\s]+)\s*</loc>", block)
+                mod = re.search(r"<lastmod>\s*([^<\s]+)\s*</lastmod>", block)
+                if loc:
+                    out[loc.group(1)] = mod.group(1) if mod else ""
+    return out, start
+
+
+def _sa_fetch(c: httpx.Client, url: str, cache_dir: Path) -> tuple[int, str, bool]:
+    """(status, html, from_cache). A conditional request, so an unchanged page costs one 304."""
+    f = cache_dir / f"{cache_key(url)}.json"
+    cached = None
+    if f.exists():
+        try:
+            cached = json.loads(f.read_text())
+        except Exception:  # noqa: BLE001
+            cached = None
+    headers = {}
+    if cached:
+        if cached.get("etag"):
+            headers["if-none-match"] = cached["etag"]
+        if cached.get("last_modified"):
+            headers["if-modified-since"] = cached["last_modified"]
+    try:
+        r = c.get(url, headers=headers)
+    except Exception:  # noqa: BLE001
+        return 0, "", False
+    if r.status_code == 304 and cached:
+        return 200, cached.get("html", ""), True
+    if r.status_code == 200 and "html" in r.headers.get("content-type", "html"):
+        f.write_text(json.dumps({"url": url, "fetched_at": now_iso(), "etag": r.headers.get("etag"),
+                                 "last_modified": r.headers.get("last-modified"),
+                                 "html": r.text}))
+        return 200, r.text, False
+    return r.status_code, "", False
+
+
+def _sa_robots_groups(text: str) -> list[tuple[list[str], list[tuple[str, str]]]]:
+    groups: list[tuple[list[str], list[tuple[str, str]]]] = []
+    agents: list[str] = []
+    rules: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if ":" not in line:
+            continue
+        key, val = (s.strip() for s in line.split(":", 1))
+        key = key.lower()
+        if key == "user-agent":
+            if rules:
+                groups.append((agents, rules))
+                agents, rules = [], []
+            agents.append(val.lower())
+        elif key in ("allow", "disallow") and agents:
+            rules.append((key, val))
+    if agents:
+        groups.append((agents, rules))
+    return groups
+
+
+def _sa_robots_blocks_all(groups, token: str) -> bool | None:
+    """True when the group that governs `token` disallows the whole site; None if no group does."""
+    named = [g for g in groups if token in g[0]]
+    chosen = named or [g for g in groups if "*" in g[0]]
+    if not chosen:
+        return None
+    rules = [r for g in chosen for r in g[1]]
+    return any(k == "disallow" and v == "/" for k, v in rules) and \
+        not any(k == "allow" and v == "/" for k, v in rules)
+
+
+def _sa_ld_nodes(html_text: str, url: str, out: list[SCFinding]) -> list[dict]:
+    nodes: list[dict] = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            nodes.append(x)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    for block in SA_LDJSON_RE.findall(html_text):
+        try:
+            walk(json.loads(html.unescape(block.strip())))
+        except Exception as e:  # noqa: BLE001
+            out.append(SCFinding("FAIL", "jsonld-unparseable", url, 0,
+                                 f"a JSON-LD block does not parse ({str(e)[:60]}), so every "
+                                 f"engine ignores it"))
+    return nodes
+
+
+def _sa_types(nodes: list[dict]) -> set[str]:
+    types: set[str] = set()
+    for n in nodes:
+        t = n.get("@type")
+        for v in (t if isinstance(t, list) else [t]):
+            if isinstance(v, str):
+                types.add(v.rsplit("/", 1)[-1])
+    return types
+
+
+def _sa_author_ok(nodes: list[dict]) -> bool:
+    """An Article whose author resolves to a Person carrying sameAs."""
+    by_id = {n["@id"]: n for n in nodes if isinstance(n.get("@id"), str)}
+    for n in nodes:
+        if not (_sa_types([n]) & SA_ARTICLE_TYPES):
+            continue
+        authors = n.get("author")
+        for a in (authors if isinstance(authors, list) else [authors]):
+            if isinstance(a, dict) and "@id" in a and len(a) <= 2:
+                a = by_id.get(a["@id"], a)
+            if isinstance(a, dict) and "Person" in _sa_types([a]) and a.get("sameAs"):
+                return True
+    return False
+
+
+def _sa_main_words(html_text: str) -> list[str]:
+    tree = HTMLParser(html_text)
+    node = tree.css_first("main") or tree.body
+    if node is None:
+        return []
+    for n in node.css("script, style, nav, header, footer, noscript"):
+        n.decompose()
+    return re.findall(r"[a-z0-9][a-z0-9'-]*", node.text(separator=" ").lower())
+
+
+def _sa_shingles(words: list[str]) -> list[int]:
+    k = SA_SHINGLE
+    return [hash(" ".join(words[i:i + k])) for i in range(max(0, len(words) - k + 1))]
+
+
+def _sa_generated_pages(pages: dict[str, str], out: list[SCFinding]) -> list[dict]:
+    """Thin and near-duplicate pages within each template family (first path segment)."""
+    groups: dict[str, list[str]] = {}
+    for url in pages:
+        segs = [s for s in urlparse(url).path.split("/") if s]
+        if len(segs) >= 2:
+            groups.setdefault(segs[0], []).append(url)
+    report = []
+    for seg, urls in sorted(groups.items()):
+        if len(urls) < SA_GROUP_MIN:
+            continue
+        sh = {u: _sa_shingles(_sa_main_words(pages[u])) for u in urls}
+        df: dict[int, int] = {}
+        for s in sh.values():
+            for x in set(s):
+                df[x] = df.get(x, 0) + 1
+        cut = SA_TEMPLATE_SHARE * len(urls)
+        uniq = {u: [x for x in s if df[x] <= cut] for u, s in sh.items()}
+        counts = sorted(len(v) for v in uniq.values())
+        median = counts[len(counts) // 2]
+        thin = sorted((len(v), u) for u, v in uniq.items() if len(v) < SA_THIN_PAGE)
+        sets = {u: set(v) for u, v in uniq.items() if len(v) >= 20}
+        keys = sorted(sets)
+        pairs = []
+        for i, a in enumerate(keys):
+            for b in keys[i + 1:]:
+                inter = len(sets[a] & sets[b])
+                if inter:
+                    j = inter / len(sets[a] | sets[b])
+                    if j > SA_DUP_JACCARD:
+                        pairs.append((round(j, 2), a, b))
+        pairs.sort(reverse=True)
+        report.append({"group": f"/{seg}/*", "pages": len(urls), "median_unique_words": median,
+                       "thin_pages": [u for _, u in thin], "near_duplicates": pairs[:20]})
+        if median < SA_THIN_MEDIAN:
+            out.append(SCFinding("WARN", "thin-group", f"/{seg}/*", 0,
+                                 f"{len(urls)} pages, median {median} unique words after the "
+                                 f"template is removed. A family this thin reads as doorway or "
+                                 f"scaled content: add what only this page knows"))
+        for n, u in thin[:5]:
+            out.append(SCFinding("WARN", "thin-page", u, 0, f"{n} unique words beyond the template"))
+        for j, a, b in pairs[:5]:
+            out.append(SCFinding("WARN", "near-duplicate", a, 0,
+                                 f"shares {int(j * 100)}% of its unique text with {b}"))
+    return report
+
+
+def _sa_cannibal(paths: Paths, domain: str) -> list[dict]:
+    """Queries where two or more of our URLs drew impressions in the last 28 days (site-ops GSC)."""
+    d = _sa_site_dir(paths, domain) / "data" / "gsc"
+    since = (date.today() - timedelta(days=SA_CANNIBAL_DAYS)).isoformat()
+    agg: dict[str, dict[str, list[float]]] = {}
+    for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+        if f.stem < since:
+            continue
+        try:
+            rows = json.loads(f.read_text()).get("rows", [])
+        except Exception:  # noqa: BLE001
+            continue
+        for r in rows:
+            q, p, imp = r.get("query"), r.get("page"), r.get("impressions", 0) or 0
+            if not q or not p or not imp:
+                continue
+            cell = agg.setdefault(q, {}).setdefault(p, [0.0, 0.0])
+            cell[0] += imp
+            cell[1] += imp * float(r.get("position") or 0)
+    out = []
+    for q, pages in agg.items():
+        if len(pages) < 2:
+            continue
+        rows = sorted(({"page": p, "impressions": int(v[0]),
+                        "position": round(v[1] / v[0], 1)} for p, v in pages.items()),
+                      key=lambda x: -x["impressions"])
+        out.append({"query": q, "impressions": sum(r["impressions"] for r in rows), "pages": rows})
+    return sorted(out, key=lambda x: -x["impressions"])
+
+
+def _sa_crawl_access(c: httpx.Client, origin: str, sample: str, robots: str | None,
+                     out: list[SCFinding]) -> dict:
+    seen: dict[str, dict[str, int]] = {}
+    for name, ua in SA_AI_AGENTS.items():
+        seen[name] = {}
+        for url in dict.fromkeys([origin + "/", sample]):
+            try:
+                code = c.get(url, headers={"user-agent": ua}).status_code
+            except Exception:  # noqa: BLE001
+                code = 0
+            seen[name][url] = code
+            if code != 200:
+                out.append(SCFinding("FAIL", "ai-crawler-blocked", url, 0,
+                                     f"answers {code or 'no response'} to {name}'s user agent. "
+                                     f"Check the CDN's bot rules: this was a spoofed agent, so the "
+                                     f"real crawler may differ, but a block usually holds for both"))
+    if robots is None:
+        out.append(SCFinding("WARN", "robots-unreachable", "/robots.txt", 0,
+                             "no robots.txt, so crawlers get no sitemap pointer from it"))
+        return seen
+    groups = _sa_robots_groups(robots)
+    if _SC_STEALTH_ROBOTS_RE.search(robots):
+        out.append(SCFinding("WARN", "stealth-crawl-block", "/robots.txt", 0,
+                             "robots.txt disallows every crawler; correct only while the site is "
+                             "deliberately unlisted"))
+    for tok in SA_SEARCH_TOKENS:
+        if _sa_robots_blocks_all(groups, tok):
+            out.append(SCFinding("FAIL", "robots-blocks-search", "/robots.txt", 0,
+                                 f"{tok} is disallowed from the whole site"))
+    for tok, what in SA_AI_TOKENS.items():
+        if _sa_robots_blocks_all(groups, tok):
+            out.append(SCFinding("WARN", "robots-blocks-ai", "/robots.txt", 0,
+                                 f"{tok} is disallowed; it controls {what}. Keep it only if that "
+                                 f"was decided"))
+    if not re.search(r"(?im)^\s*sitemap:\s*\S+", robots):
+        out.append(SCFinding("WARN", "robots-no-sitemap", "/robots.txt", 0,
+                             "robots.txt names no Sitemap: line"))
+    return seen
+
+
+def _sa_trust(home_html: str, origin: str, out: list[SCFinding]) -> dict:
+    tree = HTMLParser(home_html)
+    scope = tree.css_first("footer") or tree.body
+    links = []
+    for a in (scope.css("a[href]") if scope else []):
+        href = a.attributes.get("href") or ""
+        links.append((urlparse(urljoin(origin + "/", href)).path.lower(),
+                      (a.text() or "").strip().lower()))
+    found = {}
+    for kind, words in SA_TRUST.items():
+        hit = next((p for p, t in links if any(w in p or w in t for w in words)), None)
+        found[kind] = hit
+        if not hit:
+            out.append(SCFinding("WARN", "trust-page-missing", "/", 0,
+                                 f"no {kind} link in the home page {'footer' if tree.css_first('footer') else 'body'} "
+                                 f"(looked for: {', '.join(words)}). It is the cheapest signal that a "
+                                 f"real organisation stands behind the site"))
+    return found
+
+
+def cmd_site_audit(args, paths: Paths) -> None:
+    if paths.spec_md.exists():
+        f = parse_spec_md(paths.spec_md)
+        paths.slug = f.slug
+        spec_domain = domain_of(f.website or "")
+    else:
+        spec_domain = ""
+    domain = (args.domain or spec_domain).replace("https://", "").replace("http://", "").strip("/")
+    if not domain:
+        die("no domain: pass --domain or set website: in company_specification.md")
+    origin = _sa_origin(paths, domain)
+    sitemap, source = _sa_sitemap_urls(paths, domain, origin, args.sitemap)
+    if not sitemap:
+        die(f"no URLs from {source}: no site-ops snapshot, no sitemap in robots.txt, and {origin}/sitemap.xml gave none; pass --sitemap URL")
+    urls = [u for u in sitemap if not re.search(r"\.(txt|xml|json|pdf|png|jpe?g|svg|webp)$", u)]
+    if args.limit:
+        urls = urls[:args.limit]
+
+    out: list[SCFinding] = []
+    cache_dir = paths.cache / "site-audit"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    pages: dict[str, str] = {}
+    status: dict[str, int] = {}
+    hits = 0
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers={"user-agent": SA_UA}) as c:
+        with concurrent.futures.ThreadPoolExecutor(MAX_WORKERS) as ex:
+            for url, (code, body, cached) in zip(urls, ex.map(
+                    lambda u: _sa_fetch(c, u, cache_dir), urls)):
+                status[url] = code
+                hits += cached
+                if code == 200 and body:
+                    pages[url] = body
+                else:
+                    out.append(SCFinding("FAIL", "sitemap-url-not-200", url, 0,
+                                         f"listed in the sitemap and answered {code or 'nothing'}"))
+        try:
+            rr = c.get(origin + "/robots.txt")
+            robots = rr.text if rr.status_code == 200 else None
+        except Exception:  # noqa: BLE001
+            robots = None
+        try:
+            llms = c.get(origin + "/llms.txt").status_code == 200
+        except Exception:  # noqa: BLE001
+            llms = False
+        sample = next((u for u in pages if urlparse(u).path.strip("/").count("/") >= 1),
+                      next(iter(pages), origin + "/"))
+        crawlers = _sa_crawl_access(c, origin, sample, robots, out)
+
+        # Per-page rules: seo-check's served rules, then the live-only ones.
+        titles: dict[str, list[str]] = {}
+        no_crumbs: dict[str, int] = {}
+        type_count: dict[str, int] = {}
+        hrefs: set[str] = set()
+        listed = {_sc_norm(urlparse(u).path) for u in sitemap}
+        for url, body in pages.items():
+            path = _sc_norm(urlparse(url).path)
+            segs = [s for s in path.split("/") if s]
+            _sc_scan_served({"path": path}, url, body, out)
+            robots_meta = " ".join(SA_META_ROBOTS_RE.findall(body)).lower()
+            if "noindex" in robots_meta:
+                out.append(SCFinding("FAIL", "noindex-in-sitemap", url, 0,
+                                     "the sitemap lists a page that tells engines not to index it"))
+            if "nosnippet" in robots_meta or re.search(r"max-snippet\s*:\s*0\b", robots_meta):
+                out.append(SCFinding("WARN", "snippet-blocked", url, 0,
+                                     "nosnippet or max-snippet:0 keeps this page out of AI "
+                                     "Overviews and AI Mode as well as snippets"))
+            t = SA_TITLE_RE.search(body)
+            title = html.unescape(re.sub(r"\s+", " ", t.group(1))).strip() if t else ""
+            if not title:
+                out.append(SCFinding("WARN", "title-missing", url, 0, "no <title>"))
+            else:
+                titles.setdefault(title, []).append(path)
+            if not SA_DESC_RE.search(body):
+                out.append(SCFinding("WARN", "description-missing", url, 0,
+                                     "no meta description"))
+            canon = SA_CANON_HREF_RE.search(body)
+            if canon and _sc_norm(urlparse(urljoin(url, canon.group(1))).path) != path:
+                out.append(SCFinding("WARN", "canonical-elsewhere", url, 0,
+                                     f"canonical points at {canon.group(1)}, so this sitemap URL "
+                                     f"asks not to be the one indexed"))
+            nodes = _sa_ld_nodes(body, url, out)
+            types = _sa_types(nodes)
+            for ty in types:
+                type_count[ty] = type_count.get(ty, 0) + 1
+            if not segs and not types & {"Organization", "WebSite", "Corporation",
+                                         "NGO", "ResearchProject"}:
+                out.append(SCFinding("WARN", "schema-organization", url, 0,
+                                     "the home page declares no Organization or WebSite"))
+            if segs and segs[0] in SA_BLOG_SEGMENTS and len(segs) >= 2:
+                if not types & SA_ARTICLE_TYPES:
+                    out.append(SCFinding("WARN", "schema-article", url, 0,
+                                         "a post with no Article or BlogPosting"))
+                elif not _sa_author_ok(nodes):
+                    out.append(SCFinding("WARN", "schema-author", url, 0,
+                                         "the Article's author is not a Person with sameAs links"))
+                if not SA_AUTHOR_META_RE.search(body) and not _sa_author_ok(nodes):
+                    out.append(SCFinding("WARN", "author-missing", url, 0,
+                                         "no named author a reader or crawler can find"))
+            if len(segs) >= 2 and "BreadcrumbList" not in types:
+                no_crumbs[segs[0]] = no_crumbs.get(segs[0], 0) + 1
+            hrefs.update(_sc_internal_hrefs(body))
+        if "FAQPage" in type_count:
+            out.append(SCFinding("WARN", "faq-schema-info", "-", 0,
+                                 f"{type_count['FAQPage']} pages declare FAQPage. Harmless, but "
+                                 f"Google no longer shows FAQ rich results, so it is not a lever"))
+        for seg, n in sorted(no_crumbs.items()):
+            out.append(SCFinding("WARN", "schema-breadcrumb", f"/{seg}/*", 0,
+                                 f"{n} pages under /{seg}/ declare no BreadcrumbList"))
+        for title, ps in titles.items():
+            if len(ps) > 1:
+                out.append(SCFinding("WARN", "title-duplicate", ps[0], 0,
+                                     f'"{title[:60]}" is the title of {len(ps)} pages '
+                                     f"({', '.join(ps[1:4])}{'...' if len(ps) > 4 else ''})"))
+
+        # Internal links to pages the sitemap does not list: probe them, at most fifty.
+        probed = 0
+        for href in sorted(hrefs - listed):
+            if probed >= 50 or re.search(r"\.(txt|md|xml|json|pdf|png|jpe?g|svg|webp|ico)$",
+                                         href):
+                continue
+            probed += 1
+            try:
+                code = c.get(origin + href).status_code
+            except Exception:  # noqa: BLE001
+                code = 0
+            if code == 404:
+                out.append(SCFinding("FAIL", "link-404", href, 0,
+                                     "an internal link on the site leads to a page that 404s"))
+            elif code == 200:
+                out.append(SCFinding("WARN", "linked-not-in-sitemap", href, 0,
+                                     "linked from the site and absent from the sitemap"))
+
+        home = pages.get(origin + "/") or pages.get(origin) or next(
+            (b for u, b in pages.items() if not urlparse(u).path.strip("/")), "")
+        trust = _sa_trust(home, origin, out) if home else {}
+
+    generated = _sa_generated_pages(pages, out)
+    cannibal = _sa_cannibal(paths, domain)
+    seen_f: set[tuple] = set()
+    out = [x for x in out if not ((k := (x.rule, x.file, x.message)) in seen_f or seen_f.add(k))]
+
+    fails = [x for x in out if x.level == "FAIL"]
+    warns = [x for x in out if x.level == "WARN"]
+    result = {
+        "domain": domain, "date": today(), "origin": origin, "url_source": source,
+        "urls": len(urls), "fetched_ok": len(pages), "cache_hits": hits,
+        "llms_txt": llms, "crawlers": crawlers, "trust": trust,
+        "schema_types": dict(sorted(type_count.items(), key=lambda x: -x[1])),
+        "generated": generated, "cannibalisation": cannibal[:50],
+        "findings": [dataclasses.asdict(x) for x in out],
+    }
+    od = paths.out / "site-audit"
+    od.mkdir(parents=True, exist_ok=True)
+    (od / f"{today()}.json").write_text(json.dumps(result, indent=1))
+    if args.json:
+        print(json.dumps(result, indent=1))
+        sys.exit(1 if fails else 0)
+
+    print(f"# Site audit: {domain}  ({today()})\n")
+    if site_repo(paths):
+        print(f"Report only: the site is managed in {site_repo(paths)}, so any fix is made there "
+              f"as a change request.\n")
+    print(f"URLs: {len(urls)} from {source}  ·  200: {len(pages)}  ·  unchanged since last run: "
+          f"{hits}")
+    print(f"llms.txt: {'served' if llms else 'absent'} (low weight; seo-rules.md)  ·  schema "
+          f"types: {', '.join(f'{k} {v}' for k, v in list(result['schema_types'].items())[:6]) or 'none'}")
+    for g in generated:
+        print(f"Family {g['group']}: {g['pages']} pages, median {g['median_unique_words']} unique "
+              f"words, {len(g['thin_pages'])} thin, {len(g['near_duplicates'])} near-duplicate pairs")
+    if cannibal:
+        print(f"\nQueries split across two or more of our URLs, last {SA_CANNIBAL_DAYS} days "
+              f"({len(cannibal)}):")
+        for q in cannibal[:6]:
+            print(f"  \"{q['query']}\" {q['impressions']} impr: " + "; ".join(
+                f"{urlparse(p['page']).path or '/'} pos {p['position']}" for p in q["pages"][:3]))
+    else:
+        print("\nNo query split across two of our URLs in the site-ops Search Console data "
+              "(or no data).")
+
+    by_rule: dict[str, list[SCFinding]] = {}
+    for x in out:
+        by_rule.setdefault(x.rule, []).append(x)
+    for rule in sorted(by_rule, key=lambda r: (by_rule[r][0].level != "FAIL", r)):
+        items = by_rule[rule]
+        print(f"\n{items[0].level}  {rule}  ({len(items)})")
+        for x in items[:5]:
+            where = urlparse(x.file).path or x.file if x.file.startswith("http") else x.file or "-"
+            msg = x.message[len(where) + 2:] if x.message.startswith(where + ": ") else x.message
+            print(f"  {where}  {msg[:180]}")
+        if len(items) > 5:
+            print(f"  ... and {len(items) - 5} more")
+    print(f"\n{len(fails)} failures, {len(warns)} warnings. Full result: "
+          f"{(od / (today() + '.json')).relative_to(paths.root)}")
+    sys.exit(1 if fails else 0)
+
+
+# ---------------------------------------------------------------- keywords (optional, key-gated)
+#
+# Every other number the engine holds describes our own site. Search volume, difficulty and who
+# ranks for a query come only from a paid provider, so this command is optional and gated on the
+# DataForSEO keys. With no key it says so and writes n/a: it never estimates a volume, because a
+# guessed number in a plan is worse than a missing one.
+
+DFS_BASE = "https://api.dataforseo.com/v3"
+
+
+def _kw_queries(args, paths: Paths) -> list[str]:
+    if args.source == "file":
+        if not args.file:
+            die("--from file needs --file <path>")
+        return [q.strip() for q in Path(args.file).read_text().splitlines() if q.strip()]
+    if args.source == "strategy":
+        sm = paths.root / "strategy.md"
+        if not sm.exists():
+            die("no strategy.md to read the queries we must win from")
+        return dedupe(re.findall(r'(?m)^\|\s*"([^"]+)"\s*\|', sm.read_text()))
+    domain = (args.domain or "").replace("https://", "").strip("/")
+    if not domain and paths.spec_md.exists():
+        domain = domain_of(parse_spec_md(paths.spec_md).website or "")
+    agg: dict[str, list[float]] = {}
+    d = _sa_site_dir(paths, domain) / "data" / "gsc"
+    since = (date.today() - timedelta(days=SA_CANNIBAL_DAYS)).isoformat()
+    for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+        if f.stem < since:
+            continue
+        for r in json.loads(f.read_text()).get("rows", []):
+            imp = r.get("impressions") or 0
+            if r.get("query") and imp:
+                a = agg.setdefault(r["query"], [0.0, 0.0])
+                a[0] += imp
+                a[1] += imp * float(r.get("position") or 0)
+    rows = [(v[0], q) for q, v in agg.items() if 4 <= v[1] / v[0] <= 20]
+    return [q for _, q in sorted(rows, reverse=True)]
+
+
+def _kw_post(c: httpx.Client, endpoint: str, body: list[dict]) -> list[dict]:
+    r = c.post(f"{DFS_BASE}/{endpoint}", json=body)
+    r.raise_for_status()
+    data = r.json()
+    out = []
+    for task in data.get("tasks") or []:
+        if task.get("status_code") != 20000:
+            eprint(f"keywords: {endpoint}: {task.get('status_message')}")
+            continue
+        out += task.get("result") or []
+    return out
+
+
+def cmd_keywords(args, paths: Paths) -> None:
+    if paths.spec_md.exists():
+        paths.slug = parse_spec_md(paths.spec_md).slug
+    queries = _kw_queries(args, paths)[:args.limit]
+    if not queries:
+        die(f"no queries from --from {args.source}")
+    login, pw = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
+    od = paths.out / "site-audit" / "keywords"
+    od.mkdir(parents=True, exist_ok=True)
+    dest = od / f"{today()}.json"
+    rows = {q: {"query": q, "volume": "n/a", "difficulty": "n/a", "serp": []} for q in queries}
+    calls = 2 + (len(queries) if args.serp else 0)
+    if not (login and pw):
+        dest.write_text(json.dumps({"date": today(), "source": args.source, "provider": None,
+                                    "rows": list(rows.values())}, indent=1))
+        print(f"keywords: DATAFORSEO_LOGIN/DATAFORSEO_PASSWORD not set, so volume and difficulty "
+              f"are n/a for {len(queries)} queries. Nothing was estimated. Wrote "
+              f"{dest.relative_to(paths.root)}")
+        return
+    if calls > args.max_calls:
+        die(f"{calls} provider calls planned, over --max-calls {args.max_calls}. Raise it to "
+            f"spend, or drop --serp")
+    loc = {"location_code": args.location, "language_code": args.language}
+    with httpx.Client(timeout=60, auth=(login, pw)) as c:
+        for r in _kw_post(c, "keywords_data/google_ads/search_volume/live",
+                          [{"keywords": queries, **loc}]):
+            k = (r.get("keyword") or "").lower()
+            for q in rows:
+                if q.lower() == k:
+                    rows[q]["volume"] = r.get("search_volume")
+        for res in _kw_post(c, "dataforseo_labs/google/bulk_keyword_difficulty/live",
+                            [{"keywords": queries, **loc}]):
+            for it in res.get("items") or []:
+                k = (it.get("keyword") or "").lower()
+                for q in rows:
+                    if q.lower() == k:
+                        rows[q]["difficulty"] = it.get("keyword_difficulty")
+        if args.serp:
+            for q in queries:
+                for res in _kw_post(c, "serp/google/organic/live/regular",
+                                    [{"keyword": q, "depth": 10, **loc}]):
+                    rows[q]["serp"] = [{"rank": it.get("rank_absolute"), "url": it.get("url")}
+                                       for it in res.get("items") or []
+                                       if it.get("type") == "organic"][:10]
+    dest.write_text(json.dumps({"date": today(), "source": args.source, "provider": "dataforseo",
+                                "location": args.location, "language": args.language,
+                                "calls": calls, "rows": list(rows.values())}, indent=1))
+    print(f"# Keywords ({len(queries)} from {args.source}, {calls} DataForSEO calls)\n")
+    print("| Query | Volume | Difficulty | Top result |\n| --- | --- | --- | --- |")
+    for r in rows.values():
+        top = r["serp"][0]["url"] if r["serp"] else ""
+        print(f"| {r['query']} | {r['volume']} | {r['difficulty']} | {top} |")
+    print(f"\nWrote {dest.relative_to(paths.root)}")
+
+
 # ---------------------------------------------------------------- site-read (the site as an input)
 #
 # The site is the company's statement of record: it is what every human and every bot understands
@@ -14167,6 +14871,37 @@ def main() -> None:
                         "unchecked rather than as passing")
     p.add_argument("--json", action="store_true", help="machine-readable findings")
     p.set_defaults(fn=cmd_seo_check)
+
+    p = sub.add_parser("site-audit",
+                       help="audit any live domain from its sitemap and served HTML: page rules, "
+                            "AI crawler access, schema types, trust pages, thin and duplicate "
+                            "page families; exits 1 on FAIL")
+    p.add_argument("--domain", default=None,
+                   help="the live domain (default: the spec's website)")
+    p.add_argument("--sitemap", default=None, metavar="URL",
+                   help="sitemap to read (default: the newest site-ops snapshot, else "
+                        "the sitemaps robots.txt declares, else /sitemap.xml)")
+    p.add_argument("--limit", type=int, default=0, help="audit at most N sitemap URLs")
+    p.add_argument("--json", action="store_true", help="print the full result as JSON")
+    p.set_defaults(fn=cmd_site_audit)
+
+    p = sub.add_parser("keywords",
+                       help="search volume, difficulty and top results for our queries, from "
+                            "DataForSEO (n/a without the keys; spends money with them)")
+    p.add_argument("--from", dest="source", choices=["gsc", "strategy", "file"], default="gsc",
+                   help="gsc: site-ops queries at positions 4-20; strategy: the queries we must "
+                        "win; file: one query per line")
+    p.add_argument("--file", default=None, help="with --from file: the query list")
+    p.add_argument("--domain", default=None, help="with --from gsc: the site-ops domain")
+    p.add_argument("--serp", action="store_true", help="also fetch the top 10 results per query "
+                                                       "(one call each)")
+    p.add_argument("--limit", type=int, default=50, help="at most N queries (default 50)")
+    p.add_argument("--max-calls", type=int, default=5,
+                   help="refuse to spend more than N provider calls (default 5)")
+    p.add_argument("--location", type=int, default=2840,
+                   help="DataForSEO location code (default 2840, United States)")
+    p.add_argument("--language", default="en", help="language code (default en)")
+    p.set_defaults(fn=cmd_keywords)
 
     p = sub.add_parser("memory-check",
                        help="enforce the memory contract: one shared directory, an honest index, "

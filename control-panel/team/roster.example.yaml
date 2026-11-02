@@ -45,6 +45,7 @@ enabled:
 #  - demand
 #  - enablement
 #  - social
+#  - search
 #  - strategist
 #  - web
 
@@ -65,11 +66,16 @@ concurrency: 2
 # requested run still raises its own card, trusted or not.
 requests:
   # Each route's receiver must be enabled. The first is on because content is;
-  # uncomment the others as you enable web and strategist.
+  # uncomment the others as you enable search, web, comms and strategist.
+  # Under site_repo, web stays off: search hands fixes over as change-request
+  # files instead, so leave search->web commented.
   routes:
     - intel->content:content-writer   # a finding becomes a brief, then a draft
-  #  - web->content                    # a GEO or SEO gap becomes a page or a piece
-  #  - intel->web                      # a buyer question becomes a site or GEO proposal
+  #  - search->content                 # a search or answer-engine gap becomes a piece
+  #  - search->web                     # an audit fix becomes a site change proposal
+  #  - search->comms                   # an earned mention or list placement to pursue
+  #  - intel->search                   # an answer-engine error becomes a GEO proposal
+  #  - intel->web                      # a buyer question becomes a site proposal
   #  - intel->strategist               # a market shift becomes a strategy proposal
   max_hops: 2          # a chain of requests stops after this many hand-offs
   route_daily_cap: 3   # requests per route per day; the next is refused and logged
@@ -119,10 +125,26 @@ schedule:
   #   skill: content-radar
   #   task: "Midday pass, scripts only: run gtm.py voices and gtm.py wiki-scan, nothing paid. Find conversations from the last day where a buyer asks something we can answer well, add each to today's findings under Live threads with a draft reply for me to post, and list them in your closing message. If nothing is worth answering, say so in one line."
 
-  # Search and answer-engine reporting, once web is enabled and the site is live.
+  # Search and answer-engine reporting, once search is enabled and the site is live.
+  # It runs the same on a site built here and on one in its own repository.
   # - id: site-ops-weekly
-  #   agent: web
+  #   agent: search
   #   when: mon 07:15
   #   class: B
   #   skill: site-ops
   #   task: Write this week's site-ops report and its ranked improvement plan from the latest pull.
+  #
+  # - id: site-audit-monthly
+  #   agent: search
+  #   when: monthly 1 07:45
+  #   class: B
+  #   skill: site-audit
+  #   task: Run gtm.py site-audit, write the audit report and its fix list, and hand off each item the way the skill says.
+  #
+  # The spine calls paid search APIs, so it waits for a card.
+  # - id: geo-spine-monthly
+  #   agent: search
+  #   when: monthly 2 08:00
+  #   class: C
+  #   skill: geo-audit
+  #   task: Run the monthly geo-audit spine sweep and summarise the trend against last month.

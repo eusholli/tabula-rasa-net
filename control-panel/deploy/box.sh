@@ -36,9 +36,13 @@ status)
     st="/etc/mkt-agents/$s"
     printf '  checkout   %s\n' "$(sudo -u deploy git -C "/srv/$s" log -1 --format='%h %cr: %s' 2>/dev/null || echo none)"
     [[ -f "$st.good" ]] && printf '  last good  %s\n' "$(cut -c1-8 "$st.good")"
+    [[ -f "$st.done" && "$(cat "$st.done")" != "$(cat "$st.good" 2>/dev/null)" ]] && \
+      printf '  handled    %s (not proven good until the waiting restarts pass their check)\n' "$(cut -c1-8 "$st.done")"
+    [[ -f "$st.dist" ]] && printf '  console    built from %s, serving %s\n' "$(cut -c1-8 "$st.dist")" \
+      "$(sed -n 's/^NEXT_DIST_DIR=//p' "$st.env" | tail -1)"
     [[ -f "$st.pin" ]] && printf '  PINNED at  %s (remote.sh resume to follow GitHub again)\n' "$(cut -c1-8 "$st.pin")"
     [[ -f "$st.bad" ]] && printf '  failed     %s (skipped until a newer push)\n' "$(cut -c1-8 "$st.bad")"
-    [[ -s "$st.pending" ]] && printf '  waiting    %s (restart when live work ends)\n' "$(paste -sd' ' "$st.pending")"
+    [[ -s "$st.pending" ]] && printf '  waiting    %s (restart when live work ends, then health-checked)\n' "$(paste -sd' ' "$st.pending")"
   done
   free -h | sed -n '1,2p'
   ;;

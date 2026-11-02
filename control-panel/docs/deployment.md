@@ -184,8 +184,11 @@ the company's repository with write access; a clone to `/srv/<slug>` with `core.
 that checkout only; the company's own `ANTHROPIC_API_KEY` into `/srv/<slug>/.env`, mode 600 (with
 `--team`, also `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` and an optional `CLAUDE_CODE_OAUTH_TOKEN`; with
 `--outbound`, `SCORE_API_TOKEN`); `npm ci` in `control-panel/` and in `control-panel/agent/`, which
-is not a workspace of the parent app and has its own lockfile; `npm run build`; with `--team`, the
-team's `npm ci` and the sandbox probe; the units; the logins; the Caddy site; and a smoke test. When the spec declares `site_repo`, the site lives in its own
+is not a workspace of the parent app and has its own lockfile; `npm run build` into `.next-a` (or
+`.next-b`, whichever is not live), recorded as `NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`;
+with `--team`, the team's `npm ci` and the sandbox probe. Each install leaves a `.mkt-lock` marker
+so the sync timer does not repeat it, and a re-run keeps any line of the company's `.env` under
+`/etc/mkt-agents/` that the script does not own. Then come the units, the logins, the Caddy site and a smoke test. When the spec declares `site_repo`, the site lives in its own
 repository: right after the clone, `gtm.py site-sync` clones it read-only into `website/` over
 public https, with no key (`.cline/shared/references/site-repo.md`).
 
@@ -318,28 +321,47 @@ command as `deploy`:
 
 1. It takes the checkout's lock, `/srv/<slug>/.git/mkt-tree.lock`. The team's publish takes the
    same lock before it moves the checkout, so the two never move it at once.
-2. It fetches `origin/main` and resets the checkout to it with `git reset --hard`. A reset changes
+2. It fetches `origin/main`, retrying once. If GitHub stays out of reach it says so once in
+   `#team-log`, leaves the box running what it has, and tries again next time. It then resets the
+   checkout with `git reset --hard`. A reset changes
    tracked files only. Everything the box keeps that git does not track is ignored and left alone:
    `.env`, `control-panel/data/`, `research/.cache/`, every `raw/` and `work/` folder, `website/`
    under `site_repo`, `node_modules/` and the console's unsaved transcripts. There is no
    `git clean` and no `git checkout`, ever.
 3. Before resetting, it checks for commits on the box that GitHub lacks. That should never happen,
    but if it does it pushes them as `server-rescue/<time>` first and says so in `#team-log`.
-4. It compares GitHub's `main` with the commit it last deployed, not with where the tree is, since
-   the team's publish moves the tree forward too. When the change touched the console's code, it
-   runs the build, and `npm ci` only where a lockfile changed. The console restarts
-   at once. The chat agent restarts only when no conversation is open, and the team only when no
-   run is live. A run waiting on a card counts as live, and a card can stay open for days, so a
-   waiting restart posts once in `#team-log`; post `restart` in `#hq` to apply it at once, which
-   stops those runs. Changes to the agent cards or the roster restart the team too.
-5. It checks that every enabled service answers. If the build or a check fails, it goes back to the
-   last commit that worked (`/etc/mkt-agents/<slug>.good`), rebuilds, restarts, and names the
-   commit that broke in `#team-log`. That commit is skipped until a newer one is pushed: fix it on
-   the Mac and push.
+4. It compares GitHub's `main` with the last commit it handled (`<slug>.done`), not with where the
+   tree is, since the team's publish moves the tree forward too. Each service restarts only when
+   its own code changed:
+   - The console builds into whichever of `.next-a` and `.next-b` it is not serving, and switches
+     (`NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`) only when the build succeeds. A failed
+     build leaves the live console exactly as it was.
+   - `npm ci` runs only where a lockfile changed, and never under a running process.
+     `control-panel/node_modules` is shared: the agent and the team run from it too. So a change
+     to `control-panel/package-lock.json` waits until no conversation is open and no team run is
+     live, then stops both, installs, builds and restarts all three.
+   - The chat agent restarts only when no conversation is open. A conversation nobody uses closes
+     after 30 minutes, so this waits at most that long; `remote.sh sync HOST <slug> --restart-now`
+     applies it at once.
+   - The team restarts only when no run is live. A run waiting on a card counts as live, and a
+     card can stay open for days, so a waiting restart posts once in `#team-log`; post `restart`
+     in `#hq` to apply it at once, which stops those runs. Changes to the agent cards or the
+     roster restart the team too.
+5. Every service it restarted has to pass a check, including one restarted by a later sync
+   because it was waiting: the console and the agent must answer within 90 and 60 seconds, and
+   the team must still be the same process 20 seconds after it starts, since `Restart=always`
+   would otherwise hide a crash loop. When the change touched `control-panel/team/` or the shared
+   lockfile, the sandbox probe runs too. If an install, the build or a check fails, it goes back
+   to the last commit that was healthy with nothing waiting (`<slug>.good`), restarts only the
+   services not already running that commit's code, and names the commit that broke in
+   `#team-log`. That commit is skipped until a newer one is pushed: fix it on the Mac and push.
 
 `remote.sh rollback HOST <slug> <sha>` pins the box at a commit, and the timer then leaves it there
 until `remote.sh resume`. The team keeps running on the pinned commit, and work you approve still
-goes to GitHub's `main`; the box's checkout stays where it is until you resume. `update-company.sh <slug>` is the same script run by hand.
+goes to GitHub's `main`; the box's checkout stays where it is until you resume. A pinned commit
+that fails its build or check drops the pin, so the box goes back to following `main` instead of
+retrying the broken commit every 15 minutes. `update-company.sh <slug>` is the same script run by
+hand.
 
 ## Keeping control of the company repositories
 

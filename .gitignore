@@ -27,6 +27,8 @@ memory-archive/
 # control-panel runtime state (the generic app source stays tracked; its local state does not)
 control-panel/node_modules/
 control-panel/.next/
+control-panel/.next-a/
+control-panel/.next-b/
 control-panel/data/
 control-panel/.env
 control-panel/.env.local

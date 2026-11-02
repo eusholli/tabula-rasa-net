@@ -61,6 +61,10 @@ CONSOLE_PORT=$((3100 + INDEX)); AGENT_PORT=$((8787 + INDEX)); SCORE_PORT=$((8900
 # Not secret, so no API key here: every unit loads this file, the console included.
 # CONTROL_PANEL_TOKEN is deliberately absent. Caddy forwards the public Host header, so with it
 # set the dashboard's own "Sync now" button would get a 401. Basic auth guards every route.
+# The lines this script owns are rewritten; any other line (an operator's addition, the console's
+# NEXT_DIST_DIR) is kept, so a re-run changes nothing it does not mean to.
+OWNED='^(INDEX|CONSOLE_HOST|CONSOLE_PORT|AGENT_PORT|AGENT_ORIGIN|SCORE_PORT|TZ|TEAM_PUBLISH)='
+KEPT="$(grep -vE "$OWNED" "$ENV_FILE" 2>/dev/null || true)"
 cat > "$ENV_FILE" <<EOF
 INDEX=$INDEX
 CONSOLE_HOST=$HOST
@@ -71,6 +75,7 @@ SCORE_PORT=$SCORE_PORT
 TZ=${TEAM_TZ:-UTC}
 TEAM_PUBLISH=main
 EOF
+if [[ -n "$KEPT" ]]; then echo "$KEPT" >> "$ENV_FILE"; fi
 chmod 600 "$ENV_FILE"
 echo "console :$CONSOLE_PORT  agent :$AGENT_PORT  score :$SCORE_PORT (all loopback)"
 
@@ -130,8 +135,19 @@ if [[ "$OUTBOUND" == --outbound ]]; then
 fi
 
 step "Install and build"
-as_deploy bash -c "cd '$CHECKOUT/control-panel' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && npm run build"
-as_deploy git -C "$CHECKOUT" rev-parse HEAD > "/etc/mkt-agents/$SLUG.good"
+# Each install leaves a .mkt-lock marker, the hash of the lockfile it installed from, so the sync
+# timer knows the packages are current and does not reinstall them. The console builds into
+# .next-a or .next-b, whichever it is not serving, as sync-company.sh does.
+mark() { sha256sum "$1/package-lock.json" | cut -c1-64 | as_deploy tee "$1/node_modules/.mkt-lock" >/dev/null; }
+CP="$CHECKOUT/control-panel"
+DIST="$(sed -n 's/^NEXT_DIST_DIR=//p' "$ENV_FILE" | tail -1)"
+if [[ "$DIST" == .next-a ]]; then DIST=.next-b; else DIST=.next-a; fi
+as_deploy bash -c "cd '$CP' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && rm -rf '$DIST' && NEXT_DIST_DIR=$DIST npm run build"
+mark "$CP"; mark "$CP/agent"
+sed -i '/^NEXT_DIST_DIR=/d' "$ENV_FILE"; echo "NEXT_DIST_DIR=$DIST" >> "$ENV_FILE"
+HEAD_SHA="$(as_deploy git -C "$CHECKOUT" rev-parse HEAD)"
+for f in good "done" dist; do echo "$HEAD_SHA" > "/etc/mkt-agents/$SLUG.$f"; done
+rm -f "/etc/mkt-agents/$SLUG.pending" "/etc/mkt-agents/$SLUG.bad"
 LOCK="$CHECKOUT/.git/mkt-tree.lock"
 [[ -e "$LOCK" ]] || install -m 664 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /dev/null "$LOCK"
 
@@ -141,6 +157,7 @@ if [[ "$TEAM" == --team ]]; then
   [[ -f "$CHECKOUT/research/$RSLUG/team/roster.yaml" ]] || {
     echo "no roster at research/$RSLUG/team/roster.yaml. Run npm run slack-setup on your Mac, commit the roster, push, and run this again." >&2; exit 1; }
   as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm ci --no-audit --no-fund"
+  mark "$CP/team"
   echo "Checking the sandbox every agent command runs in (npm run probe)..."
   if ! as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm run --silent probe"; then
     echo "The sandbox probe failed, so the team is not started: every run would refuse to start." >&2

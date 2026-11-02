@@ -24,6 +24,15 @@ export function available(): Record<Credential, boolean> {
   return { subscription: Boolean(s.CLAUDE_CODE_OAUTH_TOKEN), api: Boolean(s.ANTHROPIC_API_KEY) };
 }
 
+/**
+ * The credential a run uses when nobody chose one: the subscription when its
+ * token is set, otherwise the API key. A server holding only a company's API key
+ * runs on it without anyone passing --api.
+ */
+export function defaultCredential(): Credential {
+  return available().subscription ? "subscription" : "api";
+}
+
 export function runEnv(credential: Credential): Record<string, string | undefined> {
   const s = settings();
   const env: Record<string, string | undefined> = {};

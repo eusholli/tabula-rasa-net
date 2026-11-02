@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync mkt-agents from GitHub every 15 minutes (%i)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Prepare a fresh Ubuntu 24.04 box to host the console for one or more companies.
+# Prepare a fresh Ubuntu 24.04 box to host the console and agent team for one or more companies.
+# Run it from the Mac, which copies this folder over and runs it with sudo:
 #
-#   scp -r control-panel/deploy root@HOST:/root/deploy
-#   ssh root@HOST /root/deploy/bootstrap-server.sh <letsencrypt-email> [index-host]
+#   ./control-panel/deploy/remote.sh bootstrap HOST <letsencrypt-email> [index-host]
 #
 # index-host (e.g. console.example.com) serves one page linking every company's panel; leave it
-# out to skip that page. Safe to re-run: every step checks before it changes anything.
-# Companies are added afterwards with add-company.sh. See ../docs/deployment-hetzner.md.
+# out to skip that page. Safe to re-run, and re-run it to install changed unit templates or deploy
+# scripts: every step checks before it changes anything. Companies are added afterwards with
+# remote.sh add. See ../docs/deployment.md.
 set -euo pipefail
 
 EMAIL="${1:?usage: bootstrap-server.sh <letsencrypt-email> [index-host]}"
@@ -27,7 +28,8 @@ step "Base packages and automatic security updates"
 apt-get update -q
 apt-get upgrade -yq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
 apt-get install -yq git build-essential python3 curl jq ufw fail2ban unattended-upgrades \
-  gnupg ca-certificates debian-keyring debian-archive-keyring apt-transport-https
+  gnupg ca-certificates debian-keyring debian-archive-keyring apt-transport-https \
+  bubblewrap socat apparmor-utils
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 step "Swap (next build is memory-hungry)"
@@ -60,8 +62,10 @@ if ! id "$DEPLOY_USER" >/dev/null 2>&1; then
 fi
 DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
 install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$DEPLOY_HOME/.ssh"
-if [[ -f /root/.ssh/authorized_keys && ! -f "$DEPLOY_HOME/.ssh/authorized_keys" ]]; then
-  install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /root/.ssh/authorized_keys "$DEPLOY_HOME/.ssh/authorized_keys"
+# The keys you log in with (as root, or as the image's sudo user such as ubuntu) also open deploy.
+LOGIN_HOME="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
+if [[ -f "$LOGIN_HOME/.ssh/authorized_keys" && ! -f "$DEPLOY_HOME/.ssh/authorized_keys" ]]; then
+  install -m 600 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$LOGIN_HOME/.ssh/authorized_keys" "$DEPLOY_HOME/.ssh/authorized_keys"
 fi
 KNOWN="$DEPLOY_HOME/.ssh/known_hosts"
 if ! grep -q '^github.com ' "$KNOWN" 2>/dev/null; then
@@ -80,17 +84,31 @@ if [[ ! -x /usr/local/bin/uv ]]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 fi
 
-step "Claude Code for the deploy user (operator sessions over SSH, inside tmux)"
-# The console's agent carries its own binary inside node_modules; this one is for a person who
-# logs in as deploy and runs skills in /srv/<slug>. Run as deploy, never root, so every file a
-# session writes stays owned by the user the services run as.
-apt-get install -yq tmux
-if [[ ! -x "$DEPLOY_HOME/.local/bin/claude" ]]; then
-  sudo -u "$DEPLOY_USER" -H bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+step "Sandbox for the agent team (bubblewrap)"
+# Every shell command a team run makes goes through bubblewrap, which needs an unprivileged user
+# namespace. Ubuntu 24.04 lets only programs whose AppArmor profile allows it create one. This
+# profile gives bwrap alone that permission, the narrow fix Ubuntu documents; the box-wide switch
+# (kernel.apparmor_restrict_unprivileged_userns) stays on.
+# Nobody works on this box by hand. Changes are made on the Mac and pushed to GitHub, and the box
+# follows GitHub (sync-company.sh), so there is no Claude Code or tmux for deploy here.
+if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == 1 ]]; then
+  cat > /etc/apparmor.d/mkt-agents-bwrap <<'EOF'
+# Written by bootstrap-server.sh: lets bubblewrap make the user namespace its sandbox needs.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile mkt-agents-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/mkt-agents-bwrap>
+}
+EOF
+  apparmor_parser -r /etc/apparmor.d/mkt-agents-bwrap
 fi
-if ! grep -q '.local/bin' "$DEPLOY_HOME/.profile" 2>/dev/null; then
-  echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$DEPLOY_HOME/.profile"
-  chown "$DEPLOY_USER:$DEPLOY_USER" "$DEPLOY_HOME/.profile"
+if sudo -u "$DEPLOY_USER" -H bwrap --ro-bind / / true 2>/dev/null; then
+  echo "bubblewrap works for $DEPLOY_USER"
+else
+  echo "warning: bubblewrap cannot start a sandbox for $DEPLOY_USER, so agent team runs would refuse to start." >&2
+  echo "  The console is unaffected. See 'The sandbox on Ubuntu 24.04' in docs/deployment.md." >&2
 fi
 
 step "Caddy (automatic HTTPS)"
@@ -122,6 +140,9 @@ if [[ -n "$INDEX_HOST" || ! -f /etc/mkt-agents/server.conf ]]; then
 fi
 install -m 644 "$HERE"/systemd/mkt-*@.service "$HERE"/systemd/mkt-*@.timer /etc/systemd/system/
 systemctl daemon-reload
+# The units and remote.sh find the deploy scripts at this one fixed path.
+install -d -m 755 /usr/local/lib/mkt-agents
+install -m 755 "$HERE"/*.sh /usr/local/lib/mkt-agents/
 
 # add-company.sh regenerates the index page; until a company exists the sites/ glob is empty.
 if [[ -z "$(ls -A /etc/caddy/sites)" ]]; then
@@ -134,6 +155,4 @@ systemctl reload caddy
 step "Done"
 printf 'node %s, npm %s, %s, %s, %s\n' "$(node -v)" "$(npm -v)" "$(uv --version)" \
   "$(caddy version | cut -d' ' -f1)" "$(git --version)"
-echo "Next: $HERE/add-company.sh <slug> <git-remote> <console-host> [--outbound]"
-echo "Operator sessions: ssh deploy@<this-host>, then once: claude (log in) and"
-echo "  git config --global user.name '<you>'; git config --global user.email '<you@...>'"
+echo "Next, from the Mac: remote.sh add HOST <slug> <git-remote> <console-host> [--team] [--outbound]"

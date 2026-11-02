@@ -13,8 +13,9 @@ import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./regist
  * nobody else works there.
  *
  * Approved work lands on one branch only the runtime writes, `team-approved` by
- * default, the same pattern as `new-chat` and `pipeline-data`. The operator
- * merges that branch into `main`. Moving `refs/heads/main` underneath a checkout
+ * default, the same pattern as `new-chat` and `pipeline-data`. With `publish:
+ * none` the operator merges that branch into `main`; with `publish: main` (a
+ * server) `publish()` pushes it to the remote's main on Approve. Moving `refs/heads/main` underneath a checkout
  * of `main` would leave the operator's working tree showing the approved change
  * as a pending revert, so the runtime refuses to write any branch that is
  * checked out anywhere.
@@ -170,13 +171,178 @@ async function isIgnored(repo: string, rel: string): Promise<boolean> {
  */
 export async function syncFrom(repo: string, target: string, source: string): Promise<LandResult | null> {
   const src = await resolve(repo, `refs/heads/${source}`);
-  if (!src) return null;
-  try {
-    await git(repo, ["merge-base", "--is-ancestor", src, `refs/heads/${target}`]);
-    return null;
-  } catch {
-    return land(repo, target, source, `team: bring ${source} into ${target}`);
+  const tgt = await resolve(repo, `refs/heads/${target}`);
+  if (!src || !tgt) return null;
+  if (await isAncestor(repo, src, tgt)) return null;
+  // Once publish() has put the approved branch on main, main contains it, and a
+  // merge would only add an empty "bring main in" commit per run. Move the ref.
+  if (await isAncestor(repo, tgt, src)) {
+    if ((await checkedOutBranches(repo)).has(target)) {
+      return { ok: false, reason: "checked-out", detail: `${target} is checked out in a working tree` };
+    }
+    try {
+      await git(repo, ["update-ref", `refs/heads/${target}`, src, tgt]);
+    } catch (err) {
+      return { ok: false, reason: "moved", detail: (err as Error).message };
+    }
+    return { ok: true, sha: src };
   }
+  return land(repo, target, source, `team: bring ${source} into ${target}`);
+}
+
+async function isAncestor(repo: string, a: string, b: string): Promise<boolean> {
+  try {
+    await git(repo, ["merge-base", "--is-ancestor", a, b]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type PublishResult =
+  | { ok: true; sha: string }
+  | { ok: false; reason: "conflict"; branch: string | null; detail: string }
+  | { ok: false; reason: "failed"; detail: string };
+
+export interface PublishOptions {
+  remote?: string;
+  /** The branch on the remote that approved work merges into. */
+  main?: string;
+  /** Names the conflict branch, team-conflict/<runId>. */
+  runId: string;
+  /** Lock file shared with the deploy scripts, so two writers never move the tree at once. */
+  lockFile?: string;
+  /** A seam for git.test.ts to move the remote between fetch and push. Never set in the runtime. */
+  testOnlyBeforePush?: (attempt: number) => Promise<void>;
+}
+
+/**
+ * Put the approved branch on the remote's main, the step that makes Approve in
+ * Slack reach GitHub. The remote is the master: this never forces, never merges
+ * into a checked-out tree and never resolves a conflict.
+ *
+ *   fetch remote main
+ *   merge approved into it with plumbing (merge-tree, commit-tree), no checkout
+ *   push that commit as a fast-forward; a rejection refetches and retries, 3 times
+ *   move local main and the approved branch to it
+ *
+ * On a conflict the approved branch is pushed as team-conflict/<runId>, so the work
+ * is safe on the remote for the operator to merge, and the approved branch is reset
+ * to the remote's main so the next run starts from what the remote holds.
+ */
+export async function publish(repo: string, approved: string, opts: PublishOptions): Promise<PublishResult> {
+  const remote = opts.remote ?? "origin";
+  const main = opts.main ?? "main";
+  const tracking = `refs/remotes/${remote}/${main}`;
+  let lastErr = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await git(repo, ["fetch", "--quiet", remote, `+refs/heads/${main}:${tracking}`]);
+    } catch (err) {
+      lastErr = `fetch failed: ${(err as Error).message.slice(0, 300)}`;
+      continue;
+    }
+    const theirs = await resolve(repo, tracking);
+    const ours = await resolve(repo, `refs/heads/${approved}`);
+    if (!theirs || !ours) return { ok: false, reason: "failed", detail: `missing ${theirs ? approved : tracking}` };
+
+    let sha: string;
+    if (await isAncestor(repo, ours, theirs)) {
+      sha = theirs; // nothing the remote lacks
+    } else if (await isAncestor(repo, theirs, ours)) {
+      sha = ours; // a fast-forward needs no merge commit
+    } else {
+      let tree: string;
+      try {
+        tree = (await git(repo, ["merge-tree", "--write-tree", "--no-messages", theirs, ours])).split("\n")[0];
+      } catch (err) {
+        const out = String((err as { stdout?: string }).stdout ?? (err as Error).message);
+        return conflict(repo, remote, approved, ours, theirs, opts.runId, out.split("\n").slice(1).join("\n").trim() || out);
+      }
+      sha = await git(repo, ["commit-tree", tree, "-p", theirs, "-p", ours, "-m", `team: merge ${approved} into ${main}`]);
+    }
+
+    if (sha !== theirs) {
+      await opts.testOnlyBeforePush?.(attempt);
+      try {
+        await git(repo, ["push", "--quiet", remote, `${sha}:refs/heads/${main}`]);
+      } catch (err) {
+        lastErr = (err as Error).message.slice(0, 300);
+        continue; // the remote moved; refetch and merge again
+      }
+      await git(repo, ["update-ref", tracking, sha]).catch(() => {});
+    }
+    await moveLocal(repo, main, sha, opts.lockFile);
+    await git(repo, ["update-ref", `refs/heads/${approved}`, sha, ours]).catch(() => {});
+    return { ok: true, sha };
+  }
+  return { ok: false, reason: "failed", detail: lastErr || "push rejected three times" };
+}
+
+async function conflict(repo: string, remote: string, approved: string, ours: string, theirs: string, runId: string, detail: string): Promise<PublishResult> {
+  const branch = `team-conflict/${runId}`;
+  let pushed: string | null = branch;
+  try {
+    await git(repo, ["push", "--quiet", remote, `${ours}:refs/heads/${branch}`]);
+  } catch (err) {
+    pushed = null;
+    detail += `\nThe conflict branch could not be pushed either (${(err as Error).message.slice(0, 200)}), so the approved work stays on ${approved} on this machine.`;
+  }
+  // Only once the work is safe on the remote does the approved branch let it go.
+  if (pushed) await git(repo, ["update-ref", `refs/heads/${approved}`, theirs, ours]).catch(() => {});
+  return { ok: false, reason: "conflict", branch: pushed, detail };
+}
+
+/**
+ * Bring local main to a commit that contains it. When main is the checked-out
+ * branch of the shared checkout, that is a fast-forward merge of the tree (the
+ * same move `git pull` makes), taken under the deploy scripts' lock. Otherwise
+ * the ref moves with a compare-and-swap. Best effort: the sync timer resets the
+ * checkout to the remote anyway, so a failure here is never an error.
+ */
+async function moveLocal(repo: string, main: string, sha: string, lockFile?: string): Promise<void> {
+  const old = await resolve(repo, `refs/heads/${main}`);
+  if (!old || old === sha || !(await isAncestor(repo, old, sha))) return;
+  // A server pinned at an older commit (remote.sh rollback) stays there; sync-company.sh writes
+  // this marker while the pin holds. The publish itself is already on GitHub.
+  if (fs.existsSync(path.join(repo, ".git", "mkt-pinned"))) return;
+  const head = await git(repo, ["symbolic-ref", "--quiet", "HEAD"]).catch(() => "");
+  if (head !== `refs/heads/${main}`) {
+    if ((await checkedOutBranches(repo)).has(main)) return;
+    await git(repo, ["update-ref", `refs/heads/${main}`, sha, old]).catch(() => {});
+    return;
+  }
+  const args = ["merge", "--ff-only", "--quiet", sha];
+  if (lockFile && (await hasFlock())) {
+    await run("flock", ["-w", "120", lockFile, "git", ...args], { cwd: repo, env: { ...process.env, ...IDENTITY } }).catch(() => {});
+  } else {
+    await git(repo, args).catch(() => {});
+  }
+}
+
+let flockKnown: boolean | undefined;
+async function hasFlock(): Promise<boolean> {
+  if (flockKnown === undefined) {
+    flockKnown = await run("flock", ["--version"]).then(() => true, () => false);
+  }
+  return flockKnown;
+}
+
+/** Push a run's own branch for review, for work that should not reach main on Approve. */
+export async function pushForReview(repo: string, runBranch: string, name: string, remote = "origin"): Promise<{ ok: true } | { ok: false; detail: string }> {
+  try {
+    await git(repo, ["push", "--quiet", remote, `refs/heads/${runBranch}:refs/heads/${name}`]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, detail: (err as Error).message.slice(0, 300) };
+  }
+}
+
+/** A GitHub compare link for a branch, when the remote is on GitHub. */
+export async function compareUrl(repo: string, branch: string, base = "main", remote = "origin"): Promise<string | null> {
+  const url = await git(repo, ["remote", "get-url", remote]).catch(() => "");
+  const m = url.match(/github\.com[:/](.+?)(?:\.git)?$/);
+  return m ? `https://github.com/${m[1]}/compare/${base}...${branch}` : null;
 }
 
 /** Repo-relative paths the run changed, staged or not, including new files. */

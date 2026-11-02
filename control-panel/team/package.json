@@ -10,6 +10,7 @@
     "test": "../node_modules/.bin/tsx policy.test.ts && ../node_modules/.bin/tsx sandbox.test.ts && ../node_modules/.bin/tsx external.test.ts && ../node_modules/.bin/tsx git.test.ts && ../node_modules/.bin/tsx requests.test.ts && ../node_modules/.bin/tsx routing.test.ts && ../node_modules/.bin/tsx team.test.ts && ../node_modules/.bin/tsx slack-setup.test.ts",
     "typecheck": "../node_modules/.bin/tsc --noEmit -p .",
     "probe": "../node_modules/.bin/tsx sandbox-probe.ts",
+    "idle": "../node_modules/.bin/tsx idle.ts",
     "slack-setup": "../node_modules/.bin/tsx slack-setup.ts"
   },
   "dependencies": {

@@ -238,6 +238,77 @@ async function main(): Promise<void> {
   check("raw link is not a change", (await G.changedPaths(rr.dir, rr.linked)).length === 0);
   await G.removeWorktree(repo, rr);
 
+  // 15. publish: approved work reaches the remote's main, as a fast-forward, with retries, and a
+  // conflict goes to a branch of its own while the approved branch follows the remote.
+  const origin = path.join(tmp, "origin.git");
+  const srv = path.join(tmp, "srv");
+  const mac = path.join(tmp, "mac");
+  await G.git(tmp, ["init", "--quiet", "--bare", "-b", "main", origin]);
+  await G.git(tmp, ["clone", "--quiet", repo, mac]);
+  await G.git(mac, ["push", "--quiet", origin, "HEAD:refs/heads/main"]);
+  await G.git(tmp, ["clone", "--quiet", origin, srv]);
+  await G.git(mac, ["remote", "set-url", "origin", origin]);
+  await G.git(mac, ["fetch", "--quiet", "origin"]);
+  const srvWts = path.join(tmp, "srv-wt");
+  const landRun = async (id: string, file: string, text: string) => {
+    await G.ensureApprovedBranch(srv, "team-approved");
+    await G.syncFrom(srv, "team-approved", "main");
+    const w = await G.createWorktree(srv, srvWts, "content", id, "team-approved");
+    fs.writeFileSync(path.join(w.dir, file), text);
+    await G.commitOwned(w, () => true, id);
+    const l = await G.land(srv, "team-approved", w.branch, id);
+    await G.removeWorktree(srv, w);
+    return l;
+  };
+  check("p1 lands", (await landRun("p1", "p.md", "one\n")).ok);
+  const p1 = await G.publish(srv, "team-approved", { runId: "p1" });
+  check("publish fast-forwards the remote", p1.ok && (await G.git(origin, ["rev-parse", "main"])) === (p1.ok ? p1.sha : ""), JSON.stringify(p1));
+  check("published file on remote main", (await G.showFile(origin, "main", "p.md")) === "one");
+  check("server checkout moved with it", fs.readFileSync(path.join(srv, "p.md"), "utf8") === "one\n");
+  check("approved branch is main after publish", (await G.resolve(srv, "team-approved")) === (await G.resolve(srv, "main")));
+  check("nothing new: next sync is a no-op", (await G.syncFrom(srv, "team-approved", "main")) === null);
+
+  // The Mac pushes something else; the server's next publish merges onto it.
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  fs.writeFileSync(path.join(mac, "mac.md"), "from the mac\n");
+  await G.git(mac, ["add", "mac.md"]);
+  await G.git(mac, ["commit", "--quiet", "-m", "mac work"]);
+  await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+  check("p2 lands", (await landRun("p2", "q.md", "two\n")).ok);
+  const p2 = await G.publish(srv, "team-approved", { runId: "p2" });
+  check("publish merges onto a moved remote", p2.ok && (await G.showFile(origin, "main", "mac.md")) === "from the mac" && (await G.showFile(origin, "main", "q.md")) === "two", JSON.stringify(p2));
+
+  // A push rejected because the remote moved in between is refetched and retried.
+  check("p3 lands", (await landRun("p3", "r.md", "three\n")).ok);
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  let raced = false;
+  const p3 = await G.publish(srv, "team-approved", {
+    runId: "p3",
+    testOnlyBeforePush: async (attempt) => {
+      if (attempt !== 1) return;
+      fs.writeFileSync(path.join(mac, "race.md"), "raced\n");
+      await G.git(mac, ["add", "race.md"]);
+      await G.git(mac, ["commit", "--quiet", "-m", "race"]);
+      await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+      raced = true;
+    },
+  });
+  check("rejected push retried", raced && p3.ok && (await G.showFile(origin, "main", "race.md")) === "raced" && (await G.showFile(origin, "main", "r.md")) === "three", JSON.stringify(p3));
+
+  // A clash with the remote goes to team-conflict/<run>, and the approved branch follows the remote.
+  await G.git(mac, ["pull", "--quiet", "--ff-only", "origin", "main"]);
+  fs.writeFileSync(path.join(mac, "p.md"), "mac edit\n");
+  await G.git(mac, ["commit", "--quiet", "-am", "mac edits p.md"]);
+  await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
+  const remoteBefore = await G.git(origin, ["rev-parse", "main"]);
+  check("p4 lands", (await landRun("p4", "p.md", "server edit\n")).ok);
+  const approvedP4 = await G.resolve(srv, "team-approved");
+  const p4 = await G.publish(srv, "team-approved", { runId: "p4" });
+  check("conflict reported with a branch", !p4.ok && p4.reason === "conflict" && p4.branch === "team-conflict/p4", JSON.stringify(p4));
+  check("remote main untouched by conflict", (await G.git(origin, ["rev-parse", "main"])) === remoteBefore);
+  check("conflict branch holds the work", (await G.git(origin, ["rev-parse", "team-conflict/p4"])) === approvedP4);
+  check("approved branch follows the remote", (await G.resolve(srv, "team-approved")) === remoteBefore);
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");
   if (failed) process.exit(1);

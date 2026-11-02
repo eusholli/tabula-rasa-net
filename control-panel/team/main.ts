@@ -30,11 +30,24 @@ async function main(): Promise<void> {
   if (removed.length) console.log(`[team] cleaned up after dead runs: ${removed.join(", ")}`);
 
   // The message handler is built before the Team it hands work to.
-  const ref = {} as { team: Team };
+  const ref = {} as { team: Team; slack?: SlackApprover };
+  const shutdown = async () => {
+    ref.team?.stop();
+    await ref.slack?.stop().catch(() => {});
+    process.exit(0);
+  };
   const classify = modelClassifier(creds.subscription ? "subscription" : "api");
   const onMessage = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
     if (/^status\b/i.test(text)) return ref.team.status();
+    // The server defers an engine update while runs are live (deploy/sync-company.sh).
+    // `restart` applies it now: the process exits and systemd starts the new code.
+    if (m.channelName === "hq" && /^restart$/i.test(text)) {
+      if (roster.approvers.length && !roster.approvers.includes(m.user)) return "Only an approver can restart the team.";
+      const live = liveRunIds();
+      setTimeout(() => void shutdown(), 2000);
+      return `Restarting now.${live.size ? ` ${live.size} open run(s) stop with it and land nothing: ${[...live].join(", ")}. Ask again for any you still want.` : ""}`;
+    }
     if (m.channelName === "hq") {
       const trust = (await ref.team.trustCommand(text, m.user)) ?? (await ref.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
       if (trust) return trust;
@@ -89,6 +102,7 @@ async function main(): Promise<void> {
   const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours);
   const team = new Team(roster, cards, slack);
   ref.team = team;
+  ref.slack = slack;
   await slack.start();
   team.start();
 
@@ -96,11 +110,6 @@ async function main(): Promise<void> {
   console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}`);
   await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. Approved work lands on \`${roster.approvedBranch}\`.`);
 
-  const shutdown = async () => {
-    team.stop();
-    await slack.stop().catch(() => {});
-    process.exit(0);
-  };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 }

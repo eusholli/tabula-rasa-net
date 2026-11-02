@@ -1,7 +1,7 @@
 # Console user guide
 
 The console is the status dashboard plus one conversation at `/chat`. This guide covers day-to-day
-use. For running it on a Hetzner box, see `deployment-hetzner.md` in this folder.
+use. For running it on a server, see `deployment.md` in this folder.
 
 ## What the conversation is for
 

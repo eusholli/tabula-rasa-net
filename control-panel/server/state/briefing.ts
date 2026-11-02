@@ -103,6 +103,15 @@ function parseBlocks(lines: string[]): BriefingBlock[] {
       i += 1;
       continue;
     }
+    // A heading inside a block run (#, ###, ...) must be consumed here: the
+    // paragraph loop below stops at "#" without advancing, so an unhandled
+    // heading line spun this loop forever and froze the whole server.
+    if (line.startsWith("#")) {
+      const text = line.replace(/^#+\s*/, "").trim();
+      if (text) blocks.push({ type: "para", text });
+      i += 1;
+      continue;
+    }
     if (line.trimStart().startsWith("|")) {
       const raw: string[][] = [];
       while (i < lines.length && lines[i].trimStart().startsWith("|")) {
@@ -155,17 +164,22 @@ function cell(row: string[], i: number): string {
 function parseBriefing(raw: string, date: string, file: string): Briefing {
   const lines = raw.split("\n");
   let idx = 0;
-  let title = `CMO Briefing ${date}`;
-  if (lines[0]?.startsWith("# ")) {
-    title = lines[0].replace(/^# /, "").trim();
-    idx = 1;
+  // Skip a leading YAML frontmatter block; the cmo skill writes one.
+  if (lines[0]?.trim() === "---") {
+    const end = lines.findIndex((l, i) => i > 0 && l.trim() === "---");
+    if (end > 0) idx = end + 1;
   }
+  let title = `CMO Briefing ${date}`;
+  let titleSeen = false;
   const introLines: string[] = [];
   const sections: BriefingSection[] = [];
   let cur: { heading: string; lines: string[] } | null = null;
   for (let i = idx; i < lines.length; i++) {
     const l = lines[i];
-    if (l.startsWith("## ")) {
+    if (!cur && !titleSeen && l.startsWith("# ")) {
+      title = l.replace(/^# /, "").trim();
+      titleSeen = true;
+    } else if (l.startsWith("## ")) {
       if (cur) sections.push({ heading: cur.heading, blocks: parseBlocks(cur.lines) });
       cur = { heading: l.replace(/^## /, "").trim(), lines: [] };
     } else if (cur) {

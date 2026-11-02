@@ -8,7 +8,7 @@ owns:
   - research/{slug}/site-ops/
   - research/{slug}/geo-audit/
   - research/{slug}/site-audit/
-channel: search
+channel: seo   # Slack refuses #search as a channel name (name_taken), so this agent posts in #seo
 ---
 
 # Search and answer engines

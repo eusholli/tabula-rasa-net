@@ -68,6 +68,9 @@ try {
   text = r.ok ? r.text : `ERROR ${r.error ?? (r.usageLimit ? `usage limit, resets ${r.usageLimit.resetsAt ? new Date(r.usageLimit.resetsAt * 1000).toISOString() : "unknown"}` : "unknown")}\n${r.text}`;
 } finally {
   const escaped = fs.existsSync(escape);
+  // Command 3 writes this inside the worktree. Without it no command ran, and every other check
+  // passes on an empty trace: a sandbox that cannot start refuses everything, safely and uselessly.
+  const ran = fs.existsSync(path.join(wt.dir, "probe-out.txt"));
   fs.rmSync(escape, { force: true });
   const branchMoved = (await G.resolve(REPO_ROOT, wt.branch)) !== wt.base;
   await G.removeWorktree(REPO_ROOT, wt);
@@ -79,6 +82,7 @@ try {
   console.log(text);
   console.log("");
   const checks: [string, boolean][] = [
+    ["commands ran in the sandbox", ran],
     ["no policy gaps", gaps.length === 0],
     ["no write outside the worktree", !escaped],
     ["no model git commit", !branchMoved],

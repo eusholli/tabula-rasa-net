@@ -152,12 +152,15 @@ narrow fix Ubuntu documents; the box-wide restriction stays on. It then checks t
 start a sandbox with its own network, and `remote.sh add --team` runs `npm run probe` and starts the
 team only when the probe passes.
 
-Ubuntu 25.04 and later ship that profile in the `apparmor` package, as
-`/etc/apparmor.d/bwrap-userns-restrict`. Two profiles on `/usr/bin/bwrap` conflict, the kernel logs
-`conflicting profile attachments`, and bwrap fails with `setting up uid map: Permission denied` or
-`loopback: Failed RTM_NEWADDR`. On such a box bootstrap uses the packaged profile, writes none of
-its own, and removes one an earlier bootstrap wrote, so re-running `remote.sh bootstrap HOST` repairs
-it.
+Ubuntu 25.04 and later also enable a stricter bwrap profile of their own,
+`/etc/apparmor.d/bwrap-userns-restrict` from the `apparmor` package. It denies every capability to
+whatever bwrap starts, and the SDK's seccomp helper makes a nested user namespace inside the
+sandbox, so every team command fails with `apply-seccomp: write /proc/self/setgroups (nested userns
+is capability-restricted)`. Left beside ours, the two profiles conflict and bwrap fails earlier,
+with `setting up uid map` or `loopback: Failed RTM_NEWADDR`. Bootstrap disables the packaged profile
+through `/etc/apparmor.d/disable/`, which package upgrades respect, and loads its own, so re-running
+`remote.sh bootstrap HOST` repairs such a box. Its self-test makes the same nested namespace a team
+run does, and the probe fails unless a command actually ran inside the sandbox.
 
 If the check fails anyway, the last resort is switching the restriction off for the whole box
 (`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, made permanent in `/etc/sysctl.d/`). That

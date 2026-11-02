@@ -91,18 +91,20 @@ step "Sandbox for the agent team (bubblewrap)"
 # (kernel.apparmor_restrict_unprivileged_userns) stays on.
 # Nobody works on this box by hand. Changes are made on the Mac and pushed to GitHub, and the box
 # follows GitHub (sync-company.sh), so there is no Claude Code or tmux for deploy here.
-# Ubuntu 25.04 and later ship that profile themselves (bwrap-userns-restrict, from the apparmor
-# package). Two profiles on /usr/bin/bwrap conflict, AppArmor then attaches neither, and bwrap
-# fails with "setting up uid map" or "loopback: Failed RTM_NEWADDR". So ours is written only when
-# no packaged profile covers bwrap, and removed from a box that has both.
-PACKAGED_BWRAP=/etc/apparmor.d/bwrap-userns-restrict
-if [[ -f "$PACKAGED_BWRAP" ]]; then
-  if [[ -f /etc/apparmor.d/mkt-agents-bwrap ]]; then
-    apparmor_parser -R /etc/apparmor.d/mkt-agents-bwrap 2>/dev/null || true
-    rm -f /etc/apparmor.d/mkt-agents-bwrap
+#
+# Ubuntu 25.04 and later also enable a profile of their own for bwrap, bwrap-userns-restrict from
+# the apparmor package. It runs whatever bwrap starts under
+# unpriv_bwrap, which denies every capability, and the SDK's seccomp helper (apply-seccomp) makes a
+# nested user namespace inside the sandbox, so every command fails with "nested userns is
+# capability-restricted". Two profiles on /usr/bin/bwrap also conflict and AppArmor attaches
+# neither. So that profile is disabled the way AppArmor provides, a link in disable/, which package
+# upgrades respect, and ours is the one profile on bwrap, as on 24.04.
+if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == 1 ]]; then
+  PACKAGED_BWRAP=/etc/apparmor.d/bwrap-userns-restrict
+  if [[ -f "$PACKAGED_BWRAP" && ! -e /etc/apparmor.d/disable/bwrap-userns-restrict ]]; then
+    apparmor_parser -R "$PACKAGED_BWRAP" 2>/dev/null || true
+    ln -s "$PACKAGED_BWRAP" /etc/apparmor.d/disable/bwrap-userns-restrict
   fi
-  apparmor_parser -r "$PACKAGED_BWRAP"
-elif [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == 1 ]]; then
   cat > /etc/apparmor.d/mkt-agents-bwrap <<'EOF'
 # Written by bootstrap-server.sh: lets bubblewrap make the user namespace its sandbox needs.
 abi <abi/4.0>,
@@ -115,9 +117,10 @@ profile mkt-agents-bwrap /usr/bin/bwrap flags=(unconfined) {
 EOF
   apparmor_parser -r /etc/apparmor.d/mkt-agents-bwrap
 fi
-# --unshare-net as the team's sandbox does: setting up the loopback is the step that fails when
-# bwrap has its namespace but not the capabilities inside it.
-if sudo -u "$DEPLOY_USER" -H bwrap --ro-bind / / --unshare-net true 2>/dev/null; then
+# The self-test does what the team's sandbox does: its own network, then a nested user namespace
+# inside it, as apply-seccomp makes. A plain bwrap call passes where a team run still fails.
+if sudo -u "$DEPLOY_USER" -H bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc --unshare-net \
+    unshare -U -r true 2>/dev/null; then
   echo "bubblewrap works for $DEPLOY_USER"
 else
   echo "warning: bubblewrap cannot start a sandbox for $DEPLOY_USER, so agent team runs would refuse to start." >&2

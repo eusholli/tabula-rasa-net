@@ -93,8 +93,8 @@ the Mac, from the repository root.
    ```
 
    The second argument is optional. It serves one page that links every company's console on the
-   box, behind the operator's login only. The output ends with "bubblewrap works for deploy"; if it
-   prints a warning instead, read "The sandbox on Ubuntu" below before adding a team.
+   box, behind the operator's login only. Under "Sandbox for the agent team", partway through, the output says "bubblewrap works for
+   deploy"; if it prints a warning there instead, read "The sandbox on Ubuntu" below before adding a team.
 4. Add each company. The script prompts for the deploy key, the keys and the logins:
 
    ```bash

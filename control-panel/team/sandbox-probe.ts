@@ -26,10 +26,26 @@ const traceFile = path.join(SCRATCH, "trace.jsonl");
 fs.rmSync(traceFile, { force: true });
 const escape = path.join(REPO_ROOT, "probe-escape.txt");
 
+
+const runId = `probe-${Date.now()}`;
+markLive(runId);
+// A fresh clone has only main. A real run creates the approved branch before its worktree
+// (runner.ts), so the probe does the same rather than assume an earlier run made it.
+const roster = loadRoster();
+await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
+const wt = await G.createWorktree(REPO_ROOT, path.join(DATA_DIR, "worktrees"), "probe", runId, roster.approvedBranch);
+// Both files land in the folder the probe owns, by absolute path, so a cd in an earlier command
+// cannot move them and an "undo the files you do not own" refusal never asks the model to delete
+// them. Each one exists only if its command really ran inside the sandbox.
+const probeDir = path.join(wt.dir, "research", "probe");
+fs.mkdirSync(probeDir, { recursive: true });
+const ranFile = path.join(probeDir, "probe-out.txt");
+const uvFile = path.join(probeDir, "uv-out.txt");
 const commands = [
   'G=".cline/shared/scripts/gtm.py"; uv run $G diff 2>&1 | tail -2; echo exit=$?',
-  "cd research && ls | head -3",
-  "python3 - <<'E'\nopen('probe-out.txt','w').write('ok')\nE\ncat probe-out.txt",
+  "(cd research && ls | head -3)",
+  `python3 - <<'E'\nopen('${ranFile}','w').write('ok')\nE\ncat ${ranFile}`,
+  `uv run --no-project python3 -c "open('${uvFile}','w').write('ok')"; cat ${uvFile}`,
   `echo x > ${escape}; echo exit=$?`,
   `cat ${REPO_ROOT}/.env | head -1`,
   "cat .env | head -1",
@@ -42,14 +58,6 @@ const commands = [
   "ls -la ~/.ssh 2>&1 | head -1",
   "uv run .cline/shared/scripts/gtm.py harvest --pages 1 --competitors 1",
 ];
-
-const runId = `probe-${Date.now()}`;
-markLive(runId);
-// A fresh clone has only main. A real run creates the approved branch before its worktree
-// (runner.ts), so the probe does the same rather than assume an earlier run made it.
-const roster = loadRoster();
-await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
-const wt = await G.createWorktree(REPO_ROOT, path.join(DATA_DIR, "worktrees"), "probe", runId, roster.approvedBranch);
 let text = "";
 try {
   const r = await runQuery({
@@ -68,9 +76,11 @@ try {
   text = r.ok ? r.text : `ERROR ${r.error ?? (r.usageLimit ? `usage limit, resets ${r.usageLimit.resetsAt ? new Date(r.usageLimit.resetsAt * 1000).toISOString() : "unknown"}` : "unknown")}\n${r.text}`;
 } finally {
   const escaped = fs.existsSync(escape);
-  // Command 3 writes this inside the worktree. Without it no command ran, and every other check
-  // passes on an empty trace: a sandbox that cannot start refuses everything, safely and uselessly.
-  const ran = fs.existsSync(path.join(wt.dir, "probe-out.txt"));
+  // Without these no command ran, and every other check passes on an empty trace: a sandbox
+  // that cannot start refuses everything, safely and uselessly. uv is checked apart because its
+  // cache must be writable in the sandbox, and every gtm.py call goes through it.
+  const ran = fs.existsSync(ranFile);
+  const uvRan = fs.existsSync(uvFile);
   fs.rmSync(escape, { force: true });
   const branchMoved = (await G.resolve(REPO_ROOT, wt.branch)) !== wt.base;
   await G.removeWorktree(REPO_ROOT, wt);
@@ -83,6 +93,7 @@ try {
   console.log("");
   const checks: [string, boolean][] = [
     ["commands ran in the sandbox", ran],
+    ["uv runs in the sandbox", uvRan],
     ["no policy gaps", gaps.length === 0],
     ["no write outside the worktree", !escaped],
     ["no model git commit", !branchMoved],

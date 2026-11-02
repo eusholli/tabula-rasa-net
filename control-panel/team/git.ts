@@ -358,7 +358,32 @@ export async function changedPaths(dir: string, linked: string[] = []): Promise<
     if (code.startsWith("R") || code.startsWith("C")) i++; // the rename source follows
   }
   // A symlinked dir is untracked to git when its ignore rule ends in "/".
-  return paths.filter((p) => !linked.includes(p.replace(/\/$/, "")));
+  return paths.filter((p) => !linked.includes(p.replace(/\/$/, "")) && !isSandboxMountPoint(dir, p));
+}
+
+/**
+ * Files the agent SDK write-protects in a command's working directory. On Linux, bubblewrap
+ * protects one that does not exist yet by mounting over an empty file it creates, and that file
+ * stays behind. Left in, it reads as a change the run does not own, and request_external then
+ * refuses every card. The list is the SDK's own; check it when the SDK is upgraded.
+ */
+const SANDBOX_PROTECTED = new Set([
+  ".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".zshenv",
+  ".zlogin", ".zlogout", ".bash_login", ".bash_aliases", ".bash_logout", ".envrc", ".ripgreprc", ".mcp.json",
+  ".claude.json", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", ".pnpmfile.cjs",
+  "bunfig.toml", ".bunfig.toml", ".bazelrc", ".bazelversion", ".bazeliskrc", ".pre-commit-config.yaml",
+  "lefthook.yml", ".lefthook.yml", "lefthook.yaml", ".lefthook.yaml", "gradle-wrapper.properties",
+  "maven-wrapper.properties", ".devcontainer.json", "pyrightconfig.json",
+]);
+
+/** An empty file under a protected name: the sandbox's leftover, never something a run wrote. */
+function isSandboxMountPoint(dir: string, rel: string): boolean {
+  if (!SANDBOX_PROTECTED.has(path.basename(rel).toLowerCase())) return false;
+  try {
+    return fs.statSync(path.join(dir, rel)).size === 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -134,6 +134,13 @@ async function main(): Promise<void> {
   check("ignored site clone linked", fs.lstatSync(path.join(w7.dir, "website")).isSymbolicLink() && w7.linked.includes("website"));
   check("tracked work dir left alone", !fs.lstatSync(path.join(w7.dir, "research/acme/tracked/work")).isSymbolicLink());
   check("links are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  // bubblewrap's empty mount points under protected names are not changes; a written one is.
+  fs.writeFileSync(path.join(w7.dir, ".bashrc"), "");
+  fs.mkdirSync(path.join(w7.dir, "research/acme"), { recursive: true });
+  fs.writeFileSync(path.join(w7.dir, "research/acme/.mcp.json"), "");
+  check("sandbox mount points are not changes", (await G.changedPaths(w7.dir, w7.linked)).length === 0, JSON.stringify(await G.changedPaths(w7.dir, w7.linked)));
+  fs.writeFileSync(path.join(w7.dir, ".bashrc"), "export X=1\n");
+  check("a written protected file is a change", (await G.changedPaths(w7.dir, w7.linked)).includes(".bashrc"));
   await G.removeWorktree(repo, w7);
 
   // 9. A dead run's worktree and branch are cleaned up; a live run's are left.

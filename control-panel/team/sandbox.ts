@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SandboxSettings } from "@anthropic-ai/claude-agent-sdk";
@@ -113,6 +114,9 @@ export function isDeniedHost(host: string): boolean {
  */
 export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
   const home = os.homedir();
+  // bubblewrap can make writable only a path that exists. On a fresh box nothing has made the
+  // cache yet, so it stayed read-only and every uv run failed with "Failed to initialize cache".
+  fs.mkdirSync(SANDBOX_UV_CACHE, { recursive: true });
   // A link in the worktree points at the shared checkout, where the sandbox
   // sees the real path. Writes through the cache and work-dir links have to
   // be allowed there; node_modules and .env stay read-only or unreadable, and so

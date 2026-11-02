@@ -236,7 +236,13 @@ for _ in $(seq 1 30); do
 done
 echo "agent:   $(curl -s "127.0.0.1:$AGENT_PORT/health" || echo DOWN)"
 echo "console: HTTP $(curl -s -o /dev/null -w '%{http_code}' "127.0.0.1:$CONSOLE_PORT")"
-echo "public:  HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://$HOST" || echo 000) (401 expected; 000 means DNS or the certificate is not ready yet)"
+# A new certificate takes a few seconds, so give it a minute before reporting 000.
+for _ in $(seq 1 12); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "https://$HOST" || true)"
+  [[ "$code" != 000 ]] && break
+  sleep 5
+done
+echo "public:  HTTP $code (401 expected; 000 means DNS or the certificate is not ready yet)"
 echo
 echo "Done. Open https://$HOST and send a message on /chat to confirm the agent end to end."
 if [[ "$TEAM" == --team ]]; then

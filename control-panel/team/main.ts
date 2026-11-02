@@ -99,7 +99,7 @@ async function main(): Promise<void> {
     return err ?? (note ? `${note}\n${queued}` : `Queued for *${agent}*. ${queued}`);
   };
 
-  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours);
+  const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours, { publish: roster.publish, publishWebsite: roster.publishWebsite });
   const team = new Team(roster, cards, slack);
   ref.team = team;
   ref.slack = slack;

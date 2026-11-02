@@ -73,7 +73,7 @@ the whole disk as well. The tarball holds every company's keys, so keep it off s
 Everything below is what `control-panel/deploy/` does. Read on for the why. Every command runs on
 the Mac, from the repository root.
 
-1. Order an Ubuntu 24.04 VPS and add your SSH key while ordering. On OVHcloud that is a VPS-3; its
+1. Order an Ubuntu VPS (24.04 or later; 26.04 is current) and add your SSH key while ordering. On OVHcloud that is a VPS-3; its
    image logs in as `ubuntu`, with passwordless sudo, which is `remote.sh`'s default. For a box that
    logs in as root, put `--user root` before the command. Ordered without a key, the box comes with
    an emailed password that expires at first login, and a command passed to `ssh` cannot change it.
@@ -131,7 +131,7 @@ an existing slug keeps its ports, key, `.env` and logins. Re-running `remote.sh 
 
 Base packages and unattended security upgrades, a 4 GB swapfile (`next build` needs it on a small
 box), `ufw` allowing only 22, 80 and 443, key-only SSH, a `deploy` user carrying the authorized
-keys of the account you log in as, Node.js 22 from NodeSource, `uv` in `/usr/local/bin`, Caddy from
+keys of the account you log in as, Node.js 24 from NodeSource (the version the Mac runs), `uv` in `/usr/local/bin`, Caddy from
 its official repository, and `bubblewrap` and `socat` for the team's sandbox. It writes
 `/etc/caddy/Caddyfile` as a global email plus `import /etc/caddy/sites/*.caddy`, copies the unit
 templates from `deploy/systemd/` into `/etc/systemd/system/`, and copies the deploy scripts into

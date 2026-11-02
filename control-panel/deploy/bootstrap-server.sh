@@ -14,7 +14,7 @@ EMAIL="${1:?usage: bootstrap-server.sh <letsencrypt-email> [index-host]}"
 INDEX_HOST="${2:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_USER=deploy
-NODE_MAJOR=22
+NODE_MAJOR=24
 
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 # shellcheck source=/dev/null

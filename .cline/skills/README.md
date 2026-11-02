@@ -1,6 +1,6 @@
 # The skills: what each one owns, and where its output lands
 
-`mkt-agents` is a host for twenty-three skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for twenty-four skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map: what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
@@ -28,7 +28,7 @@ need to know which skill to reach for; a session already inside a skill does not
   in plain language, gets approval, and commits on request (all but the site's own decision
   records, which go with `website-review`). It is the pre-commit gate for the
   writing skills (`company-spec`, `strategy`, `content-radar`, `content-writer`,
-  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `social-ops`, `lifecycle`, `paid-media`, `enablement`, `comms`, `cmo`, `outbound`, `video`).
+  `content-interviewer`, `wiki`, `brand-kit`, `geo-audit`, `site-ops`, `site-audit`, `social-ops`, `lifecycle`, `paid-media`, `enablement`, `comms`, `cmo`, `outbound`, `video`).
 - **`geo-audit`** automates the spec's §4 "ten-minute monthly check": runs buyer queries
   against provider search APIs, scores citations and brand/competitor mentions, and logs to
   `research/<slug>/geo-audit/citation-report.json`, with optional belief probes, a Plausible
@@ -39,6 +39,12 @@ need to know which skill to reach for; a session already inside a skill does not
   IndexNow on deploy; operate mode pulls search, coverage and visitor data daily and writes
   `research/<slug>/site-ops/<domain>/reports/<date>-weekly.md`, a report with a ranked
   improvement plan the user picks from.
+- **`site-audit`** audits any live site by domain, built here or in its own repository: served
+  page rules, AI crawler access, schema types, trust pages, thin or near-duplicate page families
+  and queries split across two URLs (`gtm.py site-audit`), with optional DataForSEO keyword data
+  (`gtm.py keywords`). It writes `research/<slug>/site-audit/reports/<date>-audit.md`, a ranked fix
+  list, and hands each chosen fix to `web` or, under `site_repo`, to a change-request file in
+  `research/<slug>/site-audit/requests/`. It never edits the site.
 - **`social-ops`** drafts a site's social posts through Buffer, by domain. It turns new feed
   entries and session-written posts into one post per channel, gates each with `verify` and the
   network's length limit, UTM-tags the site's own links, and creates them in Buffer as drafts a
@@ -133,7 +139,7 @@ brings Class C work to Slack for approval. The rules for those runs are
 `.cline/shared/references/agent-team.md`. What follows still holds for every session a person
 starts, and records the doctrine as it stood before.
 
-All twenty-three are **manually invoked**. There is no cron automation, because review cadence is a
+All twenty-four are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the
 "we debate, we update" conversation `company-spec` depends on. These scheduled jobs exist, and
 none is a skill run:

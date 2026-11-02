@@ -57,7 +57,15 @@ An improvement-plan item earns its place when the digest shows one of these, and
 | A page discovered or crawled but not indexed | More internal links to it, and content that earns indexing; never a resubmission | Coverage state |
 | A crawl issue | Fix the URL, or redirect it in the same commit | Crawl issue count |
 | A decaying page | Refresh before writing anything new | Clicks back to the earlier level |
+| Lost clicks, position fell | A ranking drop: compare the page with what now outranks it, and fix the content or the internal links, never the title alone | Position, then clicks |
+| Lost clicks, position held, CTR fell | A click-through drop. If the query shows an AI Overview and the page holds positions 1 to 3, note it and change nothing: the answer is being read on Google. Otherwise test a title and description | CTR |
+| Any pattern on a page edited in the last 60 days | Wait. Google has not finished re-reading the last change, and a second one makes both unreadable | The first change's metric, at day 60 |
 
 Each item names the result that would make us stop: "if bounce on /tools/x has not fallen
 a fortnight after the change, revert and try a different first screen". A week of a few dozen
 visitors is noise, and the report says so instead of acting on it.
+
+The edit date comes from the last commit touching the page in `site.json`'s `repo`, when that path
+resolves on this machine, and from the page's sitemap `lastmod` when it does not. A ranking drop and
+a click-through drop look the same in a clicks chart and take opposite fixes, so the report never
+proposes one without saying which it is.

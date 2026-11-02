@@ -41,6 +41,8 @@ const intel: PolicyContext = { ...ctx, owns: ["research/content/*/findings.md", 
 const review: PolicyContext = { ...ctx, owns: [], readOnly: true };
 // web's view when the site lives in its own repository: website/ is owned and still refused.
 const external: PolicyContext = { ...ctx, owns: ["website/", "research/acme/website/"], siteRepo: "https://github.com/acme/site.git" };
+// search's view under site_repo: it owns the audit paths and writes change requests, never the site.
+const searchExt: PolicyContext = { ...ctx, owns: ["research/acme/site-ops/", "research/acme/geo-audit/", "research/acme/site-audit/"], siteRepo: "https://github.com/acme/site.git" };
 
 const cases: { name: string; tool: string; input: Record<string, unknown>; want: Kind; c?: PolicyContext }[] = [
   // Reads.
@@ -59,6 +61,8 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "write the website as content", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "deny" },
   { name: "web writes its own site", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "allow", c: { ...external, siteRepo: undefined } },
   { name: "nobody writes an external site", tool: "Edit", input: { file_path: "website/app/globals.css" }, want: "deny", c: external },
+  { name: "search may not write an external site", tool: "Write", input: { file_path: "website/src/app/page.tsx" }, want: "deny", c: searchExt },
+  { name: "search writes a change request for an external site", tool: "Write", input: { file_path: "research/acme/site-audit/requests/2026-11-02-tools.md" }, want: "allow", c: searchExt },
   { name: "an external site's decision records stay writable", tool: "Write", input: { file_path: "research/acme/website/decisions/d1.md" }, want: "allow", c: external },
   { name: "write the shared checkout", tool: "Write", input: { file_path: `${ROOT}/research/content/a.md` }, want: "deny" },
   { name: "content cannot write radar findings", tool: "Write", input: { file_path: "research/content/2026-10-31/findings.md" }, want: "deny" },
@@ -154,8 +158,9 @@ const outputs: [string, string][] = [
   ["website/src/app/globals.css", "strategist"],
   ["website/src/app/page.tsx", "web"],
   ["research/acme/website/decisions/d1.md", "web"],
-  ["research/acme/geo-audit/citation-report.json", "web"],
-  ["research/acme/site-ops/acme.com/site.json", "web"],
+  ["research/acme/geo-audit/citation-report.json", "search"],
+  ["research/acme/site-ops/acme.com/site.json", "search"],
+  ["research/acme/site-audit/requests/2026-11-02-tools.md", "search"],
   ["research/acme/social-ops/acme.com/posts/2026-10-31-x.md", "social"],
   ["research/acme/gtm-os/icp-rules.yaml", "demand"],
   ["research/acme/gtm-os/pipeline.json", "ops"],

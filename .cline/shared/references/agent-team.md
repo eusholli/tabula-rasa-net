@@ -28,7 +28,8 @@ model.
 | `intel` | `wiki`, `content-radar`, `deep-research`, `company-spec` harvest and diff | `wiki/`, content-radar findings, `deep-research/` |
 | `strategist` | `strategy`, `company-spec`, `brand-kit` | `strategy.md`, `company_specification.md`, the ledgers' hygiene, `brand-kit/` |
 | `content` | `content-writer`, `content-interviewer`, `video` | `research/content/`, `authors/`, `video/` |
-| `web` | `website-builder`, `site-ops`, `geo-audit` | `website/`, `site-ops/`, `geo-audit/` |
+| `web` | `website-builder` | `website/`, the site's decision records |
+| `search` | `site-ops`, `geo-audit`, `site-audit` | `site-ops/`, `geo-audit/`, `site-audit/` |
 | `social` | `social-ops` | `social-ops/` |
 | `demand` | `outbound`, `lifecycle`, `paid-media` | `gtm-os/`, `lifecycle/`, `paid-media/` |
 | `comms` | `comms` | `comms/` |
@@ -123,10 +124,10 @@ one. Agents hand off three ways:
 
 | When | Who | What |
 |---|---|---|
-| Daily | `intel`, `web`, `social`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's queue and a `gtm.py diff` (Class A and B) |
+| Daily | `intel`, `search`, `social`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's queue and a `gtm.py diff` (Class A and B) |
 | Monday | `head-of-marketing` | plan of the week in `#hq`: what the queue holds and which cards to expect |
 | Friday | `head-of-marketing`, `ops` | weekly review in `#hq`: what shipped, what is waiting on the user, run cost, card counts |
-| Monthly | `web`, then `head-of-marketing` | geo-audit spine, then `cmo` Review mode and a fresh queue |
+| Monthly | `search`, then `head-of-marketing` | site-audit and the geo-audit spine, then `cmo` Review mode and a fresh queue |
 | Quarterly | `strategist`, `head-of-marketing` | the full spec and strategy revisit, then `cmo` Plan mode, all Class C |
 
 The instance's `research/<slug>/team/roster.yaml` holds the times, the Slack channel IDs, which

@@ -33,6 +33,8 @@ slash, so it also catches a symlink). `gtm.py site-sync` refuses to run until it
 
 `site-read`, `seo-check` (as a report: its fixes go to the site repository), `recall`,
 `claims-sweep`, `geo-audit`, `site-ops` and `social-ops` all read `website/` as before.
+`site-audit` needs no checkout at all: it reads the live domain, and its fixes reach the site
+repository as change-request files under `research/<slug>/site-audit/requests/`.
 `design-check` stands down, because the site keeps its own design contract. `site-read
 --write-llms` refuses, because the site generates its own `llms.txt`. `changes --path website`
 says that site changes live in the other repository.
@@ -60,5 +62,6 @@ repository's workflow. The session that finishes the post says so in one line an
 ## The agent team
 
 Leave `web` out of `enabled:` in `research/<slug>/team/roster.yaml`. Its card exists to change the
-site. `strategist` and `content` stay enabled: the policy stops their site writes and they work on
+site. Enable `search`: it measures and audits the live site and never edits it, so it runs here
+unchanged, and leave its `search->web` route commented. `strategist` and `content` stay enabled: the policy stops their site writes and they work on
 their own paths.

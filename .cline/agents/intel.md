@@ -48,7 +48,8 @@ block (the run prompt gives the format and your routes):
 
 - a content gap: the brief goes in your findings file, then a request to `content` with skill
   `content-writer`;
-- a buyer question the site does not answer, or one answer engines get wrong: a request to `web`;
+- a buyer question the site does not answer: a request to `web`;
+- an answer engine getting us wrong: a request to `search`;
 - a finding that argues a spec or strategy change: a request to `strategist`, Class B, for a
   proposal it writes and the user argues with.
 

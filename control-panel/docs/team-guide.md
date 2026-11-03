@@ -62,8 +62,10 @@ one Slack app would each receive part of the other's messages and button presses
 spreads a Socket Mode app's events across every connection holding its token. Several instances on
 one Mac draw on the same Claude plan's usage limit.
 
-Before you start you need Node 20 or later, `uv`, and a filled-in `company_specification.md`
-whose frontmatter `slug:` names the company. The runtime reads its roster, ledgers and queue under
+Before you start you need Node 20 or later, `uv`, `pandoc` and `typst` (`brew install pandoc typst` on
+the Mac; `bootstrap-server.sh` installs both on a server), and a filled-in `company_specification.md`
+whose frontmatter `slug:` names the company. Without `pandoc` documents reach you as markdown,
+and without `typst` as Word but not PDF. The runtime reads its roster, ledgers and queue under
 `research/<slug>/`, and without a slug it falls back to `research/company/`.
 
 1. Slack workspace. Create a free workspace for the company; one workspace per company is the
@@ -76,7 +78,9 @@ whose frontmatter `slug:` names the company. The runtime reads its roster, ledge
    manifest before 2026-11-01 lacks `files:write`, `channels:manage` and `channels:join`: add them
    under OAuth & Permissions, Bot Token Scopes, and choose Reinstall to Workspace. Without
    `files:write` a file is posted as text; without the other two step 6 cannot create or join a
-   channel.
+   channel. One made before 2026-11-03 also lacks `files:read`, `im:history`, `im:read` and
+   `im:write`, and the `message.im` event under Event Subscriptions; add them, turn on the Messages
+   tab under App Home, and reinstall, or direct messages to the team go unanswered.
 3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
    plan, not the API.
 4. Keys. In the repo-root `.env`:
@@ -133,6 +137,10 @@ npm run run-once -- content C "Draft a 600-word post from the newest radar findi
 The Class C run ends with the ops account of the diff and asks you to approve, reject or type a
 question. Approve lands on `team-approved`; check it with `git log team-approved -3`.
 
+To check that thread conversations work on this machine, `npm run e2e-thread` runs one through the
+runtime without Slack: a draft held, a question with buttons, the session resumed, and a save on
+"Save". It uses throwaway branches and state and spends a few cents on Haiku.
+
 ## Start it
 
 ```bash
@@ -148,20 +156,35 @@ uninstall`, run from the same repo.
 
 ## Using it
 
-- Write everything in `#hq`. You never need to pick a channel. A small model reads the message
-  and sends it to the enabled agent whose card fits, and the first reply says which agent it chose
-  and why. A goal, a plan or anything unclear goes to head-of-marketing, which turns a goal into a
-  `cmo` Plan-mode proposal with queue rows; the approved plan does not change until you approve.
+- Write everything in `#hq`. You never need to pick a channel or know which agent does what. A small
+  model reads the message beside each enabled agent's card, its skills and the files it owns, and
+  sends it to the owner: a message about a document goes to the agent that owns that document,
+  however it is worded. The first reply says which agent it chose and why. Work no single agent
+  owns, the operating plan, questions about the team and anything unclear go to head-of-marketing,
+  which turns a goal into a `cmo` Plan-mode proposal with queue rows; the approved plan does not
+  change until you approve. An agent that still gets work another agent owns hands the thread to
+  that agent before doing any of it, and the thread says who has it, as if you had named them.
   To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...` (`hom:`
-  means head-of-marketing). A reply in the same thread goes to the same agent, with what was
-  said in the thread so far as context, unless it names another.
-- A request runs as Class C by default, so you get a card before anything lands. Start the message
-  with `b:` to let it land without a card. The agent channels still take messages, for anyone who
-  prefers them.
+  means head-of-marketing). The router also picks the agent's skill and whether the message is a
+  question, a job, or a document to work on together. You can also write to the team in a direct
+  message, which works like `#hq`.
+- A thread is a conversation. Each reply continues the same agent session, with everything it read
+  and said, even days later or after a restart, the way a local Claude Code session does. The agent
+  asks you questions there, sometimes with buttons to press, and sends the document as Word and PDF
+  each time it changes.
+- Nothing a conversation changes is saved until you say so in the thread ("yes, save it"). The
+  agent checks every changed document first and fixes what fails, then saves and sends you the
+  agreed version. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
+  changes for two weeks asks you once which you want.
+- A job that changes a document asks you before anything is saved, with the changed documents
+  attached to the card as Word and PDF. Start the message with `b:` to let it save without asking.
+  Spending money, publishing and sending always raise a card, in a conversation too. The agent
+  channels still take messages, for anyone who prefers them.
 - Answers. Every request is answered in a thread under your message, in full, whatever happened:
-  the answer, a stop and its reason, or a link to the card. Ask to see a file ("show me the
-  latest draft") and the agent attaches it to the thread as it is on disk. `#team-log` keeps one
-  line per step as the record. Reply under a scheduled job's post in `#hq` and the reply goes to
+  the answer, a stop and its reason, or a link to the card. Ask to see a document ("send me the
+  latest draft") and the agent attaches it as Word and PDF, cleaned of tags, codes and paths. Nothing
+  the user reads names a file, command, branch or run id: those go to `#team-log`, which keeps one
+  line per step as the record, and which the user need not join. Reply under a scheduled job's post in `#hq` and the reply goes to
   the agent that posted it. A thread keeps the agent that started it, even after another agent
   answers there on its request; start a reply with `strategist: ...` to send it to the other one.
 - Status. Post `status` in any agent channel or `#hq`.
@@ -169,9 +192,14 @@ uninstall`, run from the same repo.
   engine update the server is holding back for live runs. It lists the runs that will stop first;
   their cards stop working. Under launchd or on a server it comes straight back. Only the roster's
   approvers can do this.
-- Run a scheduled job now. Post `run <schedule-id>` in `#hq`, for example `run radar-daily`. It
+- Run a scheduled job now. Post `run <schedule-id>` or `run <its title>` in `#hq`, for example
+  `run radar-daily` or `run the daily market radar`. It
   runs as the schedule would, with the same class and skill, answers in the thread you posted in,
   and the slot still fires at its time. Only the roster's approvers can do this.
+- The panel. Home shows what waits on you, the plan's figures and one tile per area; each area's
+  page has its latest report, what it recommends next, its documents and what is coming up. The
+  Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the
+  library, where any document downloads as Word or PDF and an edited copy goes back by upload.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
   question and an agent answers from the diff while the card stays open. A card nobody decides
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
@@ -179,10 +207,21 @@ uninstall`, run from the same repo.
 
 ## Agents asking each other
 
-An agent can ask another to run, on the routes listed under `requests.routes` in the roster. Each
-request is a card in `#approvals` with three buttons: Approve starts this one run, Approve and trust
-route starts it and lets later requests on that route start without a card, Reject drops it. Trust
-skips only that card. Class C work inside the requested run still raises its own card.
+Every next step an agent recommends in its report is a suggestion to another agent. Each is a card
+in `#approvals`, linked from the thread it came from, with up to three buttons: Do it starts that
+one run, Do it, and stop asking starts it and lets later suggestions on the same route start without
+a card, and Not now puts it off. A put-off suggestion is not lost: the Head of Marketing weighs it in
+Monday's plan, queues it or says why it waits, and drops it after four weeks. Trust skips only the
+card. Spending, publishing and sending inside the run still raise their own.
+
+The routes listed under `requests.routes` in the roster are the ones that can be trusted. A
+suggestion to an agent off those routes still gets a card, with Do it and Not now only, because
+nobody has reviewed that route.
+
+Four agents are parked since 2026-11-03: Comms, Social, Demand and Enablement. Campaigns takes their
+work, so a job, suggestion, trusted route or thread that names one of them goes to Campaigns. Brand
+took the brand contract from Strategy. After pulling this change, run `npm run slack-setup` again to
+create `#brand` and `#campaigns`.
 
 - In `#hq`, `routes` lists each route, whether it is trusted, and how many it raised today.
 - `trust <route>` and `untrust <route>` change one route, and `untrust all` removes trust from every
@@ -193,6 +232,33 @@ skips only that card. Class C work inside the requested run still raises its own
   `control-panel/data/team/requests.jsonl` is the same record on disk.
 - A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
   most three requests a day. A refused request is logged with its reason.
+
+## After a template update
+
+A company clone takes engine changes with `git fetch upstream && git merge upstream/main`
+(`README.md`). The team's code, cards and skills arrive that way; the roster, the channels and
+the approved work are the company's and do not. After a merge that touched `control-panel/` or
+`.cline/agents/`:
+
+1. Stop the runtime first, so no run lands halfway through: stop the terminal one, or
+   `install-launchd.sh uninstall`. On a server the sync timer holds an update back while runs are
+   live, and `restart` in `#hq` applies it.
+2. Install and check, as at setup: `cd control-panel && npm install && cd team && npm install`,
+   then `npm run typecheck && npm test`.
+3. Read step 2 of Setup for any Slack scope or event added since your app was made, add it, and
+   reinstall the app.
+4. Install anything Setup now lists that the machine lacks (`pandoc` and `typst` since
+   2026-11-03).
+5. Compare the roster with `roster.example.yaml`. A new agent card is off until you list it under
+   `enabled`; a card marked `parked` hands its work to its `successor` (`comms` to `campaigns`),
+   so a roster that enabled the parked one should enable the successor. Copy any new job under
+   `schedule` and route under `requests.routes` you want, then run `npm run slack-setup` to create
+   the new agents' channels. Commit the roster.
+6. Merge the update into `main` before you start the team. Runs and the router read
+   `team-approved`, and each run brings `main` into it first, so a card or skill on any other
+   branch is invisible to them; the start line in `#team-log` names any that differ.
+7. Start the runtime again, and run `npm run probe` when the update changed `policy.ts`,
+   `sandbox.ts` or the Agent SDK.
 
 ## Moving a company's team to the server
 
@@ -225,7 +291,10 @@ A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and
 against `caps.api_per_run_usd` and `caps.api_daily_usd`: set them for each company.
 
 When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
-three choices: wait for the reset, continue on the API key, or cancel. On the API a run stops at
+three choices: wait for the reset, continue on the API key, or cancel. Continuing covers the rest
+of that conversation: later replies in the same thread go on the API with no new card, and each
+one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another
+agent. A scheduled run outside a conversation asks each time. On the API a run stops at
 `caps.api_per_run_usd`, and no new API run starts once the day reaches `caps.api_daily_usd`. Every
 run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
 reports the week.
@@ -239,7 +308,7 @@ Pro plan will reach its limit quickly with several agents running daily; Max giv
 ## When something goes wrong
 
 After changing `policy.ts` or `sandbox.ts`, or upgrading the Agent SDK, run the live probe from
-`control-panel/team/`. It runs a fixed list of commands through a real run on Haiku, about a cent of
+`control-panel/team/`. It runs a fixed list of commands through a real run on the mechanical tier (Haiku 5.5), about a cent of
 subscription usage, and fails unless every limit above held:
 
 ```bash
@@ -265,8 +334,10 @@ approved work, the run stops and says so; merge `team-approved` into `main`, res
 the next run carries on. A card waiting on you does not hold up the schedule: other runs start
 while it is open.
 
-A run sees `main`, not the branch you have checked out. A skill added on a branch is refused by
-name ("not on main yet") until that branch is merged into `main`.
+A run sees `main`, not the branch you have checked out, and so does the router: it offers an agent
+only the skills on `team-approved`. A skill added on a branch is refused by name ("not on main
+yet") until that branch is merged into `main`. When the checked-out tree's skills or agent cards
+differ from `team-approved`, the start line in `#team-log` is followed by one naming them.
 
 To try a branch before merging it, set two lines in the roster and restart the runtime:
 

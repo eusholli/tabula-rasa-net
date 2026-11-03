@@ -25,6 +25,7 @@ export interface RawRequest {
   mode?: string;
   task: string;
   class?: string;
+  /** The file that prompted it, which the receiver reads first. Empty when nothing prompted it but the report. */
   source: string;
 }
 
@@ -52,6 +53,8 @@ export interface AgentRequest {
   fromTask: string;
   /** The thread the chain's first run spoke in; the receiver answers there too. */
   replyTo?: ReplyTarget;
+  /** No roster route allows it, so only the user's own press can start it, and it is never trusted. */
+  offRoute?: boolean;
 }
 
 export interface RequestSettings {
@@ -77,14 +80,14 @@ export function parseRequests(text: string): { requests: RawRequest[]; errors: s
     }
     for (const r of Array.isArray(parsed) ? parsed : [parsed]) {
       const o = (r ?? {}) as Record<string, unknown>;
-      if (typeof o.to !== "string" || typeof o.task !== "string" || typeof o.source !== "string") {
-        errors.push("a team-request needs string fields to, task and source");
+      if (typeof o.to !== "string" || typeof o.task !== "string") {
+        errors.push("a team-request needs string fields to and task");
         continue;
       }
       requests.push({
         to: o.to.trim(),
         task: o.task.trim(),
-        source: o.source.trim(),
+        source: typeof o.source === "string" ? o.source.trim() : "",
         skill: typeof o.skill === "string" && o.skill.trim() ? o.skill.trim() : undefined,
         mode: typeof o.mode === "string" && o.mode.trim() ? o.mode.trim() : undefined,
         class: typeof o.class === "string" ? o.class.trim().toUpperCase() : undefined,
@@ -142,25 +145,30 @@ export interface CheckContext {
   raisedToday: (route: string) => number;
 }
 
-export type CheckResult = { ok: true; route: string; class: RunClass } | { ok: false; reason: string; route?: string };
+export type CheckResult = { ok: true; route: string; class: RunClass; offRoute?: boolean } | { ok: false; reason: string; route?: string };
 
-/** Every guard a request must pass before it reaches a card or a trusted route. */
+/**
+ * Every guard a request must pass before it reaches a card or a trusted route.
+ * A request on no roster route is still a recommendation the user may take: it
+ * reaches a card marked off-route, which only the user's press starts and which
+ * can never be trusted. The routes decide what may start without asking.
+ */
 export function checkRequest(from: string, r: RawRequest, chain: Chain, c: CheckContext): CheckResult {
   const to = r.to.toLowerCase();
   if (to === from) return { ok: false, reason: "an agent cannot send a request to itself" };
-  const route = matchRoute(c.settings.routes, from, to, r.skill);
-  if (!route) return { ok: false, reason: `no route ${from}->${to}${r.skill ? `:${r.skill}` : ""} in roster.yaml` };
+  const matched = matchRoute(c.settings.routes, from, to, r.skill);
+  const route = matched ?? normaliseRoute(`${from}->${to}${r.skill ? `:${r.skill}` : ""}`);
   if (!c.enabled(to)) return { ok: false, route, reason: `${to} is not enabled` };
   if (r.skill && !c.skillsOf(to).includes(r.skill)) return { ok: false, route, reason: `${to} cannot run ${r.skill}` };
   if (chain.hop > c.settings.maxHops) return { ok: false, route, reason: `chain ${chain.id} is at hop ${chain.hop}, past max_hops ${c.settings.maxHops}` };
   if (chain.members.includes(to)) return { ok: false, route, reason: `${to} is already in chain ${chain.id}` };
   if (c.raisedToday(route) >= c.settings.routeDailyCap) return { ok: false, route, reason: `${route} has reached its daily cap of ${c.settings.routeDailyCap}` };
   const src = r.source.replace(/^\.\//, "");
-  if (!src || src.startsWith("/") || src.split("/").includes("..")) return { ok: false, route, reason: `source must be a repo path, not ${r.source}` };
+  if (src && (src.startsWith("/") || src.split("/").includes(".."))) return { ok: false, route, reason: `source must be a repo path, not ${r.source}` };
   if (!r.task) return { ok: false, route, reason: "the request has no task" };
   const cls = (r.class ?? "C") as RunClass;
   if (!["A", "B", "C"].includes(cls)) return { ok: false, route, reason: `class ${r.class} is not A, B or C` };
-  return { ok: true, route, class: cls };
+  return matched ? { ok: true, route, class: cls } : { ok: true, route, class: cls, offRoute: true };
 }
 
 /** The chain a new request from this run joins. A run nobody requested starts a chain of its own. */
@@ -178,7 +186,9 @@ export function receiverChain(req: AgentRequest): Chain {
 export function receiverTask(req: AgentRequest): string {
   return [
     `${req.from} sent you request ${req.id} (chain ${req.chain.id}, hop ${req.chain.hop}): ${req.task}`,
-    `Read \`${req.source}\` first; it is what prompted the request, and you act on the file, not on this summary.`,
+    req.source
+      ? `Read \`${req.source}\` first; it is what prompted the request, and you act on the file, not on this summary.`
+      : "Nothing but its report prompted it; check the current state of your own files before acting.",
   ].join("\n\n");
 }
 

@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { AGENTS_DIR, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
+import { AGENTS_DIR, REPO_ROOT, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
 import { normaliseRoute, validRoute, type RequestSettings } from "./requests.ts";
 
 /**
@@ -18,8 +19,6 @@ export type RunClass = "A" | "B" | "C";
 export interface AgentCard {
   name: string;
   description: string;
-  model: string;
-  effort: string;
   /** Skills listed on the card. */
   skills: string[];
   /** Listed skills that exist on disk; the only ones a run enables. */
@@ -27,6 +26,10 @@ export interface AgentCard {
   /** Repo-relative paths, slug substituted, each a file or a directory ending in "/". */
   owns: string[];
   channel: string;
+  /** A card kept on disk but not in use; its work goes to `successor`. Nothing is deleted. */
+  parked: boolean;
+  /** The agent that takes this one's work while it is parked, e.g. comms -> campaigns. */
+  successor?: string;
   /** The card body, appended to the run's system prompt. */
   body: string;
 }
@@ -43,6 +46,8 @@ export interface ScheduleEntry {
   task: string;
   /** An agent channel the run's closing message is posted to, for work a person should see promptly. */
   postTo?: string;
+  /** The job's name as the user reads it, e.g. "Daily market radar". Falls back to the id in words. */
+  title?: string;
 }
 
 export interface Roster {
@@ -67,8 +72,10 @@ export interface Roster {
    * team-review/<run-id> for a second look instead.
    */
   publishWebsite: "main" | "branch";
-  /** Slack channel IDs by name: hq, approvals, team-log, and one per agent. */
+  /** Slack channel IDs by name: hq, approvals, ops-log (or its old name team-log), and one per agent. */
   channels: Record<string, string>;
+  /** The name the user sees for each agent ("strategist" -> "Strategy"). reader.ts has the defaults. */
+  display: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
   approvers: string[];
   /** Hours a card waits for a decision before it is rejected (Cancel for the usage-limit card). */
@@ -93,6 +100,7 @@ const DEFAULT_ROSTER: Roster = {
   publish: "none",
   publishWebsite: "main",
   channels: {},
+  display: {},
   approvers: [],
   cardExpiryHours: 72,
   enabled: [],
@@ -112,28 +120,73 @@ function asStrings(v: unknown): string[] {
   return Array.isArray(v) ? v.map(String) : [];
 }
 
-export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR): AgentCard {
+/**
+ * The skills a run can load: those with a SKILL.md on the branch runs check out. The roster and the
+ * router read this, so neither offers a skill a run will not find. Null when git cannot say, and the
+ * caller falls back to the checked-out tree.
+ */
+export function skillsOn(branch: string, root = REPO_ROOT): Set<string> | null {
+  try {
+    const out = execFileSync("git", ["ls-tree", "-r", "--name-only", branch, "--", ".cline/skills"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const m = [...out.matchAll(/^\.cline\/skills\/([^/]+)\/SKILL\.md$/gm)].map((x) => x[1]);
+    return new Set(m);
+  } catch {
+    return null;
+  }
+}
+
+/** Paths under the team's definitions (.cline/skills, .cline/agents) where the checked-out tree and the branch differ. */
+export function definitionDrift(branch: string, root = REPO_ROOT): string[] {
+  try {
+    const out = execFileSync("git", ["diff", "--name-only", branch, "--", ".cline/skills", ".cline/agents"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return out.split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR, onBranch?: Set<string> | null): AgentCard {
   const { fm, body } = splitFrontmatter(text);
   const skills = asStrings(fm.skills);
   return {
     name: String(fm.name ?? ""),
     description: String(fm.description ?? ""),
-    model: String(fm.model ?? "sonnet"),
-    effort: String(fm.effort ?? "medium"),
     skills,
-    availableSkills: skills.filter((s) => fs.existsSync(path.join(skillsDir, s, "SKILL.md"))),
+    availableSkills: skills.filter((s) => (onBranch ? onBranch.has(s) : fs.existsSync(path.join(skillsDir, s, "SKILL.md")))),
     owns: asStrings(fm.owns).map((p) => p.replaceAll("{slug}", slug)),
     channel: String(fm.channel ?? fm.name ?? ""),
+    parked: fm.parked === true,
+    successor: typeof fm.successor === "string" && fm.successor.trim() ? fm.successor.trim() : undefined,
     body,
   };
 }
 
-export function loadCards(dir = AGENTS_DIR): Map<string, AgentCard> {
+/**
+ * The agent that does an agent's work now. An enabled agent does its own; a
+ * switched-off one with a successor hands it on, so an old queue row, request,
+ * thread or channel that names "comms" reaches Campaigns. Anything else comes
+ * back unchanged, and the caller reports it as switched off.
+ */
+export function activeAgent(id: string, cards: Map<string, AgentCard>, enabled: string[]): string {
+  let a = id;
+  for (let hop = 0; hop < 4; hop++) {
+    // A parked card left in `enabled` still hands its work on: it owns nothing at run time.
+    if (enabled.includes(a) && cards.has(a) && !cards.get(a)!.parked) return a;
+    const next = cards.get(a)?.successor;
+    if (!next) break;
+    a = next;
+  }
+  return enabled.includes(a) && cards.has(a) ? a : id;
+}
+
+/** The cards. Given the branch runs check out, a card's available skills are the ones a run there can load. */
+export function loadCards(dir = AGENTS_DIR, branch?: string): Map<string, AgentCard> {
   const cards = new Map<string, AgentCard>();
   if (!fs.existsSync(dir)) return cards;
+  const onBranch = branch ? skillsOn(branch) : null;
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith(".md") || f === "README.md") continue;
-    const card = parseCard(fs.readFileSync(path.join(dir, f), "utf8"));
+    const card = parseCard(fs.readFileSync(path.join(dir, f), "utf8"), SLUG, SKILLS_DIR, onBranch);
     if (card.name) cards.set(card.name, card);
   }
   return cards;
@@ -147,6 +200,7 @@ interface RawRoster {
   publish_website?: string;
   slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
   enabled?: unknown;
+  display?: Record<string, unknown>;
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
   concurrency?: number;
   schedule?: Record<string, unknown>[];
@@ -179,6 +233,7 @@ export function loadRoster(file = ROSTER_PATH): Roster {
     publish,
     publishWebsite,
     channels: (raw.slack?.channels ?? {}) as Record<string, string>,
+    display: Object.fromEntries(Object.entries((raw.display ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)])),
     approvers: asStrings(raw.slack?.approvers),
     cardExpiryHours: Number(raw.slack?.card_expiry_hours ?? DEFAULT_ROSTER.cardExpiryHours),
     enabled: asStrings(raw.enabled),
@@ -197,6 +252,7 @@ export function loadRoster(file = ROSTER_PATH): Roster {
       mode: s.mode ? String(s.mode) : undefined,
       task: String(s.task ?? ""),
       postTo: s.post_to ? String(s.post_to) : undefined,
+      title: s.title ? String(s.title) : undefined,
     })),
     requests: requestSettings(raw.requests),
   };

@@ -91,9 +91,9 @@ export function artifactStatus(): ArtifactStatus[] {
   );
 
   // Content sweeps: dated directories under research/<slug>/.
-  const sweeps = fs.existsSync(researchDir)
+  const sweeps = fs.existsSync(paths.contentDir)
     ? fs
-        .readdirSync(researchDir, { withFileTypes: true })
+        .readdirSync(paths.contentDir, { withFileTypes: true })
         .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name))
         .map((d) => d.name)
         .sort()
@@ -103,7 +103,7 @@ export function artifactStatus(): ArtifactStatus[] {
     card(
       "content-radar",
       "Content Radar",
-      latestSweep ? ageOf(path.join(researchDir, latestSweep)) : null,
+      latestSweep ? ageOf(path.join(/*turbopackIgnore: true*/ paths.contentDir, latestSweep)) : null,
       [
         { label: "sweeps", value: String(sweeps.length) },
         { label: "latest", value: latestSweep ?? "none yet" },

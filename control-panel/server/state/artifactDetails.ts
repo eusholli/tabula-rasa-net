@@ -418,7 +418,7 @@ function listSweepFiles(root: string, dir: string, depth: number): ContentSweepF
 }
 
 export function contentRadarDetail(): ContentRadarDetail {
-  const researchDir = path.join(REPO_ROOT, "research", paths.slug);
+  const researchDir = paths.contentDir;
   if (!fs.existsSync(researchDir)) return { sweeps: [] };
   let latestLink: string | null = null;
   try {

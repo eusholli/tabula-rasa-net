@@ -133,12 +133,19 @@ export async function createWorktree(
   agent: string,
   runId: string,
   baseBranch: string,
+  /** The directory's name, when it must stay the same across runs (a thread's turns); the run id otherwise. */
+  dirName = runId,
 ): Promise<Worktree> {
   const base = await resolve(repo, `refs/heads/${baseBranch}`);
   if (!base) throw new Error(`base branch ${baseBranch} does not exist`);
   const branch = `team/${agent}/${runId}`;
-  const dir = path.join(worktreesDir, runId);
+  const dir = path.join(worktreesDir, dirName);
   fs.mkdirSync(worktreesDir, { recursive: true });
+  if (fs.existsSync(dir)) {
+    // A turn that died left its tree; whatever it had not committed to its branch is gone with it.
+    await git(repo, ["worktree", "remove", "--force", dir]).catch(() => fs.rmSync(dir, { recursive: true, force: true }));
+    await git(repo, ["worktree", "prune"]).catch(() => {});
+  }
   await git(repo, ["worktree", "add", "--quiet", "-b", branch, dir, base]);
   const linked: string[] = [];
   for (const rel of [...SHARED_IGNORED, ...workDirs(repo)]) {
@@ -190,7 +197,8 @@ export async function syncFrom(repo: string, target: string, source: string): Pr
   return land(repo, target, source, `team: bring ${source} into ${target}`);
 }
 
-async function isAncestor(repo: string, a: string, b: string): Promise<boolean> {
+/** True when `a` is an ancestor of `b` (or the same commit). */
+export async function isAncestor(repo: string, a: string, b: string): Promise<boolean> {
   try {
     await git(repo, ["merge-base", "--is-ancestor", a, b]);
     return true;
@@ -594,6 +602,12 @@ export async function reconcile(repo: string, worktreesDir: string, live: Set<st
     removed.push(`branch ${b}`);
   }
   return removed;
+}
+
+/** Files changed on `branch` since it left `from`: what saving it would bring. */
+export async function changedSince(repo: string, from: string, branch: string): Promise<string[]> {
+  const out = await git(repo, ["diff", "--name-only", `${from}...${branch}`]).catch(() => "");
+  return out.split("\n").filter(Boolean);
 }
 
 /** Read a file as it stands on a branch, or null. */

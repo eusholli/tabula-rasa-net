@@ -23,7 +23,8 @@ greps the cache when it genuinely needs a detail.
             section caps, load a section, write a record, demote it, promote it back
             (strategy-records is the same command with --doc strategy)
   claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
-  render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat)
+  render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat,
+            --export prints the body a .docx/.pdf export carries, --ledgers prints both ledgers as JSON)
   site-sync   clone or fast-forward website/ from the spec's site_repo, an external site
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
@@ -3754,6 +3755,13 @@ def cmd_verify(args, paths: Paths) -> None:
     #     skill's rules. Warning tier because concerns are flagged, never enforced: the user may
     #     choose to keep a copy, and that choice should not block the strategy commit.
     if target.name == "strategy.md":
+        # The Strategies section (10) is the list of plays, each with its competitors, which
+        # campaigns and the scorecard name. Added 2026-11-03 to a nine-section document that
+        # predates it, so a missing section is a warning: it is filled with the user, in a
+        # strategy session, never by a session that only found it absent.
+        if not re.search(r"^## 10\. Strategies\b", doc, re.M):
+            warnings.append("strategy.md has no '## 10. Strategies' section: the plays, each with its "
+                            "competitors, are agreed with the user in a strategy session")
         stale = claims_sweep(paths.root)
         for rel, i, syn, own in stale[:12]:
             warnings.append(f"{rel}:{i} still says retired '{syn}'; the owned form is '{own}' "
@@ -11945,6 +11953,57 @@ def render_reader_refs(doc: str, sources: list[dict], assumptions: list[dict]) -
     return out, sorted(set(missing))
 
 
+_EXPORT_DROP = re.compile(
+    r"^(source ledger|assumption ledger|references|appendix|appendices|amendment log|"
+    r"review history|decision log|changelog|change log)\b", re.I)
+
+
+def reader_export_body(doc: str, sources: list[dict], assumptions: list[dict]) -> str:
+    """The reader body of a document, for export to .docx and .pdf.
+
+    Drops the frontmatter, the ledgers, appendices and logs a reader never asked for,
+    and every <!-- internal --> ... <!-- /internal --> block, then turns tags into
+    named links. A tag with no ledger row is dropped rather than left bare: the
+    export is for a person, and the gated source keeps the tag for `verify`."""
+    body = re.sub(r"^---\n.*?\n---\n?", "", doc, count=1, flags=re.S)
+    body = re.sub(r"<!--\s*internal\s*-->.*?<!--\s*/internal\s*-->", "", body, flags=re.S | re.I)
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    out: list[str] = []
+    skip_level = 0
+    for line in body.splitlines():
+        h = re.match(r"^(#{1,6})\s+(?:\d+\.\s*)?(.*)$", line)
+        if h:
+            level = len(h.group(1))
+            if skip_level and level <= skip_level:
+                skip_level = 0
+            if not skip_level and level >= 2 and _EXPORT_DROP.match(h.group(2).strip()):
+                skip_level = level
+                continue
+        if not skip_level:
+            out.append(line)
+    # A lone tag becomes a bracketed link, so the source's name does not run into the sentence.
+    joined = re.sub(r"(?<!\])\[(S\d+)\](?!\[S\d)", r"([\1])", "\n".join(out))
+    text, missing = render_reader_refs(joined, sources, assumptions)
+    for sid in missing:
+        text = text.replace(f"([{sid}])", "")
+        text = text.replace(f"[{sid}]", "")
+    return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
+
+
+def _assumption_clause(text: str, cap: int = 20) -> str:
+    """An assumption short enough to sit inside a sentence: its first clause, whole.
+
+    Cutting at a word count left fragments a reader stumbles on ("... a weekly
+    sourced update, and their"). A clause too long even so is cut at `cap` words."""
+    first = re.split(r"[;.:]\s|,\s+(?:and|but|so|because|which|while)\s", " ".join(text.split()), maxsplit=1)[0].rstrip(" ,")
+    words = first.split()
+    out = " ".join(words[:cap]) if len(words) > cap else first
+    # A cut inside a bracket keeps what came before it.
+    if out.count("(") > out.count(")"):
+        out = out[: out.rfind("(")].rstrip(" ,")
+    return out
+
+
 def cmd_render_refs(args, paths: Paths) -> None:
     """Write a reader copy of a document, with source tags turned into named links.
 
@@ -11952,6 +12011,23 @@ def cmd_render_refs(args, paths: Paths) -> None:
     generated, untracked and never edited. An `audience: external` document keeps its
     numbered References table and is refused here."""
     spec = parse_spec_md(paths.spec_md) if paths.spec_md.exists() else None
+    if args.ledgers:
+        print(json.dumps({
+            "sources": {r["id"]: {"name": short_name(r), "url": r["url"]} for r in (spec.sources if spec else [])},
+            "assumptions": {r["id"]: _assumption_clause(r["assumption"]) for r in (spec.assumptions if spec else [])},
+        }, ensure_ascii=False))
+        return
+    if args.export:
+        if not args.file:
+            die("--export needs a file")
+        target = Path(args.file)
+        if not target.exists():
+            die(f"{target} not found")
+        doc = target.read_text()
+        sources = dedupe_rows(extract_ledger(doc) + (spec.sources if spec else []))
+        assumptions = dedupe_rows(extract_assumption_ledger(doc) + (spec.assumptions if spec else []))
+        sys.stdout.write(reader_export_body(doc, sources, assumptions))
+        return
     if args.refs:
         target = Path(args.file) if args.file else None
         sources = extract_ledger(target.read_text()) if target else []
@@ -14970,6 +15046,10 @@ def main() -> None:
                        help="write a <name>.reader.md with [S#] turned into named links")
     p.add_argument("file", nargs="?", help="document to render (also the ledger source for --refs)")
     p.add_argument("--refs", nargs="+", metavar="S#", help="print name and link for these ids, for chat")
+    p.add_argument("--export", action="store_true",
+                   help="print the reader body (no frontmatter, ledgers, appendices or tags) for a .docx/.pdf export")
+    p.add_argument("--ledgers", action="store_true",
+                   help="print every source's reader name and link, and every assumption's claim, as JSON")
     p.set_defaults(fn=cmd_render_refs)
 
     p = sub.add_parser("diff", help="what changed since last harvest")

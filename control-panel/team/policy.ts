@@ -29,8 +29,15 @@ export type Decision = { kind: "allow" } | { kind: "deny"; reason: string };
 
 /** The in-process tool that holds Class C work for the user. */
 export const REQUEST_EXTERNAL = "mcp__team__request_external";
-/** The in-process tool that posts a worktree file to the person who asked. */
+/** The in-process tools that send a worktree file to the person who asked (show_file is the old name). */
 export const SHOW_FILE = "mcp__team__show_file";
+export const PUBLISH_DOCUMENT = "mcp__team__publish_document";
+/** The in-process tool a run closes with; it only records the report. */
+export const REPORT = "mcp__team__report";
+/** A conversation's save, on the user's word in the thread (thread-session.ts). */
+export const SAVE_CHANGES = "mcp__team__save_changes";
+/** Hands the user's request and its thread to the agent that owns the work; its handler holds the guards. */
+export const HAND_OFF = "mcp__team__hand_off";
 
 export interface PolicyContext {
   /** Absolute path of the run's worktree, the cwd of the query. */
@@ -222,8 +229,8 @@ export function decide(ctx: PolicyContext, toolName: string, input: Record<strin
       return {
         kind: "deny",
         reason: owner
-          ? `${rel} belongs to the ${owner} agent. Do not edit it. Say in your summary what should change and why, and the runtime will queue it for ${owner}.`
-          : `${rel} is not a path your card owns (${ctx.owns.join(", ")}). Say in your summary what should change there instead.`,
+          ? `${rel} belongs to the ${owner} agent. Do not edit it. Write what should change and why into a file you own, then add a next step for ${owner} in your report with that file as its source; the user decides whether ${owner} does it.`
+          : `${rel} is not a path your card owns (${ctx.owns.join(", ")}). Say in your report what should change there instead.`,
       };
     }
 
@@ -242,12 +249,18 @@ export function decide(ctx: PolicyContext, toolName: string, input: Record<strin
       return { kind: "allow" };
     }
 
-    case SHOW_FILE: {
-      // Posts to the person who asked, in our own workspace: a read, held to the worktree.
+    case SHOW_FILE:
+    case PUBLISH_DOCUMENT: {
+      // Sends to the person who asked, in our own workspace: a read, held to the worktree.
       const abs = target ? resolveIn(ctx, target) : "";
       if (target && isInside(abs, ctx.worktree)) return { kind: "allow" };
-      return { kind: "deny", reason: "show_file posts files from this worktree only. Give a repo-relative path." };
+      return { kind: "deny", reason: "publish_document sends files from this worktree only. Give a repo-relative path." };
     }
+
+    case SAVE_CHANGES:
+    case HAND_OFF:
+    case REPORT:
+      return ctx.readOnly ? { kind: "deny", reason: "A review run only reads." } : { kind: "allow" };
 
     case REQUEST_EXTERNAL:
       if (ctx.readOnly) return { kind: "deny", reason: "A review run only reads." };

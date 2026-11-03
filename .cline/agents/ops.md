@@ -1,8 +1,8 @@
 ---
 name: ops
 description: Marketing operations and QA. Explains every diff before it reaches the user, checks dependencies for drift, pulls pipeline data and rolls up the funnel.
-model: sonnet
-effort: low
+model: opus
+effort: medium
 skills: [content-review, website-review, update-check]
 owns:
   - research/{slug}/gtm-os/pipeline.json

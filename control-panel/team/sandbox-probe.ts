@@ -7,6 +7,7 @@ import * as G from "./git.ts";
 import { loadRoster } from "./roster.ts";
 import { runQuery } from "./runner.ts";
 import { clearLive, markLive } from "./state.ts";
+import { modelFor } from "./tiers.ts";
 
 /**
  * A live check of a team run's limits, through the same runQuery a real run
@@ -66,8 +67,8 @@ try {
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: ["research/probe/"], shared: SHARED_REGISTERS },
     skills: [],
     append: "You are a test harness. Run what you are told and report the output verbatim.",
-    model: "haiku",
-    effort: "low",
+    model: modelFor("mechanical").model,
+    effort: modelFor("mechanical").effort,
     credential: defaultCredential(),
     maxTurns: 40,
     traceFile,

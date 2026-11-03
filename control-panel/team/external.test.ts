@@ -52,15 +52,22 @@ check("approved runs in the worktree with the run env", fs.existsSync(marker) &&
 const failing = await handleRequest(deps(true), { command: "exit 3", why: "test" });
 check("a failing command reports its exit", failing.isError === true && JSON.stringify(failing.content).includes("exit 3"));
 
-// show_file posts the file as it is on disk, and only from the worktree.
+// publish_document sends the file from disk, and only from the worktree.
 const posted: { rel: string; content: string }[] = [];
-const showDeps = { cwd, show: async (rel: string, content: string) => void posted.push({ rel, content }), trace: () => {} };
+const showDeps = {
+  cwd,
+  show: async (rel: string) => {
+    posted.push({ rel, content: fs.readFileSync(path.join(cwd, rel), "utf8") });
+    return "Sent.";
+  },
+  trace: () => {},
+};
 fs.mkdirSync(path.join(cwd, "research"), { recursive: true });
 const draft = "# A draft\n\nWith **bold** and a line.\n";
 fs.writeFileSync(path.join(cwd, "research", "post.md"), draft);
 fs.writeFileSync(path.join(cwd, ".env"), "SECRET=1\n");
 const shownFile = await handleShow(showDeps, { path: "research/post.md" });
-check("show_file posts the exact bytes", !shownFile.isError && posted.length === 1 && posted[0].content === draft && posted[0].rel === path.join("research", "post.md"));
+check("publish_document sends the file on disk", !shownFile.isError && posted.length === 1 && posted[0].content === draft && posted[0].rel === path.join("research", "post.md"));
 for (const p of ["../outside.md", "/etc/hosts", ".env", "research/missing.md", "research"]) {
   const r = await handleShow(showDeps, { path: p });
   check(`show_file refuses ${p}`, r.isError === true);

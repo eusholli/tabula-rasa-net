@@ -333,6 +333,34 @@ async function main(): Promise<void> {
   check("code publish leaves the checkout", !fs.existsSync(path.join(srv, "control-panel/x.ts")) && (await G.resolve(srv, "main")) === srvMain);
   check("approved branch still follows the remote", p5.ok && (await G.resolve(srv, "team-approved")) === p5.sha);
 
+  // 17. A conversation: turn one's change is held on team-thread/<key>, saved work moves on
+  // underneath it, turn two rebuilds the same directory from the held branch, and only the
+  // conversation's own change is pending when it saves.
+  {
+    const wip = "team-thread/tK";
+    const t1 = await G.createWorktree(repo, wts, "strategist", "c1", "team-approved", "tK");
+    fs.writeFileSync(path.join(t1.dir, "talk.md"), "draft\n");
+    const k1 = await G.commitOwned(t1, () => true, "c1");
+    await G.git(repo, ["update-ref", `refs/heads/${wip}`, k1.sha!]);
+    await G.removeWorktree(repo, t1);
+    check("held change is not saved", (await G.showFile(repo, "team-approved", "talk.md")) === null);
+    const other = await G.createWorktree(repo, wts, "content", "c-other", "team-approved");
+    fs.writeFileSync(path.join(other.dir, "other.md"), "theirs\n");
+    await G.commitOwned(other, () => true, "c-other");
+    check("other work lands meanwhile", (await G.land(repo, "team-approved", other.branch, "other")).ok);
+    await G.removeWorktree(repo, other);
+    check("saved work is brought into the conversation", (await G.land(repo, wip, "team-approved", "catch up")).ok);
+    const t2 = await G.createWorktree(repo, wts, "strategist", "c2", wip, "tK");
+    check("same directory every turn", t2.dir === path.join(wts, "tK"));
+    check("turn two sees its draft and the saved work", fs.readFileSync(path.join(t2.dir, "talk.md"), "utf8") === "draft\n" && fs.existsSync(path.join(t2.dir, "other.md")));
+    const pending = await G.changedSince(repo, "team-approved", t2.base);
+    check("only the conversation's change is pending", pending.join() === "talk.md", pending.join());
+    const k2 = await G.commitOwned(t2, () => true, "c2");
+    check("save lands the held draft", (await G.land(repo, "team-approved", k2.sha ? t2.branch : wip, "save")).ok && (await G.showFile(repo, "team-approved", "talk.md")) === "draft");
+    await G.removeWorktree(repo, t2);
+    await G.git(repo, ["branch", "-D", wip]);
+  }
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `git: ${failed} failed` : "git: all pass");
   if (failed) process.exit(1);

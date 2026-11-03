@@ -153,6 +153,8 @@ the user cut, reorder or rewrite. Four things to hold to while arguing:
 2. Update `kpi-targets.json` for every objective whose measure is a metric key, setting the target
    and `"objective": "O<n>"` on it. Show the diff first and write it in the same approval. The
    dashboard's flags change the moment that file does, so it is never edited silently.
+   In the same approval, write `research/<slug>/cmo/scorecard.json`, the plan in the user's
+   words for the Scorecard page, under `references/scorecard.md`.
 3. Run the gate and fix what it reports:
 
    ```bash
@@ -175,6 +177,10 @@ user chooses to defer it.
 template to `research/<slug>/cmo/plans/<date>-<name>.md`, with `serves:` naming the workstream
 and `derived_from` pinned to the operating plan. It needs an approved operating plan to serve.
 When none exists, agree the operating plan first; the launch is then one of its workstreams.
+A campaign also names the `strategy.md` section 10 play it carries in `play:`, and fills the
+template's Pieces and channels and Results sections. In the agent team, `campaigns` writes
+campaign plans with this mode and `head-of-marketing` re-pins them after an amendment; each live
+campaign is a row in `scorecard.json`'s `campaigns` list (`references/scorecard.md`).
 
 ## Records, and rendering the plan
 
@@ -499,7 +505,9 @@ level).
 
 Then update the action ledger, `research/<slug>/cmo/actions.md`, creating it from the template on
 first use: one `open` row per approved action, with the next unused `X` ID, and the closures
-Phase 0 presented. Actions the user cut get no row. Apply the ledger's retention rule when it
+Phase 0 presented. Actions the user cut get no row. When a plan exists, also set
+`scorecard.json`'s `date` to today and update every `manual` objective's count, under
+`references/scorecard.md`. Apply the ledger's retention rule when it
 applies. In the same step, rewrite `research/<slug>/cmo/queue.json` from the Next sessions queue,
 one row per session, in the shape and under the rules in `references/team.md`; an agent-team run
 reads it, and an interactive session writes it too so the team picks up what the user defers. Hand the briefing, the ledger and any artifacts they cite to `content-review` for the

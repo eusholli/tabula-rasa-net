@@ -15,6 +15,8 @@ INDEX_HOST="${2:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_USER=deploy
 NODE_MAJOR=24
+PANDOC_VERSION=3.6.4
+TYPST_VERSION=0.15.1
 
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 # shellcheck source=/dev/null
@@ -82,6 +84,21 @@ fi
 step "uv (gtm.py runs under it, from the agent, the scorer and the pipeline jobs)"
 if [[ ! -x /usr/local/bin/uv ]]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+fi
+
+step "pandoc $PANDOC_VERSION and typst $TYPST_VERSION (documents go to the user as Word and PDF)"
+# The team runtime exports every document it sends as .docx and .pdf (team/documents.ts). Ubuntu's
+# pandoc is too old for the typst PDF engine, so both are pinned release builds, the versions the
+# export was tested with on the Mac. Without them a document goes as plain text, never not at all.
+ARCH="$(dpkg --print-architecture)"
+if [[ "$(pandoc --version 2>/dev/null | head -1)" != "pandoc $PANDOC_VERSION" ]]; then
+  curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/$PANDOC_VERSION/pandoc-$PANDOC_VERSION-1-$ARCH.deb"
+  dpkg -i /tmp/pandoc.deb && rm -f /tmp/pandoc.deb
+fi
+if [[ "$(typst --version 2>/dev/null | cut -d' ' -f2)" != "$TYPST_VERSION" ]]; then
+  case "$ARCH" in arm64) T=aarch64 ;; *) T=x86_64 ;; esac
+  curl -fsSL "https://github.com/typst/typst/releases/download/v$TYPST_VERSION/typst-$T-unknown-linux-musl.tar.xz" \
+    | tar -xJ -C /tmp && install -m 755 "/tmp/typst-$T-unknown-linux-musl/typst" /usr/local/bin/typst
 fi
 
 step "Sandbox for the agent team (bubblewrap)"
@@ -170,5 +187,5 @@ systemctl reload caddy
 
 step "Done"
 printf 'node %s, npm %s, %s, %s, %s\n' "$(node -v)" "$(npm -v)" "$(uv --version)" \
-  "$(caddy version | cut -d' ' -f1)" "$(git --version)"
+  "$(caddy version | cut -d' ' -f1)" "$(git --version)"; pandoc --version | head -1; typst --version
 echo "Next, from the Mac: remote.sh add HOST <slug> <git-remote> <console-host> [--team] [--outbound]"

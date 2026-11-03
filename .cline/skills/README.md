@@ -9,7 +9,8 @@ need to know which skill to reach for; a session already inside a skill does not
   debated with the user session over session and never regenerated from scratch.
 - **`strategy`** turns the spec's evidence into `strategy.md`, nine decision sections built on the
   Play Bigger category framework (the disease, the false cures, the category, the cure, positioning,
-  messaging, the stakes, the buyers, validation) that `cmo` plans against and
+  messaging, the stakes, the buyers, validation), plus a tenth since 2026-11-03 listing the plays,
+  each with the competitors it is fought against, that `cmo` plans against and
   `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
   decisions only, never their history; a later session re-opens only what the user names.
 - **`content-radar`** sweeps press, earned media and competitor and own-site changes against
@@ -90,7 +91,8 @@ need to know which skill to reach for; a session already inside a skill does not
   PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.
 - **`cmo`** owns the marketing operating plan and every launch or campaign plan, each agreed
-  with the user section by section before it is written to `research/<slug>/cmo/`. It then runs
+  with the user section by section before it is written to `research/<slug>/cmo/`. A campaign
+  plan names the strategy play it carries; in the agent team the Campaigns agent writes it. It then runs
   the loop against the plan: reviews GEO metrics, spec/strategy freshness, content/brand
   artifacts and competitor changes, writes a dated, verify-gated briefing, keeps an action
   ledger it closes on evidence, and offers to run the next session in place, queuing what the user defers. Its site audit mode writes
@@ -136,8 +138,9 @@ need to know which skill to reach for; a session already inside a skill does not
 
 Amended 2026-10-31: the user adopted an agent team that runs Class A and B work on a schedule and
 brings Class C work to Slack for approval. The rules for those runs are
-`.cline/shared/references/agent-team.md`. What follows still holds for every session a person
-starts, and records the doctrine as it stood before.
+`.cline/shared/references/agent-team.md`, which also maps each skill to the agent that runs it
+(eight specialists since 2026-11-03, with four cards parked). What follows still holds for every
+session a person starts, and records the doctrine as it stood before.
 
 All twenty-four are **manually invoked**. There is no cron automation, because review cadence is a
 judgment call that shifts as the company and category mature, and a scripted run cannot hold the

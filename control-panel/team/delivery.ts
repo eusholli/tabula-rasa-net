@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Approver, ReplyTarget } from "./approver.ts";
+import type { Approver, ReplyTarget, SharedFile } from "./approver.ts";
+import { copy, dn } from "./copy.ts";
 import { DATA_DIR } from "./config.ts";
+import type { Session } from "./thread-session.ts";
 
 /**
  * Where a run's words go: the one place that decides it, so no way of starting
@@ -33,9 +35,9 @@ export type Destination =
   | { kind: "post"; channel: string; heading: string };
 
 export function destinationFor(t: Deliverable): Destination {
-  const asked = t.request ? `*${t.agent}*, on *${t.request.from}*'s request \`${t.request.id}\`` : undefined;
+  const asked = t.request ? `*${dn(t.agent)}*, at *${dn(t.request.from)}*'s suggestion` : undefined;
   if (t.replyTo) return { kind: "thread", to: t.replyTo, heading: asked };
-  return { kind: "post", channel: t.postTo ?? "hq", heading: asked ?? `*${t.agent}* · ${t.label ?? t.id}` };
+  return { kind: "post", channel: t.postTo ?? "hq", heading: asked ?? `*${dn(t.agent)}*${t.label ? ` · ${t.label}` : ""}` };
 }
 
 /**
@@ -62,7 +64,7 @@ export class Conversation {
 
   /** The thread, opening the post with a status line if nothing has been said yet. */
   async target(): Promise<ReplyTarget | undefined> {
-    if (!this.opened) await this.say("_Working on it._");
+    if (!this.opened) await this.say(copy.working);
     return this.opened;
   }
 
@@ -87,9 +89,9 @@ export class Conversation {
     }
   }
 
-  async share(relPath: string, content: string): Promise<void> {
+  async share(file: SharedFile): Promise<void> {
     const to = await this.target();
-    if (to) await this.approver.shareFile(to, relPath, content);
+    if (to) await this.approver.shareFile(to, file);
   }
 }
 
@@ -102,6 +104,13 @@ export interface ThreadOwner {
   task: string;
   /** The latest of what was said in the thread, so a follow-up can refer to an earlier answer. */
   said?: string;
+  /** The thread's conversation with its agent (thread-session.ts), once a turn has run. */
+  session?: Session;
+  /**
+   * The user approved the usage-limit card in this thread, so its later runs continue at extra
+   * cost without asking again, inside the caps. registerThread drops it when the thread changes hands.
+   */
+  extraSpend?: { approvedAt: string };
 }
 
 const MAX_SAID = 6000;
@@ -133,7 +142,7 @@ export function registerThread(to: ReplyTarget, owner: ThreadOwner): void {
   if (!to.thread) return;
   load();
   threads.delete(key(to));
-  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500), said: owner.said });
+  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500), said: owner.said, session: owner.session });
   while (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
   save();
 }
@@ -159,4 +168,24 @@ function save(): void {
 export function threadOwner(to: ReplyTarget): ThreadOwner | undefined {
   load();
   return threads.get(key(to));
+}
+
+/** Changes a thread's owner record, creating it for `agent` when the thread is new to the runtime. */
+export function updateThread(to: ReplyTarget, agent: string, fn: (o: ThreadOwner) => ThreadOwner): void {
+  if (!to.thread) return;
+  load();
+  const k = key(to);
+  const prior = threads.get(k) ?? { agent, task: "" };
+  threads.delete(k);
+  threads.set(k, fn(prior));
+  while (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
+  save();
+}
+
+export function allThreads(): { to: ReplyTarget; owner: ThreadOwner }[] {
+  load();
+  return [...threads.entries()].map(([k, owner]) => {
+    const i = k.lastIndexOf(":");
+    return { to: { channel: k.slice(0, i), thread: k.slice(i + 1) }, owner };
+  });
 }

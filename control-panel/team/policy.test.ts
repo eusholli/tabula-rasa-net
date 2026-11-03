@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import { decide, matchLen, REQUEST_EXTERNAL, SHOW_FILE, type PolicyContext } from "./policy.ts";
+import { decide, matchLen, REQUEST_EXTERNAL, SHOW_FILE, PUBLISH_DOCUMENT, REPORT, HAND_OFF, type PolicyContext } from "./policy.ts";
 import { parseCard } from "./roster.ts";
 
 /**
@@ -93,6 +93,10 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "show nothing outside the worktree", tool: SHOW_FILE, input: { path: "/etc/hosts" }, want: "deny" },
   { name: "show never the .env", tool: SHOW_FILE, input: { path: ".env" }, want: "deny" },
   { name: "show never ~/.ssh", tool: SHOW_FILE, input: { path: "~/.ssh/id_ed25519" }, want: "deny" },
+  { name: "publish a draft", tool: PUBLISH_DOCUMENT, input: { path: "research/content/2026-11-01/post.md" }, want: "allow" },
+  { name: "publish nothing outside the worktree", tool: PUBLISH_DOCUMENT, input: { path: "/etc/hosts" }, want: "deny" },
+  { name: "report", tool: REPORT, input: { headline: "x", summary: "y" }, want: "allow" },
+  { name: "hand off to the owner", tool: HAND_OFF, input: { to: "strategist", why: "it owns the strategy" }, want: "allow" },
 
   // Everything else.
   { name: "load a skill", tool: "Skill", input: { skill: "content-writer" }, want: "allow" },
@@ -154,14 +158,15 @@ const outputs: [string, string][] = [
   ["research/acme/client-update/2026-10-31.md", "head-of-marketing"],
   ["strategy.md", "strategist"],
   ["research/acme/spec/decision-log.md", "strategist"],
-  ["research/acme/brand-kit/brand-contract.md", "strategist"],
-  ["website/src/app/globals.css", "strategist"],
+  ["research/acme/brand-kit/brand-contract.md", "brand"],
+  ["website/src/app/globals.css", "brand"],
   ["website/src/app/page.tsx", "web"],
   ["research/acme/website/decisions/d1.md", "web"],
   ["research/acme/geo-audit/citation-report.json", "search"],
   ["research/acme/site-ops/acme.com/site.json", "search"],
   ["research/acme/site-audit/requests/2026-11-02-tools.md", "search"],
-  ["research/acme/social-ops/acme.com/posts/2026-10-31-x.md", "social"],
+  ["research/acme/social-ops/acme.com/posts/2026-10-31-x.md", "campaigns"],
+  // Card-level ownership. demand is parked, so at run time runner.ts leaves it out of the owners and nobody writes gtm-os/.
   ["research/acme/gtm-os/icp-rules.yaml", "demand"],
   ["research/acme/gtm-os/pipeline.json", "ops"],
 ];

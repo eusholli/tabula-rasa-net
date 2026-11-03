@@ -46,6 +46,13 @@ slack:
     content: C00000000
     ops: C00000000
 
+# The names the user sees for each agent, in Slack and on the panel. Every agent
+# has a default (head-of-marketing is "Head of Marketing", intel "Market Intel");
+# set one here only to change it. The user may also write these names to address
+# an agent: "Market Intel: ...".
+# display:
+#   strategist: Strategy
+
 # Every agent card in .cline/agents/, one line each, so the list of what can be
 # enabled is always here. Start with the vertical slice, uncomment more once it
 # runs cleanly, and give each agent you ask directly its channel under slack.channels.
@@ -54,13 +61,16 @@ enabled:
   - intel
   - content
   - ops
+#  - strategist
+#  - brand
+#  - campaigns
+#  - search
+#  - web
+# Parked: kept on disk, their work goes to campaigns. Switching one on is the user's call.
 #  - comms
+#  - social
 #  - demand
 #  - enablement
-#  - social
-#  - search
-#  - strategist
-#  - web
 
 caps:
   api_per_run_usd: 2      # a run on the API key stops when it reaches this
@@ -69,24 +79,27 @@ caps:
 
 concurrency: 2
 
-# Agent-to-agent requests (agent-team.md, "Hand-offs"). An agent asks another to
-# run by ending its closing message with a team-request block; only these routes
-# are allowed, "from->to" (any of the receiver's skills) or "from->to:skill".
-# Each request raises a card in #approvals until you press "Approve and trust
-# route". Trust lives in control-panel/data/team/trusted-routes.json; in #hq,
-# "routes" lists them, "trust <route>", "untrust <route>" and "untrust all" change
-# it. Every request and decision is a line in #team-log. Class C work inside a
-# requested run still raises its own card, trusted or not.
+# Agent-to-agent requests (agent-team.md, "Hand-offs"). Every next step a run's
+# report recommends to another agent reaches the user as a card with Do it and
+# Not now. Not now keeps it for the Monday plan ({open_steps}). The routes below,
+# "from->to" (any of the receiver's skills) or "from->to:skill", are the steps
+# that may start on their own once the user presses "Do it, and stop asking";
+# a step on no route still reaches a card, without that button. A route naming a
+# parked agent reaches its successor (comms -> campaigns). Trust lives in
+# control-panel/data/team/trusted-routes.json; in #hq, "routes" lists them,
+# "trust <route>", "untrust <route>" and "untrust all" change it. Every request
+# and decision is a line in #team-log. Class C work inside a requested run still
+# raises its own card, trusted or not.
 requests:
   # Each route's receiver must be enabled. The first is on because content is;
-  # uncomment the others as you enable search, web, comms and strategist.
+  # uncomment the others as you enable search, web, campaigns and strategist.
   # Under site_repo, web stays off: search hands fixes over as change-request
   # files instead, so leave search->web commented.
   routes:
     - intel->content:content-writer   # a finding becomes a brief, then a draft
   #  - search->content                 # a search or answer-engine gap becomes a piece
   #  - search->web                     # an audit fix becomes a site change proposal
-  #  - search->comms                   # an earned mention or list placement to pursue
+  #  - search->campaigns               # an earned mention or list placement to pursue
   #  - intel->search                   # an answer-engine error becomes a GEO proposal
   #  - intel->web                      # a buyer question becomes a site proposal
   #  - intel->strategist               # a market shift becomes a strategy proposal
@@ -98,6 +111,7 @@ requests:
 # class: A runs and logs a line, B runs and posts a summary, C waits for a card.
 # A run's closing message is posted in #hq, headed by the agent and the job.
 # post_to: another channel to post it in instead. Rarely needed.
+# title: the job's name as the user reads it in Slack and on the panel.
 schedule:
   - id: radar-daily
     agent: intel
@@ -119,7 +133,7 @@ schedule:
     class: B
     skill: cmo
     mode: Week
-    task: Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week.
+    task: "Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week. Suggestions the user put off with Not now, to weigh again and queue or say why they wait: {open_steps}"
 
   - id: friday-review
     agent: head-of-marketing
@@ -161,3 +175,22 @@ schedule:
   #   class: C
   #   skill: geo-audit
   #   task: Run the monthly geo-audit spine sweep and summarise the trend against last month.
+  #
+  # Once the wiki has sources in it:
+  # - id: signal-weekly
+  #   title: Weekly market signals
+  #   agent: intel
+  #   when: thu 09:00
+  #   class: B
+  #   skill: wiki
+  #   task: Write this week's signal report (wiki skill, Phase 6) from gtm.py wiki-signals. If the vault is too thin to say anything new, say so in one line and name the sources that would fill it.
+  #
+  # Once an operating plan is approved, the day after the AI-answer check:
+  # - id: cmo-review-monthly
+  #   title: Monthly marketing review
+  #   agent: head-of-marketing
+  #   when: monthly 3 08:00
+  #   class: B
+  #   skill: cmo
+  #   mode: Review
+  #   task: Write the monthly review in Review mode against the operating plan, update the scorecard's date and its hand-kept counts, and end with the ordered queue of what to run next.

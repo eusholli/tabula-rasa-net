@@ -1,7 +1,8 @@
 # The strategy.md template
 
 The shape a bootstrap writes and every render reproduces. Headings are numbered so `verify`'s
-contiguous-numbering check works; `SKILL.md` ("The nine sections") says what each one holds.
+contiguous-numbering check works; `SKILL.md` ("The nine sections", and "Section 10, Strategies")
+says what each one holds.
 
 ```markdown
 ---
@@ -47,7 +48,25 @@ last_reviewed: <date>
 | Query, as the buyer types it | Serves | Argument that answers it |
 | --- | --- | --- |
 ## 9. Validation & Measurement
+## 10. Strategies
+### <Play name, e.g. Win the practitioner who searches first>
+| Field | |
+| --- | --- |
+| Goal | |
+| Buyer | |
+| Competitors in this play | |
+| How we win | |
+| Where we concede | |
+| Moves | |
+| Stop if | |
 ```
+
+Section 10 repeats the `###` play block once per play, two to five in all. **Buyer** names a section 8
+heading slug. **Competitors in this play** names the competitors this buyer weighs us against in
+this play, which need not be the whole field in section 2. **Where we concede** is where one of
+them is better. **Moves** names the operating-plan objective the play serves, in its plain-words
+name. **Stop if** is the play's kill criterion, also carried as a line in section 9. A campaign plan
+names the play it carries in `play:`, using the play heading's slug.
 
 Section 8 repeats the `###` buyer block once per buyer. The slug of each buyer heading is the id an
 execution names in `serves:`, and `serves: company` names the one story in section 6.

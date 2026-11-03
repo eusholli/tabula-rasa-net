@@ -1,4 +1,5 @@
 import { InlineMd } from "@/components/InlineMd";
+import { stripLeaks } from "../../team/reader";
 
 /**
  * Assistant prose: paragraphs, bullets and numbered lists.
@@ -34,7 +35,8 @@ function parse(text: string): Block[] {
 export function AssistantText({ text }: { text: string }) {
   return (
     <div className="space-y-3">
-      {parse(text).map((block, i) => {
+      {/* The same reader gate the team runs on Slack: rules first, then the strip. */}
+      {parse(stripLeaks(text)).map((block, i) => {
         if (block.kind === "ul") {
           return (
             <ul key={i} className="list-disc space-y-1 pl-5 text-body text-ink">

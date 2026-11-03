@@ -26,15 +26,22 @@ model.
 |---|---|---|
 | `head-of-marketing` | `cmo`, `client-update` | `cmo/` (plan, briefings, `actions.md`, `queue.json`, `budget.md`), `kpi-targets.json`, `client-update/` |
 | `intel` | `wiki`, `content-radar`, `deep-research`, `company-spec` harvest and diff | `wiki/`, content-radar findings, `deep-research/` |
-| `strategist` | `strategy`, `company-spec`, `brand-kit` | `strategy.md`, `company_specification.md`, the ledgers' hygiene, `brand-kit/` |
+| `strategist` | `strategy`, `company-spec` | `strategy.md`, `company_specification.md`, the ledgers' hygiene |
+| `brand` | `brand-kit` | `brand-kit/`, `website/src/app/globals.css` (a change request under `site_repo`) |
 | `content` | `content-writer`, `content-interviewer`, `video` | `research/content/`, `authors/`, `video/` |
 | `web` | `website-builder` | `website/`, the site's decision records |
 | `search` | `site-ops`, `geo-audit`, `site-audit` | `site-ops/`, `geo-audit/`, `site-audit/` |
-| `social` | `social-ops` | `social-ops/` |
-| `demand` | `outbound`, `lifecycle`, `paid-media` | `gtm-os/`, `lifecycle/`, `paid-media/` |
-| `comms` | `comms` | `comms/` |
-| `enablement` | `enablement` | `enablement/`, `battlecards/` packaging (content stays with `strategist`) |
+| `campaigns` | `cmo` (campaign plans only), `comms`, `social-ops` | `cmo/plans/` (shared with `head-of-marketing`), `comms/`, `social-ops/` |
 | `ops` | `content-review`, `website-review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | the run log, the landing of approved work on `team-approved` |
+
+On 2026-11-03 the user cut the line-up to eight specialists, one per area they track, plus `ops`,
+which has no voice in Slack. Four cards are parked rather than deleted: `social` and `comms` with
+`successor: campaigns`, and `demand` (`outbound`, `lifecycle`, `paid-media`, `gtm-os/`) and
+`enablement` (`enablement/`, `battlecards/` packaging) with the same successor. A parked card keeps
+its file and its skills, owns nothing at run time, and is never enabled. Anything that names it, a
+queue row, a request, a trusted route, a thread or a channel, reaches its successor instead
+(`activeAgent` in `control-panel/team/roster.ts`), and trusted routes move to the successor when the
+runtime starts. Un-parking one is a card edit and a roster line, on the user's word.
 
 Paths are under `research/<slug>/` unless they name a repo-root file. The Source and Assumption
 Ledgers stay shared registers: any agent appends with `gtm.py ledger-add`, and only `strategist`
@@ -50,9 +57,9 @@ one lands.
 
 | Class | Runs when | What reaches Slack |
 |---|---|---|
-| A, mechanical | on its schedule, or when another agent queues it | its closing message, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
-| B, delegable | on its schedule, or when `cmo` queues it | its closing message, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
-| C, human-gated | only after the user presses Approve | its closing message, and an approval card in `#approvals` with the review skill's plain-language account of the diff |
+| A, mechanical | on its schedule, or when another agent queues it | its report, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
+| B, delegable | on its schedule, or when `cmo` queues it | its report, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
+| C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with the review skill's plain-language account of the diff and the changed documents attached as Word and PDF |
 
 No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
 asked for it, so every run's closing message, and every stop, failure, conflict or rejection, goes to
@@ -62,9 +69,71 @@ headed by the agent and the job. A reply under that post goes to the same agent.
 `#approvals`, and the conversation links to it. A run that found nothing new says so in one line.
 `#team-log` stays the ordered record, one line per step.
 
+### Two layers: what the machine keeps and what the user reads
+
+From 2026-11-02 the user, the CEO, works only through Slack and the panel and never sees the system
+behind them. Their rule, verbatim: "The design rule is that the user does not understand anything
+about the backend system and does not have direct access to anything generated there." So every
+run keeps two layers apart. The machine layer is unchanged: gated markdown, `[S#]` tags, plan codes,
+ledgers, `verify`. The reader layer is every word and file that leaves the box, and it names no
+path, command, branch, run id, class, plan code, source tag or agent id.
+
+- A run closes with the `report` tool (headline, summary, decisions to confirm, next steps,
+  documents), and the runtime renders it. Free text is the fallback for a run that does not call it.
+- A run sends a document with `publish_document`: the runtime writes a reader copy
+  (`gtm.py render-refs --export`), converts it to Word and PDF with pandoc and typst, attaches both
+  in the thread, and records the version in `control-panel/data/documents/`. A model never rewords
+  a document.
+- Every message to the user passes the reader gate (`control-panel/team/reader.ts`): fixed rules
+  first, then one quality-tier rewrite if a leak survives, then stripping. It never blocks a message.
+  The runtime's own sentences live in `control-panel/team/copy.ts`, and `copy.test.ts` fails on any
+  template that leaks.
+- A card says what changes in the world. The exact command an action card runs, and the run id,
+  cost, branch and file list of a diff card, go to `#team-log` beside it; Approve still runs exactly
+  that command.
+
+What a run is told about all this is `runtime-contract.md`, which the runtime appends to every run in
+place of this file.
+
 Publishing, sending, enabling spend, committing to `main`, and any edit to `strategy.md`,
-`company_specification.md` or `brand-contract.md` are Class C without exception. A Class C card names
-what the action changes outside the repo, and nothing changes there until the user approves it.
+`company_specification.md` or `brand-contract.md` made outside a conversation are Class C without
+exception. A Class C card names what the action changes outside the repo, and nothing changes there
+until the user approves it.
+
+### Conversations: the user approves in the thread
+
+On 2026-11-03 the user chose to work on documents the way they did in a local Claude Code session:
+in a live Slack thread with one agent, turn by turn, and to approve a change by saying so in that
+thread rather than on a card. The runtime (`control-panel/team/thread-session.ts`) makes this hold:
+
+- Every thread is one SDK session. A reply resumes it, with everything the agent read and said,
+  across restarts and days of quiet. The router picks the agent, its skill, and a mode: `answer`
+  (a question, no document changes), `co-create` (a document shaped with the user), or `task` (a
+  self-contained job, saved by its class as above). A reply to a finished task continues as a
+  conversation.
+- In a conversation the agent asks as its skill does, in plain words or with `AskUserQuestion`,
+  which posts buttons in the thread. It holds no locks while it talks.
+- Its changes are held on `team-thread/<key>` between turns and saved only through `save_changes`,
+  which only a turn the user's own message started may call, and only on their words in that
+  message. `verify` runs on every changed gated document first, and a failure goes back to the
+  agent to fix: the user's agreement does not waive the gate. The save takes the locks, lands on
+  `team-approved` like any run, and sends the saved documents as agreed versions. `#team-log`
+  records the user's words beside the save.
+- "drop" in the thread discards the held changes. A conversation holding changes for 14 days gets
+  one message asking whether to save or drop them.
+- Spending, publishing and sending keep their cards inside a conversation: agreement in a thread
+  approves a document change, nothing that leaves the repo. One Approve on the usage-limit card
+  covers the rest of that conversation, inside the caps: later turns continue on the API with no
+  new card and a `#team-log` line each. A new thread asks again, and so does a thread that changes
+  hands. The user chose this on 2026-11-03 because a card on every reply was the approval fatigue
+  described below.
+- A request in `#hq` goes to the agent whose card owns the work. The router reads each card's
+  `owns:` paths beside its skills, so a message about a document reaches its owner however it is
+  worded. An agent that still receives work another card owns hands the conversation over with
+  `hand_off`, which does what the user's own "Strategy: ..." prefix does: the thread changes owner,
+  a new session starts there with the user's message, and the thread says who has it. Only a turn
+  the user's own message started may hand off, only before it changes anything, and a received
+  hand-off cannot be handed on. The user asked on 2026-11-03 that any request work from `#hq`.
 A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
 usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a
 forgotten card frees its run and its locks rather than holding them indefinitely; silence is a no.
@@ -110,12 +179,19 @@ one. Agents hand off three ways:
   of it from the upstream agent.
 - A direct request in an agent's Slack channel becomes a queue row with `action: adhoc` and the
   class of the work it asks for.
-- An agent request. A run ends its closing message with a `team-request` block naming `to`,
-  `skill`, `class`, `task` and `source`, the repo path of the file that prompted it. The runtime
+- An agent request. A run lists it in its report's `next_steps`, naming `to`, `action`, `why`,
+  optionally `skill`, and optionally `source`, the repo path of a file it owns that says what is
+  needed. Every step becomes a suggestion; a step with no source tells the receiver to check the
+  current state of its own files first. A `team-request` block at the end of the closing text
+  still parses, for skill text written before 2026-11-03. The runtime
   (`control-panel/team/requests.ts`) records it in `control-panel/data/team/requests.jsonl`, so the
-  single-writer rule holds and `queue.json` stays `head-of-marketing`'s. Only the routes in
-  `roster.yaml` `requests.routes` are allowed. A request on an untrusted route raises a card in
-  `#approvals`: Approve, Approve and trust route, or Reject. A trusted route starts the run at once.
+  single-writer rule holds and `queue.json` stays `head-of-marketing`'s. A request on a route in
+  `roster.yaml` `requests.routes` that is not trusted, or on no route at all, raises a card in
+  `#approvals`, linked from the thread it came from: Do it, Do it and stop asking, or Not now. A step off the routes never offers
+  the second button and is never trusted, because a route is what the user reviewed. A trusted route
+  starts the run at once. Not now is not a refusal: the step is logged as put off, and the Monday
+  plan lists it (`{open_steps}`) for `head-of-marketing` to queue or say why it waits, for four
+  weeks. A card nobody answers expires as before.
   Trust only skips that card: Class C work inside the requested run still raises its own, so a
   trusted route can never publish, send, spend or change a decision of record. `untrust <route>` or
   `untrust all` in `#hq` takes trust away at once; trust is runtime state in
@@ -128,8 +204,9 @@ one. Agents hand off three ways:
 
 | When | Who | What |
 |---|---|---|
-| Daily | `intel`, `search`, `social`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's queue and a `gtm.py diff` (Class A and B) |
-| Monday | `head-of-marketing` | plan of the week in `#hq`: what the queue holds and which cards to expect |
+| Daily | `intel`, `search`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's queue and a `gtm.py diff` (Class A and B) |
+| Monday | `head-of-marketing` | plan of the week in `#hq`: what the queue holds, which cards to expect, and the put-off suggestions weighed |
+| Thursday | `intel` | the weekly market-signals report from the wiki |
 | Friday | `head-of-marketing`, `ops` | weekly review in `#hq`: what shipped, what is waiting on the user, run cost, card counts |
 | Monthly | `search`, then `head-of-marketing` | site-audit and the geo-audit spine, then `cmo` Review mode and a fresh queue |
 | Quarterly | `strategist`, `head-of-marketing` | the full spec and strategy revisit, then `cmo` Plan mode, all Class C |
@@ -139,10 +216,21 @@ agents are enabled and the spend caps. It is company data and never goes upstrea
 
 ## Cost and credentials
 
+Models come in two tiers, set in `control-panel/team/tiers.ts`. Quality, Opus 5.5 at medium effort,
+runs every step whose output the user reads or decides on, so a team run matches a local Claude Code
+session. Mechanical, Haiku 5.5 at low effort, runs only steps with no judgment in them: routing, the
+dependency check and wiki lint. When a step could be either, it is quality. A queue row may raise a
+run to quality and never lower it. This is the user's rule of 2026-11-03.
+
 Runs use the user's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN` (made with
 `claude setup-token`). When a run hits the plan's usage limit, the runtime pauses the queue and posts
-a card offering to wait for the reset or to continue on `ANTHROPIC_API_KEY`. API runs are held to
-the daily and per-run caps in `roster.yaml`. Every run's cost and tokens are written to the run log
+a card offering to wait for the reset or to continue on `ANTHROPIC_API_KEY`. Continuing approves
+that conversation's later turns too, until the thread ends or changes hands (above); a run outside
+a conversation asks each time. API runs are held to the daily and per-run caps in `roster.yaml`.
+
+The router and the roster read skills from the approved branch, as runs do, so the router never
+offers a skill a run cannot load. When the checked-out tree's `.cline/skills/` or `.cline/agents/`
+differ from it, the runtime says so in `#team-log` at start-up. Every run's cost and tokens are written to the run log
 and summed in the Friday review.
 
 ## Drift and evals

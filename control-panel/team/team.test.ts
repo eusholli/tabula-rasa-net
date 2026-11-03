@@ -25,8 +25,11 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 async function main(): Promise<void> {
   const { Team, dueSlot, weekStats } = await import("./team.ts");
+  const { copy } = await import("./copy.ts");
   const { apiBudget } = await import("./runner.ts");
   const { interruptStale, setTaskStatus, taskStatus } = await import("./state.ts");
+  const { activeAgent } = await import("./roster.ts");
+  const { agentIdFor } = await import("./reader-context.ts");
   type Task = import("./runner.ts").Task;
   type Outcome = import("./runner.ts").Outcome;
 
@@ -46,7 +49,7 @@ async function main(): Promise<void> {
   check("a malformed when never fires", dueSlot({ when: "sometime" }, at(2026, 11, 2, 9, 0)) === null);
 
   // ---- a team with stand-ins ----------------------------------------------------
-  const card = (name: string) => ({ name, description: "", model: "sonnet", effort: "low", skills: [], availableSkills: [], owns: [], channel: name, body: "" });
+  const card = (name: string) => ({ name, description: "", skills: [], availableSkills: [], owns: [], channel: name, parked: false, body: "" });
   const cards = new Map([["intel", card("intel")], ["comms", card("comms")], ["social", card("social")]]);
   const roster = {
     approvedBranch: "team-approved-test", baseBranch: "main", channels: {}, approvers: [], cardExpiryHours: 72,
@@ -140,6 +143,56 @@ async function main(): Promise<void> {
   await settle();
   check("after cancel the queue runs again", ran.length === 2);
 
+  // One Approve on the usage-limit card covers the rest of that conversation; another thread asks again.
+  const D = await import("./delivery.ts");
+  const registerThread = D.registerThread;
+  const ownerOf = D.threadOwner;
+  const th = { channel: "hq", thread: "1700000000.000100" };
+  const other = { channel: "hq", thread: "1700000000.000200" };
+  registerThread(th, { agent: "intel", task: "t" });
+  registerThread(other, { agent: "intel", task: "t" });
+  ran.length = 0;
+  fallbacks.length = 0;
+  const soon = Math.floor(Date.now() / 1000) + 3600;
+  outcomes = [{ status: "usage-limit", resetsAt: soon, thread: th }];
+  fallback = "api";
+  team.enqueue({ id: "s-1", agent: "intel", class: "B", task: "t", replyTo: th });
+  await settle();
+  check("the first limit in a thread asks", fallbacks.length === 1 && !!ownerOf(th)?.extraSpend, JSON.stringify(ownerOf(th)));
+  team.enqueue({ id: "s-2", agent: "intel", class: "B", task: "t", replyTo: th });
+  await settle();
+  check("a later turn in that thread runs on the API with no card", fallbacks.length === 1 && ran.at(-1)?.id === "s-2" && ran.at(-1)?.credential === "api", JSON.stringify(ran.at(-1)));
+  outcomes = [{ status: "usage-limit", resetsAt: soon, thread: th }];
+  team.enqueue({ id: "s-3", agent: "intel", class: "B", task: "t", replyTo: th, credential: "subscription" });
+  await settle();
+  check("a limit hit again in an approved thread goes on without a card", fallbacks.length === 1 && ran.at(-1)?.id === "s-3" && ran.at(-1)?.credential === "api", JSON.stringify(ran.slice(-2)));
+  outcomes = [{ status: "usage-limit", resetsAt: soon, thread: other }];
+  fallback = "cancel";
+  team.enqueue({ id: "s-4", agent: "intel", class: "B", task: "t", replyTo: other });
+  await settle();
+  check("another thread gets its own card", fallbacks.length === 2 && !ownerOf(other)?.extraSpend);
+  registerThread(th, { agent: "comms", task: "t" });
+  check("handing the thread over drops the approval", !ownerOf(th)?.extraSpend);
+  ran.length = 2;
+
+  // A run that hands its request on: the dispatcher calls the hand-over and says so in the thread.
+  const replies: string[] = [];
+  const realReply = approver.reply;
+  approver.reply = (async (_to: unknown, text: string) => { replies.push(text); }) as typeof approver.reply;
+  const handOvers: string[] = [];
+  team.handOver = async (from, to, why) => { handOvers.push(`${from.agent}->${to}:${why}`); return to === "comms" ? null : "not enabled"; };
+  outcomes = [{ status: "nothing-to-land", handoff: { to: "comms", why: "it owns the press list" }, thread: th }];
+  team.enqueue({ id: "h-1", agent: "intel", class: "C", task: "t", replyTo: th });
+  await settle();
+  check("a hand-off outcome hands the thread over", handOvers.join() === "intel->comms:it owns the press list" && replies.some((r) => r.includes("handed this thread to")), JSON.stringify({ handOvers, replies }));
+  outcomes = [{ status: "nothing-to-land", handoff: { to: "social", why: "x" }, thread: th }];
+  team.enqueue({ id: "h-2", agent: "intel", class: "C", task: "t", replyTo: th });
+  await settle();
+  check("a hand-off that cannot start is said", replies.at(-1) === copy.handoffCouldNotStart("intel", "social"), String(replies.at(-1)));
+  approver.reply = realReply;
+  team.handOver = undefined;
+  ran.length = 2;
+
   ran.length = 0;
   outcomes = [{ status: "usage-limit" }];
   fallback = "wait";
@@ -148,7 +201,7 @@ async function main(): Promise<void> {
   team.enqueue({ id: "u-5", agent: "comms", class: "B", task: "t" });
   await settle();
   check("on wait the queue holds", ran.length === 1 && /paused/.test(team.status()), `${ran.length} ${team.status()}`);
-  check("the waiting run keeps its place", /intel:u-4/.test(team.status()), team.status());
+  check("the waiting run keeps its place", /Next up\*\n• \*Market Intel\*/.test(team.status()), team.status());
 
   // ---- API caps -------------------------------------------------------------------
   const caps = { apiDailyUsd: 10, apiPerRunUsd: 2 };
@@ -231,9 +284,9 @@ async function main(): Promise<void> {
   check("the fourth today is refused", readRequests(0).at(-1)?.event === "refused" && /daily cap/.test(readRequests(0).at(-1)?.detail ?? ""), JSON.stringify(readRequests(0).at(-1)));
 
   // Untrust: approvers only, and the next request on the route raises a card again.
-  check("a non-approver cannot untrust", /Only the approvers/.test((await rteam.trustCommand("untrust intel->content:content-writer", "U2")) ?? ""));
-  check("untrust removes it", /no longer trusted/.test((await rteam.trustCommand("untrust intel -> content:content-writer", "U1")) ?? "") && trusted.length === 0, JSON.stringify(trusted));
-  check("trust needs a route that exists", /not a route/.test((await rteam.trustCommand("trust intel->comms", "U1")) ?? ""));
+  check("a non-approver cannot untrust", /Only the people allowed/.test((await rteam.trustCommand("untrust intel->content:content-writer", "U2")) ?? ""));
+  check("untrust removes it", /asks you first again/.test((await rteam.trustCommand("untrust intel -> content:content-writer", "U1")) ?? "") && trusted.length === 0, JSON.stringify(trusted));
+  check("trust needs a route that exists", /no hand-off for/.test((await rteam.trustCommand("trust intel->comms", "U1")) ?? ""));
   await rteam.trustCommand("trust web->content", "U1");
   await rteam.trustCommand("untrust all", "U1");
   check("untrust all clears every route", trusted.length === 0);
@@ -253,12 +306,60 @@ async function main(): Promise<void> {
   next = [{ status: "nothing-to-land", requests: [{ to: "content", class: "C", task: "Write a page for the gap.", source: "research/acme/geo-audit/citation-report.json" }] }];
   rteam.enqueue({ id: "w-2", agent: "web", class: "B", task: "geo summary" });
   await settle();
-  check("a rejected card starts nothing", cardsShown.length === 1 && !rran.some((t) => t.agent === "content"), rran.map((t) => t.id).join());
-  check("the rejection is logged", readRequests(0).at(-1)?.event === "rejected");
+  check("Not now starts nothing", cardsShown.length === 1 && !rran.some((t) => t.agent === "content"), rran.map((t) => t.id).join());
+  check("Not now is logged as put off, not rejected", readRequests(0).at(-1)?.event === "deferred");
+  const open = rteam.openSteps(0);
+  check("a step put off goes into Monday's plan", /Write a page for the gap/.test(open) && /citation-report/.test(open), open);
+
+  // A step on no route still reaches the user, without the trust button, and trust never starts it.
+  cardsShown.length = 0;
+  trusted = ["web->intel"];
+  answer = "approve";
+  next = [{ status: "nothing-to-land", requests: [{ to: "intel", class: "C", task: "Check what buyers say about the gap.", source: "" }] }];
+  rteam.enqueue({ id: "w-3", agent: "web", class: "B", task: "geo summary" });
+  await settle();
+  const offCard = cardsShown.at(-1) as { route?: string; trustable?: boolean } | undefined;
+  check("an off-route step raises a card", offCard?.route === "web->intel" && offCard?.trustable === false, JSON.stringify(cardsShown));
+  check("Do it on an off-route step runs it", rran.some((t) => t.agent === "intel" && t.id.startsWith("req-")), rran.map((t) => t.id).join());
+  check("a sourceless step's receiver is not sent to a file", !rran.find((t) => t.agent === "intel" && t.id.startsWith("req-"))?.task.includes("Read `"));
+  trusted = [];
+
+  // A parked agent's work goes to its successor: queue rows, requests and trusted routes.
+  rran.length = 0;
+  cardsShown.length = 0;
+  const pcards = new Map<string, unknown>([...rcards, ["comms", { ...card("comms"), parked: true, successor: "web" }]]);
+  const ptrusted = ["intel->comms"];
+  const ptrust = { list: () => ptrusted, set: (c: { add?: string; remove?: string }) => {
+    if (c.remove) ptrusted.splice(ptrusted.indexOf(c.remove), 1);
+    if (c.add) ptrusted.push(c.add);
+    return ptrusted;
+  } };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pteam = new Team({ ...rroster, requests: { ...rroster.requests, routes: [...rroster.requests.routes, "intel->comms"] } } as any, pcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null, trust: ptrust });
+  check("a parked agent resolves to its successor", pteam.resolve("comms") === "web" && pteam.resolve("intel") === "intel");
+  check("trust on a parked agent's route moves to the successor", pteam.migrateTrust().join() === "intel->comms -> intel->web" && ptrusted.join() === "intel->web", ptrusted.join());
+  check("a queue row for a parked agent runs as its successor", pteam.enqueue({ id: "q-p", agent: "comms", class: "C", task: "pitch" }) === null);
+  await settle();
+  check("the successor ran it", rran.some((t) => t.id === "q-p" && t.agent === "web"), JSON.stringify(rran.map((t) => [t.id, t.agent])));
+  next = [{ status: "nothing-to-land", requests: [{ to: "comms", class: "C", task: "Pitch the finding.", source: "a.md" }] }];
+  pteam.enqueue({ id: "radar-p", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("a request to a parked agent reaches its successor on a trusted route", cardsShown.length === 0 && rran.some((t) => t.agent === "web" && t.id.startsWith("req-")), `${cardsShown.length} ${rran.map((t) => t.id).join()}`);
+  // A report's next steps are reader text, so a run may name the receiver as the user sees it.
+  check("display names resolve to agent ids", ["Market Intel", "Head of Marketing", "Strategy", "Website", "the Head of Marketing", "intel", "@search"].map(agentIdFor).join() === "intel,head-of-marketing,strategist,web,head-of-marketing,intel,search");
+  rran.length = 0;
+  next = [{ status: "nothing-to-land", requests: [{ to: "Website", class: "C", task: "Fix the page.", source: "a.md" }] }];
+  pteam.enqueue({ id: "radar-dn", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  check("a step addressed to a display name reaches that agent", rran.some((t) => t.agent === "web" && t.id.startsWith("req-")), rran.map((t) => `${t.id}:${t.agent}`).join());
+  // A parked card left in `enabled` by an older roster still hands its work on.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  check("a parked card left enabled resolves to its successor", activeAgent("comms", pcards as any, ["comms", "web"]) === "web");
+  pteam.stop();
   // run <id>: a schedule entry fires now, with its skill and post_to; anything else is not a command.
   rran.length = 0;
-  check("run names an unknown entry", /No schedule entry/.test((await rteam.runCommand("run nope", "U1")) ?? ""));
-  check("run needs an approver", /Only the approvers/.test((await rteam.runCommand("run radar-test", "U2")) ?? ""));
+  check("run names an unknown entry", /no regular job/.test((await rteam.runCommand("run no-such-job", "U1")) ?? ""));
+  check("run needs an approver", /Only the people allowed/.test((await rteam.runCommand("run radar-test", "U2")) ?? ""));
   check("run is not a sentence", (await rteam.runCommand("run the numbers on pricing for me", "U1")) === null);
   const firedMsg = await rteam.runCommand("run radar-test", "U1", { channel: "hq", thread: "123.456" });
   await settle();
@@ -311,7 +412,7 @@ async function main(): Promise<void> {
   dteam.tickSchedule(new Date());
   await settle();
   const sched = said.find((s) => /result of radar-d-\d{4}/.test(s.text));
-  check("a schedule opens a post in #hq headed by agent and job", !!sched && /\(new post\)/.test(sched.where) && sched.where.startsWith("hq:") && sched.text.startsWith("*intel* · radar-d"), JSON.stringify(sched));
+  check("a schedule opens a post in #hq headed by agent and job", !!sched && /\(new post\)/.test(sched.where) && sched.where.startsWith("hq:") && sched.text.startsWith("*Market Intel* · Radar d"), JSON.stringify(sched));
   check("the thread keeps what the run said, for a follow-up", /result of radar-d-\d{4}/.test(threadOwner({ channel: "hq", thread: sched?.where.split(":")[1].split(" ")[0] ?? "" })?.said ?? ""));
   check("a reply under that post goes to its agent", threadOwner({ channel: "hq", thread: sched?.where.split(":")[1].split(" ")[0] ?? "" })?.agent === "intel");
 
@@ -319,7 +420,7 @@ async function main(): Promise<void> {
   await dteam.tickQueue();
   await settle();
   const qrow = where("q-9");
-  check("a queue row opens a post in #hq", !!qrow && /\(new post\)/.test(qrow.where) && qrow.text.includes("queue row q-9"), JSON.stringify(qrow));
+  check("a queue row opens a post in #hq", !!qrow && /\(new post\)/.test(qrow.where) && qrow.text.includes("from this week's plan"), JSON.stringify(qrow));
 
   // A scheduled run's request: the card points from the run's post, and the
   // receiver answers in that same thread, labelled as the requester's.
@@ -332,8 +433,8 @@ async function main(): Promise<void> {
   const thread = post?.where.split(":")[1].split(" ")[0];
   check("the request's card is pointed to from the run's post", said.some((s) => s.where === `card for ${thread}`), JSON.stringify(said));
   const recvd = said.find((s) => s.text.includes("result of req-r-"));
-  check("the receiver answers in the requester's thread, labelled", recvd?.where === `hq:${thread}` && recvd.text.startsWith("*web*, on *intel*'s request"), JSON.stringify(recvd));
-  check("a refused request is said in the thread too", said.some((s) => s.where === `hq:${thread}` && /refused/.test(s.text) && s.text.includes("comms")), JSON.stringify(said));
+  check("the receiver answers in the requester's thread, labelled", recvd?.where === `hq:${thread}` && recvd.text.startsWith("*Website*, at *Market Intel*'s suggestion"), JSON.stringify(recvd));
+  check("a refused request is said in the thread too", said.some((s) => s.where === `hq:${thread}` && /not started/.test(s.text) && s.text.includes("*PR*")), JSON.stringify(said));
   dteam.stop();
 
   const { splitReview, slackText, clip, emoji } = await import("./slack.ts");

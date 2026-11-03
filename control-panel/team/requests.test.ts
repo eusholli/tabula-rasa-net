@@ -1,4 +1,4 @@
-import { checkRequest, matchRoute, nextChain, parseRequests, receiverChain, stripRequests, type CheckContext } from "./requests.ts";
+import { checkRequest, matchRoute, nextChain, parseRequests, receiverChain, receiverTask, stripRequests, type CheckContext } from "./requests.ts";
 
 /**
  * The guards on agent-to-agent requests, as a case table: no model, no Slack.
@@ -34,7 +34,7 @@ const p = parseRequests(text);
 check("parses an object and an array", p.requests.length === 2, JSON.stringify(p.requests));
 check("class is upper-cased", p.requests[1]?.class === "B", p.requests[1]?.class);
 check("bad JSON is an error, not a guess", p.errors.some((e) => /not JSON/.test(e)), JSON.stringify(p.errors));
-check("missing fields are an error", p.errors.some((e) => /to, task and source/.test(e)), JSON.stringify(p.errors));
+check("missing fields are an error", p.errors.some((e) => /to and task/.test(e)), JSON.stringify(p.errors));
 check("the summary loses the blocks", stripRequests(text) === "Wrote today's findings.", JSON.stringify(stripRequests(text)));
 check("text with no block has no requests", parseRequests("done").requests.length === 0);
 
@@ -55,6 +55,7 @@ const ctx: CheckContext = {
   skillsOf: (a) => ({ content: ["content-writer", "video"], web: ["site-ops", "geo-audit"] } as Record<string, string[]>)[a] ?? [],
   raisedToday: (r) => raised[r] ?? 0,
 };
+const r1base = { id: "r-0", from: "intel", to: "content", task: "t", class: "C" as const, source: "a.md", route: "intel->content", chain: nextChain("intel", "t0"), fromTask: "x" };
 const req = (o: Partial<{ to: string; skill: string; class: string; source: string; task: string }> = {}) => ({
   to: "content", skill: "content-writer", class: "C", source: "research/content/2026-11-02/findings.md", task: "Draft brief 1.", ...o,
 });
@@ -64,7 +65,15 @@ check("a root chain is hop 1 with the sender in it", root.hop === 1 && root.memb
 const ok = checkRequest("intel", req(), root, ctx);
 check("a request on a route passes", ok.ok && ok.route === "intel->content:content-writer" && ok.class === "C", JSON.stringify(ok));
 const deny = (name: string, r: ReturnType<typeof checkRequest>, re: RegExp) => check(name, !r.ok && re.test(r.reason), JSON.stringify(r));
-deny("no route", checkRequest("content", req({ to: "web" }), nextChain("content", "t"), ctx), /no route/);
+// A step on no route is still the user's to take: it reaches a card marked off-route, never trusted.
+const off = checkRequest("content", req({ to: "web", skill: "site-ops" }), nextChain("content", "t"), ctx);
+check("no route reaches a card, off-route", off.ok && off.offRoute === true && off.route === "content->web:site-ops", JSON.stringify(off));
+check("a routed request is not off-route", ok.ok && !ok.offRoute, JSON.stringify(ok));
+deny("off-route still checks the receiver's skills", checkRequest("content", req({ to: "web" }), nextChain("content", "t"), ctx), /cannot run/);
+const noSource = checkRequest("intel", req({ source: "" }), root, ctx);
+check("a step with no source file passes", noSource.ok, JSON.stringify(noSource));
+check("a block with no source parses", parseRequests('```team-request\n{"to":"web","task":"t"}\n```').requests[0]?.source === "");
+check("the receiver of a sourceless step is told so", !receiverTask({ ...r1base, source: "" }).includes("Read `"));
 deny("to itself", checkRequest("intel", req({ to: "intel" }), root, ctx), /itself/);
 deny("a disabled receiver", checkRequest("intel", req({ to: "strategist", skill: "" }), root, ctx), /not enabled/);
 deny("a skill the receiver lacks", checkRequest("intel", req({ to: "web", skill: "website-builder" }), root, ctx), /cannot run/);

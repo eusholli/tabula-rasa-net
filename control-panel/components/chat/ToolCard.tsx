@@ -7,13 +7,12 @@ import type { Turn } from "./state";
 /**
  * One action the assistant took, rendered as a sentence rather than a command.
  *
- * The detail is collapsed by default. A client should be able to read a whole
- * session as a list of sentences and never open one of these; the expansion is
- * there so that when something looks wrong they can see exactly what happened
- * rather than having to trust us.
+ * The CEO reads a session as a list of sentences. The detail behind each one
+ * (the command and its raw result) is the backend, so only the operator can open
+ * it, to see exactly what happened when something looks wrong.
  */
 
-type Props = { turn: Extract<Turn, { kind: "tool" }> };
+type Props = { turn: Extract<Turn, { kind: "tool" }>; operator?: boolean };
 
 function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…`;
@@ -43,10 +42,27 @@ function EditDetail({ input }: { input: Record<string, unknown> }) {
   );
 }
 
-export function ToolCard({ turn }: Props) {
+export function ToolCard({ turn, operator = false }: Props) {
   const [open, setOpen] = useState(false);
   const { label, sentence } = describe(turn.toolName, turn.input);
   const isEdit = turn.toolName === "Edit" || turn.toolName === "Write";
+
+  if (!operator) {
+    return (
+      <div className="panel-quiet flex items-center gap-3 px-4 py-3">
+        <span
+          className={`micro-label shrink-0 ${turn.isError ? "text-secondary" : ""}`}
+          aria-hidden
+        >
+          {turn.isError ? "Blocked" : label}
+        </span>
+        <span className="flex-1 text-small text-ink">{sentence}</span>
+        {turn.done ? null : (
+          <span className="font-mono-data text-micro text-neutral-400">working</span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="panel-quiet px-4 py-3">

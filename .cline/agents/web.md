@@ -1,7 +1,7 @@
 ---
 name: web
 description: Web. Builds and changes the marketing site. Site changes wait for approval before they land. Search measurement and audits belong to search.
-model: sonnet
+model: opus
 effort: medium
 skills: [website-builder]
 owns:
@@ -35,7 +35,7 @@ the site-ops and site-audit reports `search` writes, and queue rows.
 
 A request from `search` is a page change its report found: make it as a proposal, with the report
 as its evidence, and the change waits on its card as always. A gap a new piece would fill, rather
-than a page change, goes to `content` with a `team-request` block.
+than a page change, goes to `content` as a next step in your report, with your file as its `source`.
 
 ## KPIs
 

@@ -1,102 +1,155 @@
-"use client";
+import Link from "next/link";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { InlineMd } from "@/components/InlineMd";
+import { agoLabel, whenLabel } from "@/lib/when";
+import { scorecard } from "@/server/state/scorecard";
+import {
+  areas,
+  plain,
+  waiting,
+  words,
+  type WaitingItem,
+} from "@/server/state/team";
 
-import { useState } from "react";
-import useSWR from "swr";
-import { ArtifactCard } from "@/components/ArtifactCard";
-import { BriefingSummaryCard } from "@/components/BriefingView";
-import { KpiCard } from "@/components/KpiCard";
-import { fetcher, postJson } from "@/lib/api";
-import type { DashboardData, SyncInfo } from "@/lib/types";
+export const dynamic = "force-dynamic";
 
-// Status dashboard. The only action here is "Sync now", which re-imports repo
-// artifacts into the metrics projection (idempotent, local). Everything else
-// is computed from research/<slug>/ on every poll.
-export default function OverviewPage() {
-  // Artifacts land when a session finishes, not by the second: a minute is fresh enough, and
-  // returning to the tab refreshes at once.
-  const { data, mutate } = useSWR<DashboardData>("/api/dashboard", fetcher, {
-    refreshInterval: 60_000,
-    revalidateOnFocus: true,
-  });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+// Home: what waits on the user, how the plan is going, and one tile per area of the team.
+// Everything here was written by the team in plain words; nothing is computed from code names.
 
-  if (!data) return <div className="micro-label">loading…</div>;
+const KIND: Record<WaitingItem["kind"], string> = {
+  approval: "Needs your decision",
+  question: "A question for you",
+  unsaved: "Not saved yet",
+};
 
-  const syncNow = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await postJson<SyncInfo>("/api/sync", {});
-      await mutate();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const imported = data.sync.skipped
-    ? "artifacts unchanged"
-    : data.sync.keys.length > 0
-      ? `imported: ${data.sync.keys.join(", ")}`
-      : "no artifacts found";
+export default function Home() {
+  const wait = waiting();
+  const team = areas();
+  const card = scorecard();
 
   return (
     <div className="space-y-section-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="font-mono-data text-micro text-neutral-600">
-          last checked {new Date(data.sync.syncedAt).toLocaleTimeString()} · {imported}
-          {error && <span className="text-secondary"> · {error}</span>}
-        </div>
-        <button
-          onClick={syncNow}
-          disabled={busy}
-          className="tag-lockup rounded-md border-2 border-neutral-300 px-3 py-1.5 text-micro transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
-        >
-          {busy ? "Syncing…" : "Sync now"}
-        </button>
-      </div>
+      <AutoRefresh />
 
-      <section>
-        <h2 className="mb-3 text-h3">Key performance flags</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {data.kpis.map((k) => (
-            <KpiCard key={k.key} kpi={k} />
-          ))}
-        </div>
-        <p className="mt-3 max-w-[var(--container-max-prose)] text-micro text-neutral-600">
-          Flags come from research/&lt;slug&gt;/kpi-targets.json, the same file the cmo skill
-          reads. Trend claims need 3+ frozen-spine sweeps; a single-run shift is sampling noise.
-        </p>
-      </section>
-
-      <section>
-        <h2 className="mb-3 text-h3">Artifact status</h2>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {data.artifacts.map((a) => (
-            <ArtifactCard key={a.id} a={a} />
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <h2 className="mb-3 text-h3">Latest CMO briefing</h2>
-        {data.briefing ? (
-          <BriefingSummaryCard b={data.briefing} />
-        ) : (
-          <div className="panel-empty p-5 text-small text-neutral-600">
-            No briefing yet. The cmo skill writes one in Review mode, dated and verify-gated, to
-            research/&lt;slug&gt;/cmo/. Ask head-of-marketing in #hq for a status briefing, or run /cmo in a
-            session.
+      <section className="space-y-3">
+        <h1 className="text-h2">Waiting on you</h1>
+        {wait.length === 0 ? (
+          <div className="panel-quiet p-4 text-small text-neutral-600">
+            Nothing right now. When the team needs a decision or an answer, it
+            shows here and in Slack.
           </div>
+        ) : (
+          <ul className="space-y-3">
+            {wait.map((w) => (
+              <li key={w.id} className="panel space-y-1 p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="micro-label">{KIND[w.kind]}</span>
+                  <span className="font-mono-data text-micro text-neutral-600">
+                    {agoLabel(w.since)}
+                  </span>
+                </div>
+                <p className="text-small">
+                  <InlineMd text={plain(w.what)} />
+                </p>
+                {w.link && (
+                  <a
+                    href={w.link}
+                    className="text-small underline hover:text-primary"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Slack
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
-      <p className="max-w-[var(--container-max-prose)] text-micro text-neutral-600">
-        Analysis and execution happen in skill sessions. Ask the cmo skill (/cmo) what to do
-        next; it reads the same artifacts and targets shown here.
-      </p>
+      {card && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-h3">The plan</h2>
+            <Link
+              href="/scorecard"
+              className="text-small underline hover:text-primary"
+            >
+              Full scorecard
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {card.objectives.map((o) => (
+              <Link
+                key={o.id}
+                href="/scorecard"
+                className="panel block space-y-2 p-4 transition-colors hover:border-primary"
+              >
+                <div className="text-small">{o.name}</div>
+                <div className="text-h4">
+                  {o.now?.value ?? "Not measured yet"}
+                </div>
+                {o.now?.covers && (
+                  <div className="font-mono-data text-micro text-neutral-600">
+                    {o.now.covers}
+                  </div>
+                )}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="text-h3">The team</h2>
+        {team.length === 0 ? (
+          <div className="panel-empty p-6 text-small text-neutral-600">
+            The team has not reported in yet. Its areas appear here once it is
+            running.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {team.map((a) => {
+              const s = a.status;
+              const next = a.jobs[0];
+              return (
+                <Link
+                  key={a.slug}
+                  href={`/areas/${a.slug}`}
+                  className="panel block space-y-2 p-5 transition-colors hover:border-primary"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-h4">{a.name}</h3>
+                    {s?.running && (
+                      <span className="flag flag-met">Working now</span>
+                    )}
+                  </div>
+                  <p className="text-small text-neutral-600">{a.about}</p>
+                  {s?.running ? (
+                    <p className="text-small">On: {s.running.what}</p>
+                  ) : s?.report ? (
+                    <p className="text-small">
+                      {words(s.report.headline)}{" "}
+                      <span className="text-neutral-600">
+                        ({agoLabel(s.report.at)})
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-small text-neutral-600">
+                      No report yet.
+                    </p>
+                  )}
+                  {next && (
+                    <p className="font-mono-data text-micro text-neutral-600">
+                      Next: {next.title}, {whenLabel(next.next)}
+                    </p>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 ---
 name: search
 description: Search and answer engines. Measures any live site in search and in AI answers, audits it page by page, and hands each chosen fix to whoever changes the site. Works the same on a site built here and on one in its own repository. It never edits the site.
-model: sonnet
+model: opus
 effort: medium
 skills: [site-ops, geo-audit, site-audit]
 owns:
@@ -43,11 +43,12 @@ plan, and queue rows. `site-read` for what the site says.
 
 ## Hand-offs
 
-- A page change on a site built here goes to `web` with a `team-request` whose `source` is the
-  report.
+- A page change on a site built here goes to `web` as a next step in your report, with the report
+  as its `source`.
 - A page change on a site in its own repository is a change-request file at
-  `research/<slug>/site-audit/requests/<date>-<page-slug>.md`, named in the closing message. That
-  repository's own session picks it up.
+  `research/<slug>/site-audit/requests/<date>-<page-slug>.md`, sent to the user with
+  `publish_document` and named in plain words in your report. That repository's own session picks
+  it up.
 - A gap a new piece would fill goes to `content`. An earned mention or a list placement goes to
   `comms`.
 - A request from `intel` is an answer-engine error or a buyer question: answer it with a proposal.

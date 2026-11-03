@@ -3,7 +3,7 @@ paths:
   - "control-panel/**"
 ---
 
-# Control panel work (Next.js) — read before editing `control-panel/`
+# Control panel work (Next.js): read before editing `control-panel/`
 
 Same Next.js warning as `website/`: the pinned Next 16 has breaking changes versus training data.
 Read `control-panel/node_modules/next/dist/docs/` (or `website/node_modules/next/dist/docs/`, same
@@ -46,8 +46,8 @@ Architecture invariants (do not undo):
    proxy route. The invariant is about the console app, not a claim that no process in this
    directory ever touches an LLM.
 5. **The chat reads the repo and writes exactly one file.** That file is the transcript of the
-   conversation, under `research/<slug>/strategy/interviews/console/`, and the server writes it —
-   `agent/transcript.ts` — never the model. `agent/permissions.ts` denies `Write`, `Edit`,
+   conversation, under `research/<slug>/strategy/interviews/console/`, and the server writes it
+   (`agent/transcript.ts`), never the model. `agent/permissions.ts` denies `Write`, `Edit`,
    `NotebookEdit`, every `git` call and every mutating shell command in a `PreToolUse` hook, which
    resolves before any permission mode can soften it. Several colleagues talk to the console at
    once from different machines; a model editing `strategy.md` or `company_specification.md` from
@@ -81,12 +81,39 @@ Architecture invariants (do not undo):
    confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
    Class C work goes through the `request_external` tool, which runs a command outside the sandbox
    only after a Slack Approve. A run a person asked for answers in that person's thread whatever
-   the outcome, and its `show_file` tool posts a worktree file there as it is on disk, because the
-   person sees nothing of the run but what is posted. Its hook (`team/policy.ts`) decides only what the SDK hands over
+   the outcome, and its `publish_document` tool sends a document there as Word and PDF, because the
+   person sees nothing of the run but what is posted. Every word that reaches the user passes the
+   reader gate (`team/reader.ts`), and the runtime's own sentences live in `team/copy.ts`; the two
+   layers are `.cline/shared/references/agent-team.md`, "Two layers". Its hook (`team/policy.ts`) decides only what the SDK hands over
    structured (ownership of Write and Edit paths, reads, unknown tools) and answers `allow` or
    `deny`, never `ask`; it does not parse shell. Verify with `npm run typecheck && npm test` in
    `team/`, and `npm run probe` after a change to the policy, the sandbox or the SDK. Setup is `docs/team-guide.md`. Nothing it needs is a
    reason to relax invariants 5 or 7 for the console.
+9. **The document library is the team runtime's, and the panel only reads it and drops in the
+   inbox.** `team/documents.ts` is the one writer of `data/documents/` (the registry and every
+   exported version); `server/state/documents.ts` lists it, and `GET /api/documents/<id>/<v>/<kind>`
+   serves a file only by what the registry names, its real path confined to the library, never
+   by a path in the request. `POST /api/documents/upload` is the panel's one write outside the
+   sync, and a deliberate exception to invariant 2: it writes only `data/team/inbox/` (the file,
+   then a JSON sidecar, each by rename), never the DB, the registry or the repo, and calls no
+   model. The runtime reads the inbox (`team/returns.ts`) and opens a Slack thread with the
+   document's owner. The user never sees a source path, an agent id or a rejected version. The
+   library also holds standing documents, ones the user agreed outside a run (the operating plan
+   today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when the source
+   changes, each version already agreed.
+10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
+   the CEO reads this panel with no access to the system behind it. Home, Areas, Scorecard,
+   Documents and the chat are theirs, and they read only what the runtime already put through the
+   reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
+   written by `team/status.ts`, read by `server/state/team.ts`), the library, and
+   `research/<slug>/cmo/scorecard.json`, which `cmo` writes in the reader's words
+   (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text itself (invariant 4),
+   so nothing on those pages is computed from a code name, a path or a briefing heading, and an
+   empty state says what to ask in Slack, never what to run. The operator's view, `app/ops/` and
+   the pages it links (sync, metric keys, outbound, pipeline), is linked from the navigation only
+   on a console started with `CONSOLE_OPERATOR` set, which also shows the chat's cost; its pages
+   still answer at their URLs. No existing page is deleted to make room. After a change to these
+   pages, render them and scan the text for leaks (paths, `[S#]`, plan codes, agent ids).
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
 then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass

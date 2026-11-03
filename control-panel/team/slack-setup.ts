@@ -27,12 +27,15 @@ const FIXED = ["hq", "approvals", "team-log"];
 
 interface Channel { id: string; name: string; is_member: boolean; is_general?: boolean; is_archived?: boolean; creator?: string }
 
+// Slack's Web API answers untyped JSON whose shape differs by method; callers read the fields their method returns.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function slack(token: string, method: string, args: Record<string, string> = {}): Promise<Record<string, any>> {
   const res = await fetch(`https://slack.com/api/${method}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(args),
   });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const data = (await res.json()) as Record<string, any>;
   if (!data.ok) {
     const hint = data.error === "missing_scope" ? ` (needs ${data.needed}; add it under OAuth & Permissions and reinstall the app)` : "";

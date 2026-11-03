@@ -160,6 +160,8 @@ export type RequestEvent =
   | "approved-and-trusted"
   | "auto-approved"
   | "rejected"
+  /** The user pressed Not now: kept, and offered again in the Monday plan. */
+  | "deferred"
   | "finished";
 
 export interface RequestRecord {
@@ -183,6 +185,23 @@ export interface RequestRecord {
 /** The ordered, durable record of every request and what became of it. Slack's #team-log mirrors it. */
 export function logRequest(rec: Omit<RequestRecord, "at">): void {
   fs.appendFileSync(REQUEST_LOG, `${JSON.stringify({ ...rec, at: new Date().toISOString() })}\n`);
+}
+
+/**
+ * Recommendations the user put off with Not now, not since taken up, newest first.
+ * The Monday plan reads them, so a step put off comes back once a week rather than vanishing.
+ */
+export function deferredRequests(sinceMs: number, records = readRequests(sinceMs)): RequestRecord[] {
+  const last = new Map<string, RequestRecord>();
+  const raised = new Map<string, RequestRecord>();
+  for (const r of records) {
+    if (r.event === "raised") raised.set(r.id, r);
+    last.set(r.id, r);
+  }
+  return [...last.values()]
+    .filter((r) => r.event === "deferred")
+    .map((r) => ({ ...raised.get(r.id), ...r, task: r.task ?? raised.get(r.id)?.task }))
+    .reverse();
 }
 
 export function readRequests(sinceMs: number): RequestRecord[] {

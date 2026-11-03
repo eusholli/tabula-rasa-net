@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance, type SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { MODEL_ENV } from "./sandbox.ts";
@@ -90,19 +90,24 @@ const SHOW_LIMIT = 512 * 1024;
 
 export interface ShowDeps {
   cwd: string;
-  /** Posts the file where the person asked. */
-  show: (relPath: string, content: string) => Promise<void>;
+  /**
+   * Hands one file to the person: a markdown document is exported and sent as
+   * Word and PDF; anything else goes as it is on disk. Resolves to what the
+   * person received, in words, for the tool result.
+   */
+  show: (relPath: string, opts: { title?: string; note?: string }) => Promise<string>;
   trace: (entry: Record<string, unknown>) => void;
 }
 
 /**
- * show_file: the person reads in Slack and sees nothing of the run but what is
- * posted to them. So a file is posted from disk as it is, rather than retyped
- * by the model, which could drift from what the file says.
+ * publish_document (show_file is the old name, kept so older skill text still
+ * works): the person reads in Slack and sees nothing of the run but what is
+ * sent to them. A document goes from disk, not retyped by the model, which
+ * could drift from what the file says, and arrives as a file they can edit.
  */
-export async function handleShow(deps: ShowDeps, { path: p }: { path: string }): Promise<CallToolResult> {
+export async function handleShow(deps: ShowDeps, { path: p, title, note }: { path: string; title?: string; note?: string }, name = "publish_document"): Promise<CallToolResult> {
   const fail = (text: string): CallToolResult => {
-    deps.trace({ tool: "show_file", input: p, decision: "refused", reason: text });
+    deps.trace({ tool: name, input: p, decision: "refused", reason: text });
     return { content: [{ type: "text", text }], isError: true };
   };
   const abs = path.resolve(deps.cwd, p);
@@ -116,34 +121,128 @@ export async function handleShow(deps: ShowDeps, { path: p }: { path: string }):
     return fail(`${rel} does not exist in this worktree.`);
   }
   if (!stat.isFile()) return fail(`${rel} is not a file.`);
-  if (stat.size > SHOW_LIMIT) return fail(`${rel} is ${Math.round(stat.size / 1024)} KB; show_file posts files up to ${SHOW_LIMIT / 1024} KB. Summarise it instead.`);
+  if (stat.size > SHOW_LIMIT) return fail(`${rel} is ${Math.round(stat.size / 1024)} KB; ${name} sends files up to ${SHOW_LIMIT / 1024} KB. Summarise it instead.`);
+  let sent: string;
   try {
-    await deps.show(rel, fs.readFileSync(abs, "utf8"));
+    sent = await deps.show(rel, { title, note });
   } catch (err) {
-    return fail(`Posting ${rel} failed: ${(err as Error).message}`);
+    return fail(`Sending ${rel} failed: ${(err as Error).message}`);
   }
-  deps.trace({ tool: "show_file", input: rel, decision: "posted" });
-  return { content: [{ type: "text", text: `Posted ${rel} to the user. Do not paste it into your answer as well.` }] };
+  deps.trace({ tool: name, input: rel, decision: "posted" });
+  return { content: [{ type: "text", text: `${sent} Do not paste it into your answer as well, and do not mention its path.` }] };
 }
 
-export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"] }): McpSdkServerConfigWithInstance {
+/** The structured close of a run: what the runtime renders for the user, instead of free text. */
+export interface RunReport {
+  headline: string;
+  summary: string;
+  decisions_needed?: string[];
+  next_steps?: { to: string; action: string; why: string; skill?: string; source?: string }[];
+  documents?: string[];
+}
+
+const reportSchema = {
+  headline: z.string().describe("One sentence: what the user most needs to know or act on. Plain words, no file names, codes or tags."),
+  summary: z.string().describe("A short plain account for the CEO: what you found or did and what it means. Slack markdown; links as <url|name>. No paths, commands, codes, [S#] tags or agent ids."),
+  decisions_needed: z.array(z.string()).optional().describe("Each choice you made that the user should confirm, as one plain sentence."),
+  next_steps: z
+    .array(
+      z.object({
+        to: z.string().describe("The agent id that should act, e.g. content."),
+        action: z.string().describe("What it should do, in one sentence the user can read."),
+        why: z.string().describe("Why, in one short clause."),
+        skill: z.string().optional().describe("The receiver's skill, when you know it."),
+        source: z.string().optional().describe("Repo path of the file that prompts it; the receiver reads it first. Every step becomes a suggestion the user can start with Do it or put off with Not now."),
+      }),
+    )
+    .optional(),
+  documents: z.array(z.string()).optional().describe("Repo paths of documents the user should get as Word and PDF, if you have not already sent them with publish_document."),
+};
+
+/**
+ * The save in a conversation. Resolves to what the model is told: either that
+ * the save will happen when the turn ends, or why it cannot (not the user's
+ * turn, or verify failed on a document, with its output to fix).
+ */
+export type SaveHandler = (summary: string) => Promise<{ ok: boolean; text: string }>;
+
+/**
+ * Hands the user's request, and the thread with it, to the agent whose card owns the work: the
+ * same as the user starting the message with that agent's name. Resolves to what the model is told.
+ */
+export type HandoffHandler = (to: string, why: string) => Promise<{ ok: boolean; text: string }>;
+
+export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; report?: (r: RunReport) => void; save?: SaveHandler; handoff?: HandoffHandler }): McpSdkServerConfigWithInstance {
   const requestExternal = tool(
     "request_external",
-    "Run a command that spends money, sends, posts, or creates something in a vendor tool (a paid harvest, a deep-research dispatch, a Buffer push, an IndexNow ping, an ESP send). Those hosts are blocked in Bash. The user sees the exact command and your reason in Slack and approves or declines; on approval it runs in your worktree and you get its output. If declined, continue without it and say so in your summary.",
+    "Run a command that spends money, sends, posts, or creates something in a vendor tool (a paid harvest, a deep-research dispatch, a Buffer push, an IndexNow ping, an ESP send). Those hosts are blocked in Bash. The user approves or declines in Slack, seeing your reason; the exact command is kept in the operator log and is what runs. On approval it runs in your worktree and you get its output. If declined, continue without it and say so in your report.",
     {
       command: z.string().describe("The exact shell command, run from the worktree root."),
-      why: z.string().describe("One line for the user: what this buys and roughly what it costs."),
+      why: z.string().describe("One plain sentence for the CEO: what this buys and roughly what it costs. No commands, paths or codes."),
     },
     (args) => handleRequest(deps, args),
   );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tools: SdkMcpToolDefinition<any>[] = [requestExternal];
   const show = deps.show;
-  const showFile = show
-    ? tool(
-        "show_file",
-        "Post a file from this worktree to the user, exactly as it is on disk, in the Slack thread where they asked. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.",
-        { path: z.string().describe("The file's path relative to the repo root, e.g. research/content/2026-11-01/post.md.") },
-        (args) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, args),
-      )
-    : null;
-  return createSdkMcpServer({ name: "team", version: "1.0.0", tools: showFile ? [requestExternal, showFile] : [requestExternal], alwaysLoad: true });
+  if (show) {
+    const args = {
+      path: z.string().describe("The file's path relative to the repo root, e.g. research/content/2026-11-01/post.md."),
+      title: z.string().optional().describe("The document's name as the user should see it, e.g. 'Market strategy'."),
+      note: z.string().optional().describe("What changed in this version, in one plain sentence."),
+    };
+    const desc =
+      "Send a document from this worktree to the user in the thread where they asked. A markdown document arrives as Word and PDF, cleaned of tags, codes and paths, and is kept in the user's document library as a new version; any other file arrives as it is. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.";
+    tools.push(tool("publish_document", desc, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "publish_document")));
+    tools.push(tool("show_file", `The old name for publish_document; it does the same. ${desc}`, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "show_file")));
+  }
+  const report = deps.report;
+  if (report) {
+    tools.push(
+      tool(
+        "report",
+        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, sends the documents you list, and turns every next step for another agent into a suggestion the user can start with Do it or put off with Not now. Write every field for someone who has never seen this system.",
+        reportSchema,
+        async (a) => {
+          report(a as RunReport);
+          deps.trace({ tool: "report", input: a.headline.slice(0, 200), decision: "recorded" });
+          return { content: [{ type: "text", text: "Report recorded. End your turn now with one line saying you have reported." }] };
+        },
+      ),
+    );
+  }
+  const save = deps.save;
+  if (save) {
+    tools.push(
+      tool(
+        "save_changes",
+        "Save this conversation's changes, when the user has said in the thread that they agree. It checks every changed document with verify first; if one fails, fix it and call again. The save happens when you end your turn, and the user is then sent the saved documents. Only a turn the user's own reply started can save: in any other turn, ask them whether to save instead.",
+        { summary: z.string().describe("What is being saved, in one plain sentence for the CEO.") },
+        async (a) => {
+          const r = await save(a.summary);
+          deps.trace({ tool: "save_changes", input: a.summary.slice(0, 200), decision: r.ok ? "accepted" : "refused" });
+          return { content: [{ type: "text", text: r.text }], isError: !r.ok };
+        },
+      ),
+    );
+  }
+  const handoff = deps.handoff;
+  if (handoff) {
+    tools.push(
+      tool(
+        "hand_off",
+        "Hand the user's request, and this thread, to the agent whose card owns the work, when it is not yours: a document another agent owns, or a job its card describes. It is the same as the user starting their message with that agent's name. Call it before doing any of the work and change no file; when it is accepted, end your turn without answering the request. Never hand off work your own card owns.",
+        {
+          to: z.string().describe("The agent id that owns the work, e.g. strategist."),
+          why: z.string().describe("Why it is theirs, as one short clause the user reads, e.g. 'it owns the strategy'."),
+        },
+        async (a) => {
+          const r = await handoff(a.to, a.why);
+          deps.trace({ tool: "hand_off", input: `${a.to}: ${a.why}`.slice(0, 200), decision: r.ok ? "accepted" : "refused" });
+          return { content: [{ type: "text", text: r.text }], isError: !r.ok };
+        },
+      ),
+    );
+  }
+  return createSdkMcpServer({ name: "team", version: "1.0.0", tools, alwaysLoad: true });
 }

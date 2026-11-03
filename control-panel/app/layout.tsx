@@ -28,16 +28,19 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: `${COMPANY_NAME} Console`,
-  description: "Status dashboard over the marketing skill team's artifacts",
+  description: "How the marketing team and the plan are doing",
   robots: { index: false, follow: false },
 };
 
+// The user's pages. The operator's view (sync, metric keys, outbound internals) is linked
+// only on a console started with CONSOLE_OPERATOR set; its pages still answer at their URLs.
 const NAV = [
-  { href: "/", label: "Overview" },
+  { href: "/", label: "Home" },
+  { href: "/scorecard", label: "Scorecard" },
+  { href: "/documents", label: "Documents" },
   { href: "/chat", label: "Strategy" },
-  { href: "/cmo", label: "Briefing" },
-  { href: "/outbound", label: "Outbound" },
 ];
+const OPS = { href: "/ops", label: "Operations" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -51,8 +54,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="wordmark text-h4">Tabula Rasa</span>
               <span className="tag-lockup text-micro text-neutral-600">{COMPANY_NAME}</span>
             </div>
-            <nav className="flex gap-5 text-small">
-              {NAV.map((n) => (
+            <nav className="flex flex-wrap gap-x-5 gap-y-1 text-small">
+              {(process.env.CONSOLE_OPERATOR ? [...NAV, OPS] : NAV).map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}

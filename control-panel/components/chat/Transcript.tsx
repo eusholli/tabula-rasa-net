@@ -5,6 +5,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { AssistantText } from "./AssistantText";
 import { ToolCard } from "./ToolCard";
 import type { Turn } from "./state";
+import { skillName } from "../../team/reader";
 
 /**
  * The conversation. Sticks to the bottom while new content arrives, but stops
@@ -14,9 +15,15 @@ import type { Turn } from "./state";
 type Props = {
   turns: Turn[];
   onRespond: (requestId: string, approved: boolean) => Promise<void>;
+  /** The operator sees each step's command and raw result; the CEO sees the sentence. */
+  operator?: boolean;
 };
 
-export function Transcript({ turns, onRespond }: Props) {
+function capital(s: string): string {
+  return s.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
+}
+
+export function Transcript({ turns, onRespond, operator = false }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -61,7 +68,7 @@ export function Transcript({ turns, onRespond }: Props) {
               );
 
             case "tool":
-              return <ToolCard key={turn.id} turn={turn} />;
+              return <ToolCard key={turn.id} turn={turn} operator={operator} />;
 
             case "approval":
               return <ApprovalCard key={turn.id} turn={turn} onRespond={onRespond} />;
@@ -83,7 +90,7 @@ export function Transcript({ turns, onRespond }: Props) {
               return (
                 <div key={turn.id} className="flex items-center gap-3 py-1">
                   <span className="h-[2px] flex-1 bg-neutral-300" />
-                  <span className="micro-label">{turn.skill}</span>
+                  <span className="micro-label">{capital(skillName(turn.skill))}</span>
                   <span className="h-[2px] flex-1 bg-neutral-300" />
                 </div>
               );

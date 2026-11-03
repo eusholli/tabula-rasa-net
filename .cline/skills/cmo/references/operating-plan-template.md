@@ -152,6 +152,7 @@ version: 1
 approved: <date>
 last_reviewed: <date>
 serves: W<n>                # the operating-plan workstream this plan executes
+play: <play-slug>           # a campaign: the strategy.md section 10 play it carries; omit for a launch
 derived_from: operating-plan.md @ <operating-plan last_reviewed> (v<operating-plan version>)
 ---
 
@@ -171,6 +172,19 @@ derived_from: operating-plan.md @ <operating-plan last_reviewed> (v<operating-pl
 
 | Week of | What ships or runs | Step |
 |---|---|---|
+
+## Pieces and channels
+
+A campaign only. One row per piece: what it is, who makes it, the channels it goes out on, and the
+date. A piece Content writes is a next step to Content; a post or pitch is Campaigns' own.
+
+| Piece | Made by | Channels | Date | Status |
+|---|---|---|---|---|
+
+## Results
+
+A campaign only. Filled at each review against the objective in Goal: the figure, its date and its
+source on the same line. Empty until the first piece ships, and it says so.
 
 ## Risks
 

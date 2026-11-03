@@ -47,6 +47,14 @@ export const paths = {
   // Ignored by git: refreshed hourly on the host by `pipeline-pull --raw-only`. The only files here
   // that name companies, which is why the console sits behind basic auth.
   outboundRaw: research("gtm-os", "raw"),
+  // The weekly site numbers site-ops pulls: research/<slug>/site-ops/<domain>/data/<source>/<date>.json.
+  siteOps: research("site-ops"),
+  // content-radar's dated sweeps are not per company: research/content/<date>/, with a latest link.
+  contentDir: path.join(REPO_ROOT, "research", "content"),
+  scorecard: research("cmo", "scorecard.json"),
+  operatingPlan: research("cmo", "operating-plan.md"),
+  // What the team runtime writes for the panel (control-panel/team/status.ts), read-only here.
+  teamStatus: process.env.TEAM_STATUS_DIR ?? path.join(process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team"), "status"),
   gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
   geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),
   brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),

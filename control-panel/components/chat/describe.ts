@@ -11,6 +11,8 @@
  * unknown tool should look unremarkable, not broken.
  */
 
+import { skillName } from "../../team/reader";
+
 export type ToolDescription = {
   /** Uppercase mono micro-label: the category of work. */
   label: string;
@@ -125,7 +127,7 @@ export function describe(toolName: string, input: Record<string, unknown>): Tool
 
     case "Skill": {
       const skill = str(input, "command") || str(input, "skill");
-      return { label: "Starting", sentence: skill ? `Starting ${skill}` : "Starting a piece of work" };
+      return { label: "Starting", sentence: skill ? `Starting ${skillName(skill)}` : "Starting a piece of work" };
     }
 
     case "Task":

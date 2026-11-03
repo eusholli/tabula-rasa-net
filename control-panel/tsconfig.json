@@ -34,5 +34,5 @@
     ".next-b/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "agent", "team"]
+  "exclude": ["node_modules", "agent", "team", "data"]
 }

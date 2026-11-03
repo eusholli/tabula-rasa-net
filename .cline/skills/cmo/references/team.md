@@ -83,7 +83,13 @@ that would is a C row in the queue.
 milestones due inside 14 days, and the queue. Write: the milestones due and which rows serve them,
 the queue rows to run this week and which of them will come to the user as cards, and anything
 overdue with the reason it slipped. Add queue rows only for work an approved briefing already
-listed. Post the file's first section as the plan of the week.
+listed or a put-off suggestion below. Post the file's first section as the plan of the week.
+
+The prompt also carries the suggestions the user put off with Not now in the last four weeks,
+each with the agent it was for and the file that prompted it. Weigh each against this week's
+milestones: queue the ones that now serve one, and give each of the rest one line saying why it
+still waits. A suggestion that has waited four weeks drops out of the prompt; say so in the plan
+when one does, so it is not lost without a word.
 
 **Friday, `cmo/weeks/<date>-review.md`.** The runtime puts the week's numbers in the prompt (runs
 by outcome, cost by credential, cards by type, stopped runs). Write: what landed this week, with the

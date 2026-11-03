@@ -9,17 +9,24 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { Approver, ReplyTarget } from "./approver.ts";
+import type { Approver, ReplyTarget, SharedFile } from "./approver.ts";
 import { defaultCredential, runEnv, type Credential } from "./auth.ts";
-import { DATA_DIR, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
-import { Conversation, destinationFor } from "./delivery.ts";
+import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
+import { copy, dn } from "./copy.ts";
+import { Conversation, destinationFor, threadOwner, updateThread } from "./delivery.ts";
+import { noteSentTo, publishDocument, setStatus } from "./documents.ts";
 import * as G from "./git.ts";
-import { externalServer } from "./external.ts";
+import { externalServer, type HandoffHandler, type RunReport, type SaveHandler } from "./external.ts";
+import { agentIdFor, forReader, readerContext } from "./reader-context.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
 import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
 import { parseRequests, routesFrom, stripRequests, type AgentRequest, type Chain, type RawRequest } from "./requests.ts";
-import type { AgentCard, Roster, RunClass } from "./roster.ts";
+import { activeAgent, type AgentCard, type Roster, type RunClass } from "./roster.ts";
+import { modelFor, modelForRun } from "./tiers.ts";
+import { recordEnd, recordStart, recordUnsaved, taskWords } from "./status.ts";
 import { acquireLocks, apiSpendToday, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
+import { pendingChanges, verifyChanged, type VerifyRunner } from "./save.ts";
+import { holdTurn, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
 
 /**
  * One run of one agent on one task.
@@ -42,9 +49,11 @@ export interface Task {
   /** What the agent is asked to do, in words. */
   task: string;
   credential?: Credential;
-  /** Override the card's model for this run. */
+  /**
+   * What a queue row or schedule entry asked for. It can only raise the run to the
+   * quality tier, never lower it (tiers.ts).
+   */
   model?: string;
-  effort?: string;
   /**
    * The thread the run answers in: where a person asked, or where the chain an
    * agent's request belongs to started. Without one the run opens a post in
@@ -53,18 +62,25 @@ export interface Task {
   replyTo?: ReplyTarget;
   /** A channel to open that post in instead of #hq (a schedule's post_to). */
   postTo?: string;
-  /** The job's name in the post's heading: a schedule id or a queue row. */
+  /** The job's name in the post's heading, in the user's words: a schedule's title. */
   label?: string;
   /** Set when another agent's request started this run. */
   request?: AgentRequest;
   /** The chain this run belongs to, so requests it raises extend it. */
   chain?: Chain;
+  /**
+   * A turn of a thread's conversation (thread-session.ts). Without one, the run
+   * is a task as before, and its thread still gets a session a reply can resume.
+   */
+  turn?: ThreadTurn;
+  /** The agent that handed this request over (hand_off), so it cannot be handed on again. */
+  handedFrom?: string;
 }
 
 /** A finished run's request blocks, handed to the dispatcher; only work that landed or changed nothing raises any. */
 export type Outcome = (
   | { status: "landed"; sha: string; requests?: RawRequest[]; note?: string }
-  | { status: "nothing-to-land"; requests?: RawRequest[] }
+  | { status: "nothing-to-land"; requests?: RawRequest[]; handoff?: { to: string; why: string } }
   | { status: "rejected" }
   | { status: "busy" }
   | { status: "usage-limit"; resetsAt?: number }
@@ -78,70 +94,101 @@ export type Outcome = (
 
 const WORKTREES = path.join(DATA_DIR, "worktrees");
 
-/**
- * Cards name Claude Code's aliases (opus, sonnet, haiku), which the SDK resolves
- * to the current model, so nothing here goes stale. TEAM_MODEL_<ALIAS> in .env
- * pins one alias to an exact id when a run must not move.
- */
-function modelId(alias: string): string {
-  return settings()[`TEAM_MODEL_${alias.toUpperCase()}`] || alias;
+/** The SDK's two fields from a tier choice. */
+function pick(c: { model: string; effort: string }): { model: string; effort: string } {
+  return { model: c.model, effort: c.effort };
 }
 
-function teamMode(): string {
-  const p = path.join(REPO_ROOT, ".cline", "shared", "references", "agent-team.md");
+/** What every run needs to know (runtime-contract.md), in place of the whole of agent-team.md. */
+function runtimeContract(): string {
+  const p = path.join(REPO_ROOT, ".cline", "shared", "references", "runtime-contract.md");
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
 }
 
 /**
- * How to ask another agent for work. A card may tell its agent to hand off with a
- * team-request, so an agent with no routes is told plainly not to write one, or it
- * improvises a block the runtime cannot read.
+ * Which next steps become suggestions the user can approve. A next step to an
+ * agent with no route from this one is still shown to the user, as text.
  */
 function requestHelp(roster: Roster, agent: string): string {
   const routes = routesFrom(roster.requests.routes, agent);
   if (routes.length === 0) {
-    return [
-      "## Asking another agent",
-      "You have no request routes in this roster, so do not write a team-request block. Name the agent that should act, and what it should do, in your closing message instead.",
-    ].join("\n");
+    return "## Next steps\nNone of your next steps can start another agent's work directly, so leave out `source`; the user sees them as recommendations.";
   }
   return [
-    "## Asking another agent",
-    `You may ask another agent to run, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills).`,
-    "Do it by ending your closing message with one fenced block per request, tagged team-request, holding JSON:",
-    "```team-request",
-    '{"to": "<agent>", "skill": "<skill>", "class": "C", "task": "<what to do, in one or two sentences>", "source": "<repo path of the file you wrote or read that prompts it>"}',
-    "```",
-    "The receiver reads the source file itself, so write what it needs into that file and keep the task short. Class C unless the work is only findings or a proposal (B).",
-    "Raise a request only for work that cannot wait for the weekly plan, at most two per run. The user approves each one unless they have trusted the route. Never ask the agent that asked you.",
+    "## Next steps",
+    `A next step with a \`source\` becomes a suggestion the user can approve, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills).`,
+    "The receiver reads the source file itself, so write what it needs into that file and keep the action short. Add `skill` when you know it.",
+    "Suggest only work that cannot wait for the weekly plan, at most two per run. Never suggest work to the agent that asked you.",
   ].join("\n");
 }
 
 function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): string {
+  const who = t.request
+    ? `${dn(t.request.from)} suggested this run and the user approved it; your report goes to the user in the thread where that started.`
+    : t.replyTo
+      ? "The user asked for this in Slack, and your report goes to them in that thread."
+      : `Nobody asked for this run: it is the regular job "${t.label ?? t.id}". Your report is posted in #${t.postTo ?? "hq"}, where the user reads it as if they had asked.`;
+  const talk = t.turn && t.turn.mode !== "task";
   return [
-    `You are the ${card.name} agent on the marketing team, running unattended in your own git worktree.`,
-    `This run is Class ${cls}. ${
-      cls === "C"
-        ? "Do the work in full. Your changes reach the approved branch only if the user approves the card the runtime posts when you finish."
-        : "Your changes land on the team's approved branch when you finish, without a card, so keep to findings and drafts."
-    }`,
-    "There is no one to answer a question during the run. Where a skill says to ask the user, make the reasonable choice, write it down, and list it in your closing summary under 'Decisions for the user'.",
-    "Your shell is sandboxed. It writes only inside this worktree and the shared caches, it cannot read credentials, and the hosts that cost money or post for the company are blocked. Never run git: the runtime commits your owned files when you stop.",
-    "Anything that spends money, sends, posts or creates something in a vendor tool (a paid harvest, deep-research --go, a Buffer push, an IndexNow ping) goes through the request_external tool with the exact command and a one-line reason. The user approves it in Slack. If they decline, continue without it and say so.",
-    "If verify or any gate fails, stop and report the failure. Do not work around a gate.",
-    `${t.request ? `${t.request.from} asked for this run, and your closing message goes to the user in the Slack thread the request came from` : t.replyTo ? "A person asked for this in Slack, and your closing message goes to them in that thread" : `This run was not asked for by a person (it is ${t.label ?? t.id}), and your closing message is posted to #${t.postTo ?? "hq"}, where the user reads it as if they had asked`}, in full. They see nothing else of this run: not your files, not your tool output, not this transcript. Never write 'above' or 'printed', and never paste a whole document. To let them read a file, call show_file with its repo path; it posts the file as it is on disk.`,
-    "Lead your closing message with what the user needs to know or act on, in one or two sentences, with links. If you found nothing new, say so in one line and stop there.",
-    "Then a short plain summary: what you did, the files you wrote, what failed or was skipped, and what another agent should do next (name the agent).",
+    talk
+      ? `You are ${dn(card.name)} (the ${card.name} agent) on the marketing team, in a conversation with the user in a Slack thread, working in your own git worktree.`
+      : `You are ${dn(card.name)} (the ${card.name} agent) on the marketing team, running unattended in your own git worktree.`,
+    talk
+      ? conversationRules(t.turn!.mode)
+      : cls === "C"
+        ? "Do the work in full. Your changes are saved only if the user approves them when you finish."
+        : "Your changes are saved when you finish, without the user approving them first, so keep to findings and drafts.",
+    who,
+    "",
+    runtimeContract(),
     "",
     "## Your card",
     card.body,
     "",
     requestHelp(roster, card.name),
-    "",
-    "## Team rules",
-    teamMode(),
     t.skill ? `\nLoad the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "",
   ].join("\n");
+}
+
+/** How a conversation turn differs from an unattended run: it may ask, and it saves only on the user's word. */
+export function conversationRules(mode: Mode): string {
+  return [
+    "## This is a conversation",
+    "This thread is a session with the user, the way a local Claude Code session is: each message they send resumes it, with everything you read and said before. The rule in the contract that no one can answer a question does not apply here.",
+    mode === "answer"
+      ? "The user asked a question. Answer it from the company's documents and your sources, briefly. Change no file unless they ask you to."
+      : "You are working on a document with the user. Where the skill says to ask the user, ask: call AskUserQuestion (it is posted in the thread with a button per answer) or end your turn with the question in plain words. Then end your turn and wait for the reply. Ask one thing at a time, the way the skill does in a local session.",
+    "Your changes are not saved when your turn ends. They are held in this conversation, and your next turn starts with them in your worktree. Send the document with publish_document whenever it changes, so the user reads the current draft.",
+    "When the user says in the thread that they agree to the changes (for example \"yes, save it\"), call save_changes with a one-line summary. It runs verify on each changed document first; fix what fails and call it again. Never call it on your own judgment or because the work looks finished: only the user's words in their latest message allow it.",
+    "End each turn with a short plain reply. Use the report tool only when a piece of work is finished and has next steps or documents to list.",
+  ].join("\n");
+}
+
+/** The report as the user reads it. The reader gate still runs on it at the Slack exit. */
+export function renderReport(r: RunReport): string {
+  const parts = [`*${r.headline.trim()}*`, r.summary.trim()];
+  if (r.decisions_needed?.length) parts.push([copy.reportHeadingDecisions, ...r.decisions_needed.map((d) => `• ${d.trim()}`)].join("\n"));
+  if (r.next_steps?.length) parts.push([copy.reportHeadingNext, ...r.next_steps.map((n) => `• *${dn(n.to)}*: ${n.action.trim()} (${n.why.trim()})`)].join("\n"));
+  return parts.filter(Boolean).join("\n\n");
+}
+
+/**
+ * Every next step for another agent becomes a request the user can take with
+ * Do it or put off with Not now. One that names no file is prompted by the
+ * report's first document, or by nothing but the report.
+ */
+export function requestsFromReport(r: RunReport | undefined): RawRequest[] {
+  const fallback = r?.documents?.find((d) => d.trim())?.trim() ?? "";
+  return (r?.next_steps ?? [])
+    .filter((n) => n.to?.trim() && n.action?.trim())
+    .map((n) => ({ to: n.to.trim(), task: n.action.trim(), source: n.source?.trim() || fallback, skill: n.skill?.trim() || undefined, class: "C" }));
+}
+
+/** A markdown file the user would read as a document, rather than a working file. */
+export function isReadableDoc(rel: string): boolean {
+  if (!/\.mdx?$/i.test(rel)) return false;
+  if (/(^|\/)(work|\.cache|decisions)\//.test(rel) || /ledger\.md$|(^|\/)(README|SKILL)\.md$/i.test(rel)) return false;
+  return !/^(\.cline|\.claude|\.agents|memory|memory-archive|control-panel|deploy)\//.test(rel) && (!rel.startsWith("website/") || rel.startsWith("website/content/"));
 }
 
 function sumUsage(mu: Record<string, ModelUsage> | undefined) {
@@ -164,6 +211,8 @@ interface QueryResult {
   tokens?: ReturnType<typeof sumUsage>;
   usageLimit?: { resetsAt?: number };
   error?: string;
+  /** The SDK session, which a later turn resumes. */
+  sessionId?: string;
 }
 
 /** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
@@ -179,10 +228,22 @@ export async function runQuery(opts: {
   maxTurns: number;
   maxBudgetUsd?: number;
   onAction: (title: string, detail: string) => Promise<boolean>;
-  /** Registers show_file, posting to the person who asked. Absent for scheduled runs and the review step. */
-  show?: (relPath: string, content: string) => Promise<void>;
+  /** Registers publish_document (and its old name show_file), sending to the person. Absent for the review step. */
+  show?: (relPath: string, o: { title?: string; note?: string }) => Promise<string>;
+  /** Registers the report tool; the run's structured close. */
+  report?: (r: RunReport) => void;
+  /** Registers hand_off: the user's request goes to the agent that owns it. */
+  handoff?: HandoffHandler;
   /** One line per tool decision, so a run's refusals can be read afterwards. */
   traceFile?: string;
+  /** Keep the session on disk, so a later turn can resume it. */
+  persist?: boolean;
+  /** The session to resume: a thread's earlier turns. */
+  resume?: string;
+  /** Posts a question with answer buttons (AskUserQuestion); absent in a run no one can answer. */
+  ask?: (question: string, options: string[]) => Promise<void>;
+  /** Registers save_changes: a conversation turn the user's reply started. */
+  save?: SaveHandler;
 }): Promise<QueryResult> {
   const trace = (entry: Record<string, unknown>) => {
     if (!opts.traceFile) return;
@@ -196,6 +257,21 @@ export async function runQuery(opts: {
   const preToolUse: HookCallback = async (input) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     const tin = (input.tool_input ?? {}) as Record<string, unknown>;
+    if (input.tool_name === "AskUserQuestion" && opts.ask) {
+      // The question goes to the thread; the answer is the user's next message, which resumes this session.
+      const qs = (Array.isArray(tin.questions) ? tin.questions : []) as { question?: string; options?: { label?: string }[] }[];
+      for (const q of qs) {
+        if (q.question) await opts.ask(q.question, (q.options ?? []).map((o) => o.label ?? "").filter(Boolean));
+      }
+      trace({ tool: input.tool_name, input: qs.map((q) => q.question).join(" | ").slice(0, 500), decision: "posted" });
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: "Not an error: your question has been posted in the thread, with a button for each answer, and the user can see it. Do not repeat it or say it failed. End your turn now in one short line; their answer arrives as their next message in this conversation.",
+        },
+      };
+    }
     const d = decide(opts.ctx, input.tool_name, tin);
     const what = typeof tin.command === "string" ? tin.command : (tin.file_path ?? tin.path ?? tin.url ?? tin.skill ?? "");
     trace({ tool: input.tool_name, input: String(what).slice(0, 500), decision: d.kind, reason: d.kind === "deny" ? d.reason : undefined });
@@ -260,6 +336,9 @@ export async function runQuery(opts: {
                 env,
                 approve: opts.onAction,
                 show: opts.show,
+                report: opts.report,
+                save: opts.save,
+                handoff: opts.handoff,
                 trace,
                 unowned: async () => (await G.changedPaths(opts.wt.dir, opts.wt.linked)).filter((p) => !mayWrite(opts.ctx, p)),
               }),
@@ -270,7 +349,8 @@ export async function runQuery(opts: {
       maxTurns: opts.maxTurns,
       ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
       env: sandboxEnv(env),
-      persistSession: false,
+      persistSession: opts.persist ?? false,
+      ...(opts.resume ? { resume: opts.resume } : {}),
       stderr: (d) => process.stderr.write(`[sdk] ${d}`),
     },
   });
@@ -279,6 +359,7 @@ export async function runQuery(opts: {
   const texts: string[] = [];
   try {
     for await (const msg of q as AsyncIterable<SDKMessage>) {
+      if ("session_id" in msg && typeof msg.session_id === "string" && msg.session_id) res.sessionId ??= msg.session_id;
       // Only the subscription has a usage limit to fall back from; an API run
       // that is rate limited is retried by the SDK and ends on its own budget.
       if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected" && opts.credential === "subscription") {
@@ -325,6 +406,8 @@ export interface RunnerDeps {
    * schedule. The run keeps its locks while parked.
    */
   parked?: (waiting: boolean) => void;
+  /** verify on a document before a conversation saves it; the real gtm.py unless a test stands in. */
+  verify?: VerifyRunner;
 }
 
 async function waiting<T>(deps: RunnerDeps, fn: () => Promise<T>): Promise<T> {
@@ -350,37 +433,99 @@ export function apiBudget(caps: { apiDailyUsd: number; apiPerRunUsd: number }, s
 
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const { roster, cards, approver } = deps;
-  // A person who asked gets the answer where they asked, whatever the outcome.
-  // #team-log stays one line per run; it is the record, not the conversation.
   // Every run's words go where the user reads them (delivery.ts decides where).
-  // #team-log stays one line per step; it is the record, not the conversation.
+  // The operator channel stays one line per step; it is the record, not the conversation.
   const conv = new Conversation(approver, destinationFor(t), { agent: t.agent, task: t.task });
   const answer = (text: string) => conv.say(text);
-  const refuse = async (reason: string): Promise<Outcome> => {
-    await answer(`I could not start: ${reason}.`);
-    return { status: "stopped", reason, thread: conv.thread };
+  /** `why` is for the user; `detail`, the technical reason, goes to the operator channel only. */
+  const refuse = async (why: string, detail: string): Promise<Outcome> => {
+    await approver.log(`:no_entry: *${t.agent}* did not start (${detail}): ${t.task.slice(0, 120)}`);
+    await answer(copy.couldNotStart(why));
+    return { status: "stopped", reason: detail, thread: conv.thread };
   };
   const card = cards.get(t.agent);
-  if (!card) return refuse(`no card for agent ${t.agent}`);
-  if (card.availableSkills.length === 0) return refuse(`${t.agent} has no built skill yet (${card.skills.join(", ")})`);
-  if (t.skill && !card.availableSkills.includes(t.skill)) return refuse(`${t.agent} may not run ${t.skill}, or it is not built`);
+  if (!card) return refuse(copy.notSetUp, `no card for agent ${t.agent}`);
+  if (card.availableSkills.length === 0) return refuse(copy.notSetUp, `${t.agent} has no built skill yet (${card.skills.join(", ")})`);
+  if (t.skill && !card.availableSkills.includes(t.skill)) return refuse(copy.notSetUp, `${t.agent} may not run ${t.skill}, or it is not built`);
 
   const credential: Credential = t.credential ?? defaultCredential();
   let maxBudgetUsd: number | undefined;
   if (credential === "api") {
     const b = apiBudget(roster.caps, apiSpendToday());
-    if ("refuse" in b) return refuse(b.refuse);
+    if ("refuse" in b) return refuse(copy.spendCapReached, b.refuse);
     maxBudgetUsd = b.maxBudgetUsd;
   }
 
   const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-  if (!acquireLocks(card.owns, runId)) return { status: "busy" };
+  const turn = t.turn;
+  /** A conversation turn (answer or co-create): its changes are held between turns and saved on the user's word. */
+  const talk = !!turn && turn.mode !== "task";
+  const key = turn?.key ?? runId;
+  // One turn at a time per thread: they share a session and a worktree directory.
+  if (turn && !holdTurn(key)) return { status: "busy" };
+  // A conversation holds no locks while it talks, which can go on for days; it takes them to save.
+  let locked = false;
+  if (!talk) {
+    if (!acquireLocks(card.owns, runId)) {
+      if (turn) releaseTurn(key);
+      return { status: "busy" };
+    }
+    locked = true;
+  }
   markLive(runId);
+  recordStart(t.agent, taskWords(t));
+  /** How the run ended, for the area's status. Set as the run gets past each way of stopping. */
+  let outcome: "finished" | "stopped" | "paused" = "stopped";
+  // A conversation's worktree is named by its key, so a cleanup elsewhere (run-once, a restart) must see that as live too.
+  if (key !== runId) markLive(key);
+  const wip = wipBranch(key);
+  let sessionId: string | undefined = turn?.resume;
+  let wipHeld = false;
+  /** What happened after the turn, told to the agent when the next one starts. */
+  let lastOutcome: string | undefined;
+  /** Set by save_changes once its checks pass; the save itself runs when the turn ends. */
+  let saveAsked: string | undefined;
+  /** Set by hand_off once its checks pass; the thread changes hands when the turn ends. */
+  let handoffAsked: { to: string; why: string } | undefined;
 
-  const owners = [...cards.values()].flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
+  // A parked card owns nothing while it is parked; its successor lists the same paths.
+  const owners = [...cards.values()].filter((c) => !c.parked).flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
   let wt: G.Worktree | null = null;
   const started = Date.now();
   const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential };
+  let report: RunReport | undefined;
+  /** What each document became when it was exported in this run, so it is exported once. */
+  type Exported = { files: SharedFile[]; said: string; version?: { id: string; v: number; title: string } };
+  const exported = new Map<string, Exported>();
+  const exportDoc = async (rel: string, o: { title?: string; note?: string } = {}): Promise<Exported> => {
+    const done = exported.get(rel);
+    if (done) return done;
+    const dir = (wt as G.Worktree).dir;
+    let out: Exported;
+    if (/\.mdx?$/i.test(rel)) {
+      // The note is shown in the library beside the document, so it passes the reader gate like any word to the user.
+      const note = o.note ? await forReader(o.note) : undefined;
+      const { entry, version } = await publishDocument({ rel, cwd: dir, agent: t.agent, area: dn(t.agent), ctx: await readerContext(), title: o.title, note });
+      const rich = version.files.filter((f) => f.kind !== "md");
+      const send: SharedFile[] = (rich.length ? rich : version.files).map((f) => ({ name: f.name, title: entry.title, path: f.path }));
+      // The panel's copy, where the console has a public address; posted once, with the first file.
+      if (LIBRARY_URL && send[0]) send[0].comment = copy.inLibrary(`${LIBRARY_URL}#${encodeURIComponent(entry.id)}`);
+      const formats = rich.length ? rich.map((f) => (f.kind === "docx" ? "Word" : "PDF")).join(" and ") : "a text file";
+      out = { files: send, said: copy.sentDocument(entry.title, version.v, formats), version: { id: entry.id, v: version.v, title: entry.title } };
+    } else {
+      out = { files: [{ name: path.basename(rel), path: path.join(dir, rel) }], said: "Sent to the user." };
+    }
+    exported.set(rel, out);
+    return out;
+  };
+  const deliver = async (rel: string, o: { title?: string; note?: string } = {}): Promise<string> => {
+    const { files, said, version } = await exportDoc(rel, o);
+    for (const f of files) await conv.share(f);
+    // The thread it went to, so a copy the user edits and drops back there is known for this version.
+    const to = await conv.target();
+    if (version && to) noteSentTo(version.id, version.v, to);
+    return said;
+  };
 
   try {
     await G.ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
@@ -388,7 +533,16 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (sync && !sync.ok) {
       throw new Error(`could not bring ${roster.baseBranch} into ${roster.approvedBranch} (${sync.reason}): ${sync.detail.slice(0, 400)}. Merge ${roster.approvedBranch} into ${roster.baseBranch} and resolve it there.`);
     }
-    wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, roster.approvedBranch);
+    // A conversation's unsaved changes live on its own branch. Work saved since it started is brought in first,
+    // so each turn starts from the latest of both.
+    const held = talk && (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) !== null;
+    // Until this turn says otherwise, what earlier turns held is still held, even if this one fails.
+    wipHeld = held;
+    if (held && !(await G.isAncestor(REPO_ROOT, roster.approvedBranch, wip))) {
+      const up = await G.land(REPO_ROOT, wip, roster.approvedBranch, `team: bring saved work into conversation ${key}`);
+      if (!up.ok) await approver.log(`:warning: *${t.agent}* conversation ${key} could not take in work saved since it started (${up.reason}); it carries on from its own copy. ${up.detail.slice(0, 300)}`);
+    }
+    wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, held ? wip : roster.approvedBranch, key);
     // The roster saw the skills in the checked-out tree; the run sees the base branch. A skill on an
     // unmerged branch is missing here, and a run without its SKILL.md drafts blind.
     const skills = skillsIn(wt.dir, card.availableSkills);
@@ -399,14 +553,48 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     logRun({ ...base, status: "started" });
 
     const ctx: PolicyContext = { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS, siteRepo: SITE_REPO };
-    const r = await runQuery({
-      prompt: t.task,
-      wt,
+    const tree = wt;
+    const save: SaveHandler = async (summary) => {
+      if (!turn?.userTurn) {
+        return { ok: false, text: "Only a turn the user's own reply started can save. Ask them in plain words whether to save these changes, and end your turn." };
+      }
+      const files = await pendingChanges(REPO_ROOT, roster.approvedBranch, tree, (p) => mayWrite(ctx, p));
+      if (files.length === 0) return { ok: false, text: "There is nothing to save: no file you own has changed in this conversation." };
+      const failed = await verifyChanged(tree.dir, files, deps.verify);
+      if (failed.length) {
+        return { ok: false, text: `verify failed, so nothing is saved yet:\n\n${failed.map((f) => `${f.file}\n${f.output}`).join("\n\n")}\n\nFix these, then call save_changes again.` };
+      }
+      saveAsked = summary;
+      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is sent the saved documents. End your turn now with one short line." };
+    };
+    // Only the user's own request can be handed on, once, and only before anything is held or changed.
+    const handoff: HandoffHandler = async (given, why) => {
+      const to = activeAgent(agentIdFor(given), cards, roster.enabled);
+      if (to === t.agent) return { ok: false, text: "That is you. Do the work yourself." };
+      if (!roster.enabled.includes(to) || !cards.has(to)) return { ok: false, text: `${given} is not on the team at the moment. Do what you can, and say who should do the rest.` };
+      if (wipHeld || (await G.changedPaths(tree.dir, tree.linked)).length) {
+        return { ok: false, text: "This conversation holds changes, so it cannot be handed on. Carry on, and name the agent that owns the rest in your reply." };
+      }
+      handoffAsked = { to, why: why.trim() };
+      return { ok: true, text: `Accepted. The thread goes to ${dn(to)} when you end your turn, with the user's message. End your turn now, saying nothing more.` };
+    };
+    const go = (prompt: string, resume: string | undefined) => runQuery({
+      prompt,
+      resume,
+      persist: true,
+      ask: talk
+        ? async (question, options) => {
+            const to = await conv.target();
+            if (to) await approver.ask(to, question, options);
+          }
+        : undefined,
+      save: talk ? save : undefined,
+      handoff: turn?.userTurn && t.replyTo?.thread && !t.handedFrom && !t.request ? handoff : undefined,
+      wt: tree,
       ctx,
       skills,
       append: systemAppend(card, t, t.class, roster),
-      model: modelId(t.model ?? card.model),
-      effort: t.effort ?? card.effort,
+      ...pick(modelForRun(t.skill, t.mode, t.model)),
       credential,
       maxTurns: roster.caps.maxTurns,
       maxBudgetUsd,
@@ -417,50 +605,137 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         logRun({ ...base, status: "started", card: { type: `action:${title}`, decision: v } });
         return v === "approve";
       },
-      show: (rel, content) => conv.share(rel, content),
+      show: (rel, o) => deliver(rel, o),
+      report: (rep) => {
+        report = rep;
+      },
     });
+    let r = await go(t.task, turn?.resume);
+    if (!r.ok && turn?.resume && r.turns === 0 && !r.usageLimit) {
+      // The session is gone from disk (a new server, a cleared home). Start a new one with what the thread holds.
+      await approver.log(`:warning: *${t.agent}* could not resume conversation ${key} (${r.error ?? "unknown"}); starting a new session from the thread's text`);
+      const said = t.replyTo ? threadOwner(t.replyTo)?.said : undefined;
+      r = await go(said ? `Earlier in this Slack thread:\n${said}\n\n${t.task}` : t.task, undefined);
+    }
+    sessionId = r.sessionId ?? sessionId;
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
-    // Request blocks are for the runtime; the person reads the summary without them.
+    // The report is the close; free text is the fallback for a run that did not call it.
+    // team-request blocks still parse, so older skill text keeps working.
     const parsed = parseRequests(r.text);
-    r.text = stripRequests(r.text);
     if (parsed.errors.length) await approver.log(`:warning: *${t.agent}* wrote a request the runtime could not read: ${parsed.errors.join("; ")}`);
-    const requests = parsed.requests.length ? parsed.requests : undefined;
+    const said = report ? renderReport(report) : stripRequests(r.text);
+    const all = [...requestsFromReport(report), ...parsed.requests];
+    const requests = all.length ? all : undefined;
+    // A conversation turn ends with a plain reply; only a task is expected to close with the report.
+    if (!report && r.ok && !talk) await approver.log(`:memo: *${t.agent}* run ${runId} closed without the report tool; its final text was sent instead.`);
 
     if (r.usageLimit) {
+      outcome = "paused";
       logRun({ ...base, ...metrics, status: "usage-limit" });
-      await answer("The subscription's usage limit stopped this. A card asks whether to wait for the reset or continue on the API key.");
+      await answer(copy.usageLimit);
       return { status: "usage-limit", resetsAt: r.usageLimit.resetsAt, thread: conv.thread };
     }
     if (!r.ok) {
       logRun({ ...base, ...metrics, status: "stopped", detail: r.error });
-      await approver.log(`:octagonal_sign: *${t.agent}* stopped (${r.error}) on: ${t.task.slice(0, 120)}\n${r.text.slice(0, 1500)}`);
-      await answer(`I stopped (${r.error}).${r.text ? `\n\n${r.text}` : ""}`);
+      await approver.log(`:octagonal_sign: *${t.agent}* stopped (${r.error}) on: ${t.task.slice(0, 120)}`, r.text.slice(0, 4000));
+      await answer(copy.stopped(said));
       return { status: "stopped", reason: r.error ?? "unknown", thread: conv.thread };
     }
+    outcome = "finished";
+
+    // A hand-off says nothing itself: the dispatcher gives the thread to the owner and says so there.
+    if (handoffAsked && !wipHeld && (await G.changedPaths(wt.dir, wt.linked)).length === 0) {
+      logRun({ ...base, ...metrics, status: "finished", detail: `handed to ${handoffAsked.to}: ${handoffAsked.why}` });
+      await approver.log(`:arrow_right: *${t.agent}* handed the user's request to *${handoffAsked.to}* (${handoffAsked.why}).`);
+      return { status: "nothing-to-land", handoff: handoffAsked, costUsd: r.costUsd, thread: conv.thread };
+    }
+    if (handoffAsked) await approver.log(`:warning: *${t.agent}* asked to hand off to *${handoffAsked.to}* and then changed files, so it kept the thread.`);
 
     const commit = await G.commitOwned(wt, (p) => mayWrite(ctx, p), `team(${t.agent}): ${t.task.slice(0, 60)}\n\nrun ${runId}, class ${t.class}`);
+    // Documents the report lists go with the answer for work that saves without a card,
+    // and on the card for work that waits for one.
+    const listed = (report?.documents ?? []).map((d) => d.trim()).filter(Boolean);
+
+    if (talk) {
+      if (commit.sha) await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, commit.sha]);
+      const pending = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) ? await G.changedSince(REPO_ROOT, roster.approvedBranch, wip) : [];
+      wipHeld = pending.length > 0;
+      if (!saveAsked || !wipHeld) {
+        lastOutcome = wipHeld ? "Your changes are held in this conversation and not saved." : undefined;
+        logRun({ ...base, ...metrics, status: "finished", detail: wipHeld ? `conversation ${key}: ${pending.length} file(s) held` : "conversation turn" });
+        await answer(wipHeld && commit.sha ? `${said}\n\n_${copy.heldNotSaved}_` : said);
+        await deliverAll(listed, deliver, approver, t.agent);
+        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+      }
+      if (!acquireLocks(card.owns, runId)) {
+        lastOutcome = "The user asked to save, and other work was being saved at that moment, so the changes are still held. They were told to say save again.";
+        await answer(`${said}\n\n_${copy.saveWaiting}_`);
+        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+      }
+      locked = true;
+      await approver.log(`:speech_balloon: *${t.agent}* saves conversation ${key} on the user's word in the thread: "${(turn?.words ?? "").slice(0, 300)}". ${saveAsked}`);
+      const landed = await landAndReport(t, wt, runId, base, metrics, { committed: pending }, said, deps);
+      if (landed.status !== "landed") {
+        lastOutcome = "The user agreed to save, and saving failed, so the changes are still held.";
+        await answer(`${said}\n\n_${copy.approvedNotSaved(landedNote(landed))}_`);
+        return { ...landed, thread: conv.thread };
+      }
+      await G.git(REPO_ROOT, ["branch", "-D", wip]).catch(() => {});
+      wipHeld = false;
+      lastOutcome = "Your changes were saved, as the user agreed.";
+      await answer(`${said}\n\n_${landed.note && landed.note !== copy.saved ? `${copy.savedAgreed} ${landed.note}` : copy.savedAgreed}_`);
+      // The saved documents, as agreed versions; one the agent already sent this turn is not sent twice.
+      for (const d of [...new Set([...pending.filter(isReadableDoc), ...listed])]) {
+        try {
+          const sent = exported.has(d);
+          const e = await exportDoc(d);
+          if (e.version && pending.includes(d)) setStatus(e.version.id, "agreed", e.version.v);
+          if (!sent) for (const f of e.files) await conv.share(f);
+        } catch (e) {
+          await approver.log(`:warning: *${t.agent}* saved ${d} and it could not be sent: ${(e as Error).message.slice(0, 300)}`);
+        }
+      }
+      return { ...landed, requests, costUsd: r.costUsd, thread: conv.thread };
+    }
     if (!commit.sha) {
       logRun({ ...base, ...metrics, status: "finished", detail: "no owned changes" });
-      await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(r.text)}`);
-      await answer(r.text);
+      await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(said)}`);
+      await answer(said);
+      await deliverAll(listed, deliver, approver, t.agent);
       return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
     }
 
     if (t.class !== "C") {
-      const out = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
-      await answer(`${r.text}\n\n_${landedNote(out, roster.approvedBranch)}_`);
+      const out = await landAndReport(t, wt, runId, base, metrics, commit, said, deps);
+      lastOutcome = out.status === "landed" ? "Your changes were saved when the run finished." : "Your changes could not be saved.";
+      await answer(`${said}\n\n_${landedNote(out)}_`);
+      await deliverAll(listed, deliver, approver, t.agent);
       return out.status === "landed" ? { ...out, requests, costUsd: r.costUsd, thread: conv.thread } : { ...out, thread: conv.thread };
     }
 
-    await answer(r.text);
+    await answer(said);
     const stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t, runId);
+    const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
+    const documents: SharedFile[] = [];
+    // The library versions this card shows take the card's outcome: agreed when saved, rejected otherwise.
+    const onCard: { id: string; v: number }[] = [];
+    const settle = (status: "agreed" | "rejected") => onCard.forEach((x) => setStatus(x.id, status, x.v));
+    for (const d of forCard) {
+      try {
+        const e = await exportDoc(d);
+        documents.push(...e.files);
+        if (e.version) onCard.push(e.version);
+      } catch (e) {
+        await approver.log(`:warning: could not export ${d} for the card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);
+      }
+    }
     const verdict = await waiting(deps, () => approver.approveDiff({
       runId,
       agent: t.agent,
       task: t.task,
-      summary: r.text,
+      summary: said,
       review: review.text,
       stat,
       committed: commit.committed,
@@ -469,55 +744,77 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       credential,
       landsOn: roster.approvedBranch,
       requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
-      files: readableFiles((wt as G.Worktree).dir, commit.committed),
+      documents,
       ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question, runId),
       thread: conv.thread,
     }));
     if (verdict === "reject") {
+      settle("rejected");
+      lastOutcome = "The user rejected your changes on the approval card, so nothing was saved.";
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
-      await answer("Rejected. Nothing landed.");
+      await answer(copy.rejected);
       if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
       return { status: "rejected", costUsd: r.costUsd + review.costUsd, thread: conv.thread };
     }
-    const landed = await landAndReport(t, wt, runId, base, metrics, commit, r.text, deps);
-    await answer(landed.status === "landed" ? `Approved. ${landedNote(landed, roster.approvedBranch)}` : `Approved, but ${landedNote(landed, roster.approvedBranch)}`);
+    const landed = await landAndReport(t, wt, runId, base, metrics, commit, said, deps);
+    settle(landed.status === "landed" ? "agreed" : "rejected");
+    lastOutcome = landed.status === "landed" ? "The user approved your changes and they were saved." : "The user approved your changes and they could not be saved.";
+    await answer(landed.status === "landed" ? copy.approvedSaved(landed.note === copy.saved ? undefined : landed.note) : copy.approvedNotSaved(landedNote(landed)));
     return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd, thread: conv.thread } : { ...landed, thread: conv.thread };
   } catch (err) {
+    outcome = "stopped";
     const msg = (err as Error).message;
     logRun({ ...base, status: "error", detail: msg, durationMs: Date.now() - started });
     await approver.log(`:warning: *${t.agent}* run ${runId} failed: ${msg.slice(0, 800)}`);
-    await answer(`The run failed: ${msg.slice(0, 800)}`);
+    await answer(copy.failed);
     return { status: "stopped", reason: msg, thread: conv.thread };
   } finally {
     if (wt) await G.removeWorktree(REPO_ROOT, wt);
-    releaseLocks(card.owns, runId);
+    if (locked) releaseLocks(card.owns, runId);
     clearLive(runId);
-  }
-}
-
-/** Up to six changed text files, small enough to read in Slack, for the card's thread. */
-function readableFiles(dir: string, paths: string[]): { path: string; content: string }[] {
-  const out: { path: string; content: string }[] = [];
-  for (const p of paths) {
-    if (out.length >= 6) break;
-    if (!/\.(md|mdx|txt|json|ya?ml|csv|html|css|ts|tsx|js|py)$/i.test(p)) continue;
-    const f = path.join(dir, p);
-    try {
-      if (fs.statSync(f).size > 150_000) continue;
-      out.push({ path: p, content: fs.readFileSync(f, "utf8") });
-    } catch {
-      /* deleted in this run */
+    if (key !== runId) clearLive(key);
+    if (turn) releaseTurn(key);
+    // The panel's view of the area: the report when there is one, the run either way, and any held conversation.
+    const documents = [...exported.values()].flatMap((e) => (e.version ? [{ id: e.version.id, title: e.version.title }] : []));
+    await recordEnd(t.agent, { what: taskWords(t), outcome, report: outcome === "finished" ? report : undefined, documents });
+    if (talk) await recordUnsaved(t.agent, key, taskWords(t), wipHeld);
+    // The thread's session, so a reply there resumes this conversation. A run another agent asked
+    // for answers in someone else's thread, and leaves that thread's session alone.
+    const to = conv.thread;
+    if (to?.thread && sessionId && !t.request) {
+      const prior = threadOwner(to)?.session;
+      const session: Session = {
+        key,
+        id: sessionId,
+        agent: t.agent,
+        skill: t.skill ?? prior?.skill,
+        mode: turn?.mode ?? "task",
+        wip: wipHeld,
+        lastAt: new Date().toISOString(),
+        lastOutcome,
+      };
+      updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
     }
   }
-  return out;
 }
 
-/** What happened at landing, in words for the conversation. */
-function landedNote(out: Outcome, branch: string): string {
-  if (out.status === "landed") return out.note ?? `Landed on \`${branch}\`.`;
-  if (out.status === "conflict") return `it could not land: it conflicts with work landed since the run started (${out.detail.slice(0, 300)}). Ask again to re-run it on the current branch.`;
-  return `it could not land (${out.status}).`;
+/** Sends each listed document; one that fails is logged for the operator and the rest still go. */
+async function deliverAll(paths: string[], deliver: (rel: string) => Promise<string>, approver: Approver, agent: string): Promise<void> {
+  for (const p of paths) {
+    try {
+      await deliver(p);
+    } catch (e) {
+      await approver.log(`:warning: *${agent}* listed ${p} in its report, and it could not be sent: ${(e as Error).message.slice(0, 300)}`);
+    }
+  }
+}
+
+/** What happened at saving, in the user's words. */
+function landedNote(out: Outcome): string {
+  if (out.status === "landed") return out.note ?? copy.saved;
+  if (out.status === "conflict") return copy.clash;
+  return copy.couldNotSave;
 }
 
 function firstLine(s: string): string {
@@ -547,10 +844,9 @@ async function landAndReport(
     }
     const sha = await G.git(REPO_ROOT, ["rev-parse", wt.branch]);
     const link = await G.compareUrl(REPO_ROOT, name);
-    const note = `This changes the website, so it went to GitHub as branch \`${name}\` for a second look rather than to main${link ? ` (<${link}|compare>)` : ""}. Merge it on your Mac when you are happy.`;
     logRun({ ...base, ...metrics, status: "landed", detail: `review ${name} ${sha}` });
-    await deps.approver.log(`:mag: *${t.agent}* (${t.class}) pushed \`${name}\` for review.\n${firstLine(summary)}`, summary);
-    return { status: "landed", sha, note };
+    await deps.approver.log(`:mag: *${t.agent}* (${t.class}) pushed \`${name}\` for review${link ? ` (<${link}|compare>)` : ""}. Merge it when it has had its second look.\n${firstLine(summary)}`, summary);
+    return { status: "landed", sha, note: copy.savedForReview };
   }
   const caught = await G.catchUpRegisters(REPO_ROOT, wt, deps.roster.approvedBranch, SHARED_REGISTERS);
   if (!caught.ok) {
@@ -566,32 +862,32 @@ async function landAndReport(
     return { status: "conflict", detail: res.detail };
   }
   logRun({ ...base, ...metrics, status: "landed", detail: res.sha, ...(t.class === "C" ? { card: { type: "diff", decision: "approve" } } : {}) });
-  const note = roster.publish === "main" ? await publishLanded(roster, runId) : undefined;
+  const pub = roster.publish === "main" ? await publishLanded(roster, runId) : undefined;
   const files = commit.committed.slice(0, 6).map((f) => `\`${f}\``).join(", ");
-  // The log line stays short; the agent's whole summary goes in its thread, so a
-  // run nobody asked for in Slack (a schedule, another agent's request) is still read in full.
+  // The log line stays short; the whole summary goes in its thread, so a run nobody
+  // asked for in Slack (a schedule, another agent's request) is still read in full.
   await deps.approver.log(
-    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}${note ? ` (${note})` : ""}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}${renumbered}`,
+    `:white_check_mark: *${t.agent}* (${t.class}) landed on \`${deps.roster.approvedBranch}\` ${res.sha.slice(0, 8)}${pub ? ` (${pub.ops})` : ""}: ${files}${commit.committed.length > 6 ? ` and ${commit.committed.length - 6} more` : ""}\n${firstLine(summary)}${summary.trim().length > firstLine(summary).length ? " _(full summary in the thread)_" : ""}${renumbered}`,
     summary,
   );
-  return { status: "landed", sha: res.sha, note };
+  return { status: "landed", sha: res.sha, note: pub?.user };
 }
 
 /**
- * publish: main. Push the approved branch to main on GitHub and say what happened in
- * words for the thread. Nothing here can lose the work: a conflict leaves it on a
- * pushed team-conflict/ branch, and a failure leaves it on the approved branch,
- * where the next publish carries it.
+ * publish: main. Push the approved branch to main on GitHub. `user` is what the
+ * thread hears, `ops` what the operator channel records. Nothing here can lose
+ * the work: a conflict leaves it on a pushed team-conflict/ branch, and a
+ * failure leaves it on the approved branch, where the next publish carries it.
  */
-async function publishLanded(roster: Roster, runId: string): Promise<string> {
+async function publishLanded(roster: Roster, runId: string): Promise<{ user: string; ops: string }> {
   const lockFile = path.join(REPO_ROOT, ".git", "mkt-tree.lock");
   const p = await G.publish(REPO_ROOT, roster.approvedBranch, { runId, main: roster.baseBranch, lockFile });
-  if (p.ok) return `Merged to main on GitHub (${p.sha.slice(0, 8)}).`;
+  if (p.ok) return { user: copy.saved, ops: `merged to main on GitHub, ${p.sha.slice(0, 8)}` };
   if (p.reason === "conflict" && p.branch) {
     const link = await G.compareUrl(REPO_ROOT, p.branch, roster.baseBranch);
-    return `It clashes with main on GitHub, so it is saved there as branch \`${p.branch}\`${link ? ` (<${link}|compare>)` : ""}. Merge it on your Mac. The team carries on from GitHub's main.`;
+    return { user: copy.clashOnPublish, ops: `clashes with main; saved as \`${p.branch}\`${link ? ` (<${link}|compare>)` : ""}, merge it by hand` };
   }
-  return `It could not reach GitHub yet (${p.detail.slice(0, 200)}). It is safe on \`${roster.approvedBranch}\` here, and the next approval carries it.`;
+  return { user: copy.notPublishedYet, ops: `not pushed yet (${p.detail.slice(0, 200)}); safe on \`${roster.approvedBranch}\`` };
 }
 
 /** ops reads the diff and explains it, the way content-review and website-review do, without committing. */
@@ -623,8 +919,7 @@ async function explainDiff(
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
     skills: [skill],
     append: `You are the ops agent, the checker for another agent's work. You read and report; you never approve.`,
-    model: modelId("sonnet"),
-    effort: "low",
+    ...pick(modelFor("quality")),
     credential,
     maxTurns: 20,
     traceFile: path.join(DATA_DIR, "runs", `${runId}.review.jsonl`),
@@ -647,8 +942,7 @@ async function answerQuestion(
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
     skills: [],
     append: "You answer questions about a pending change. Read only.",
-    model: modelId("sonnet"),
-    effort: "low",
+    ...pick(modelFor("quality")),
     credential,
     maxTurns: 12,
     traceFile: path.join(DATA_DIR, "runs", `${runId}.review.jsonl`),

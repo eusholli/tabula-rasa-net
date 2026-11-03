@@ -77,6 +77,17 @@ works and so a cross-document reference can name either the number or the sectio
 | 7 | The Stakes | the economics, what it replaces, the four ICP layers, triggers, anti-ICP, the value ladder | phase 5 |
 | 8 | Buyers | one profile per buying role we target, and the queries we must win | messaging matrix, four forces |
 | 9 | Validation & Measurement | every test on one line with owner and kill criterion, plus the review cadence | measurement loop |
+| 10 | Strategies | the plays: for each, the goal, the buyer, the competitors in that play, how we win, where we concede, the objective it moves and its stop rule | added 2026-11-03 |
+
+**Section 10, Strategies.** Sections 1 to 9 are the one story. Section 10 lists the two to five
+plays that execute it, because the user asked to see the strategies one by one with the
+competitors each is fought against. A play is not a second story: its claims, pillars, terms and
+buyers come from sections 5 to 8 and it adds none. It is appended last so the nine sections keep
+their numbers and every cross-document reference stays true. A document without it still passes
+`verify`, with a warning. It is filled only in a conversation with the user, one play per turn, the
+same as any other section; a scheduled or unattended run that finds it missing raises it on the
+agenda and writes nothing. A campaign plan names the play it carries (`cmo`, "A launch or
+campaign plan").
 
 Dunford's positioning half feeds sections 5 and 7 and is not repeated: the alternatives in 2 are the
 Dunford step 1 answer, the attributes in 4 are step 2, the value ladder in 7 is step 3, the ICP
@@ -155,7 +166,7 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    what the last session stopped in the middle of, and every item on it is a candidate for this
    session's agenda. A session that skips it re-derives what the user already argued once.
 7. **Branch, and this is the whole shape of the run.**
-   - **No `strategy.md`: bootstrap.** Walk sections 1 to 9 in order, interviewing as you go.
+   - **No `strategy.md`: bootstrap.** Walk sections 1 to 10 in order, interviewing as you go.
    - **`strategy.md` exists: revisit.** Build the agenda, settle the mode, then open the first
      item.
 
@@ -269,7 +280,7 @@ A decision's *falsifier* is no longer recorded in the document. Where the user n
 would change their mind, it goes in the archive entry, and the thing they will come back with is
 the evidence, not the row.
 
-## Bootstrap: sections 1 to 9
+## Bootstrap: sections 1 to 10
 
 Work in order. The order is not optional: category decision, then positioning, then messaging. A
 message house built before positioning is locked produces generic copy, and positioning set before
@@ -357,6 +368,12 @@ the category decision means competing on price inside someone else's frame.
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and
     the measurement loop. Then the cadence: how often this document is reviewed, and which event
     overrides the calendar.
+11. **Section 10, Strategies.** One play per turn, two to five in all, in the template's block. Name
+    the competitors this buyer weighs us against in the play from section 2's alternatives and the
+    harvest, and concede where one of them is better. Each play's stop rule also goes into section 9.
+
+A `strategy.md` written before section 10 existed gets it as an agenda item in its next revisit,
+ranked like any other; nothing writes it outside that conversation.
 
 ## Revisit: the agenda, one item at a time
 

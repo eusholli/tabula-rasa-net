@@ -22,6 +22,9 @@ export const REPO_ROOT = process.env.MKT_AGENTS_ROOT ?? path.resolve(HERE, "..",
 /** Runtime state: worktrees, locks, run log, approval state. Gitignored via control-panel/data/. */
 export const DATA_DIR = process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team");
 
+/** The panel's document library, where the console has a public address (CONSOLE_HOST, set per company on the server). */
+export const LIBRARY_URL = process.env.CONSOLE_HOST ? `https://${process.env.CONSOLE_HOST.replace(/^https?:\/\//, "").replace(/\/+$/, "")}/documents` : undefined;
+
 /**
  * The repo-root .env, read into a plain object rather than into process.env.
  *

@@ -75,8 +75,8 @@ leaves out are `references/seo-rules.md`. Load it before writing a report.
 
 Every fix is made by whoever owns the site, under that repository's own rules.
 
-- **Site built here** (`website/`, no `site_repo`): end the run with a `team-request` to `web`,
-  naming the report as `source`. In a person's session, the user runs `website-builder` on it.
+- **Site built here** (`website/`, no `site_repo`): in a team run, end with a next step to `web`
+  in the `report` tool, naming the report as `source`. In a person's session, the user runs `website-builder` on it.
 - **Site in its own repository** (`site_repo` set): write one file per chosen fix at
   `requests/<YYYY-MM-DD>-<page-slug>.md` and name it in one line. The file carries the page, the
   change, the evidence (rule, numbers, date of the audit), the metric and the failure result, in

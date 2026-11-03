@@ -5,6 +5,10 @@ display_information:
   name: Marketing Team
   description: The agent marketing team. Posts plans, findings and approval cards.
 features:
+  # The Messages tab lets the user write to the team directly, as well as in #hq.
+  app_home:
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
   bot_user:
     display_name: Marketing Team
     always_online: true
@@ -19,11 +23,16 @@ oauth_config:
       - channels:manage
       - channels:join
       - app_mentions:read
+      - files:read
+      - im:history
+      - im:read
+      - im:write
 settings:
   event_subscriptions:
     bot_events:
       - message.channels
       - message.groups
+      - message.im
       - app_mention
   interactivity:
     is_enabled: true

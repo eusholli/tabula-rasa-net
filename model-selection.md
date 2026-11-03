@@ -5,6 +5,17 @@
 > a reference note, not a skill artifact: no skill regenerates it. Citations resolve against the
 > Source Ledger at the bottom.
 
+## Team runs: the two-tier rule (2026-11-03)
+
+The agent team's runs through Slack and the panel do not follow the per-skill table below. The user
+set one rule on 2026-11-03: any step that needs quality runs on **Claude Opus 5.5 at medium effort**,
+matching a local Claude Code session, and only a mechanical step runs on a cheaper model, **Claude
+Haiku 5.5 at low effort**. Quality covers every skill whose output the user reads or decides on, the
+change explanation on an approval card, the answer to a question about it, and the console. The
+mechanical tier covers routing a message to an agent, `update-check` and `wiki` lint. A step that
+could be either is quality. The tiers live in `control-panel/team/tiers.ts`, and `.env` can move a
+tier to another model id. The table below still advises local sessions run by hand.
+
 ## Recommendation
 
 Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;

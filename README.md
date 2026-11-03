@@ -280,6 +280,10 @@ git fetch upstream
 git merge upstream/main
 ```
 
+An instance that runs the agent team then follows `control-panel/docs/team-guide.md`, "After a
+template update": new Slack scopes, new tools to install, new or parked agent cards to reflect in
+the roster, and the restart.
+
 This is almost always clean — upstream history never touches company paths. The two expected
 exceptions:
 

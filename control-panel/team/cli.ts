@@ -1,8 +1,9 @@
 import readline from "node:readline/promises";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, RequestCard, RequestChoice, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Verdict } from "./approver.ts";
 import { defaultCredential } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
+import { forReader } from "./reader-context.ts";
 import path from "node:path";
 import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { reconcile } from "./git.ts";
@@ -24,20 +25,21 @@ async function yes(prompt: string): Promise<boolean> {
 
 const terminal: Approver = {
   async reply(_to, text) {
-    console.log(`\n[reply]\n${text}\n`);
+    // The terminal shows what Slack would: the reader gate runs on every user-bound word.
+    console.log(`\n[reply]\n${await forReader(text)}\n`);
   },
   async post(channel, text) {
-    console.log(`\n[#${channel}]\n${text}\n`);
+    console.log(`\n[#${channel}]\n${await forReader(text)}\n`);
     return { channel, thread: "terminal" };
   },
-  async shareFile(_to, relPath, content) {
-    console.log(`\n[file] ${relPath}\n${"-".repeat(60)}\n${content}\n${"-".repeat(60)}\n`);
+  async shareFile(_to, f) {
+    console.log(`\n[file] ${f.name}${f.path ? ` (${f.path})` : ""}\n${f.content ? `${"-".repeat(60)}\n${f.content}\n${"-".repeat(60)}\n` : ""}`);
   },
   async log(text) {
-    console.log(`\n[team-log] ${text}\n`);
+    console.log(`\n[ops-log] ${text}\n`);
   },
   async announce(text) {
-    console.log(`\n[hq] ${text}\n`);
+    console.log(`\n[hq] ${await forReader(text)}\n`);
   },
   async approveAction(req: ActionRequest): Promise<Verdict> {
     console.log(`\n=== ${req.agent} wants to: ${req.title}\n${req.detail}\n`);
@@ -57,6 +59,10 @@ const terminal: Approver = {
   async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
     console.log(`\nUsage limit reached. Resets ${req.resetsAt ? new Date(req.resetsAt * 1000).toLocaleString() : "at an unknown time"}.`);
     return (await yes(`Continue on the API key (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
+  },
+  async ask(_to: ReplyTarget, question: string, options: string[]): Promise<void> {
+    // run-once ends with the turn; the question is shown, and a later turn would carry the answer.
+    console.log(`\n[question] ${await forReader(question)}\n${options.map((o, i) => `  ${i + 1}. ${o}`).join("\n")}\n`);
   },
   async approveRequest(req: RequestCard): Promise<RequestChoice> {
     // run-once runs one task, so a request is shown and never started from here.
@@ -87,7 +93,7 @@ async function main(): Promise<void> {
   if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);
   const roster = loadRoster();
   const task = { id: `cli-${Date.now()}`, agent, class: cls as RunClass, skill, task: rest.join(" "), replyTo: { channel: "terminal", thread: "" }, credential: api ? ("api" as const) : defaultCredential() };
-  const deps = { roster, cards: loadCards(), approver: terminal };
+  const deps = { roster, cards: loadCards(undefined, roster.approvedBranch), approver: terminal };
   let out = await runTask(task, deps);
   if (out.status === "usage-limit") {
     const left = Math.max(0, roster.caps.apiDailyUsd - apiSpendToday());

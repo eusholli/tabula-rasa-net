@@ -1,7 +1,7 @@
 ---
 name: content
 description: Writes publication-ready pieces from content-radar briefs, builds authored pieces from interviews, and produces films. Every piece is drafted on a run branch and published only after approval.
-model: sonnet
+model: opus
 effort: medium
 skills: [content-writer, content-interviewer, video]
 owns:

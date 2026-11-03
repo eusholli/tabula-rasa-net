@@ -3,6 +3,20 @@
 The console is the status dashboard plus one conversation at `/chat`. This guide covers day-to-day
 use. For running it on a server, see `deployment.md` in this folder.
 
+## The pages
+
+Since 2026-11-03 the console is built for a reader who never sees the system behind it. Home shows
+what waits on you, the plan's figures and one tile per area of the team. Each area has a page with
+its latest report, what it recommends next, its documents and what is coming up. Scorecard is the
+agreed plan, its campaigns and the work behind it. Documents is the library: every document the
+team sent, by version, as Word or PDF, and an upload box for an edited copy, which goes back to the
+agent that owns it. Strategy is the conversation below.
+
+The team runtime writes everything these pages show, already in plain words, so the pages work
+only on a machine where the team runs. The operator's pages (sync, metric keys, outbound, pipeline)
+are under Operations, linked only when the console starts with `CONSOLE_OPERATOR=1`, which also
+shows what a conversation has cost.
+
 ## What the conversation is for
 
 `/chat` is the strategy conversation. Ask what `strategy.md` says and why, argue with it, and offer
@@ -96,7 +110,7 @@ total rather than summing.
   is not a substitute for reading the documents.
 - One message at a time per conversation. A second send while one is in flight gets a "busy"
   response rather than queuing silently. Separate conversations run in parallel.
-- The model is pinned: `claude-sonnet-5` at `medium` effort, the same for everyone. There is no
+- The model is pinned: `claude-opus-5-5` at `medium` effort, the team's quality tier, the same for everyone. There is no
   per-session model choice, because picking one would mean picking a spend level on someone else's
   behalf. An operator can override it with `CONSOLE_MODEL` and `CONSOLE_EFFORT` in the repo-root
   `.env`, which applies to the host, not to a request.

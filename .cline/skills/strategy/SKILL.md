@@ -437,7 +437,7 @@ uv run .cline/shared/scripts/gtm.py verify --file strategy.md
 
 What it checks here: every statistic tagged, every `[S#]` resolving against the spec's ledger (this
 document carries none of its own), no slop vocabulary, no style violations, contiguous numbered
-sections with no dangling self-reference, and the **advisory** retention gates: the 4,000-word
+sections with no dangling self-reference, and the **advisory** retention gates: the 4,150-word
 prose budget, a cap on each section, and the anchor check between records and render. They warn and
 do not fail, by design, because a gate that blocks a commit over readability pushes a session into
 shaving prose to hide it. Decide aloud which record is demoted instead.

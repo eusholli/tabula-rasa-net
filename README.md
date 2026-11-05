@@ -69,7 +69,7 @@ clones are managed, including how engine improvements flow in both directions.
 
 | Path | Template mode (this repo) | Instance mode (company clone) |
 |---|---|---|
-| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `control-panel/`, `README.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
+| `.cline/`, `.claude/`, `.agents/`, `.clinerules/`, `CLAUDE.md`, `AGENTS.md`, `control-panel/`, `README.md`, `QUICKSTART.md`, `model-selection.md`, `.env.example` | tracked | tracked (the shared engine) |
 | `memory/`, `memory-archive/` | never committed here — memory does not travel | **tracked** — the clone's own memory, one fact per file, per `.cline/shared/references/memory-contract.md`; `memory-archive/` is the frozen Cline memory bank if the clone had one |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
@@ -124,6 +124,7 @@ git commit -m "Initial company specification"
 git push -u origin main
 ```
 
+`QUICKSTART.md` is the short path through the agent team: setup, the first week in order, and daily use.
 To run the agent team for this company (Slack approvals, scheduled runs), follow
 `control-panel/docs/team-guide.md`, "Setup, once per company", after the spec is committed. It needs
 the control-panel install above, which is then no longer optional, and a Slack app of its own.

@@ -1342,7 +1342,7 @@ SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this many PROSE words (tab
                           # staleness instead, so harvesting a new source never forces an
                           # analysis cut. Trim prose into research/<slug>/wiki/ or the
                           # archive, don't just grow.
-STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, the decision
+STRATEGY_WORD_BUDGET = 4150  # the same prose measure applied to strategy.md, the decision
                              # document the execution skills read. It WARNS rather than fails
                              # (the role == "strategy" block in `verify`): the strategy is a
                              # decision sheet a human reads, so an overage is a readability
@@ -1360,8 +1360,12 @@ STRATEGY_WORD_BUDGET = 4000  # the same prose measure applied to strategy.md, th
 # strategy.md's were set 2026-09-21 and sum to its global budget.
 # Section 8 kept its 350 when it became Buyers on 2026-10-17: the profiles are tables, which
 # prose_words does not count, so the cap bounds only the prose around them.
+# Section 10, Strategies, arrived with the skill on 2026-11-03 and got no cap, so
+# `records --new --section 10` refused and the first play's record was written by hand. Its
+# plays are table blocks, so like section 8 its cap bounds only the prose around them: 150, the
+# floor the brand caps use, and the global budget rose by the same 150 so the sum still holds.
 STRATEGY_SECTION_CAPS = {"1": 600, "2": 100, "3": 550, "4": 250, "5": 350, "6": 1000,
-                         "7": 550, "8": 350, "9": 250}
+                         "7": 550, "8": 350, "9": 250, "10": 150}
 # brand-contract.md's and operating-plan.md's were set 2026-09-27, when the caps mechanism
 # was extended to them. Basis: each section's prose count that day rounded up to the next 50,
 # with a floor of 150 so a section can gain a paragraph of explanation without a warning.

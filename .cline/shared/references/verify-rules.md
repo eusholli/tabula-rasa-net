@@ -211,7 +211,7 @@ has no Review History and no budget to enforce). Against the spec: the document 
 6,000-word **prose** budget; `last_reviewed` is more than 120 days old; a live assumption has
 gone more than 180 days without renewal; or a still-cited source was retrieved more than 365
 days ago. Against `strategy.md`, one gate, and it **warns rather than fails**: the document is
-over a 4,000-word prose budget. That asymmetry is deliberate (2026-09-14). The spec is the
+over a 4,150-word prose budget. That asymmetry is deliberate (2026-09-14). The spec is the
 evidence twin, so an over-budget spec means unread evidence and the check has to bite; the
 strategy is a decision sheet a human reads, so an overage is a readability signal, and failing a
 commit over it pushes a session into shaving prose to pass, which is the failure the spec's own

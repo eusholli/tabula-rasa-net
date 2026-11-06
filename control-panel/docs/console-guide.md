@@ -1,183 +1,100 @@
-# Console user guide
+# Panel user guide
 
-The console is the status dashboard plus one conversation at `/chat`. This guide covers day-to-day
-use. For running it on a server, see `deployment.md` in this folder.
+The panel is the CEO's view of the marketing team: its status, its documents, and the Team page,
+where you talk to the team the way you would in Slack `#hq`. This guide covers day-to-day use. For
+running it on a server, see `deployment.md` in this folder; for the team itself, `team-guide.md`.
 
 ## The pages
 
-Since 2026-11-03 the console is built for a reader who never sees the system behind it. Home shows
+Since 2026-11-03 the panel is built for a reader who never sees the system behind it. Home shows
 what waits on you, the plan's figures and one tile per area of the team. Each area has a page with
 its latest report, what it recommends next, its documents and what is coming up. Scorecard is the
 agreed plan, its campaigns and the work behind it. Documents is the library: every document the
 team sent, by version, as Word or PDF, and an upload box for an edited copy, which goes back to the
-agent that owns it. Strategy is the conversation below.
+agent that owns it. Team is the conversation below.
 
 The team runtime writes everything these pages show, already in plain words, so the pages work
 only on a machine where the team runs. The operator's pages (sync, metric keys, outbound, pipeline)
-are under Operations, linked only when the console starts with `CONSOLE_OPERATOR=1`, which also
-shows what a conversation has cost.
+are under Operations, linked only when the panel starts with `CONSOLE_OPERATOR=1`.
 
-## What the conversation is for
+## The Team page
 
-`/chat` is the strategy conversation. Ask what `strategy.md` says and why, argue with it, and offer
-what you know that the documents do not. The console reads the strategy, the company specification
-and the rest of the repository, searches the web, and argues the case back at you against the
-evidence.
+The Team page lists every conversation anyone with panel access has started, newest first, with
+who started it, which area has it and whether it waits on a decision. Write in the box at the top
+to start a new one; open one to read it and reply.
 
-It is not a general assistant. It reaches one skill, `strategy`, and it cannot run the website
-build, a competitor harvest or a geo audit. Those are operator jobs and they stay in a terminal
-session.
+It works like `#hq`. You say what you want in your own words, and the team's router passes it to
+the agent that owns the work. That agent answers in the conversation, asks with buttons when it
+needs a choice, offers a document with a button per format (Word, PDF or both, sent only when you
+tap one), and shares files. While it works, a line under the conversation names it. You can attach
+one file to a message, up to 20 MB, the same as in Slack.
 
-## What it cannot do
+Web conversations stay on the web and Slack conversations stay in Slack. A conversation you start
+here never appears in `#hq`, and a thread from `#hq` never appears here. The team's scheduled posts
+still go to Slack.
 
-Nothing said in the chat changes any file. Not `strategy.md`, not `company_specification.md`, not
-the website, not a research document.
+Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.
+`restart`, `run`, `trust` and `untrust` work only in Slack, where the operator is.
 
-That is a guarantee rather than an instruction. The permission policy
-(`control-panel/agent/permissions.ts`) refuses every write tool, every shell command that could
-write, and every `git` call, before any of them run. The console has no way to edit the repository
-even if it decided to try.
+## Who you are
 
-One file does get written: the transcript of your conversation. The server writes it, not the
-model, so the record is complete whatever the conversation does.
+The panel knows you by the email you log in with, and every message you send carries it. On a
+server that is your panel login, which the operator sets to the same address as your Slack account.
+On the operator's Mac it is `PANEL_USER_EMAIL` in `control-panel/.env.local`. If the panel cannot
+tell who you are, the Team page is read-only and says so.
 
-## Why it asks who you are
+Every request and every decision is written to the team's audit log, and every change the team
+lands in the repository names who asked for it and who approved it. That holds whether the request
+came from here or from Slack.
 
-Before the first message you give a name and a role. They go into the transcript's frontmatter, so
-the next strategy session knows whose view it is weighing. A head of sales saying the category name
-does not land in deals is a different input from a new joiner saying the same thing, and the
-strategy session should be able to tell.
+## Decisions are made in Slack
 
-Your browser remembers both, so you are asked once.
+When work needs a decision (a change to strategy, a site change, anything that sends or spends),
+the team raises a card in Slack `#approvals`, where the approvers decide. The card says it came from
+the panel, names you and quotes what you asked. The conversation here shows that it waits for an
+approver, with no link, and shows the decision when one is made: approved, rejected or expired.
 
-## Links are the most useful thing you can offer
+Saying "save it" lands the work in the conversation only when you are an approver. Anyone else's
+"save it" raises a card instead, and the work waits, unchanged, until an approver decides. If the
+team's work moved on before the approval, the save is refused rather than landing something nobody
+approved.
 
-Every URL you mention is collected into a `## References offered` table at the end of the
-transcript, with the sentence you said it in. At the next strategy session those URLs are offered to
-the research wiki and, where they become cited evidence, appended to the company specification's
-Source Ledger.
+## Sending a document back
 
-This is the difference between an opinion and a fact in this repository. A claim with a source
-behind it can become evidence. A claim without one is recorded as an assumption and weighed as an
-assumption, however senior the person making it. So paste the link: the customer email, the
-competitor's own page, the trade-press piece, the analyst note.
-
-## What happens to the conversation
-
-1. Every turn is written to `research/<slug>/strategy/interviews/console/<date>-<time>-<id>.md` and
-   committed on a git branch named for the conversation. Nothing else in the repository is touched,
-   which is why several colleagues can talk to the console at the same time on different machines
-   without anything colliding.
-2. Once an hour, a collector gathers the finished conversations into one commit and pushes it to the
-   `new-chat` branch. It skips conversations that are still open or were written in the last few
-   minutes.
-3. The operator merges that branch and runs `/strategy`. Phase 0 reads every pending transcript,
-   summarizes who said what, and weighs each point against the evidence.
-4. Phase 8 reports back what happened to each one: adopted, deferred with the evidence that would
-   settle it, or declined with the reason.
-
-So a point made here does not change anything by itself, and it does not disappear either.
-
-## Approvals
-
-Routine work resolves without asking you. Reading a document, searching the repository, running the
-`verify` gate: none of that produces a card, because a question you cannot meaningfully judge is
-just an interruption.
-
-Two things can appear in the transcript instead:
-
-- **Not allowed here.** The console tried something the policy refuses, and the refusal is shown
-  rather than hidden, so you can see it hit a wall rather than watch it quietly change the subject.
-  Writes, `git` and anything reaching outside the project all land here.
-- **An approval card.** Rare by design. If one appears it is a real decision, so read the reason
-  before answering. The composer stays disabled until you do, which is the `Waiting for you` status.
-
-## Cost
-
-The header shows a running dollar figure and the tokens behind it. Read it as the SDK's own estimate
-for this conversation, not a billing statement: it is what the Agent SDK reports as the cumulative
-cost of the session so far, including cached reads, which are far cheaper than fresh input.
-
-If the figure looks wrong, it is worth knowing it once was. Until this rewrite the console added
-each turn's running total to the last, which made the displayed number grow roughly as the square of
-the turn count: three times reality by turn five, ten times by turn twenty. It now reads the latest
-total rather than summing.
-
-## Limits worth knowing
-
-- Tool results are truncated to 4,000 characters before they cross the wire
-  (`MAX_TOOL_RESULT_CHARS` in `agent/config.ts`), so a long document comes back as an excerpt. This
-  is not a substitute for reading the documents.
-- One message at a time per conversation. A second send while one is in flight gets a "busy"
-  response rather than queuing silently. Separate conversations run in parallel.
-- The model is pinned: `claude-opus-5-5` at `medium` effort, the team's quality tier, the same for everyone. There is no
-  per-session model choice, because picking one would mean picking a spend level on someone else's
-  behalf. An operator can override it with `CONSOLE_MODEL` and `CONSOLE_EFFORT` in the repo-root
-  `.env`, which applies to the host, not to a request.
-- This lane is Anthropic-only by design, a deliberate departure from the multi-vendor tiering the
-  rest of the repo's skills use for GEO auditing and similar.
-
-## Two processes, one reason
-
-The console is deliberately split:
-
-- `control-panel/`: the Next.js app. It renders the dashboard and the chat page, and holds no API
-  key. It never talks to an AI provider directly.
-- `control-panel/agent/`: a small standalone service. It is the only process that holds
-  `ANTHROPIC_API_KEY` and the only one that runs the Claude Agent SDK against the repo. The Next.js
-  app reaches it over one proxy route (`/api/agent/...`), which forwards to `http://127.0.0.1:8787`
-  and streams the response back.
-
-Keep those two facts together: the dashboard stays safe to expose because the process facing the
-browser never holds a secret, and the process that does hold the secret never faces the browser
-directly.
+Upload an edited document on the Documents page and the panel opens a new Team conversation with
+the agent that owns it. You land on that conversation, and the agent's reply comes there.
 
 ## Running it locally
 
-Both processes need to be running for chat to work. The dashboard pages (overview, `/cmo`,
-`/kpis/[key]`, `/artifacts/[id]`) work with only the Next.js app running; `/chat` does not.
-
 ```bash
-# terminal 1: the console app
+# terminal 1: the team runtime (setup in team-guide.md)
+cd control-panel/team
+npm start
+
+# terminal 2: the panel
 cd control-panel
-npm run dev                # http://localhost:3100
-
-# terminal 2: the agent service
-cd control-panel/agent
-npm run dev                # http://127.0.0.1:8787, loopback only
+npm run dev                # http://127.0.0.1:3100
 ```
 
-The agent reads `ANTHROPIC_API_KEY` from the repo-root `.env` on startup (via
-`process.loadEnvFile`), so that file has to exist and hold a valid key before the agent will answer
-anything. If it's missing, chat surfaces an error rather than the dashboard failing to load.
-
-The collector is the third piece, and it is a scheduled job rather than a running process:
+`control-panel/.env.local` (gitignored) names you:
 
 ```bash
-cd control-panel/agent
-npm run collect -- --dry-run   # list what would be published
-npm run collect                # collapse and push to origin/new-chat
+PANEL_USER_EMAIL=you@example.com   # the same address as your Slack account
 ```
 
-It needs no API key. It makes no model calls at all.
+The panel binds `127.0.0.1`, so nobody else on the network reaches it. A Mac panel is for one person
+who is also an approver. A team run on the same Mac can reach that port, so do not give colleagues
+access to a Mac panel; give them a login on the server.
 
 ## Troubleshooting
 
-- **Status stuck on "Reconnecting"**: the agent process (port 8787) isn't running, or just
-  restarted. Check its terminal or log output; the console app itself doesn't need a restart.
-- **"This conversation was closed after it sat idle"**: a conversation nobody has had open or used
-  for 30 minutes is closed, and its transcript is saved for the collector. The page goes back to the
-  name form, and submitting it starts a fresh conversation. The operator can change the 30 minutes
-  with `CONSOLE_SESSION_IDLE_MINUTES` in the agent's `.env`.
-- **"busy" / 409 on send**: this conversation is already working on something, or another tab is
-  pointed at the same session. Wait for it, or press Stop.
-- **Chat errors immediately on load**: usually a missing or invalid `ANTHROPIC_API_KEY` in the
-  repo-root `.env`. The agent loads it once at startup, so restart the agent after fixing the key.
-- **"Not allowed here" on something that looks harmless**: read the reason, which names the command
-  or path. Reads inside the project are allowed, so a refusal usually means the command would have
-  written something or left the project folder. If it looks wrong rather than merely unfamiliar,
-  that is a bug in `agent/permissions.ts`, not something to work around.
-- **An approval card you didn't expect**: same advice, and worth reporting. Under this policy cards
-  should be rare; a card that appears often means the case belongs in the policy.
-- **Your points never came back**: the transcript reaches the operator only after the hourly
-  collector runs and they merge `new-chat`. Ask them whether the strategy session has happened yet.
+- **The Team page is read-only.** The panel cannot tell who you are. On the Mac, set
+  `PANEL_USER_EMAIL` in `control-panel/.env.local` and restart `npm run dev`. On a server, ask the
+  operator: your login has to be an email, and the site has to pass it on (`box.sh logins`).
+- **A message sits at "Waiting for the team to take your message".** The team runtime is not
+  running, or it is restarting. Messages wait in its inbox and it takes them when it starts.
+- **"save it" always raises a card, even for an approver.** The panel email has to match the
+  approver's Slack email, and the Slack app needs the `users:read.email` scope to read it.
+  `npm run slack-setup` in `control-panel/team` prints each approver's email.
+- **A document or file link fails.** The team keeps a shared file for 30 days; ask the agent
+  to send it again.

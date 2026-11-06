@@ -3,21 +3,23 @@
 # sudo; nobody needs to log in to run it. None of them edits a company's checkout.
 #
 #   box.sh status [slug]              services, last good commit, pin and waiting restarts
-#   box.sh logs <slug> [unit] [-f]    unit: console, agent, team, sync, score (default team)
+#   box.sh logs <slug> [unit] [-f]    unit: console, team, sync, score (default team)
 #   box.sh secret <slug> <NAME>       reads the value on stdin, writes .env, restarts what reads it
 #   box.sh env <slug> [--overwrite]   merges keys from stdin (remote.sh env) into .env
 #   box.sh keys <slug>                checks every key in .env with free calls (gtm.py keys-check)
-#   box.sh pause <slug>               stops the team, the agent and the sync timer at once
+#   box.sh pause <slug>               stops the team and the sync timer at once
 #   box.sh resume <slug>              starts them again, drops any pin and syncs
 #   box.sh rollback <slug> <sha>      goes to that commit and stays there until resume
 #   box.sh sync <slug> [--restart-now]
 #   box.sh units                      installs the unit templates and deploy scripts from here
+#   box.sh logins <slug>              replaces the console's logins, one email per person
+#   box.sh retire-console <slug>      last collect of the old strategy chat, then removes its units
 #   box.sh backup                     writes a tarball of what the repo cannot rebuild to stdout
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB=/usr/local/lib/mkt-agents
-CMD="${1:?usage: box.sh status|logs|secret|env|keys|pause|resume|rollback|sync|units|backup ...}"
+CMD="${1:?usage: box.sh status|logs|secret|env|keys|pause|resume|rollback|sync|units|logins|retire-console|backup ...}"
 shift
 
 company() {  # validate a slug and that it is set up here
@@ -32,7 +34,7 @@ status)
   list="${1:-}"; [[ -n "$list" ]] && company "$list"
   for s in ${list:-$(slugs)}; do
     echo "== $s"
-    for u in "mkt-console@$s" "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s" "mkt-sync@$s.timer"; do
+    for u in "mkt-console@$s" "mkt-team@$s" "mkt-score@$s" "mkt-sync@$s.timer"; do
       if enabled "$u"; then printf '  %-24s %s\n' "$u" "$(systemctl is-active "$u" || true)"; fi
     done
     st="/etc/mkt-agents/$s"
@@ -53,7 +55,7 @@ logs)
   company "${1:-}"; s="$1"; unit="${2:-team}"; follow=""
   [[ "${3:-}" == -f || "$unit" == -f ]] && follow=-f
   [[ "$unit" == -f ]] && unit=team
-  case "$unit" in console|agent|team|sync|score|chat-collect) ;; *) echo "unit is console, agent, team, sync, score or chat-collect" >&2; exit 2 ;; esac
+  case "$unit" in console|team|sync|score) ;; *) echo "unit is console, team, sync or score" >&2; exit 2 ;; esac
   journalctl -u "mkt-$unit@$s" -n 200 --no-pager $follow
   ;;
 secret)
@@ -65,7 +67,7 @@ secret)
   if [[ -n "$value" ]]; then printf '%s=%s\n' "$name" "$value" >> "$dotenv"; echo "$name set"; else echo "$name removed"; fi
   chown deploy:deploy "$dotenv"; chmod 600 "$dotenv"
   # Each service reads .env when it starts. Restarting the team stops live runs; their cards say so.
-  for u in "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s"; do
+  for u in "mkt-team@$s" "mkt-score@$s"; do
     if enabled "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
   done
   ;;
@@ -169,7 +171,7 @@ PY
   if [[ -f "$keys_dir/$s-gsc.json" ]]; then chown deploy:deploy "$keys_dir/$s-gsc.json"; chmod 600 "$keys_dir/$s-gsc.json"; fi
   if [[ "$changed" == 1 ]]; then
     # Each service reads .env when it starts. Restarting the team stops live runs; their cards say so.
-    for u in "mkt-agent@$s" "mkt-team@$s" "mkt-score@$s"; do
+    for u in "mkt-team@$s" "mkt-score@$s"; do
       if enabled "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
     done
   fi
@@ -192,20 +194,18 @@ keys)
   ;;
 pause)
   company "${1:-}"; s="$1"
-  systemctl stop "mkt-sync@$s.timer" "mkt-team@$s" "mkt-agent@$s"
+  systemctl stop "mkt-sync@$s.timer" "mkt-team@$s"
   touch "/etc/mkt-agents/$s.paused"   # sync-company.sh does nothing while this is here
-  echo "$s paused: team, agent and sync are stopped until remote.sh resume. The console still shows the dashboard."
+  echo "$s paused: team and sync are stopped until remote.sh resume. The console still shows the dashboard."
   ;;
 resume)
   company "${1:-}"; s="$1"
   rm -f "/etc/mkt-agents/$s.paused"
-  # --restart-now: the agent and team are stopped, so there is no live work to wait for.
+  # --restart-now: the team is stopped, so there is no live work to wait for.
   # A failed sync has already rolled back to the last good commit, and the company is still
   # resumed, so everything below runs either way; the timer retries on the next push.
   rc=0; "$LIB/sync-company.sh" "$s" --unpin --restart-now || rc=$?
-  for u in "mkt-agent@$s" "mkt-team@$s"; do
-    if enabled "$u"; then systemctl start "$u"; fi
-  done
+  if enabled "mkt-team@$s"; then systemctl start "mkt-team@$s"; fi
   systemctl start "mkt-sync@$s.timer"
   if (( rc )); then echo "$s resumed on the last good commit; the sync failed (above)"; exit "$rc"; fi
   echo "$s resumed and following GitHub main"
@@ -213,7 +213,7 @@ resume)
 rollback)
   company "${1:-}"; s="$1"; sha="${2:?rollback needs a commit}"
   [[ ! -e "/etc/mkt-agents/$s.paused" ]] || {
-    echo "$s is paused. A rollback restarts the team and the agent, so run remote.sh resume HOST $s first." >&2; exit 1; }
+    echo "$s is paused. A rollback restarts the team, so run remote.sh resume HOST $s first." >&2; exit 1; }
   "$LIB/sync-company.sh" "$s" --target "$sha" --restart-now
   echo "$s is pinned at ${sha:0:8}. New commits on GitHub are not applied here until remote.sh resume."
   echo "The team keeps running on this commit; work you approve still goes to GitHub."
@@ -228,14 +228,71 @@ units)
   systemctl daemon-reload
   echo "unit templates and deploy scripts installed; running services keep going until their next restart"
   ;;
+logins)
+  # Replaces the console's logins with email ones. The Team page takes the login as who is
+  # speaking, so a login that is not an email can read the console but not write to the team.
+  company "${1:-}"; s="$1"; users="/etc/caddy/users/$s.users"
+  [[ -f "$users" ]] && echo "current logins: $(cut -d' ' -f1 "$users" | paste -sd' ' -)"
+  echo "Enter every login again, as the person's email (the same address as their Slack account)."
+  tmp="$(mktemp)"
+  while :; do
+    read -rp "email (Enter to finish): " user
+    if [[ -z "$user" ]]; then [[ -s "$tmp" ]] && break; echo "at least one login"; continue; fi
+    user="$(tr '[:upper:]' '[:lower:]' <<<"$user")"
+    [[ "$user" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "a login is an email address"; continue; }
+    read -rsp "password: " pw; echo
+    read -rsp "again: " pw2; echo
+    [[ "$pw" == "$pw2" && -n "$pw" ]] || { echo "did not match"; continue; }
+    printf '%s %s\n' "$user" "$(caddy hash-password --plaintext "$pw")" >> "$tmp"
+  done
+  install -m 640 -g caddy "$tmp" "$users"; rm -f "$tmp"
+  # Rewritten, not patched: a site from before 2026-11-06 passes neither the login nor the proof.
+  "$HERE/write-site.sh" "$s"
+  systemctl restart "mkt-console@$s.service"
+  echo "logins for $s replaced: $(cut -d' ' -f1 "$users" | paste -sd' ' -)"
+  ;;
+retire-console)
+  # The read-only strategy chat was removed on 2026-11-06; the Team page replaced it. One last
+  # collect pushes any transcript still on the box to new-chat for the operator to merge, then
+  # its two units go. Safe to run twice.
+  # The collector's code goes with the commit that removes the chat, so the collect needs a checkout
+  # from before it. On a checkout already past it, --no-collect retires the units without one, and
+  # any transcript the box still held stays on its chat/<id> refs for collecting by hand.
+  company "${1:-}"; s="$1"; collect=1
+  [[ "${2:-}" == --no-collect ]] && collect=0
+  if (( collect )) && [[ -f /etc/systemd/system/mkt-chat-collect@.service && ! -f "/srv/$s/control-panel/agent/collect-chats.ts" ]]; then
+    echo "the checkout no longer has the collector, so a last collect cannot run." >&2
+    echo "  git -C /srv/$s for-each-ref refs/heads/chat/ lists what it would have pushed; rerun with --no-collect to retire anyway." >&2
+    exit 1
+  fi
+  if (( collect )) && [[ -f /etc/systemd/system/mkt-chat-collect@.service ]]; then
+    echo "last collect of the strategy chat for $s"
+    systemctl start "mkt-chat-collect@$s.service" || { echo "the last collect failed: journalctl -u mkt-chat-collect@$s has why; nothing was removed" >&2; exit 1; }
+  fi
+  systemctl disable --now --quiet "mkt-agent@$s.service" "mkt-chat-collect@$s.timer" 2>/dev/null || true
+  others=0
+  for u in $(slugs); do
+    [[ "$u" == "$s" ]] && continue
+    if enabled "mkt-agent@$u.service" || enabled "mkt-chat-collect@$u.timer"; then others=1; fi
+  done
+  if (( others == 0 )); then
+    rm -f /etc/systemd/system/mkt-agent@.service /etc/systemd/system/mkt-chat-collect@.service /etc/systemd/system/mkt-chat-collect@.timer
+    systemctl daemon-reload
+    echo "removed the strategy chat unit templates"
+  fi
+  sed -i -E '/^(AGENT_PORT|AGENT_ORIGIN)=/d' "/etc/mkt-agents/$s.env"
+  echo "$s: strategy chat retired. Merge new-chat in the company's clone if the collect pushed one."
+  ;;
 backup)
   # Everything here that GitHub does not hold. The checkouts themselves are not included.
   paths=(/etc/mkt-agents /etc/caddy/users /home/deploy/.ssh)
-  # Per company: .env, and the team's trusted routes, cost log and request log (not the
+  # Per company: .env, the team's trusted routes, cost, request and audit logs (not the
   # worktrees, caches or pid files, which rebuild themselves).
   for s in $(slugs); do
     [[ -f "/srv/$s/.env" ]] && paths+=("/srv/$s/.env")
     for p in /srv/"$s"/control-panel/data/team/*.json*; do [[ -e "$p" ]] && paths+=("$p"); done
+    # The Team page's conversations live only here.
+    [[ -d "/srv/$s/control-panel/data/team/web/threads" ]] && paths+=("/srv/$s/control-panel/data/team/web/threads")
   done
   tar czf - "${paths[@]}"
   ;;

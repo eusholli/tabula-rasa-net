@@ -1,12 +1,11 @@
 # The console's Next.js app for one company. It never loads /srv/%i/.env: no API key reaches
 # this process (control-panel invariant 4). db:setup is the same migrate + seed `npm run start`
 # runs as its prestart hook, made explicit so `next start` takes the port exactly once.
-# After= orders it behind the agent but does not tie it there: remote.sh pause stops the agent,
-# and the dashboard stays up. Requires= stopped the console with it; Wants= would restart the
-# agent whenever the console restarts, which undoes a pause. Both are enabled, so boot starts both.
+# It reads CONSOLE_HOST from the company's conf: set, the Team page takes who is speaking only
+# from the X-Panel-User header Caddy adds, and answers 401 without it.
 [Unit]
 Description=mkt-agents console app (%i)
-After=network.target mkt-agent@%i.service
+After=network.target
 
 [Service]
 Type=simple

@@ -340,7 +340,7 @@ through the admission test and write it forward if it still earns a place.
 | `model-selection.md` | which model and effort level each skill wants |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
 | `QUICKSTART.md` | the user's quick start for the agent team: setup, first week, daily and weekly use |
-| `control-panel/` | the CEO's status pages and document library, the console's agent process, and the agent team's runtime (`agent-team.md`); rules in `.clinerules/04-control-panel.md` |
+| `control-panel/` | the CEO's status pages, document library and Team page, and the agent team's runtime (`agent-team.md`); rules in `.clinerules/04-control-panel.md` |
 | `.env.example` | every key and environment variable the engine reads, with what each one degrades to |
 
 Add a skill by creating it under `.cline/skills/` and symlinking it into both registries.

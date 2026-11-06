@@ -1,0 +1,87 @@
+import { isWeb, type ActionRequest, type Approver, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type RequestCard, type RequestChoice, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
+import { audit } from "./audit.ts";
+import { deciderLabel } from "./runner.ts";
+import type { CardEvent, SlackApprover } from "./slack.ts";
+import type { WebSurface } from "./web.ts";
+
+/**
+ * The one Approver the team is given in production. What is said in a conversation goes where the
+ * conversation is: a panel thread to the panel (web.ts), a Slack thread to Slack. Everything else
+ * is Slack's: new posts, the operator log, #hq announcements, and every card, which waits in
+ * #approvals whichever surface asked. A panel conversation is told when a card goes up for it and
+ * when it is decided, and every card is written to the audit log.
+ */
+export class Surfaces implements Approver {
+  constructor(
+    private slack: SlackApprover,
+    private web: WebSurface,
+  ) {
+    slack.hooks = {
+      raised: (e) => this.raised(e),
+      decided: (e) => this.decided(e),
+    };
+  }
+
+  private async raised(e: CardEvent): Promise<void> {
+    audit({ event: "card-raised", requester: e.origin?.requester, card: e.id, what: e.what, surface: isWeb(e.thread) ? "web" : "slack" });
+    if (e.thread && isWeb(e.thread)) await this.web.pending(e.thread, e.id, e.what);
+  }
+
+  private async decided(e: CardEvent & { value: string; by: string }): Promise<void> {
+    const value = e.by === "expiry" ? "expired" : e.value;
+    audit({ event: "card-decided", requester: e.origin?.requester, card: e.id, what: e.what, decision: value, by: deciderLabel(e.by), surface: isWeb(e.thread) ? "web" : "slack" });
+    if (e.thread && isWeb(e.thread)) await this.web.decided(e.thread, e.id, value);
+  }
+
+  reply(to: ReplyTarget, text: string): Promise<void> {
+    return isWeb(to) ? this.web.reply(to, text) : this.slack.reply(to, text);
+  }
+
+  post(channel: string, text: string): Promise<ReplyTarget | undefined> {
+    return this.slack.post(channel, text);
+  }
+
+  shareFile(to: ReplyTarget, file: SharedFile): Promise<void> {
+    return isWeb(to) ? this.web.shareFile(to, file) : this.slack.shareFile(to, file);
+  }
+
+  offerDocument(to: ReplyTarget, offer: DocOffer): Promise<void> {
+    return isWeb(to) ? this.web.offerDocument(to, offer) : this.slack.offerDocument(to, offer);
+  }
+
+  ask(to: ReplyTarget, question: string, options: string[]): Promise<void> {
+    return isWeb(to) ? this.web.ask(to, question, options) : this.slack.ask(to, question, options);
+  }
+
+  async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
+    if (isWeb(to)) await this.web.working(to, agent, busy);
+  }
+
+  log(text: string, detail?: string): Promise<void> {
+    return this.slack.log(text, detail);
+  }
+
+  announce(text: string): Promise<void> {
+    return this.slack.announce(text);
+  }
+
+  approveAction(req: ActionRequest): Promise<Verdict> {
+    return this.slack.approveAction(req);
+  }
+
+  approveDiff(req: DiffRequest): Promise<Decision> {
+    return this.slack.approveDiff(req);
+  }
+
+  chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
+    return this.slack.chooseFallback(req);
+  }
+
+  approveRequest(req: RequestCard): Promise<RequestChoice> {
+    return this.slack.approveRequest(req);
+  }
+
+  approveSave(req: SaveRequest): Promise<Decision> {
+    return this.slack.approveSave(req);
+  }
+}

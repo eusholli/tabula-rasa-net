@@ -196,6 +196,10 @@ export interface InboxItem {
   v?: number;
   /** What they wrote with it. */
   note?: string;
+  /** Who uploaded it: their panel login, an email. Absent on an upload from before 2026-11-06. */
+  email?: string;
+  /** The Team page conversation the panel named for it, so the page can open it at once. */
+  thread?: string;
   at: string;
 }
 

@@ -91,6 +91,31 @@ const main = async () => {
   await handle(msg({ files: [{ name: "status.txt", path: txt }] }));
   check("a file of the user's own is routed by its text", routed.at(-1)?.includes("Notes from the analyst call") === true);
   check("and the agent reads it", queued[0]?.task.includes('attached a file, "status.txt"') && queued[0].task.includes("Notes from the analyst call"), queued[0]?.task);
+  // Who asked rides with the task, by email when the surface gave one, else by Slack member.
+  check("requester carried: Slack member without email", queued[0]?.requester?.surface === "slack" && (queued[0].requester as { slackId: string }).slackId === "U1");
+  queued.length = 0;
+  await handle({ ...msg({ text: "what do buyers say about onboarding?" }), from: { surface: "web", email: "colleague@example.com" } });
+  check("requester carried: the panel login", queued[0]?.requester?.surface === "web" && (queued[0].requester as { email: string }).email === "colleague@example.com", JSON.stringify(queued[0]?.requester));
+
+  // `b:` saves without a card only for an approver; anyone else's runs with one.
+  (roster as { approvers: string[] }).approvers = ["UBOSS"];
+  queued.length = 0;
+  await handle(msg({ text: "b: refresh the battlecard" }));
+  check("b: from someone who cannot approve runs with a card", queued[0]?.class === "C" && !/^b:/i.test(queued[0]?.task ?? ""), JSON.stringify(queued[0]?.class));
+  queued.length = 0;
+  await handle({ ...msg({ text: "b: refresh the battlecard" }), user: "UBOSS" });
+  check("b: from an approver saves without a card", queued[0]?.class === "B");
+  (roster as { approvers: string[] }).approvers = [];
+
+  // The panel's Team page is routed like #hq, and refuses what only #hq may do.
+  const fromPanel = (text: string, threadTs?: string) => ({ ...msg({ text, channelName: "@panel", threadTs }), from: { surface: "web" as const, email: "colleague@example.com" } });
+  queued.length = 0;
+  await handle(fromPanel("what do buyers say about support?"));
+  check("panel: an unnamed message is routed like #hq", queued[0]?.agent === "intel" && queued[0]?.replyTo?.channel === "@panel", JSON.stringify(queued[0]?.replyTo));
+  check("panel: status works", (await handle(fromPanel("status"))) === "STATUS");
+  check("panel: restart is Slack's", (await handle(fromPanel("restart"))) === copy.slackOnlyCommand);
+  check("panel: trusting a route is Slack's", (await handle(fromPanel("trust intel->content"))) === copy.slackOnlyCommand);
+  check("panel: run a job is Slack's", (await handle(fromPanel("run daily-radar"))) === copy.slackOnlyCommand);
 
   if (!(await R.hasPandoc())) {
     console.log("inbound: pandoc not installed, Word returns skipped");

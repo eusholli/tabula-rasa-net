@@ -17,6 +17,9 @@ for (const [k, v] of Object.entries(copy)) {
 const fn = copy as unknown as Record<string, (...a: unknown[]) => string>;
 const args: Record<string, unknown[]> = {
   onIt: ["strategist", "it owns the strategy"],
+  cardOrigin: ["colleague@example.com", true, "draft the pricing page."],
+  pendingOnPanel: ["Content has changes ready for you: the pricing page"],
+  decidedOnPanel: ["approve"],
   followUp: ["intel"],
   handedTo: ["head-of-marketing", "strategist", "it owns the strategy"],
   idleAsk: ["strategist"],
@@ -26,6 +29,8 @@ const args: Record<string, unknown[]> = {
   couldNotStart: [copy.spendCapReached],
   stopped: ["The check failed on two lines."],
   approvedSaved: [copy.notPublishedYet],
+  saveCardTitle: ["content"],
+  saveCardBody: ["Rewrote the pricing page around the three plans", 2],
   offeredDocument: ["Market strategy", 3, "Word or PDF"],
   docCard: ["Market strategy", 3],
   docCardFallback: ["Market strategy"],

@@ -1,5 +1,6 @@
 import type { RunClass } from "./roster.ts";
 import type { ReplyTarget } from "./approver.ts";
+import type { Actor } from "./identity.ts";
 
 /**
  * Agent-to-agent requests. A request is a proposed run for another agent, never
@@ -55,6 +56,8 @@ export interface AgentRequest {
   replyTo?: ReplyTarget;
   /** No roster route allows it, so only the user's own press can start it, and it is never trusted. */
   offRoute?: boolean;
+  /** The person at the head of the chain, whose request the agents are working on. Absent for a schedule. */
+  requester?: Actor;
 }
 
 export interface RequestSettings {

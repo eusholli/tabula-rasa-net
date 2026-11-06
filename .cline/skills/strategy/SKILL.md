@@ -128,9 +128,10 @@ grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.
    `research/<slug>/strategy/interviews/` is the cold tier: read the newest file and everything
    since the last commit to `strategy.md`, and go deeper only when a record points there.
 4. **Ingest console interviews.** Every file under `research/<slug>/strategy/interviews/console/`
-   whose frontmatter says `status: pending-ingest`. Colleagues talked to the console; the server
-   wrote the transcript, and the console has no write tool, so nothing in that directory has touched
-   a company file. Summarize each into this session's archive entry: who said it, in what role,
+   whose frontmatter says `status: pending-ingest`. Colleagues talked to the read-only strategy
+   console, retired on 2026-11-06; the server wrote each transcript, and the console had no write
+   tool, so nothing in that directory has touched a company file. No new ones arrive (colleagues now
+   talk to the team on the panel's Team page), so once the last are ingested this step finds none. Summarize each into this session's archive entry: who said it, in what role,
    which section it implicates, and which points are genuinely new against the spec rather than
    restatements of it. Take nothing on trust: internal opinion is `[Assumption]` until sourced,
    whoever said it. Offer each `## References offered` URL to

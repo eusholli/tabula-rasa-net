@@ -27,6 +27,9 @@ oauth_config:
       - im:history
       - im:read
       - im:write
+      # Who asked: a request is recorded by the person's email on both the panel and Slack.
+      - users:read
+      - users:read.email
 settings:
   event_subscriptions:
     bot_events:

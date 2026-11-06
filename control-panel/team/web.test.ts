@@ -1,0 +1,156 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+/**
+ * The panel's Team page as the runtime sees it: the inbox the panel writes, the thread files only
+ * the runtime writes, and the router that sends a panel thread's words to the panel and every card
+ * to Slack.
+ *
+ *   npm test
+ */
+
+process.env.TEAM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "team-web-"));
+const { WebSurface, WEB_INBOX, listThreads, newThreadId, readEntries, readMeta, THREAD_ID } = await import("./web.ts");
+const { Surfaces } = await import("./surfaces.ts");
+const { WEB, isWeb } = await import("./approver.ts");
+const { readAudit } = await import("./audit.ts");
+const { readWaiting } = await import("./status.ts");
+const { slackOnly } = await import("./inbound.ts");
+
+let failed = 0;
+function check(name: string, ok: boolean, detail = ""): void {
+  if (!ok) {
+    failed++;
+    console.error(`FAIL ${name} ${detail}`);
+  }
+}
+
+const web = new WebSurface();
+
+// ---- ids ----
+const id = newThreadId();
+check("thread id is safe", THREAD_ID.test(id) && /^[a-z0-9]+$/.test(id), id);
+check("isWeb", isWeb({ channel: WEB, thread: id }) && !isWeb({ channel: "hq", thread: "1.2" }) && !isWeb({ channel: "web", thread: "1.2" }));
+
+// ---- the inbox: a new conversation with a file, then a reply ----
+fs.writeFileSync(path.join(WEB_INBOX, "mabc12345-0-notes.txt"), "some notes");
+fs.writeFileSync(
+  path.join(WEB_INBOX, "mabc12345.json"),
+  JSON.stringify({ id: "mabc12345", thread: id, new: true, text: "Draft the pricing page", email: "Colleague@Example.com", files: [{ name: "notes.txt", stored: "mabc12345-0-notes.txt" }] }),
+);
+fs.writeFileSync(path.join(WEB_INBOX, "mabc12399.json"), JSON.stringify({ id: "mabc12399", thread: id, text: "and keep it short", email: "ceo@example.com" }));
+// One naming a file the panel did not write beside it, and one that is not a message at all.
+fs.writeFileSync(path.join(WEB_INBOX, "mabc12400.json"), JSON.stringify({ id: "mabc12400", thread: id, text: "x", email: "a@b.co", files: [{ name: "p", stored: "../../etc/passwd" }] }));
+fs.writeFileSync(path.join(WEB_INBOX, "mzzz00001.json"), "{not json");
+
+const turns: { to: { channel: string; thread: string }; text: string; files: number; isNew?: boolean }[] = [];
+const n = await web.scan(async (t) => {
+  turns.push({ to: t.to, text: t.msg.text, files: t.files.length, isNew: t.msg.new });
+});
+check("scan takes the good messages, oldest first", n === 3 && turns[0].text === "Draft the pricing page" && turns[1].text === "and keep it short", JSON.stringify(turns));
+check("a new conversation is answered in it", turns[0].to.channel === WEB && turns[0].to.thread === id && turns[0].isNew === true);
+check("the attachment is moved to the runtime's inbox", turns[0].files === 1);
+check("a file outside the message is never taken", turns[2].files === 0);
+check("a malformed message is set aside", fs.existsSync(path.join(WEB_INBOX, "mzzz00001.json.bad")));
+check("the inbox is empty of taken messages", !fs.readdirSync(WEB_INBOX).some((f) => f.endsWith(".json") || f.endsWith(".taking")));
+
+const meta = readMeta(id)!;
+check("meta: started by the login, lower-cased", meta.startedBy === "colleague@example.com", meta.startedBy);
+check("meta: titled by the first words", meta.title === "Draft the pricing page");
+let entries = readEntries(id);
+check("each person's words are recorded with who wrote them", entries[0].kind === "user" && entries[0].by === "colleague@example.com" && entries[1].kind === "user" && (entries[1] as { by: string }).by === "ceo@example.com");
+check("an attachment is named on the message", (entries[0] as { files?: string[] }).files?.[0] === "notes.txt");
+check("a second scan takes nothing", (await web.scan(async () => {})) === 0);
+
+// ---- what the team says ----
+const to = { channel: WEB, thread: id };
+await web.working(to, "content", true);
+check("working: shown while an agent works", readMeta(id)?.working === "content");
+await web.reply(to, "Here is the draft. :white_check_mark:");
+entries = readEntries(id);
+const last = entries[entries.length - 1] as { kind: string; agent?: string; text: string };
+check("reply: attributed to the agent at work", last.kind === "agent" && last.agent === "content", JSON.stringify(last));
+check("reply: shortcodes are characters", last.text.includes("✅"), last.text);
+await web.working(to, "content", false);
+check("working: cleared when the run ends", readMeta(id)?.working === undefined && readMeta(id)?.agent === "content");
+
+await web.ask(to, "Which tone?", ["Plain", "Bold"]);
+const asked = readEntries(id).at(-1) as { kind: string; options: string[] };
+check("ask: options become buttons", asked.kind === "ask" && asked.options.join() === "Plain,Bold");
+check("ask: waits on the panel", readWaiting().some((w) => w.id === `q:${id}` && w.where === "panel"));
+web.appendUser(id, "ceo@example.com", "Plain");
+check("a reply answers the question", !readWaiting().some((w) => w.id === `q:${id}`));
+
+await web.offerDocument(to, { title: "Pricing page", files: [{ kind: "docx", label: "Word", size: 100 }, { kind: "pdf", label: "PDF", size: 200 }], ref: { doc: "pricing", v: 3 } });
+const doc = readEntries(id).at(-1) as { kind: string; files: { href: string }[]; libraryUrl?: string };
+check("doc: a link per format, through the library route", doc.kind === "doc" && doc.files[0].href === "/api/documents/pricing/3/docx" && doc.files[1].href === "/api/documents/pricing/3/pdf", JSON.stringify(doc));
+check("doc: the library link is the panel's own", doc.libraryUrl === "/documents#pricing");
+
+await web.shareFile(to, { name: "table.csv", content: "a,b\n1,2\n" });
+const file = readEntries(id).at(-1) as { kind: string; href: string; size: number; name: string };
+check("file: held and linked by token", file.kind === "file" && /^\/api\/team\/held\/[0-9a-f-]{36}$/.test(file.href) && file.size === 8 && file.name === "table.csv", JSON.stringify(file));
+
+await web.note(to, "On it.");
+check("note: the team's own line", readEntries(id).at(-1)?.kind === "team");
+
+check("entries after a seq", readEntries(id, readMeta(id)!.seq - 1).length === 1);
+check("listThreads", listThreads().some((t) => t.id === id));
+
+// ---- the router: words where the conversation is, cards in Slack ----
+const slackCalls: string[] = [];
+type Hooks = { raised?: (e: unknown) => Promise<void>; decided?: (e: unknown) => Promise<void> };
+const fakeSlack = {
+  hooks: {} as Hooks,
+  reply: async (t: { channel: string }) => void slackCalls.push(`reply:${t.channel}`),
+  post: async () => (slackCalls.push("post"), { channel: "hq", thread: "9.9" }),
+  shareFile: async () => void slackCalls.push("shareFile"),
+  offerDocument: async () => void slackCalls.push("offerDocument"),
+  ask: async () => void slackCalls.push("ask"),
+  log: async () => void slackCalls.push("log"),
+  announce: async () => void slackCalls.push("announce"),
+  approveAction: async () => (slackCalls.push("approveAction"), "approve" as const),
+  approveDiff: async () => (slackCalls.push("approveDiff"), { verdict: "approve" as const, by: "U1" }),
+  chooseFallback: async () => (slackCalls.push("chooseFallback"), "wait" as const),
+  approveRequest: async () => (slackCalls.push("approveRequest"), { choice: "approve" as const, by: "U1" }),
+};
+const s = new Surfaces(fakeSlack as never, web);
+const before = readEntries(id).length;
+await s.reply(to, "to the panel");
+await s.reply({ channel: "hq", thread: "1.2" }, "to slack");
+check("router: a panel thread's reply stays on the panel", readEntries(id).length === before + 1 && slackCalls.join() === "reply:hq", slackCalls.join());
+await s.working({ channel: "hq", thread: "1.2" }, "content", true);
+check("router: Slack ignores working", slackCalls.length === 1);
+await s.approveDiff({ thread: to } as never);
+check("router: a card from the panel goes to Slack", slackCalls.includes("approveDiff"));
+
+// The hooks Slack fires around a card from the panel.
+const origin = { requester: { surface: "web" as const, email: "colleague@example.com" }, words: "Draft the pricing page" };
+await fakeSlack.hooks.raised!({ id: "card-1", what: "Content has changes ready for you", thread: to, origin });
+check("hook: the conversation shows the card waiting", readMeta(id)?.pending.length === 1 && readEntries(id).at(-1)?.kind === "pending");
+await fakeSlack.hooks.decided!({ id: "card-1", what: "Content has changes ready for you", thread: to, origin, value: "approve", by: "U1" });
+check("hook: the decision clears it and says so", readMeta(id)?.pending.length === 0 && readEntries(id).at(-1)?.kind === "decision");
+const rows = readAudit();
+check("audit: raised and decided, with the requester", rows.some((r) => r.event === "card-raised" && r.requester === "colleague@example.com" && r.surface === "web") && rows.some((r) => r.event === "card-decided" && r.decision === "approve"), JSON.stringify(rows));
+await fakeSlack.hooks.decided!({ id: "card-2", what: "x", thread: { channel: "hq", thread: "1.2" }, value: "reject", by: "expiry" });
+check("audit: an expired card is recorded as expired", readAudit().some((r) => r.card === "card-2" && r.decision === "expired" && r.by === "expiry"));
+
+// ---- a restart ----
+await fakeSlack.hooks.raised!({ id: "card-3", what: "Run a paid search", thread: to, origin });
+await web.working(to, "content", true);
+const told = await web.afterRestart();
+check("restart: a conversation that waited on a card is told to ask again", told === 1 && readMeta(id)?.pending.length === 0 && readEntries(id).at(-1)?.kind === "team");
+check("restart: nothing is shown at work", readMeta(id)?.working === undefined);
+
+// ---- what the panel cannot do ----
+const roster = { schedule: [{ id: "daily-radar", agent: "intel", title: "Daily market radar" }] } as never;
+check("slackOnly: restart", slackOnly("restart", roster));
+check("slackOnly: trust a route", slackOnly("trust intel->content", roster) && slackOnly("untrust all", roster));
+check("slackOnly: run a job", slackOnly("run daily-radar", roster) && slackOnly("run the daily market radar", roster));
+check("slackOnly: a sentence is a request", !slackOnly("run a competitor analysis", roster) && !slackOnly("Trust signals are weak", roster) && !slackOnly("routes", roster));
+
+if (failed) {
+  console.error(`${failed} web check(s) failed`);
+  process.exit(1);
+}
+console.log("web: all checks passed");

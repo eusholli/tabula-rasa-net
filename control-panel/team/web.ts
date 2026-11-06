@@ -1,0 +1,409 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { WEB, type DocOffer, type ReplyTarget, type SharedFile } from "./approver.ts";
+import { DATA_DIR } from "./config.ts";
+import { copy } from "./copy.ts";
+import { threadOwner } from "./delivery.ts";
+import { holdFile } from "./outbox.ts";
+import { forReader } from "./reader-context.ts";
+import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
+import { emoji } from "./slack.ts";
+import { addWaiting, answeredIn } from "./status.ts";
+
+/**
+ * Conversations on the control panel's Team page. They work like threads in #hq and stay on the
+ * panel: nothing said here is posted to Slack, and nothing said in Slack shows here. Cards are the
+ * one exception, and they go to Slack's #approvals (surfaces.ts); the thread shows a notice while
+ * one waits and the decision when it comes.
+ *
+ * The panel and this process share files, never a socket:
+ *
+ *   data/team/web/inbox/<msg>.json         the panel's messages, written by rename; read and removed here
+ *   data/team/web/inbox/<msg>-<n>-<name>   a file attached to one, written before its .json
+ *   data/team/web/threads/<id>.json        a conversation's summary (WebMeta), written only here
+ *   data/team/web/threads/<id>.jsonl       what was said in it (WebEntry), appended only here
+ *
+ * Every word an agent or the runtime says passes the reader gate before it is written, so the panel
+ * renders the files as they are.
+ */
+
+export const WEB_DIR = path.join(DATA_DIR, "web");
+export const WEB_INBOX = path.join(WEB_DIR, "inbox");
+export const WEB_THREADS = path.join(WEB_DIR, "threads");
+
+/** A conversation id: "w" and base-36, so it is also a safe branch and file name (keyOf). */
+export const THREAD_ID = /^w[a-z0-9]{6,40}$/;
+const MSG_ID = /^m[a-z0-9]{6,40}$/;
+
+export interface WebMeta {
+  id: string;
+  title: string;
+  /** The panel login that started it. */
+  startedBy: string;
+  startedAt: string;
+  lastAt: string;
+  /** The agent the conversation is with, once one has it: its id, shown by the panel as the area's name. */
+  agent?: string;
+  /** Set while an agent works on a turn: its id, which the panel shows as the area's name. */
+  working?: string;
+  /** Cards in #approvals waiting on this conversation. */
+  pending: { card: string; what: string; since: string }[];
+  /** The last entry's number; the panel asks for what came after the one it has. */
+  seq: number;
+}
+
+export interface WebLink {
+  kind: string;
+  label: string;
+  size: number;
+  href: string;
+}
+
+export type WebEntryBody =
+  | { kind: "user"; by: string; text: string; files?: string[] }
+  | { kind: "agent"; agent?: string; text: string }
+  /** The runtime's own line: an acknowledgement, a refusal, a notice. */
+  | { kind: "team"; text: string }
+  | { kind: "ask"; agent?: string; text: string; options: string[] }
+  | { kind: "doc"; agent?: string; title: string; v?: number; note?: string; files: WebLink[]; libraryUrl?: string }
+  | { kind: "file"; agent?: string; name: string; title?: string; href: string; size: number; comment?: string }
+  | { kind: "pending"; card: string; text: string }
+  | { kind: "decision"; card: string; text: string };
+
+export type WebEntry = WebEntryBody & { seq: number; at: string };
+
+/** One message from the panel, as its route writes it. */
+export interface WebInboxMessage {
+  id: string;
+  thread: string;
+  /** True for the first message of a conversation; the panel chose the thread id. */
+  new?: boolean;
+  text: string;
+  email: string;
+  at?: string;
+  /** Attached files, stored beside the message in the inbox. */
+  files?: { name: string; stored: string }[];
+}
+
+/** What the runtime is handed for one panel message: where to answer, and the message itself. */
+export interface WebTurn {
+  to: ReplyTarget;
+  msg: WebInboxMessage;
+  /** The attachments, moved to where the runtime reads files a person sent. */
+  files: { name: string; path: string }[];
+}
+
+export function newThreadId(): string {
+  return `w${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
+}
+
+function metaPath(id: string): string {
+  return path.join(WEB_THREADS, `${id}.json`);
+}
+
+function logPath(id: string): string {
+  return path.join(WEB_THREADS, `${id}.jsonl`);
+}
+
+function writeJson(p: string, v: unknown): void {
+  const tmp = `${p}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(v, null, 1));
+  fs.renameSync(tmp, p);
+}
+
+export function readMeta(id: string): WebMeta | undefined {
+  if (!THREAD_ID.test(id)) return undefined;
+  try {
+    return JSON.parse(fs.readFileSync(metaPath(id), "utf8")) as WebMeta;
+  } catch {
+    return undefined;
+  }
+}
+
+export function readEntries(id: string, after = 0): WebEntry[] {
+  if (!THREAD_ID.test(id)) return [];
+  try {
+    return fs
+      .readFileSync(logPath(id), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as WebEntry)
+      .filter((e) => e.seq > after);
+  } catch {
+    return [];
+  }
+}
+
+export function listThreads(): WebMeta[] {
+  try {
+    return fs
+      .readdirSync(WEB_THREADS)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => readMeta(f.slice(0, -5)))
+      .filter((m): m is WebMeta => !!m)
+      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  } catch {
+    return [];
+  }
+}
+
+/** A conversation's first words, as its title in the list. */
+function titleOf(text: string, files?: { name: string }[]): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t) return t.length > 80 ? `${t.slice(0, 77)}...` : t;
+  return files?.[0] ? `Sent ${files[0].name}` : "New conversation";
+}
+
+function sizeOf(p: string): number {
+  try {
+    return fs.statSync(p).size;
+  } catch {
+    return 0;
+  }
+}
+
+export class WebSurface {
+  constructor() {
+    fs.mkdirSync(WEB_INBOX, { recursive: true });
+    fs.mkdirSync(WEB_THREADS, { recursive: true });
+  }
+
+  /** The thread's summary changed. Synchronous from read to rename, so two changes never interleave. */
+  private change(id: string, f: (m: WebMeta) => WebMeta): WebMeta | undefined {
+    const m = readMeta(id);
+    if (!m) return undefined;
+    const next = f(m);
+    writeJson(metaPath(id), next);
+    return next;
+  }
+
+  /** Appends an entry and moves the summary on. Text is already gated. */
+  private append(id: string, body: WebEntryBody): WebEntry | undefined {
+    const m = readMeta(id);
+    if (!m) {
+      console.error(`[web] no conversation ${id}; dropped a ${body.kind} entry`);
+      return undefined;
+    }
+    const at = new Date().toISOString();
+    const entry = { ...body, seq: m.seq + 1, at } as WebEntry;
+    fs.appendFileSync(logPath(id), `${JSON.stringify(entry)}\n`);
+    const agent = "agent" in body && body.agent ? body.agent : m.agent;
+    writeJson(metaPath(id), { ...m, seq: entry.seq, lastAt: at, agent });
+    return entry;
+  }
+
+  private gate(text: string): Promise<string> {
+    return forReader(emoji(text));
+  }
+
+  /** The agent speaking in a conversation: the one at work on it, else the one that has it. */
+  private speaker(to: ReplyTarget): string | undefined {
+    return readMeta(to.thread)?.working ?? threadOwner(to)?.agent;
+  }
+
+  createThread(id: string, email: string, firstWords: string, files?: { name: string }[]): WebMeta {
+    if (!THREAD_ID.test(id)) throw new Error(`not a conversation id: ${id}`);
+    const existing = readMeta(id);
+    if (existing) return existing;
+    const at = new Date().toISOString();
+    const meta: WebMeta = { id, title: titleOf(firstWords, files), startedBy: email, startedAt: at, lastAt: at, pending: [], seq: 0 };
+    writeJson(metaPath(id), meta);
+    return meta;
+  }
+
+  /** A person's message, as they wrote it. Never gated: it is their words, shown to them and their colleagues. */
+  appendUser(id: string, email: string, text: string, files?: string[]): void {
+    this.append(id, { kind: "user", by: email, text, files: files?.length ? files : undefined });
+    // Any reply answers a question asked in the thread, as in Slack.
+    answeredIn(id);
+  }
+
+  async reply(to: ReplyTarget, text: string): Promise<void> {
+    const body = await this.gate(text.trim() || copy.nothingNew);
+    this.append(to.thread, { kind: "agent", agent: this.speaker(to), text: body });
+  }
+
+  /** The runtime's own words in the conversation (an acknowledgement, a refusal), not an agent's. */
+  async note(to: ReplyTarget, text: string): Promise<void> {
+    if (!text.trim()) return;
+    this.append(to.thread, { kind: "team", text: await this.gate(text) });
+  }
+
+  async ask(to: ReplyTarget, question: string, options: string[]): Promise<void> {
+    const text = await this.gate(question);
+    const choices = (await Promise.all(options.slice(0, 5).map(async (o) => (await this.gate(o)).trim()))).filter(Boolean);
+    this.append(to.thread, { kind: "ask", agent: this.speaker(to), text, options: choices.map((c) => c.slice(0, 300)) });
+    addWaiting({ id: `q:${to.thread}`, kind: "question", what: text.length > 400 ? `${text.slice(0, 397)}...` : text, thread: to.thread, where: "panel" });
+  }
+
+  /** A document card: a link per format, and nothing downloads until the person taps one. */
+  async offerDocument(to: ReplyTarget, offer: DocOffer): Promise<void> {
+    const ref = offer.ref;
+    let files: WebLink[];
+    if ("doc" in ref) {
+      files = offer.files.map((f) => ({ kind: f.kind, label: f.label, size: f.size, href: `/api/documents/${encodeURIComponent(ref.doc)}/${ref.v}/${f.kind}` }));
+    } else {
+      files = offer.files.map((f) => ({ kind: f.kind, label: f.label, size: f.size, href: `/api/team/held/${ref.held}` }));
+    }
+    const title = await this.gate(offer.title);
+    const note = offer.note?.trim() ? await this.gate(offer.note) : undefined;
+    // The library page is on this same panel, so its path is enough.
+    const libraryUrl = "doc" in ref ? `/documents#${encodeURIComponent(ref.doc)}` : undefined;
+    this.append(to.thread, { kind: "doc", agent: this.speaker(to), title, v: "doc" in ref ? ref.v : undefined, note, files, libraryUrl });
+  }
+
+  /** A file from the run: held in the outbox, because the run's worktree is removed when it ends. */
+  async shareFile(to: ReplyTarget, f: SharedFile): Promise<void> {
+    let src = f.path;
+    let tmp: string | undefined;
+    if (!src) {
+      tmp = path.join(WEB_DIR, "tmp", `${process.pid}-${Date.now()}-${path.basename(f.name)}`);
+      fs.mkdirSync(path.dirname(tmp), { recursive: true });
+      fs.writeFileSync(tmp, f.content ?? "");
+      src = tmp;
+    }
+    try {
+      const token = holdFile(src, f.name);
+      const comment = f.comment ? await this.gate(f.comment) : undefined;
+      this.append(to.thread, { kind: "file", agent: this.speaker(to), name: path.basename(f.name), title: f.title, href: `/api/team/held/${token}`, size: sizeOf(src), comment });
+    } finally {
+      if (tmp) fs.rmSync(tmp, { force: true });
+    }
+  }
+
+  async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
+    this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent }));
+  }
+
+  /** A card went up for this conversation: a notice, with no link, since the approver decides in Slack. */
+  async pending(to: ReplyTarget, card: string, what: string): Promise<void> {
+    const text = await this.gate(copy.pendingOnPanel(what));
+    this.change(to.thread, (m) => ({ ...m, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString() }] }));
+    this.append(to.thread, { kind: "pending", card, text });
+  }
+
+  /** The card was decided or expired. The run's own reply says what happens next. */
+  async decided(to: ReplyTarget, card: string, value: string): Promise<void> {
+    const was = readMeta(to.thread)?.pending.some((p) => p.card === card);
+    this.change(to.thread, (m) => ({ ...m, pending: m.pending.filter((p) => p.card !== card) }));
+    if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value)) });
+  }
+
+  /**
+   * At startup: nothing from the last process is at work, and a card it raised can no longer be
+   * answered, so each conversation that waited on one is told to ask again.
+   */
+  async afterRestart(): Promise<number> {
+    let n = 0;
+    for (const m of listThreads()) {
+      if (m.working) this.change(m.id, (x) => ({ ...x, working: undefined }));
+      if (!m.pending.length) continue;
+      this.change(m.id, (x) => ({ ...x, pending: [] }));
+      await this.note({ channel: WEB, thread: m.id }, copy.pendingLostOnRestart);
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Takes every message waiting in the inbox, oldest first, and hands each to `handle`. A message
+   * is claimed by rename before it is read, so a second scan never takes it twice; one that cannot
+   * be read is set aside as .bad rather than retried forever.
+   */
+  async scan(handle: (t: WebTurn) => Promise<void>): Promise<number> {
+    let names: string[];
+    try {
+      names = fs.readdirSync(WEB_INBOX).filter((f) => f.endsWith(".json")).sort();
+    } catch {
+      return 0;
+    }
+    let n = 0;
+    for (const name of names) {
+      const src = path.join(WEB_INBOX, name);
+      const claimed = `${src}.taking`;
+      try {
+        fs.renameSync(src, claimed);
+      } catch {
+        continue;
+      }
+      let msg: WebInboxMessage;
+      try {
+        msg = JSON.parse(fs.readFileSync(claimed, "utf8")) as WebInboxMessage;
+        if (!MSG_ID.test(msg.id) || !THREAD_ID.test(msg.thread) || typeof msg.text !== "string" || typeof msg.email !== "string" || !msg.email.includes("@")) throw new Error("malformed");
+      } catch (e) {
+        console.error(`[web] inbox ${name}: ${(e as Error).message}`);
+        fs.renameSync(claimed, `${src}.bad`);
+        continue;
+      }
+      fs.rmSync(claimed, { force: true });
+      const files = this.takeFiles(msg);
+      if (msg.new) this.createThread(msg.thread, msg.email.toLowerCase(), msg.text, files);
+      if (!readMeta(msg.thread)) {
+        console.error(`[web] inbox ${name}: no conversation ${msg.thread}`);
+        for (const f of files) fs.rmSync(f.path, { force: true });
+        continue;
+      }
+      this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
+      n++;
+      await handle({ to: { channel: WEB, thread: msg.thread }, msg, files }).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`));
+    }
+    return n;
+  }
+
+  /** A message's attachments, moved to where the runtime keeps files people send. Only names the panel wrote beside it. */
+  private takeFiles(msg: WebInboxMessage): { name: string; path: string }[] {
+    const out: { name: string; path: string }[] = [];
+    const dir = path.join(INBOX, "web");
+    for (const f of (msg.files ?? []).slice(0, 3)) {
+      const stored = path.basename(String(f.stored ?? ""));
+      if (!stored.startsWith(`${msg.id}-`)) continue;
+      const from = path.join(WEB_INBOX, stored);
+      if (!fs.existsSync(from) || sizeOf(from) > RETURN_LIMIT) {
+        fs.rmSync(from, { force: true });
+        continue;
+      }
+      fs.mkdirSync(dir, { recursive: true });
+      const to = path.join(dir, storedName(String(f.name || "file"), msg.id));
+      fs.renameSync(from, to);
+      out.push({ name: path.basename(String(f.name || "file")), path: to });
+    }
+    return out;
+  }
+
+  /** Watches the inbox: an event as soon as the panel writes, and a timer in case the event is missed. */
+  watch(handle: (t: WebTurn) => Promise<void>): () => void {
+    let busy = false;
+    let again = false;
+    const run = async () => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        do {
+          again = false;
+          await this.scan(handle);
+        } while (again);
+      } catch (e) {
+        console.error(`[web] inbox: ${(e as Error).message}`);
+      } finally {
+        busy = false;
+      }
+    };
+    let watcher: fs.FSWatcher | undefined;
+    try {
+      watcher = fs.watch(WEB_INBOX, () => void run());
+    } catch {
+      /* the timer will do */
+    }
+    const timer = setInterval(() => void run(), 2000);
+    timer.unref();
+    void run();
+    return () => {
+      watcher?.close();
+      clearInterval(timer);
+    };
+  }
+}

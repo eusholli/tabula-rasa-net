@@ -1,6 +1,6 @@
 # CMO Status Dashboard
 
-Read-only status dashboard for the marketing skill team. Sibling to `website/` (the public
+Status dashboard, document library and Team page for the marketing skill team. Sibling to `website/` (the public
 marketing site); completely separate trust boundary, local-first, no public deploy. Company
 name, slug and website are read from `company_specification.md` frontmatter at runtime
 (env overrides: `COMPANY_SLUG`, `COMPANY_WEBSITE`, `MKT_AGENTS_ROOT`).
@@ -9,12 +9,15 @@ name, slug and website are read from `company_specification.md` frontmatter at r
 happen in Cline sessions; the `/cmo` skill advises on next steps from the same artifacts and
 targets shown here, and the other skills do the work.
 
-`/chat` is the one conversation this app hosts, and it is narrow on purpose: the strategy, read
-only. It reaches the `strategy` skill and no other, and it cannot change a file. What it does
-produce is one transcript per conversation, written by the server rather than the model, which the
-next `/strategy` run reads and argues through. It talks to a sibling process, `agent/`, the only
-thing here that holds an API key; the Next.js app you're reading about below never does. See
-`docs/console-guide.md` for how to use it and `docs/deployment.md` for production.
+`/team` is the one conversation surface, and it is the agent team's, the same as Slack `#hq`. A
+person writes, the team runtime (`team/`, a sibling service and the only thing here that holds a
+key) routes it to an agent, and the answer comes back on the page with any question buttons,
+document offers and shared files. The Next.js app only drops each message in
+`data/team/web/inbox/` and reads the conversation the runtime writes. Every decision is made in
+Slack `#approvals`; the page says one is waiting and shows it once made. Each person is the email
+they log in with (Caddy on a server, `PANEL_USER_EMAIL` in `.env.local` on the Mac). See
+`docs/console-guide.md` for how to use it, `docs/team-guide.md` for the team and
+`docs/deployment.md` for production.
 
 - **Latest CMO briefing**: an executive summary of the newest briefing the cmo skill wrote
   (flag counts, the status table, the top recommended actions), parsed deterministically
@@ -58,49 +61,33 @@ route (`POST /api/sync`) for non-localhost hosts. Leave it unset behind a revers
 `Host` header, as Caddy does on the hosted deploy: the dashboard's own "Sync now" button sends no
 token and would be refused. There, basic auth guards every route instead.
 
-`/chat` needs the agent process as well, in its own terminal:
+`/team` needs the team runtime running as well (`cd team && npm start`, set up in
+`docs/team-guide.md`), and on the Mac a `control-panel/.env.local` (gitignored) naming you:
 
 ```bash
-cd agent
-npm install                # its own node_modules; not a workspace of the app
-npm run dev                # http://127.0.0.1:8787, loopback only
+PANEL_USER_EMAIL=you@example.com   # the same address as your Slack account
 ```
 
-It reads `ANTHROPIC_API_KEY` from the repo-root `.env` at startup. The dashboard pages work
-without it; only `/chat` does not.
-
-The third piece is a scheduled job, not a process. Once an hour it collapses the finished
-conversations into one commit and pushes it to the remote's `new-chat` branch, where the operator
-merges it before the next `/strategy` run:
-
-```bash
-cd agent
-npm run collect -- --dry-run   # list what would be published
-npm run collect                # collapse and push
-```
-
-It needs no API key and makes no model calls.
+Without it the Team page is read-only. The dashboard pages work without either.
 
 ## How it fits together
 
 ```
 app/            overview page, /cmo briefing viewer, /artifacts/[id] and /kpis/[key]
-                drill-downs, /chat page, API routes (dashboard, sync, agent proxy)
+                drill-downs, /team and /team/[id], API routes (dashboard, sync,
+                documents, team messages, threads and held files)
 server/state/   read services: kpis, metrics, artifactStatus, artifactDetails,
-                briefing (cmo briefing parser), targetsFile
+                briefing (cmo briefing parser), targetsFile, team (status store),
+                documents (library), web (Team page conversations and inbox)
+server/identity.ts  who is asking: the proven Caddy login, or PANEL_USER_EMAIL on the Mac
 server/skills/  artifacts.ts (geo-audit -> metrics parser) + import.ts (the sync)
 server/db/      Drizzle schema, client (WAL), migrate + seed scripts
-server/agentOrigin.ts   where the sibling agent process is reachable (loopback only)
-components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd, chat/*
-agent/          standalone service: runs the Claude Agent SDK, the only process
-                with an API key. Never imported by the Next.js app.
-  permissions.ts  the PreToolUse hook: what the chat may and may not do
-  transcript.ts   writes the one file the chat produces
-  git.ts          commits it with plumbing only, never moving the working tree
-  collect-chats.ts  the hourly collector (no API key, no model calls)
+components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd, team/*
+team/           the agent team runtime: Slack, the web surface, runs, cards. The
+                only process with a key. Never imported by the Next.js app.
 ```
 
-All drill-downs are read-only and derived from the artifacts on each request; no schema change
-was needed and the sync stays the only writer.
+All drill-downs are read-only and derived from the artifacts on each request. The sync is the only
+writer of the DB; the panel's other writes are the two inboxes the runtime reads.
 
 Invariants live in `../.clinerules/04-control-panel.md`.

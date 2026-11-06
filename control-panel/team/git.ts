@@ -13,7 +13,7 @@ import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./regist
  * nobody else works there.
  *
  * Approved work lands on one branch only the runtime writes, `team-approved` by
- * default, the same pattern as `new-chat` and `pipeline-data`. With `publish:
+ * default, the same pattern as `pipeline-data`. With `publish:
  * none` the operator merges that branch into `main`; with `publish: main` (a
  * server) `publish()` pushes it to the remote's main on Approve. Moving `refs/heads/main` underneath a checkout
  * of `main` would leave the operator's working tree showing the approved change
@@ -267,7 +267,8 @@ export async function publish(repo: string, approved: string, opts: PublishOptio
         const out = String((err as { stdout?: string }).stdout ?? (err as Error).message);
         return conflict(repo, remote, approved, ours, theirs, opts.runId, out.split("\n").slice(1).join("\n").trim() || out);
       }
-      sha = await git(repo, ["commit-tree", tree, "-p", theirs, "-p", ours, "-m", `team: merge ${approved} into ${main}`]);
+      const who = await carriedTrailers(repo, theirs, ours);
+      sha = await git(repo, ["commit-tree", tree, "-p", theirs, "-p", ours, "-m", `team: merge ${approved} into ${main}${who ? `\n\n${who}` : ""}`]);
     }
 
     if (sha !== theirs) {
@@ -285,6 +286,15 @@ export async function publish(repo: string, approved: string, opts: PublishOptio
     return { ok: true, sha };
   }
   return { ok: false, reason: "failed", detail: lastErr || "push rejected three times" };
+}
+
+/**
+ * The Requested-by and Approved-by trailers of every commit a publish merge carries, once each,
+ * so main's own merge names whose work it brings and who agreed to it (audit.ts).
+ */
+export async function carriedTrailers(repo: string, theirs: string, ours: string): Promise<string> {
+  const out = await git(repo, ["log", "--format=%(trailers:key=Requested-by,key=Approved-by)", `${theirs}..${ours}`]).catch(() => "");
+  return [...new Set(out.split("\n").map((l) => l.trim()).filter(Boolean))].join("\n");
 }
 
 async function conflict(repo: string, remote: string, approved: string, ours: string, theirs: string, runId: string, detail: string): Promise<PublishResult> {

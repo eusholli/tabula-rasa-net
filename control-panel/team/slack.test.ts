@@ -148,5 +148,43 @@ for (const p of parts) {
 // Every part after the first is in the first part's thread.
 for (const c of calls.filter((c) => c.method === "postMessage").slice(1)) assert.equal(c.args.thread_ts, "111.222");
 
+// A card from a panel conversation: it opens with who asked and what, points to nothing in Slack,
+// and its hooks hear it go up and come down with who decided.
+calls.length = 0;
+(s as unknown as { app: { client: unknown } }).app.client = { ...fake, chat: { ...fake.chat, getPermalink: async () => ({ permalink: "https://x.slack.com/p1" }) } };
+const heard: string[] = [];
+s.hooks = {
+  raised: (e) => void heard.push(`raised:${e.thread?.channel}:${e.origin?.requester?.surface}`),
+  decided: (e) => void heard.push(`decided:${e.value}:${e.by}`),
+};
+const panel = { channel: "@panel", thread: "wabc123456" };
+const verdict = s.approveAction({
+  runId: "r1", agent: "search", title: "Run a paid keyword pull", detail: "uv run gtm.py keywords", thread: panel,
+  origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "Find our best keywords" },
+});
+await new Promise((r) => setTimeout(r, 50));
+const raisedCard = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2");
+assert.ok(raisedCard, "no card in #approvals");
+const first = JSON.stringify((raisedCard.args.blocks as unknown[])[0]);
+assert.match(first, /colleague@example\.com on the panel/);
+assert.match(first, /Find our best keywords/);
+assert.equal(calls.filter((c) => c.method === "postMessage" && c.args.channel !== "C2" && c.args.channel !== "C3").length, 0, "a pointer was posted for a panel thread");
+assert.deepEqual(heard, ["raised:@panel:web"]);
+const cardId = [...(s as unknown as { cards: Map<string, unknown> }).cards.keys()].at(-1)!;
+(s as unknown as { waits: { settle: (id: string, v: string, u: string) => boolean } }).waits.settle(cardId, "approve", "U1");
+assert.equal(await verdict, "approve");
+assert.deepEqual(heard, ["raised:@panel:web", "decided:approve:U1"]);
+
+// A Slack thread's card names the asker without quoting them, and still gets its pointer.
+calls.length = 0;
+void s.approveAction({ runId: "r2", agent: "search", title: "Another pull", detail: "x", thread: { channel: "hq", thread: "5.5" }, origin: { requester: { surface: "slack", slackId: "U7", email: "u7@example.com" }, words: "secret words" } });
+await new Promise((r) => setTimeout(r, 50));
+const slackCard = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2")!;
+const head = JSON.stringify((slackCard.args.blocks as unknown[])[0]);
+assert.match(head, /u7@example\.com/);
+assert.doesNotMatch(head, /secret words|on the panel/);
+assert.ok(calls.some((c) => c.method === "postMessage" && c.args.channel === "C1"), "no pointer in the Slack thread");
+for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys()) (s as unknown as { waits: { settle: (id: string, v: string, u: string) => boolean } }).waits.settle(id, "reject", "U1");
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("slack: all pass");

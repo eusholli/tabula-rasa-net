@@ -38,7 +38,7 @@ const NAV = [
   { href: "/", label: "Home" },
   { href: "/scorecard", label: "Scorecard" },
   { href: "/documents", label: "Documents" },
-  { href: "/chat", label: "Strategy" },
+  { href: "/team", label: "Team" },
 ];
 const OPS = { href: "/ops", label: "Operations" };
 

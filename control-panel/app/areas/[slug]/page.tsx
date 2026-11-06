@@ -79,8 +79,9 @@ export default async function AreaPage({
           <Report r={r} full />
         ) : (
           <p className="text-small text-neutral-600">
-            No report yet. Ask {area.name} anything in Slack and the answer
-            shows here.
+            No report yet. Ask {area.name} anything on the{" "}
+            <Link href="/team" className="underline hover:text-primary">Team page</Link> or in
+            Slack and the answer shows here.
           </p>
         )}
         {s?.lastRun && r && s.lastRun.at > r.at && (
@@ -102,7 +103,7 @@ export default async function AreaPage({
             ))}
           </ul>
           <p className="text-micro text-neutral-600">
-            Answer in the Slack thread the report came in.
+            Answer in the conversation the report came in, on the Team page or in Slack.
           </p>
         </section>
       )}

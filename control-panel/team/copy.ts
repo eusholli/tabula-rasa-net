@@ -118,6 +118,25 @@ export const copy = {
   restartedCardNote: "Expired: the team restarted while this was open.",
   askHere: "Reply in this thread with your question. This stays open until you decide.",
   waitingOnYou: (where: string, what: string) => `:raised_hand: Waiting on your decision ${where}: ${what}`,
+  /** A card's opening line: whose request it is, and on a card from the panel what they asked, since there is no thread to open. */
+  cardOrigin: (who: string, onPanel: boolean, words?: string) =>
+    `*Asked by* ${who}${onPanel ? " on the panel" : ""}${words?.trim() ? `: "${clause(words).slice(0, 400)}"` : ""}`,
+
+  // ---- a conversation on the panel's Team page ----
+  pendingOnPanel: (what: string) => `:raised_hand: Waiting for an approver to decide in Slack: ${what}. The answer comes back here.`,
+  decidedOnPanel: (value: string) =>
+    value === "expired"
+      ? ":hourglass: Nobody decided in time, so it was turned down."
+      : `:white_check_mark: An approver decided in Slack: ${value === "approve" || value === "trust" ? "go ahead" : value === "wait" ? "wait for the allowance to reset" : value === "api" ? "continue at extra cost" : value === "cancel" ? "cancel it" : "not now"}.`,
+  pendingLostOnRestart: "The team restarted while this waited for a decision, so that decision will not come. Ask again if you still want it.",
+  sentForApproval: "Only an approver can save these. I have asked one, and the changes stay held here until they decide.",
+  saveCardTitle: (agent: string) => `${dn(agent)} was asked to save a conversation's changes`,
+  saveCardBody: (summary: string, files: number) =>
+    `${summary.trim().replace(/[.\s]*$/, ".")} ${files === 1 ? "One document changed" : `${files} documents changed`}. Approve saves exactly what the conversation held when they asked. Reject leaves the changes held there, unsaved.`,
+  saveChangedSince: "The conversation changed after the save was asked for, so nothing was saved. Say save again to have what it holds now approved.",
+  saveGone: "The changes this save was for are no longer held in the conversation, so nothing was saved.",
+  saveNotApproved: "The save was turned down. The changes are still held here, unsaved.",
+  slackOnlyCommand: "That is done in Slack, in #hq. Here you can ask the team anything, or ask for its status.",
   expired: (hours: number, cancelled: boolean) => `:hourglass: ${cancelled ? "Cancelled" : "Turned down"}: no decision within ${hours} hours.`,
 
   actionTitle: (agent: string, why: string) => `${dn(agent)} wants to: ${why}`,

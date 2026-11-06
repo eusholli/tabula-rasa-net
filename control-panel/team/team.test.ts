@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   const fallbacks: unknown[] = [];
   const approver = {
     reply: async () => {}, shareFile: async () => {}, offerDocument: async () => {}, log: async () => {}, announce: async () => {},
-    approveAction: async () => "reject" as const, approveDiff: async () => "reject" as const,
+    approveAction: async () => "reject" as const, approveDiff: async () => ({ verdict: "reject" as const, by: "U1" }),
     chooseFallback: async (req: unknown) => { fallbacks.push(req); return fallback; },
   };
   const ran: Task[] = [];

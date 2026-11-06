@@ -46,7 +46,7 @@ gains a key nobody has classified.
 
 On the Mac, approved work lands on the `team-approved` branch, never on `main`. (On a server it goes
 straight to `main`; see "Moving a company's team to the server".) Only the runtime writes that
-branch. You merge it into `main` when you choose, the same way you merge `new-chat`:
+branch. You merge it into `main` when you choose, the same way you merge `pipeline-data`:
 
 ```bash
 git merge team-approved
@@ -80,7 +80,10 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    `files:write` a file is posted as text; without the other two step 6 cannot create or join a
    channel. One made before 2026-11-03 also lacks `files:read`, `im:history`, `im:read` and
    `im:write`, and the `message.im` event under Event Subscriptions; add them, turn on the Messages
-   tab under App Home, and reinstall, or direct messages to the team go unanswered.
+   tab under App Home, and reinstall, or direct messages to the team go unanswered. One made before
+   2026-11-06 also lacks `users:read` and `users:read.email`; add both and reinstall, or the team
+   cannot say who asked for what by email, and an approver's "save it" from the panel raises a card.
+   `npm run slack-setup` warns when they are missing and prints each approver's email.
 3. Claude token. Run `claude setup-token` and copy the token it prints. Runs bill your Claude
    plan, not the API.
 4. Keys. In the repo-root `.env`:
@@ -174,12 +177,15 @@ uninstall`, run from the same repo.
   time it changes: tap Word, PDF or Both, and only that is sent, so a phone on cellular downloads
   nothing you did not ask for. The buttons you have not used stay on the card for later, the card
   never expires, and anyone in the thread can tap it.
-- Nothing a conversation changes is saved until you say so in the thread ("yes, save it"). The
-  agent checks every changed document first and fixes what fails, then saves and offers you the
-  agreed version. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
+- Nothing a conversation changes is saved until an approver says so in the thread ("yes, save it").
+  The agent checks every changed document first and fixes what fails, then saves and offers the
+  agreed version. When someone who is not an approver says it, the changes are held and a card goes
+  to `#approvals`; Approve saves them unless the work moved on since, and the thread hears either
+  way. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
 - A job that changes a document asks you before anything is saved, with a card per changed
-  document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking.
+  document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking; from anyone but an approver, `b:` is
+  ignored and the cards come as usual.
   Spending money, publishing and sending always raise a card, in a conversation too. The agent
   channels still take messages, for anyone who prefers them.
 - Answers. Every request is answered in a thread under your message, in full, whatever happened:
@@ -198,10 +204,21 @@ uninstall`, run from the same repo.
   `run radar-daily` or `run the daily market radar`. It
   runs as the schedule would, with the same class and skill, answers in the thread you posted in,
   and the slot still fires at its time. Only the roster's approvers can do this.
+- Who asked, and who approved. The team knows each person by email: in Slack from their account,
+  on the panel from their login. Every request, card and decision appends a line to
+  `control-panel/data/team/audit.jsonl`, and every change the team lands carries `Requested-by:` and
+  `Approved-by:` lines in its commit message (`none (class B)` for work that needs no approval).
+  `git log --format=%(trailers) team-approved` lists them.
+- The panel's Team page works like `#hq`: the same routing, threads, buttons, document offers and
+  files, for anyone with a panel login. Its conversations stay on the panel and Slack's stay in
+  Slack. Only `status` and `routes` work there. A decision a panel conversation needs is a card in
+  `#approvals` that names the person and quotes the request; the panel shows that it waits, then
+  the decision. `docs/console-guide.md` covers it.
 - The panel. Home shows what waits on you, the plan's figures and one tile per area; each area's
   page has its latest report, what it recommends next, its documents and what is coming up. The
   Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the
-  library, where any document downloads as Word or PDF and an edited copy goes back by upload.
+  library, where any document downloads as Word or PDF and an edited copy goes back by upload,
+  which opens a Team page conversation with the agent that owns it.
 - A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
   question and an agent answers from the diff while the card stays open. A card nobody decides
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change

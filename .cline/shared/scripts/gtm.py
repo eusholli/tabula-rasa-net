@@ -14522,7 +14522,7 @@ def gtmos_aggregate(companies: list[dict], deals: list[dict], people: list[dict]
 
 def _gtmos_publish(paths: Paths, rel: str, data: bytes, branch: str, remote: str) -> str:
     """Commit one file onto `branch` with plumbing against a private index, the way
-    control-panel/agent/git.ts does: HEAD, the working tree and the operator's index never move
+    control-panel/team/git.ts does: HEAD, the working tree and the operator's index never move
     (control-panel invariant 6), and the branch only ever changes this one path."""
     import tempfile
     root = str(paths.root)

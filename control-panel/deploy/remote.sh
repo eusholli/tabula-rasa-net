@@ -17,6 +17,8 @@
 #   keys HOST <slug>                   check every key the box holds, with free calls only
 #   pause HOST <slug>                  resume HOST <slug>
 #   rollback HOST <slug> <sha>         backup HOST   (a tarball into ~/mkt-agents-backups/)
+#   logins HOST <slug>                 replace the console's logins, one email per person
+#   retire-console HOST <slug> [--no-collect]  last collect of the old strategy chat, then remove its units
 #
 # --user is the account you log in as: ubuntu on OVHcloud's images, root on some others. It needs
 # passwordless sudo, which those images give it. See ../docs/deployment.md.
@@ -25,7 +27,7 @@ set -euo pipefail
 LOGIN=ubuntu
 if [[ "${1:-}" == --user ]]; then LOGIN="${2:?--user needs a name}"; shift 2; fi
 CMD="${1:-}"; HOST="${2:-}"
-[[ -n "$CMD" && -n "$HOST" ]] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ -n "$CMD" && -n "$HOST" ]] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 shift 2
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST=".mkt-deploy"   # in the login user's home, replaced on every call
@@ -85,7 +87,7 @@ move-team)
 status)
   push; box status "$@"
   if [[ -n "${1:-}" ]]; then echo; echo "Keys:"; box keys "$1" || true; fi ;;
-logs|pause|resume|rollback|sync)
+logs|pause|resume|rollback|sync|logins|retire-console)
   push; box "$CMD" "$@" ;;
 secret)
   SLUG="${1:?usage: remote.sh secret HOST <slug> NAME}"; NAME="${2:?usage: remote.sh secret HOST <slug> NAME}"
@@ -102,7 +104,7 @@ env)
   # Search Console key is a path to a JSON file, so the file itself goes, as @GSC_JSON.
   PAYLOAD="$(python3 - "$ROOT/.env" <<'PY'
 import base64, os, re, sys
-BOX_OWN = {"TEAM_PUBLISH", "CONSOLE_HOST", "CONSOLE_PORT", "AGENT_PORT", "AGENT_ORIGIN", "SCORE_PORT",
+BOX_OWN = {"TEAM_PUBLISH", "PANEL_PROOF", "PANEL_PROOF_FILE", "CONSOLE_HOST", "CONSOLE_PORT", "AGENT_PORT", "AGENT_ORIGIN", "SCORE_PORT",
            "MKT_AGENTS_ROOT", "CONTROL_DB_PATH", "TEAM_DATA_DIR", "BLENDER_BIN", "INDEX", "TZ",
            "NEXT_DIST_DIR", "CONTROL_PANEL_TOKEN", "CONSOLE_GIT_REMOTE", "CONSOLE_CHAT_BRANCH",
            "PIPELINE_GIT_REMOTE", "PIPELINE_BRANCH"}

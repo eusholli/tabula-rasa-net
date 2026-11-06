@@ -172,6 +172,17 @@ async function main(): Promise<void> {
   const check = loadRoster(ROSTER_PATH);
   const missing = neededChannels(check.enabled).filter((n) => !/^C[A-Z0-9]+$/.test(check.channels[n] ?? ""));
   if (missing.length) throw new Error(`roster written but these channels have no id: ${missing.join(", ")}`);
+  // Who each approver is by email. The panel matches its login to these, so an approver's Caddy
+  // login must be this address for their saves on the Team page to count as theirs.
+  for (const id of check.approvers) {
+    try {
+      const u = await slack(token, "users.info", { user: id });
+      const email = u.user?.profile?.email as string | undefined;
+      console.log(email ? `Approver ${id}: ${email}. Their panel login must be this address.` : `Approver ${id}: Slack gave no email, so their panel saves raise a card.`);
+    } catch (e) {
+      console.log(`Approver ${id}: email unknown (${e instanceof Error ? e.message : e}). Add users:read and users:read.email to the app and reinstall it, or every request is recorded by member id.`);
+    }
+  }
   console.log(`\nWrote ${path.relative(process.cwd(), ROSTER_PATH) || ROSTER_PATH}. Commit it in the company repo; never send it upstream.`);
 }
 

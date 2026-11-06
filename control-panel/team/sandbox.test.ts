@@ -45,6 +45,7 @@ check("linked site not writable", !fsRules.allowWrite!.includes(path.join(REPO_R
 check(".env not writable", !fsRules.allowWrite!.some((p) => p.endsWith(".env")));
 check("shared .env unreadable", fsRules.denyRead!.includes(path.join(REPO_ROOT, ".env")));
 check("ssh unreadable", fsRules.denyRead!.includes(path.join(os.homedir(), ".ssh")));
+check("console proof unreadable", fsRules.denyRead!.includes("/etc/mkt-agents"));
 check("git store unwritable", fsRules.denyWrite!.includes(path.join(REPO_ROOT, ".git")));
 check("every vendor host denied", deniedHosts().every((h) => s.network!.deniedDomains!.includes(h)));
 const hidden = (s.credentials!.envVars ?? []).map((e) => (e as { name: string }).name);

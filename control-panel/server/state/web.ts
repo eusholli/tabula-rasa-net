@@ -1,0 +1,206 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { REPO_ROOT } from "@/server/paths";
+import { areas, plain } from "@/server/state/team";
+
+// The Team page's conversations. The team runtime (control-panel/team/web.ts) is the only writer of
+// data/team/web/threads/, and every word in it already passed the reader gate, so the panel shows
+// it as written. The panel's one write is a message dropped in data/team/web/inbox/, by rename,
+// which the runtime takes. Shapes are copied, not imported, because the panel does not build the
+// runtime.
+
+const DATA = process.env.TEAM_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ REPO_ROOT, "control-panel", "data", "team");
+const WEB = path.join(/*turbopackIgnore: true*/ DATA, "web");
+const THREADS = path.join(/*turbopackIgnore: true*/ WEB, "threads");
+const INBOX = path.join(/*turbopackIgnore: true*/ WEB, "inbox");
+const OUTBOX = path.join(/*turbopackIgnore: true*/ DATA, "outbox");
+
+export const THREAD_ID = /^w[a-z0-9]{6,40}$/;
+const TOKEN = /^[0-9a-f-]{36}$/;
+/** What one message may carry, the same as a file sent in Slack. */
+export const ATTACH_LIMIT = 20 * 1024 * 1024;
+export const TEXT_LIMIT = 8000;
+
+interface RawMeta {
+  id: string;
+  title: string;
+  startedBy: string;
+  startedAt: string;
+  lastAt: string;
+  agent?: string;
+  working?: string;
+  pending: { card: string; what: string; since: string }[];
+  seq: number;
+}
+
+export interface ThreadSummary {
+  id: string;
+  title: string;
+  startedBy: string;
+  startedAt: string;
+  lastAt: string;
+  /** The area the conversation is with, by its name. */
+  with?: string;
+  /** The area at work on it now, by its name. */
+  working?: string;
+  /** How many decisions it waits on in Slack. */
+  waiting: number;
+  seq: number;
+}
+
+export interface Link {
+  kind: string;
+  label: string;
+  size: number;
+  href: string;
+}
+
+type Body =
+  | { kind: "user"; by: string; text: string; files?: string[] }
+  | { kind: "agent"; agent?: string; text: string }
+  | { kind: "team"; text: string }
+  | { kind: "ask"; agent?: string; text: string; options: string[] }
+  | { kind: "doc"; agent?: string; title: string; v?: number; note?: string; files: Link[]; libraryUrl?: string }
+  | { kind: "file"; agent?: string; name: string; title?: string; href: string; size: number; comment?: string }
+  | { kind: "pending"; card?: string; text: string }
+  | { kind: "decision"; card?: string; text: string };
+
+/** An entry as the browser gets it: an agent named by its area, never by its id. */
+type View<B> = B extends unknown ? Omit<B, "agent"> & { from?: string; seq: number; at: string } : never;
+export type Entry = View<Body>;
+
+export interface ThreadView {
+  thread: ThreadSummary;
+  entries: Entry[];
+}
+
+function names(): (agent: string | undefined) => string | undefined {
+  const map = new Map(areas().map((a) => [a.agent, a.name]));
+  return (agent) => (agent ? (map.get(agent) ?? "The team") : undefined);
+}
+
+function readMeta(id: string): RawMeta | null {
+  if (!THREAD_ID.test(id)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ THREADS, `${id}.json`), "utf8")) as RawMeta;
+  } catch {
+    return null;
+  }
+}
+
+function summary(m: RawMeta, name: (a: string | undefined) => string | undefined): ThreadSummary {
+  return {
+    id: m.id,
+    title: m.title,
+    startedBy: m.startedBy,
+    startedAt: m.startedAt,
+    lastAt: m.lastAt,
+    with: name(m.agent),
+    working: name(m.working),
+    waiting: m.pending?.length ?? 0,
+    seq: m.seq,
+  };
+}
+
+/** Every conversation, the most recent first. Everyone with panel access sees all of them. */
+export function listThreads(): ThreadSummary[] {
+  let files: string[];
+  try {
+    files = fs.readdirSync(/*turbopackIgnore: true*/ THREADS).filter((f) => f.endsWith(".json"));
+  } catch {
+    return [];
+  }
+  const name = names();
+  return files
+    .map((f) => readMeta(f.slice(0, -5)))
+    .filter((m): m is RawMeta => !!m)
+    .map((m) => summary(m, name))
+    .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}
+
+/** One conversation, with what was said after entry `after`; null when there is no such conversation yet. */
+export function readThread(id: string, after = 0): ThreadView | null {
+  const m = readMeta(id);
+  if (!m) return null;
+  const name = names();
+  let lines: string[] = [];
+  try {
+    lines = fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ THREADS, `${id}.jsonl`), "utf8").split("\n").filter(Boolean);
+  } catch {
+    lines = [];
+  }
+  const entries: Entry[] = [];
+  for (const l of lines) {
+    try {
+      const e = JSON.parse(l) as Body & { seq: number; at: string; agent?: string };
+      if (e.seq <= after) continue;
+      const { agent, ...rest } = e;
+      // The team's words are written as Slack writes them; the page reads plain markdown. A person's are shown as typed.
+      if ("text" in rest && rest.kind !== "user") rest.text = plain(rest.text);
+      if (rest.kind === "doc" && rest.note) rest.note = plain(rest.note);
+      if (rest.kind === "file" && rest.comment) rest.comment = plain(rest.comment);
+      // A card's id is the runtime's handle on it; the page has no use for it.
+      if (rest.kind === "pending" || rest.kind === "decision") delete (rest as { card?: string }).card;
+      entries.push({ ...rest, ...(e.kind === "agent" || e.kind === "ask" || e.kind === "doc" || e.kind === "file" ? { from: name(agent) } : {}) } as Entry);
+    } catch {
+      // A line half-written as it was read; the next poll has it whole.
+    }
+  }
+  return { thread: summary(m, name), entries };
+}
+
+export function newId(prefix: "m" | "w"): string {
+  return `${prefix}${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
+}
+
+function safeName(name: string): string {
+  const base = path.basename(name).replace(/[^\w.\- ]+/g, "_").replace(/^\.+/, "").slice(0, 120);
+  return base || "file";
+}
+
+/**
+ * Drops one message in the runtime's inbox: any attachment first, then the message naming it, each
+ * by rename, so the runtime never reads half of either. A message with no thread starts one; the
+ * panel picks its id, so the browser can open it before the runtime has answered.
+ */
+export function dropMessage(m: { thread?: string; text: string; email: string; file?: { name: string; bytes: Buffer } }): { id: string; thread: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const thread = m.thread ?? newId("w");
+  const files: { name: string; stored: string }[] = [];
+  if (m.file) {
+    const name = safeName(m.file.name);
+    const stored = `${id}-0-${name}`;
+    const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${stored}.tmp`);
+    fs.writeFileSync(/*turbopackIgnore: true*/ tmp, m.file.bytes);
+    fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, stored));
+    files.push({ name, stored });
+  }
+  const msg = { id, thread, ...(m.thread ? {} : { new: true }), text: m.text, email: m.email, at: new Date().toISOString(), ...(files.length ? { files } : {}) };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id, thread };
+}
+
+/** Is there a conversation with this id for a reply to go to? */
+export function threadExists(id: string): boolean {
+  return readMeta(id) !== null;
+}
+
+/** A file the team shared in a conversation, by its token, confined to the runtime's outbox. */
+export function heldFile(token: string): { path: string; name: string } | null {
+  if (!TOKEN.test(token)) return null;
+  const dir = path.join(/*turbopackIgnore: true*/ OUTBOX, token);
+  try {
+    const name = fs.readdirSync(/*turbopackIgnore: true*/ dir)[0];
+    if (!name) return null;
+    const root = fs.realpathSync(/*turbopackIgnore: true*/ OUTBOX);
+    const real = fs.realpathSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, name));
+    if (!real.startsWith(root + path.sep)) return null;
+    return { path: real, name };
+  } catch {
+    return null;
+  }
+}

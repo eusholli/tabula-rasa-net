@@ -43,8 +43,8 @@ done
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 CONF="/etc/mkt-agents/$SLUG.env"
 [[ -f "$CONF" ]] || { echo "no company '$SLUG' on this box" >&2; exit 1; }
-# remote.sh pause stopped the team and the agent. A sync would restart them for a team/ or agent/
-# change, and its health check would then find the paused agent silent and roll the box back.
+# remote.sh pause stopped the team. A sync would restart it for a team/ change, and its health
+# check would then find the paused team silent and roll the box back.
 # remote.sh resume clears the mark and syncs.
 if [[ -e "/etc/mkt-agents/$SLUG.paused" ]]; then
   echo "$SLUG is paused, so nothing was synced. remote.sh resume HOST $SLUG syncs and starts it again."
@@ -59,7 +59,6 @@ PROBE="$STATE.probe"          # present: the team's next restart also runs the s
 FETCH_FAILED="$STATE.fetch-failed"
 PINNED_MARK="$CHECKOUT/.git/mkt-pinned"   # tells the team's publish to leave the tree alone
 CONSOLE_PORT="$(sed -n 's/^CONSOLE_PORT=//p' "$CONF")"
-AGENT_PORT="$(sed -n 's/^AGENT_PORT=//p' "$CONF")"
 
 g() { sudo -u deploy -H git -C "$CHECKOUT" "$@"; }
 as_deploy_in() { local dir="$1"; shift; sudo -u deploy -H bash -c "cd '$dir' && $*"; }
@@ -140,13 +139,12 @@ fi
 
 # ---- helpers -----------------------------------------------------------------------------
 # What each service's code is, as path patterns. The console is control-panel/ less the docs,
-# the deploy scripts and the two sibling runtimes, which have their own installs. The team reads
+# the deploy scripts and the team runtime, which has its own install. The team reads
 # its cards and roster at start, so those count as its code.
 CONSOLE_CODE='^control-panel/'
-CONSOLE_NOT='^control-panel/(docs|deploy|agent|team)/|\.md$'
-# control-panel/package-lock.json is the console's, but the agent and the team run tsx from it:
-# the console's install stops and restarts them (below), so it is not listed as their code.
-AGENT_CODE='^control-panel/agent/'
+CONSOLE_NOT='^control-panel/(docs|deploy|team)/|\.md$'
+# control-panel/package-lock.json is the console's, but the team runs tsx from it: the console's
+# install stops and restarts the team (below), so it is not listed as the team's code.
 TEAM_CODE='^control-panel/team/|^\.cline/agents/|^research/[^/]+/team/roster\.yaml$'
 PROBE_CODE='^control-panel/team/|^control-panel/package-lock\.json$'   # the sandbox, the policy, the SDK
 SCORE_CODE='^\.cline/shared/scripts/'
@@ -160,7 +158,6 @@ changed_between() {
 code_in() {  # files, unit: is any of these files that unit's code?
   case "$2" in
     mkt-console) echo "$1" | grep -E "$CONSOLE_CODE" | grep -vqE "$CONSOLE_NOT" ;;
-    mkt-agent) echo "$1" | grep -qE "$AGENT_CODE" ;;
     mkt-team) echo "$1" | grep -qE "$TEAM_CODE" ;;
     mkt-score) echo "$1" | grep -qE "$SCORE_CODE" ;;
     *) return 1 ;;
@@ -168,8 +165,8 @@ code_in() {  # files, unit: is any of these files that unit's code?
 }
 
 # npm ci deletes node_modules first, so it never runs under a process that loads from them.
-# control-panel/node_modules is shared: the console runs from it, and so do the agent and the
-# team, which take tsx from it. An install there waits until both are idle and stopped.
+# control-panel/node_modules is shared: the console runs from it, and so does the team, which
+# takes tsx from it. An install there waits until the team is idle and stopped.
 deps_stale() {  # dir
   local dir="$1"
   [[ -n "$dir" && -f "$dir/package-lock.json" ]] || return 1
@@ -181,7 +178,7 @@ install_deps() {  # dir
   as_deploy_in "$dir" "npm ci --no-audit --no-fund --loglevel=error" || return 1
   sha256sum "$dir/package-lock.json" | cut -c1-64 | sudo -u deploy tee "$dir/node_modules/.mkt-lock" >/dev/null
 }
-dir_of() { case "$1" in mkt-agent) echo "$CP/agent" ;; mkt-team) echo "$CP/team" ;; *) echo "" ;; esac; }
+dir_of() { case "$1" in mkt-team) echo "$CP/team" ;; *) echo "" ;; esac; }
 
 # The console serves from .next-a or .next-b, named by NEXT_DIST_DIR in the company's conf, which
 # mkt-console reads. A build goes into the other one, so the live console is never serving a
@@ -205,22 +202,17 @@ site_sync() {
 
 running() { systemctl is-active --quiet "$1@$SLUG"; }
 # A stopped service has nothing live to lose, so it counts as idle.
-agent_idle() {
-  running mkt-agent || return 0
-  [[ "$(curl -s -m 5 "127.0.0.1:$AGENT_PORT/health" | jq -r '.sessions // 1' 2>/dev/null)" == 0 ]]
-}
 team_idle() {
   running mkt-team || return 0
   as_deploy_in "$CP/team" "npm run --silent idle" >/dev/null 2>&1
 }
-idle_for() { case "$1" in mkt-agent) agent_idle ;; mkt-team) team_idle ;; mkt-console) agent_idle && team_idle ;; *) return 0 ;; esac; }
+idle_for() { case "$1" in mkt-team|mkt-console) team_idle ;; *) return 0 ;; esac; }
 
 wait_for() {  # seconds, command...: true once the command succeeds, polling every 2s
   local end=$((SECONDS + $1)); shift
   until "$@"; do (( SECONDS < end )) || return 1; sleep 2; done
 }
 console_up() { [[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "127.0.0.1:$CONSOLE_PORT" || true)" =~ ^[234] ]]; }
-agent_up() { curl -fs -m 5 "127.0.0.1:$AGENT_PORT/health" >/dev/null; }
 
 # Every service this sync restarted is up and stays up. Prints the reason when it is not.
 healthy() {  # units...
@@ -228,7 +220,6 @@ healthy() {  # units...
   for u in "$@"; do
     case "$u" in
       mkt-console) wait_for 90 console_up || { echo "the console did not answer within 90s"; return 1; } ;;
-      mkt-agent) wait_for 60 agent_up || { echo "the agent's /health did not answer within 60s"; return 1; } ;;
       mkt-score) wait_for 30 running mkt-score || { echo "the score endpoint is not running"; return 1; } ;;
       mkt-team)
         wait_for 30 running mkt-team || { echo "the team runtime did not start"; return 1; }
@@ -260,9 +251,8 @@ restart_unit() {  # unit: install its own dependencies if they changed, then res
 
 deferred_note() {
   case "$1" in
-    mkt-agent) echo "an update for the console agent is waiting for open conversations to close. One closes after 30 minutes nobody uses it, and the update applies then; remote.sh sync HOST $SLUG --restart-now applies it now and ends them." ;;
     mkt-team) echo "an update for the team is waiting for live work to finish. It applies on its own when that work ends; post \`restart\` in #hq to apply it now and stop that work." ;;
-    mkt-console) echo "a console update changes npm packages the team and the console agent also run from, so it waits until both are idle. The current console keeps serving; remote.sh sync HOST $SLUG --restart-now applies it now." ;;
+    mkt-console) echo "a console update changes npm packages the team also runs from, so it waits until the team is idle. The current console keeps serving; remote.sh sync HOST $SLUG --restart-now applies it now." ;;
   esac
 }
 queue() {  # unit, already-announced (1/0)
@@ -289,16 +279,16 @@ rollback() {  # reason
   # from before this sync was never restarted, so it runs that code already.
   since="$(changed_between "$LAST_GOOD" "$HANDLED")"
   local redo=()
-  for u in mkt-agent mkt-team mkt-score; do
+  for u in mkt-team mkt-score; do
     enabled "$u" || continue
     if [[ " ${RESTARTED[*]} ${STOPPED[*]} " == *" $u "* ]] || { ! grep -qx "$u" <<<"$WAITING" && code_in "$since" "$u"; }; then
       redo+=("$u")
     fi
   done
   if deps_stale "$CP"; then
-    for u in mkt-agent mkt-team; do if enabled "$u"; then systemctl stop "$u@$SLUG"; fi; done
+    if enabled mkt-team; then systemctl stop "mkt-team@$SLUG"; fi
     install_deps "$CP" || true
-    for u in mkt-agent mkt-team; do enabled "$u" && [[ " ${redo[*]} " != *" $u "* ]] && redo+=("$u"); done
+    enabled mkt-team && [[ " ${redo[*]} " != *" mkt-team "* ]] && redo+=(mkt-team)
   fi
   for u in "${redo[@]}"; do
     install_deps "$(dir_of "$u")" || true
@@ -339,7 +329,7 @@ fi
 # What needs a restart: this sync's changes and whatever was already queued. A unit queued
 # earlier was announced then, so it waits again without a second message.
 WANT=()
-for u in mkt-console mkt-agent mkt-team; do
+for u in mkt-console mkt-team; do
   enabled "$u" || continue
   if (( FIRST )) && [[ $u == mkt-console ]] || grep -qx "$u" <<<"$WAITING" || code_in "$CHANGED" "$u"; then WANT+=("$u"); fi
 done
@@ -355,9 +345,9 @@ if wants mkt-console; then
     queue mkt-console "$(was_queued mkt-console)"
   else
     if deps_stale "$CP"; then
-      # The agent and the team run from these packages too: stop them for the install, and
-      # restart them on the new ones below.
-      for u in mkt-agent mkt-team; do
+      # The team runs from these packages too: stop it for the install, and restart it on the
+      # new ones below.
+      for u in mkt-team; do
         if enabled "$u" && running "$u"; then systemctl stop "$u@$SLUG"; STOPPED+=("$u"); fi
         enabled "$u" && ! wants "$u" && WANT+=("$u")
       done
@@ -374,8 +364,8 @@ if enabled mkt-score && { (( FIRST )) || code_in "$CHANGED" mkt-score || [[ " ${
   systemctl restart "mkt-score@$SLUG"; RESTARTED+=(mkt-score)
 fi
 
-# ---- the agent and the team ----------------------------------------------------------------
-for u in mkt-agent mkt-team; do
+# ---- the team ---------------------------------------------------------------------------------
+for u in mkt-team; do
   wants "$u" || continue
   if [[ " ${STOPPED[*]} " == *" $u "* ]] || (( RESTART_NOW )) || idle_for "$u"; then
     restart_unit "$u"
@@ -388,7 +378,7 @@ done
 CHECK=("${RESTARTED[@]}")
 if (( FIRST )); then
   CHECK=()
-  for u in mkt-console mkt-agent mkt-team mkt-score; do if enabled "$u"; then CHECK+=("$u"); fi; done
+  for u in mkt-console mkt-team mkt-score; do if enabled "$u"; then CHECK+=("$u"); fi; done
 fi
 if (( ${#CHECK[@]} )); then
   REASON="$(healthy "${CHECK[@]}")" || rollback "$REASON"

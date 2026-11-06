@@ -438,8 +438,8 @@ historical trace.
 
 ## Control panel
 
-`control-panel/` ships two things in one Next.js app: a status dashboard and, optionally, a
-remote strategy-collaborator chat.
+`control-panel/` ships one Next.js app for the CEO and their colleagues: a status dashboard, the
+document library, and the Team page, which talks to the agent team the way Slack `#hq` does.
 
 The dashboard is read-only: KPI performance flags and per-artifact freshness, computed from
 `research/<slug>/` and the shared `research/<slug>/kpi-targets.json` — the same sources the
@@ -448,21 +448,17 @@ instance (`npm run dev` inside `control-panel/`), keeps a rebuildable SQLite pro
 artifacts in a gitignored file, makes no LLM calls itself, and never touches the public
 marketing site.
 
-The optional `/chat` surface adds a second, separate process, `control-panel/agent/`, that
-hosts the Claude Agent SDK behind loopback (`127.0.0.1`, not reachable from outside the host).
-It is the only thing in this app that holds `ANTHROPIC_API_KEY`; the Next.js app reaches it
-only through a proxy route and never imports a provider SDK itself. Colleagues without repo
-access can debate strategy through this chat from a browser; the model can read the repo but
-cannot write, edit, or run `git` or any mutating shell command, and every conversation is
-recorded to `research/<slug>/strategy/interviews/console/` for `strategy` Phase 0 to read
-later — the conversation itself never edits `strategy.md` or `company_specification.md`
-directly. A separate hourly job, `control-panel/agent/collect-chats.ts`, collapses those
-transcripts onto a `new-chat` branch for the operator to merge; it holds no API key and makes
-no model calls.
+The Team page (`/team`) works like Slack `#hq`: a person writes to the team, the router picks
+the agent, and the answer, any question buttons and any document offers come back in the same
+conversation. The Next.js app still holds no key and calls no model. It drops each message in an
+inbox under `control-panel/data/team/web/` and reads the conversation the team runtime
+(`control-panel/team/`) writes beside it. Web conversations stay on the web and Slack ones in
+Slack, every decision is made in Slack `#approvals`, and each person is known by the email they log
+in with. Only an approver can land work by saying "save it"; anyone else's request goes to a card.
 
-This split is a deliberate architecture invariant, not an implementation detail — see
-`.clinerules/04-control-panel.md` for the full list of what must not be undone. Running the
-console is optional: a clone that only wants the dashboard can skip `control-panel/agent/`
-entirely and ignore the console-specific env vars below. See `control-panel/README.md`,
-`control-panel/docs/console-guide.md` (what the chat can and can't do, day to day), and
+This split is a deliberate architecture invariant, not an implementation detail. See
+`.clinerules/04-control-panel.md` for the full list of what must not be undone. A clone that only
+wants the dashboard can run the panel without the team runtime; the Team page then takes messages
+that nobody answers. See `control-panel/README.md`, `control-panel/docs/console-guide.md` (the
+panel's pages, day to day), `control-panel/docs/team-guide.md` (the team) and
 `control-panel/docs/deployment.md` (running it on a shared host) for the rest.

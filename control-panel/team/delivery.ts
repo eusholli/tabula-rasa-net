@@ -4,6 +4,7 @@ import type { Approver, DocOffer, ReplyTarget, SharedFile } from "./approver.ts"
 import { copy, dn } from "./copy.ts";
 import { DATA_DIR } from "./config.ts";
 import type { Session } from "./thread-session.ts";
+import type { Actor } from "./identity.ts";
 
 /**
  * Where a run's words go: the one place that decides it, so no way of starting
@@ -117,6 +118,8 @@ export interface ThreadOwner {
    * cost without asking again, inside the caps. registerThread drops it when the thread changes hands.
    */
   extraSpend?: { approvedAt: string };
+  /** Who started the thread, for the record and the panel's list. Not who may save: that is each turn's author. */
+  startedBy?: Actor;
 }
 
 const MAX_SAID = 6000;
@@ -147,8 +150,10 @@ function key(to: ReplyTarget): string {
 export function registerThread(to: ReplyTarget, owner: ThreadOwner): void {
   if (!to.thread) return;
   load();
+  const startedBy = owner.startedBy ?? threads.get(key(to))?.startedBy;
   threads.delete(key(to));
-  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500), said: owner.said, session: owner.session });
+  // Named field by field on purpose: what the old owner held (a spend approval) does not carry over. Who started it does.
+  threads.set(key(to), { agent: owner.agent, task: owner.task.slice(0, 1500), said: owner.said, session: owner.session, startedBy });
   while (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
   save();
 }

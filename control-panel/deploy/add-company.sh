@@ -57,27 +57,31 @@ else
     if (( n >= INDEX )); then INDEX=$((n + 1)); fi
   done
 fi
-CONSOLE_PORT=$((3100 + INDEX)); AGENT_PORT=$((8787 + INDEX)); SCORE_PORT=$((8900 + INDEX))
+CONSOLE_PORT=$((3100 + INDEX)); SCORE_PORT=$((8900 + INDEX))
 # Not secret, so no API key here: every unit loads this file, the console included.
 # CONTROL_PANEL_TOKEN is deliberately absent. Caddy forwards the public Host header, so with it
 # set the dashboard's own "Sync now" button would get a 401. Basic auth guards every route.
 # The lines this script owns are rewritten; any other line (an operator's addition, the console's
-# NEXT_DIST_DIR) is kept, so a re-run changes nothing it does not mean to.
-OWNED='^(INDEX|CONSOLE_HOST|CONSOLE_PORT|AGENT_PORT|AGENT_ORIGIN|SCORE_PORT|TZ|TEAM_PUBLISH)='
+# NEXT_DIST_DIR) is kept, so a re-run changes nothing it does not mean to. AGENT_PORT and
+# AGENT_ORIGIN belonged to the retired strategy console: still owned, so a re-run removes them.
+OWNED='^(INDEX|CONSOLE_HOST|CONSOLE_PORT|AGENT_PORT|AGENT_ORIGIN|SCORE_PORT|TZ|TEAM_PUBLISH|PANEL_PROOF|PANEL_PROOF_FILE)='
 KEPT="$(grep -vE "$OWNED" "$ENV_FILE" 2>/dev/null || true)"
 cat > "$ENV_FILE" <<EOF
 INDEX=$INDEX
 CONSOLE_HOST=$HOST
 CONSOLE_PORT=$CONSOLE_PORT
-AGENT_PORT=$AGENT_PORT
-AGENT_ORIGIN=http://127.0.0.1:$AGENT_PORT
 SCORE_PORT=$SCORE_PORT
 TZ=${TEAM_TZ:-UTC}
 TEAM_PUBLISH=main
+PANEL_PROOF_FILE=/etc/mkt-agents/$SLUG.proof
 EOF
 if [[ -n "$KEPT" ]]; then echo "$KEPT" >> "$ENV_FILE"; fi
 chmod 600 "$ENV_FILE"
-echo "console :$CONSOLE_PORT  agent :$AGENT_PORT  score :$SCORE_PORT (all loopback)"
+# The secret Caddy sends beside each login (write-site.sh), made once and kept. A file, never an
+# environment variable: every process here runs as deploy, so a team run could read any process's
+# environment under /proc, while this path is on the sandbox's denyRead list.
+"$HERE/write-site.sh" --proof-only "$SLUG"
+echo "console :$CONSOLE_PORT  score :$SCORE_PORT (all loopback)"
 
 step "Deploy key (push access to this company's repository only)"
 if [[ ! -f "$KEY" ]]; then
@@ -122,7 +126,7 @@ ask_key() {  # name, required(1/0), hint
   [[ -n "$value" ]] && { sed -i "/^$name=/d" "$DOTENV"; echo "$name=$value" >> "$DOTENV"; }
   return 0
 }
-ask_key ANTHROPIC_API_KEY 1 "required, this company's own key: the console agent, and team runs with no subscription token"
+ask_key ANTHROPIC_API_KEY 1 "required, this company's own key: team runs with no subscription token, and the skills that call Claude"
 if [[ "$TEAM" == --team ]]; then
   ask_key SLACK_BOT_TOKEN 1 "xoxb-..., the team's Slack app for this company"
   ask_key SLACK_APP_TOKEN 1 "xapp-..., Socket Mode token of the same app"
@@ -143,8 +147,8 @@ mark() { sha256sum "$1/package-lock.json" | cut -c1-64 | as_deploy tee "$1/node_
 CP="$CHECKOUT/control-panel"
 DIST="$(sed -n 's/^NEXT_DIST_DIR=//p' "$ENV_FILE" | tail -1)"
 if [[ "$DIST" == .next-a ]]; then DIST=.next-b; else DIST=.next-a; fi
-as_deploy bash -c "cd '$CP' && npm ci --no-audit --no-fund && (cd agent && npm ci --no-audit --no-fund) && rm -rf '$DIST' && NEXT_DIST_DIR=$DIST npm run build"
-mark "$CP"; mark "$CP/agent"
+as_deploy bash -c "cd '$CP' && npm ci --no-audit --no-fund && rm -rf '$DIST' && NEXT_DIST_DIR=$DIST npm run build"
+mark "$CP"
 sed -i '/^NEXT_DIST_DIR=/d' "$ENV_FILE"; echo "NEXT_DIST_DIR=$DIST" >> "$ENV_FILE"
 HEAD_SHA="$(as_deploy git -C "$CHECKOUT" rev-parse HEAD)"
 for f in good "done" dist; do echo "$HEAD_SHA" > "/etc/mkt-agents/$SLUG.$f"; done
@@ -169,7 +173,7 @@ if [[ "$TEAM" == --team ]]; then
 fi
 
 step "Services"
-UNITS=("mkt-agent@$SLUG.service" "mkt-console@$SLUG.service" "mkt-chat-collect@$SLUG.timer" "mkt-sync@$SLUG.timer")
+UNITS=("mkt-console@$SLUG.service" "mkt-sync@$SLUG.timer")
 # A new team starts only once remote.sh env has copied the company's keys: started now, its
 # catch-up schedules would run and publish with only the keys typed above. Its unit stays disabled,
 # which every other script reads as "no team here", and box.sh env enables it when this marker is
@@ -190,15 +194,20 @@ systemctl enable "${UNITS[@]}"
 systemctl restart "${UNITS[@]}"
 
 step "Logins for https://$HOST"
+# A login is the person's email: the console takes it as who is speaking on the Team page, and the
+# team records it beside every request (Caddy passes it on as X-Panel-User). Use the same address
+# as the person's Slack account, or an approver's own saves on the Team page raise a card.
 make_users() {  # writes Caddy basic_auth lines to $1
   local out="$1" user pw pw2
   : > "$out.tmp"
   while :; do
-    read -rp "username (Enter to finish): " user
+    read -rp "email (Enter to finish): " user
     if [[ -z "$user" ]]; then
       [[ -s "$out.tmp" ]] && break
       echo "at least one login"; continue
     fi
+    user="$(tr '[:upper:]' '[:lower:]' <<<"$user")"
+    [[ "$user" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "a login is an email address"; continue; }
     read -rsp "password: " pw; echo
     read -rsp "again: " pw2; echo
     [[ "$pw" == "$pw2" && -n "$pw" ]] || { echo "did not match"; continue; }
@@ -209,6 +218,9 @@ make_users() {  # writes Caddy basic_auth lines to $1
 }
 if [[ -f "$USERS_FILE" ]]; then
   echo "keeping existing logins: $(cut -d' ' -f1 "$USERS_FILE" | paste -sd' ' -)"
+  if cut -d' ' -f1 "$USERS_FILE" | grep -qv '@'; then
+    echo "a login that is not an email can read the console but not write on its Team page: box.sh logins $SLUG replaces them"
+  fi
 else
   OTHER=""
   for f in /etc/caddy/users/*.users; do
@@ -223,29 +235,16 @@ fi
 chgrp caddy "$USERS_FILE"; chmod 640 "$USERS_FILE"
 
 step "Caddy site $HOST"
-SITE="/etc/caddy/sites/$SLUG.caddy"
-{
-  echo "# Written by add-company.sh for $SLUG. The agent port never appears here."
-  echo "$HOST {"
-  if [[ "$OUTBOUND" == --outbound ]]; then
-    printf '\t# Clay calls /score with its own bearer token and cannot answer a basic-auth challenge.\n'
-    printf '\thandle /score* {\n\t\treverse_proxy 127.0.0.1:%s\n\t}\n' "$SCORE_PORT"
-  fi
-  printf '\thandle {\n\t\tbasic_auth {\n\t\t\timport %s\n\t\t}\n\t\treverse_proxy 127.0.0.1:%s\n\t}\n' \
-    "$USERS_FILE" "$CONSOLE_PORT"
-  echo "}"
-} > "$SITE"
+"$HERE/write-site.sh" "$SLUG" "$OUTBOUND"
 "$HERE/write-index.sh"
-rm -f /etc/caddy/sites/_empty.caddy
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 systemctl reload caddy
 
 step "Smoke test"
 for _ in $(seq 1 30); do
-  curl -fs "127.0.0.1:$AGENT_PORT/health" >/dev/null && curl -fs -o /dev/null "127.0.0.1:$CONSOLE_PORT" && break
+  curl -fs -o /dev/null "127.0.0.1:$CONSOLE_PORT" && break
   sleep 2
 done
-echo "agent:   $(curl -s "127.0.0.1:$AGENT_PORT/health" || echo DOWN)"
 echo "console: HTTP $(curl -s -o /dev/null -w '%{http_code}' "127.0.0.1:$CONSOLE_PORT")"
 # A new certificate takes a few seconds, so give it a minute before reporting 000.
 for _ in $(seq 1 12); do
@@ -255,7 +254,7 @@ for _ in $(seq 1 12); do
 done
 echo "public:  HTTP $code (401 expected; 000 means DNS or the certificate is not ready yet)"
 echo
-echo "Done. Open https://$HOST and send a message on /chat to confirm the agent end to end."
+echo "Done. Open https://$HOST and write to the team on its Team page to confirm it end to end."
 if [[ -e "$TEAM_WAITS" ]]; then
   echo "team:    waiting for its keys. It starts when you run remote.sh env HOST $SLUG from the company's clone."
 elif [[ "$TEAM" == --team ]]; then
@@ -265,4 +264,4 @@ echo
 echo "Keys on this box (free calls only; values are never printed):"
 sudo -u deploy -H bash -c "cd /srv/$SLUG && /usr/local/bin/uv run --quiet .cline/shared/scripts/gtm.py keys-check" || true
 echo "Copy the missing ones from the company's clone on the Mac: remote.sh env HOST $SLUG"
-echo "Logs from the Mac: remote.sh logs HOST $SLUG [console|agent|team|sync]"
+echo "Logs from the Mac: remote.sh logs HOST $SLUG [console|team|sync]"

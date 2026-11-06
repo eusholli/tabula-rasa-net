@@ -8,6 +8,7 @@ import { copy } from "./copy.ts";
 import { handOverHandler, inboundHandler } from "./inbound.ts";
 import { scanInbox, type InboxItem } from "./returns.ts";
 import { publishStanding } from "./documents.ts";
+import { pruneOutbox } from "./outbox.ts";
 import { readerContext, setDisplayNames } from "./reader-context.ts";
 import { modelClassifier } from "./routing.ts";
 import { askIdle } from "./thread-session.ts";
@@ -87,7 +88,12 @@ async function main(): Promise<void> {
     const out = await publishStanding(await readerContext());
     if (out.length) console.log(`[team] library: published ${out.join(", ")}`);
   };
-  const standingTimer = setInterval(() => void standing().catch((e) => console.error(`[team] library: ${(e as Error).message}`)), 3_600_000);
+  const standingTimer = setInterval(() => {
+    void standing().catch((e) => console.error(`[team] library: ${(e as Error).message}`));
+    // Files held for a document card's Download button go after a month.
+    const pruned = pruneOutbox();
+    if (pruned) console.log(`[team] outbox: removed ${pruned} held file(s)`);
+  }, 3_600_000);
   standingTimer.unref();
 
   const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours, { publish: roster.publish, publishWebsite: roster.publishWebsite });

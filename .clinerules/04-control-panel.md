@@ -81,8 +81,11 @@ Architecture invariants (do not undo):
    confined to the worktree, credential files unreadable, and the hosts that spend or send denied.
    Class C work goes through the `request_external` tool, which runs a command outside the sandbox
    only after a Slack Approve. A run a person asked for answers in that person's thread whatever
-   the outcome, and its `publish_document` tool sends a document there as Word and PDF, because the
-   person sees nothing of the run but what is posted. Every word that reaches the user passes the
+   the outcome, and its `publish_document` tool offers a document there on a card, because the
+   person sees nothing of the run but what is posted. The card carries a button per format (Word,
+   PDF, both) and uploads only what the person taps, so a phone on cellular downloads nothing
+   unasked; it reads the library at the tap (`resolveOffer` in `team/slack.ts`) and never sends a
+   rejected version. Every word that reaches the user passes the
    reader gate (`team/reader.ts`), and the runtime's own sentences live in `team/copy.ts`; the two
    layers are `.cline/shared/references/agent-team.md`, "Two layers". Its hook (`team/policy.ts`) decides only what the SDK hands over
    structured (ownership of Write and Edit paths, reads, unknown tools) and answers `allow` or

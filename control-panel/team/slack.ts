@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import bolt from "@slack/bolt";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SharedFile, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
+import { findDoc } from "./documents.ts";
+import { heldFile } from "./outbox.ts";
 import { docName } from "./reader.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
 import { addWaiting, answeredIn, dropWaiting } from "./status.ts";
@@ -135,6 +137,65 @@ function buttons(id: string, items: { label: string; value: string; style?: "pri
   };
 }
 
+// ---- document cards ------------------------------------------------------------------
+
+/** A file size as a person reads it on a phone: 48 KB, 1.2 MB. */
+export function sizeLabel(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** What each button sends, in words, for the line the card gains once it has. */
+const KIND_WORDS: Record<string, string> = { docx: "Word", pdf: "PDF", both: "Word and PDF", file: "The file" };
+
+/** A card's reference in a button value: d:<doc id>:<version> or h:<outbox token>. Doc ids are [a-z0-9-]. */
+export function encodeRef(ref: DocOffer["ref"]): string {
+  return "doc" in ref ? `d:${ref.doc}:${ref.v}` : `h:${ref.held}`;
+}
+
+/**
+ * What a tap on a document card sends, read from disk at the moment of the tap,
+ * so a card works after a restart. A version the user turned down is never sent
+ * (the library hides it), and a file that has gone says so rather than failing.
+ */
+export function resolveOffer(ref: string, kind: string): { files: SharedFile[] } | { rejected: true } | { gone: true } {
+  const [tag, a, b] = ref.split(":");
+  if (tag === "h") {
+    const f = kind === "file" && a ? heldFile(a) : undefined;
+    return f && fs.existsSync(f.path) ? { files: [{ name: f.name, path: f.path }] } : { gone: true };
+  }
+  if (tag !== "d" || !a || !b) return { gone: true };
+  const entry = findDoc(a);
+  const ver = entry?.versions.find((x) => x.v === Number(b));
+  if (!entry || !ver) return { gone: true };
+  if (ver.status === "rejected") return { rejected: true };
+  const kinds = kind === "both" ? ["docx", "pdf"] : [kind];
+  const files = kinds
+    .map((k) => ver.files.find((f) => f.kind === k))
+    .filter((f): f is NonNullable<typeof f> => !!f && fs.existsSync(f.path))
+    .map((f) => ({ name: f.name, title: entry.title, path: f.path }));
+  return files.length ? { files } : { gone: true };
+}
+
+/** What a document card's tap carries from Slack. */
+export interface DocTapBody {
+  user?: { id?: string };
+  channel?: { id?: string };
+  message?: { ts?: string; thread_ts?: string; blocks?: Block[] };
+}
+
+/**
+ * The card after a tap: the buttons for what was sent go, and so does Both, so
+ * what is left is what the user has not had yet. The library link stays.
+ */
+export function afterTap(blocks: Block[], kind: string, line: string): Block[] {
+  const sent = kind === "both" ? ["doc_docx", "doc_pdf", "doc_both"] : kind === "rejected" ? ["doc_docx", "doc_pdf", "doc_both", "doc_file"] : [`doc_${kind}`, "doc_both"];
+  const kept = blocks
+    .map((b) => (b.type === "actions" ? { ...b, elements: ((b.elements as Block[]) ?? []).filter((e) => !sent.includes(String(e.action_id))) } : b))
+    .filter((b) => b.type !== "actions" || (b.elements as Block[]).length > 0);
+  return [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }];
+}
+
 /**
  * The cards a run is parked on. Each wait ends on a click or, when nobody
  * decides within the expiry, on its fallback value (Reject, or Cancel for the
@@ -260,6 +321,13 @@ export class SlackApprover implements Approver {
         });
         this.askable.delete(msg.message.ts);
       }
+    });
+
+    // A document card: the tap sends that format into the card's thread. Not a decision, so
+    // anyone in the thread may tap, nothing waits on it, and it never expires.
+    this.app.action(/^doc_/, async ({ ack, body, action }) => {
+      await ack();
+      await this.docTap(action as { action_id?: string; value?: string }, body as DocTapBody);
     });
 
     // An answer button under a question (ask): the click is the user's reply in that thread.
@@ -495,6 +563,67 @@ export class SlackApprover implements Approver {
     }
   }
 
+  /** A tap on a document card: sends the format into the card's thread and updates the card. Public for the tests. */
+  async docTap(a: { action_id?: string; value?: string }, b: DocTapBody): Promise<void> {
+    // The library button opens a link; Slack still sends the tap, and it needs only the ack.
+    if (a.action_id === "doc_link") return;
+    const channelId = b.channel?.id;
+    const name = channelId ? this.nameOf(channelId) : undefined;
+    const user = b.user?.id;
+    const ts = b.message?.ts;
+    if (!channelId || !name || !user || !ts) return;
+    const [ref, kind] = (a.value ?? "").split("|");
+    const found = resolveOffer(ref ?? "", kind ?? "");
+    const update = (line: string, k: string) =>
+      this.app.client.chat
+        .update({ channel: channelId, ts, text: line, blocks: afterTap(b.message?.blocks ?? [], k, line) as never })
+        .catch((e) => console.error(`[team] could not update a document card: ${(e as Error).message}`));
+    if ("rejected" in found) {
+      await this.app.client.chat.postEphemeral({ channel: channelId, user, text: copy.docNotKept }).catch(() => {});
+      await update(copy.docNotKept, "rejected");
+      return;
+    }
+    if ("gone" in found) {
+      await this.app.client.chat.postEphemeral({ channel: channelId, user, text: copy.docGone }).catch(() => {});
+      return;
+    }
+    const to = { channel: name, thread: b.message?.thread_ts ?? ts };
+    for (const f of found.files) await this.shareFile(to, f);
+    await update(copy.docSent(KIND_WORDS[kind ?? ""] ?? "The file", user), kind ?? "");
+  }
+
+  /**
+   * A card in the thread offering one document: a button per format, with its
+   * size, and Both when there are two. Nothing is uploaded until a tap, so a
+   * person on a phone downloads only what they need.
+   */
+  async offerDocument(to: ReplyTarget, offer: DocOffer): Promise<void> {
+    const channel = this.channel(to.channel);
+    const ref = encodeRef(offer.ref);
+    const v = "doc" in offer.ref ? offer.ref.v : undefined;
+    const head = await this.toUser([copy.docCard(offer.title, v), offer.note?.trim(), copy.docCardHint].filter(Boolean).join("\n"));
+    const elements: Block[] = offer.files.map((f) => ({
+      type: "button",
+      action_id: `doc_${f.kind}`,
+      text: { type: "plain_text", text: `${f.label} · ${sizeLabel(f.size)}` },
+      value: `${ref}|${f.kind}`,
+      ...(f.kind !== "pdf" && offer.files.length === 1 ? { style: "primary" } : {}),
+    }));
+    const docx = offer.files.find((f) => f.kind === "docx");
+    const pdf = offer.files.find((f) => f.kind === "pdf");
+    if (docx && pdf) elements.push({ type: "button", action_id: "doc_both", text: { type: "plain_text", text: `Both · ${sizeLabel(docx.size + pdf.size)}` }, value: `${ref}|both` });
+    if (offer.libraryUrl) elements.push({ type: "button", action_id: "doc_link", text: { type: "plain_text", text: "Open in library" }, url: offer.libraryUrl });
+    const text = await this.toUser(copy.docCardFallback(offer.title));
+    try {
+      await this.app.client.chat.postMessage({ channel, ...thread(to), text, unfurl_links: false, blocks: [section(head), { type: "actions", block_id: `doc:${ref}`.slice(0, 255), elements }] as never });
+    } catch (err) {
+      // No upload instead: the point of the card is that nothing downloads unasked.
+      const why = (err as { data?: { error?: string } }).data?.error ?? (err as Error).message;
+      await this.log(`:warning: A document card failed (${why}): ${offer.title}.`);
+      await this.reply(to, offer.libraryUrl ? `${text} <${offer.libraryUrl}|Open it in your document library>.` : copy.uploadFailedBinary(offer.title));
+    }
+  }
+
   async log(text: string, detail?: string): Promise<void> {
     try {
       const ts = await this.postIn(this.ops, emoji(text));
@@ -575,7 +704,7 @@ export class SlackApprover implements Approver {
       const to = { channel: "approvals", thread: ts };
       await this.reply(to, `${copy.diffCheckHeading}\n${rest || req.review}`);
       await this.reply(to, `${copy.diffSummaryHeading}\n${req.summary}`);
-      for (const f of req.documents ?? []) await this.shareFile(to, f);
+      for (const d of req.documents ?? []) await this.offerDocument(to, d);
       await this.reply(to, copy.diffAskPrompt);
     }
     const { value } = await decided;

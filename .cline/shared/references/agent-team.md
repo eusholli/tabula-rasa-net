@@ -59,7 +59,7 @@ one lands.
 |---|---|---|
 | A, mechanical | on its schedule, or when another agent queues it | its report, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
 | B, delegable | on its schedule, or when `cmo` queues it | its report, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
-| C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with the review skill's plain-language account of the diff and the changed documents attached as Word and PDF |
+| C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with the review skill's plain-language account of the diff and a card per changed document in its thread, offering Word, PDF or both |
 
 No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
 asked for it, so every run's closing message, and every stop, failure, conflict or rejection, goes to
@@ -81,9 +81,12 @@ path, command, branch, run id, class, plan code, source tag or agent id.
 - A run closes with the `report` tool (headline, summary, decisions to confirm, next steps,
   documents), and the runtime renders it. Free text is the fallback for a run that does not call it.
 - A run sends a document with `publish_document`: the runtime writes a reader copy
-  (`gtm.py render-refs --export`), converts it to Word and PDF with pandoc and typst, attaches both
-  in the thread, and records the version in `control-panel/data/documents/`. A model never rewords
-  a document.
+  (`gtm.py render-refs --export`), converts it to Word and PDF with pandoc and typst, records the
+  version in `control-panel/data/documents/`, and posts a card in the thread with a button per
+  format, each showing its size. Only the format the user taps is uploaded, so a reader on a phone
+  pays for what they need. The card reads the library when tapped, so it works after a restart; it
+  has no expiry and no approver check, and a version the user rejected is never sent. A model
+  never rewords a document.
 - Every message to the user passes the reader gate (`control-panel/team/reader.ts`): fixed rules
   first, then one quality-tier rewrite if a leak survives, then stripping. It never blocks a message.
   The runtime's own sentences live in `control-panel/team/copy.ts`, and `copy.test.ts` fails on any

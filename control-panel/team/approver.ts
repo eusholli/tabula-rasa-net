@@ -20,6 +20,36 @@ export interface SharedFile {
   comment?: string;
 }
 
+/**
+ * Where an offered file lives, resolved when the user taps: a library version
+ * (read through the registry, so a card outlives a restart), or a file the
+ * runtime held in its outbox because the run's worktree is removed when it ends.
+ */
+export type OfferRef = { doc: string; v: number } | { held: string };
+
+/** One format on a document card: what the button says and how big the download is. */
+export interface OfferFile {
+  kind: "docx" | "pdf" | "file";
+  /** The button's word for it: Word, PDF, Download. */
+  label: string;
+  /** Bytes, shown on the button so the user knows the cost before tapping. */
+  size: number;
+}
+
+/**
+ * A document offered on a card instead of uploaded: the user taps the format
+ * they want, and only that file is sent. Nothing is downloaded until they do.
+ */
+export interface DocOffer {
+  title: string;
+  /** What changed in this version, in one plain sentence. */
+  note?: string;
+  files: OfferFile[];
+  ref: OfferRef;
+  /** The document's page in the panel's library, where the console has a public address. */
+  libraryUrl?: string;
+}
+
 export interface ActionRequest {
   runId: string;
   agent: string;
@@ -51,8 +81,8 @@ export interface DiffRequest {
   landsOn: string;
   /** Set when another agent asked for this run: who, and in their words. */
   requestedBy?: { from: string; id: string; chain: string; task: string };
-  /** The changed documents as Word and PDF exports, attached under the card so they can be read before deciding. */
-  documents?: SharedFile[];
+  /** The changed documents, offered on cards under the card so the user can download one to read before deciding. */
+  documents?: DocOffer[];
   /** Called when the user asks a question about this run. */
   ask: (question: string) => Promise<string>;
   thread?: ReplyTarget;
@@ -107,6 +137,8 @@ export interface Approver {
   post(channel: string, text: string): Promise<ReplyTarget | undefined>;
   /** A file attached where the person asked: a document export, or a run's file as it is on disk. */
   shareFile(to: ReplyTarget, file: SharedFile): Promise<void>;
+  /** A card offering a document where the person asked: they tap Word, PDF or both, and only that is sent. */
+  offerDocument(to: ReplyTarget, offer: DocOffer): Promise<void>;
   /** One line to the operator channel (#ops-log, or #team-log before the rename); `detail`, when given, goes in full in that line's thread. Never gated: the user need not read it. */
   log(text: string, detail?: string): Promise<void>;
   /** A post to #hq. */

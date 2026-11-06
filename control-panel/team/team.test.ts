@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   let fallback: "wait" | "api" | "cancel" = "api";
   const fallbacks: unknown[] = [];
   const approver = {
-    reply: async () => {}, shareFile: async () => {}, log: async () => {}, announce: async () => {},
+    reply: async () => {}, shareFile: async () => {}, offerDocument: async () => {}, log: async () => {}, announce: async () => {},
     approveAction: async () => "reject" as const, approveDiff: async () => "reject" as const,
     chooseFallback: async (req: unknown) => { fallbacks.push(req); return fallback; },
   };

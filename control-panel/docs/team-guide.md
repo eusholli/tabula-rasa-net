@@ -170,19 +170,21 @@ uninstall`, run from the same repo.
   message, which works like `#hq`.
 - A thread is a conversation. Each reply continues the same agent session, with everything it read
   and said, even days later or after a restart, the way a local Claude Code session does. The agent
-  asks you questions there, sometimes with buttons to press, and sends the document as Word and PDF
-  each time it changes.
+  asks you questions there, sometimes with buttons to press, and offers the document on a card each
+  time it changes: tap Word, PDF or Both, and only that is sent, so a phone on cellular downloads
+  nothing you did not ask for. The buttons you have not used stay on the card for later, the card
+  never expires, and anyone in the thread can tap it.
 - Nothing a conversation changes is saved until you say so in the thread ("yes, save it"). The
-  agent checks every changed document first and fixes what fails, then saves and sends you the
+  agent checks every changed document first and fixes what fails, then saves and offers you the
   agreed version. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
-- A job that changes a document asks you before anything is saved, with the changed documents
-  attached to the card as Word and PDF. Start the message with `b:` to let it save without asking.
+- A job that changes a document asks you before anything is saved, with a card per changed
+  document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking.
   Spending money, publishing and sending always raise a card, in a conversation too. The agent
   channels still take messages, for anyone who prefers them.
 - Answers. Every request is answered in a thread under your message, in full, whatever happened:
   the answer, a stop and its reason, or a link to the card. Ask to see a document ("send me the
-  latest draft") and the agent attaches it as Word and PDF, cleaned of tags, codes and paths. Nothing
+  latest draft") and the agent offers it on a card as Word or PDF, cleaned of tags, codes and paths. Nothing
   the user reads names a file, command, branch or run id: those go to `#team-log`, which keeps one
   line per step as the record, and which the user need not join. Reply under a scheduled job's post in `#hq` and the reply goes to
   the agent that posted it. A thread keeps the agent that started it, even after another agent

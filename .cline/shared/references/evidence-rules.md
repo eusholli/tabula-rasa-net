@@ -37,7 +37,10 @@ falls back to a trimmed title, which reads badly, so write it when you append th
 like `[S1][S2]` as `([Short1](u1), [Short2](u2))`, and each `[A#]` as "unvalidated assumption:
 <claim>". `[Inferred]` and `[Assumption]` describe themselves and pass through. The copy is
 generated, untracked (`*.reader.md` is gitignored) and skipped by `verify`; the source file stays
-canonical. An `audience: external` document is refused: it keeps its numbered References table.
+canonical. Because the copy never travels through git, a pull that brings a newer source (a remote
+team run, say) leaves it behind: `render-refs --stale` re-renders every copy whose source is newer,
+and `.githooks/post-merge` runs it after each pull once `git config core.hooksPath .githooks` is
+set. An `audience: external` document is refused: it keeps its numbered References table.
 
 ## Hard bans
 

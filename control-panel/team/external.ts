@@ -217,7 +217,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
     tools.push(
       tool(
         "save_changes",
-        "Save this conversation's changes, when the user has said in the thread that they agree. It checks every changed document with verify first; if one fails, fix it and call again. The save happens when you end your turn, and the user is then sent the saved documents. Only a turn the user's own reply started can save: in any other turn, ask them whether to save instead.",
+        "Save this conversation's changes, when the user has said in the thread that they agree. It checks every changed document with verify first; if one fails, fix it and call again. The save happens when you end your turn, and the user is then offered the saved documents on cards. Only a turn the user's own reply started can save: in any other turn, ask them whether to save instead.",
         { summary: z.string().describe("What is being saved, in one plain sentence for the CEO.") },
         async (a) => {
           const r = await save(a.summary);

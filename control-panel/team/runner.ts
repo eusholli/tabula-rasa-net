@@ -579,7 +579,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         return { ok: false, text: `verify failed, so nothing is saved yet:\n\n${failed.map((f) => `${f.file}\n${f.output}`).join("\n\n")}\n\nFix these, then call save_changes again.` };
       }
       saveAsked = summary;
-      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is sent the saved documents. End your turn now with one short line." };
+      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved documents on cards. End your turn now with one short line." };
     };
     // Only the user's own request can be handed on, once, and only before anything is held or changed.
     const handoff: HandoffHandler = async (given, why) => {

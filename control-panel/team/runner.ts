@@ -9,12 +9,13 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { Approver, ReplyTarget, SharedFile } from "./approver.ts";
+import type { Approver, DocOffer, ReplyTarget } from "./approver.ts";
 import { defaultCredential, runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, threadOwner, updateThread } from "./delivery.ts";
 import { noteSentTo, publishDocument, setStatus } from "./documents.ts";
+import { holdFile } from "./outbox.ts";
 import * as G from "./git.ts";
 import { externalServer, type HandoffHandler, type RunReport, type SaveHandler } from "./external.ts";
 import { agentIdFor, forReader, readerContext } from "./reader-context.ts";
@@ -158,7 +159,7 @@ export function conversationRules(mode: Mode): string {
     mode === "answer"
       ? "The user asked a question. Answer it from the company's documents and your sources, briefly. Change no file unless they ask you to."
       : "You are working on a document with the user. Where the skill says to ask the user, ask: call AskUserQuestion (it is posted in the thread with a button per answer) or end your turn with the question in plain words. Then end your turn and wait for the reply. Ask one thing at a time, the way the skill does in a local session.",
-    "Your changes are not saved when your turn ends. They are held in this conversation, and your next turn starts with them in your worktree. Send the document with publish_document whenever it changes, so the user reads the current draft.",
+    "Your changes are not saved when your turn ends. They are held in this conversation, and your next turn starts with them in your worktree. Offer the document with publish_document whenever it changes, so the user can download the current draft as Word or PDF.",
     "When the user says in the thread that they agree to the changes (for example \"yes, save it\"), call save_changes with a one-line summary. It runs verify on each changed document first; fix what fails and call it again. Never call it on your own judgment or because the work looks finished: only the user's words in their latest message allow it.",
     "End each turn with a short plain reply. Use the report tool only when a piece of work is finished and has next steps or documents to list.",
   ].join("\n");
@@ -495,7 +496,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential };
   let report: RunReport | undefined;
   /** What each document became when it was exported in this run, so it is exported once. */
-  type Exported = { files: SharedFile[]; said: string; version?: { id: string; v: number; title: string } };
+  type Exported = { offer: DocOffer; said: string; version?: { id: string; v: number; title: string } };
   const exported = new Map<string, Exported>();
   const exportDoc = async (rel: string, o: { title?: string; note?: string } = {}): Promise<Exported> => {
     const done = exported.get(rel);
@@ -507,21 +508,34 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const note = o.note ? await forReader(o.note) : undefined;
       const { entry, version } = await publishDocument({ rel, cwd: dir, agent: t.agent, area: dn(t.agent), ctx: await readerContext(), title: o.title, note });
       const rich = version.files.filter((f) => f.kind !== "md");
-      const send: SharedFile[] = (rich.length ? rich : version.files).map((f) => ({ name: f.name, title: entry.title, path: f.path }));
-      // The panel's copy, where the console has a public address; posted once, with the first file.
-      if (LIBRARY_URL && send[0]) send[0].comment = copy.inLibrary(`${LIBRARY_URL}#${encodeURIComponent(entry.id)}`);
-      const formats = rich.length ? rich.map((f) => (f.kind === "docx" ? "Word" : "PDF")).join(" and ") : "a text file";
-      out = { files: send, said: copy.sentDocument(entry.title, version.v, formats), version: { id: entry.id, v: version.v, title: entry.title } };
+      const files = rich.length
+        ? rich.map((f) => ({ kind: f.kind as "docx" | "pdf", label: f.kind === "docx" ? "Word" : "PDF", size: fs.statSync(f.path).size }))
+        : [];
+      const libraryUrl = LIBRARY_URL ? `${LIBRARY_URL}#${encodeURIComponent(entry.id)}` : undefined;
+      let offer: DocOffer;
+      if (files.length) offer = { title: entry.title, note, files, ref: { doc: entry.id, v: version.v }, libraryUrl };
+      else {
+        // No pandoc on this machine: the plain text is all there is, offered as a file.
+        const md = version.files.find((f) => f.kind === "md") ?? version.files[0];
+        offer = { title: entry.title, note, files: [{ kind: "file", label: "Download", size: fs.statSync(md.path).size }], ref: { held: holdFile(md.path, md.name) }, libraryUrl };
+      }
+      const formats = files.length ? files.map((f) => f.label).join(" or ") : "a text file";
+      out = { offer, said: copy.offeredDocument(entry.title, version.v, formats), version: { id: entry.id, v: version.v, title: entry.title } };
     } else {
-      out = { files: [{ name: path.basename(rel), path: path.join(dir, rel) }], said: "Sent to the user." };
+      const abs = path.join(dir, rel);
+      const name = path.basename(rel);
+      out = {
+        offer: { title: o.title ?? name, note: o.note ? await forReader(o.note) : undefined, files: [{ kind: "file", label: "Download", size: fs.statSync(abs).size }], ref: { held: holdFile(abs, name) } },
+        said: "Offered to the user on a card. They download it if they want it.",
+      };
     }
     exported.set(rel, out);
     return out;
   };
   const deliver = async (rel: string, o: { title?: string; note?: string } = {}): Promise<string> => {
-    const { files, said, version } = await exportDoc(rel, o);
-    for (const f of files) await conv.share(f);
-    // The thread it went to, so a copy the user edits and drops back there is known for this version.
+    const { offer, said, version } = await exportDoc(rel, o);
+    await conv.offer(offer);
+    // The thread it was offered in, so a copy the user edits and drops back there is known for this version.
     const to = await conv.target();
     if (version && to) noteSentTo(version.id, version.v, to);
     return said;
@@ -565,7 +579,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         return { ok: false, text: `verify failed, so nothing is saved yet:\n\n${failed.map((f) => `${f.file}\n${f.output}`).join("\n\n")}\n\nFix these, then call save_changes again.` };
       }
       saveAsked = summary;
-      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is sent the saved documents. End your turn now with one short line." };
+      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved documents on cards. End your turn now with one short line." };
     };
     // Only the user's own request can be handed on, once, and only before anything is held or changed.
     const handoff: HandoffHandler = async (given, why) => {
@@ -691,7 +705,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           const sent = exported.has(d);
           const e = await exportDoc(d);
           if (e.version && pending.includes(d)) setStatus(e.version.id, "agreed", e.version.v);
-          if (!sent) for (const f of e.files) await conv.share(f);
+          if (!sent) await conv.offer(e.offer);
         } catch (e) {
           await approver.log(`:warning: *${t.agent}* saved ${d} and it could not be sent: ${(e as Error).message.slice(0, 300)}`);
         }
@@ -718,14 +732,14 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     const stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t, runId);
     const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
-    const documents: SharedFile[] = [];
+    const documents: DocOffer[] = [];
     // The library versions this card shows take the card's outcome: agreed when saved, rejected otherwise.
     const onCard: { id: string; v: number }[] = [];
     const settle = (status: "agreed" | "rejected") => onCard.forEach((x) => setStatus(x.id, status, x.v));
     for (const d of forCard) {
       try {
         const e = await exportDoc(d);
-        documents.push(...e.files);
+        documents.push(e.offer);
         if (e.version) onCard.push(e.version);
       } catch (e) {
         await approver.log(`:warning: could not export ${d} for the card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);

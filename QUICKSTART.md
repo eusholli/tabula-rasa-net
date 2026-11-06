@@ -93,7 +93,7 @@ agent named is the one that will answer.
 | 3 | "Agree the operating plan" | Head of Marketing | the plan, its objectives and targets, and the Scorecard page |
 | 4 | "Start a campaign for the first play" | Campaigns | a campaign plan tied to one strategy play |
 | 5 | nothing: it runs on its own | Market Intel | the daily radar of what buyers and competitors say |
-| 6 | "Draft a post from the top radar finding" | Content | a draft, sent to you as Word and PDF |
+| 6 | "Draft a post from the top radar finding" | Content | a draft, offered on a card as Word or PDF |
 
 The first three are conversations: the agent asks, you answer, and it writes only what you agree.
 They take the longest and are worth the time, because every later piece is built on them. Turn on

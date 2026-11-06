@@ -76,8 +76,7 @@ export const copy = {
   clashOnPublish: "Saved, but it clashes with other recent changes, so it needs combining by hand before it goes live. The team carries on meanwhile.",
   reportHeadingDecisions: "*For you to confirm*",
   reportHeadingNext: "*Recommended next steps*",
-  sentDocument: (title: string, v: number, formats: string) => `Sent to the user as ${formats}: "${title}", version ${v}.`,
-  inLibrary: (url: string) => `It is also in your <${url}|document library>, with every earlier version.`,
+  offeredDocument: (title: string, v: number, formats: string) => `Offered to the user on a card as ${formats}: "${title}", version ${v}. They download the format they want.`,
   couldNotSave: "it could not be saved.",
   nothingNew: "Nothing new to report.",
 
@@ -157,6 +156,12 @@ export const copy = {
     `Its findings are saved without asking you again${review ? "; a website change goes for a second look first" : "; a website change goes live"}. Nothing is posted or sent.`,
 
   // ---- files ----
+  docCard: (title: string, v?: number) => `:page_facing_up: *${title}*${v ? `, version ${v}` : ""}`,
+  docCardHint: "Tap the format you want and it is sent here. Nothing downloads until you do.",
+  docCardFallback: (title: string) => `"${title}" is ready.`,
+  docSent: (formats: string, user: string) => `${formats} sent to <@${user}>`,
+  docNotKept: "That version was not kept, so it cannot be sent. The latest kept version is in your document library.",
+  docGone: "That file is no longer available here. Ask for the document again and it will be offered afresh.",
   uploadFailed: (name: string) => `I could not attach "${name}", so here it is as text:`,
   uploadFailedBinary: (name: string) => `I could not attach "${name}". It is in the document library.`,
 };

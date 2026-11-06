@@ -29,6 +29,7 @@ const approver = {
   reply: async (_t: unknown, text: string) => void log.push(`REPLY ${text}`),
   post: async (channel: string, text: string) => (log.push(`POST #${channel} ${text}`), { channel, thread: "1700000000.000001" }),
   shareFile: async (_t: unknown, f: { name: string }) => void log.push(`FILE ${f.name}`),
+  offerDocument: async (_t: unknown, o: { title: string }) => void log.push(`CARD ${o.title}`),
   log: async (text: string) => void log.push(`OPS ${text}`),
   announce: async (text: string) => void log.push(`HQ ${text}`),
   approveAction: async () => "reject" as const,

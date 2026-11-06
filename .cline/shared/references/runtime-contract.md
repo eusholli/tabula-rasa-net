@@ -27,9 +27,11 @@ is a second model pass and can lose nuance. Write it right the first time.
 
 ## The tools
 
-- **`publish_document`** sends a document to the user. A markdown document is cleaned of tags,
-  codes and paths, exported as Word and PDF, attached in the thread, and kept in the user's document
-  library as a new version. Any other file goes as it is. It takes the repo path, a `title` the
+- **`publish_document`** offers a document to the user. A markdown document is cleaned of tags,
+  codes and paths, exported as Word and PDF, and kept in the user's document library as a new
+  version; the thread gets a card, and the user taps the format they want, so nothing downloads
+  until they ask. Any other file is offered as it is. Say the document is ready on the card, never
+  that you sent the file. It takes the repo path, a `title` the
   user would recognise, and a one-line `note` on what changed. Never paste a whole document into a
   message instead. `show_file` is its old name and does the same.
 - **`report`** closes the run. Call it once, as your last step, then end your turn in one line.
@@ -41,7 +43,7 @@ is a second model pass and can lose nuance. Write it right the first time.
     plan. Add `source`, the repo path of a file you own that says what is needed, whenever one
     exists, so the receiver starts from it. Name the agent that does the work today: Campaigns, not
     a parked card.
-  - `documents`: repo paths to send as Word and PDF, if you have not already sent them.
+  - `documents`: repo paths to offer the user on a card, if you have not already offered them.
   If nothing is new, say so in the headline and leave the rest short.
 - **`save_changes`** exists only in a conversation. Your changes there are held between turns, not
   saved when a turn ends, and this tool saves them once the user has said in the thread that they

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Approver, ReplyTarget, SharedFile } from "./approver.ts";
+import type { Approver, DocOffer, ReplyTarget, SharedFile } from "./approver.ts";
 import { copy, dn } from "./copy.ts";
 import { DATA_DIR } from "./config.ts";
 import type { Session } from "./thread-session.ts";
@@ -92,6 +92,12 @@ export class Conversation {
   async share(file: SharedFile): Promise<void> {
     const to = await this.target();
     if (to) await this.approver.shareFile(to, file);
+  }
+
+  /** A card offering a document in the thread; the user taps the format they want. */
+  async offer(offer: DocOffer): Promise<void> {
+    const to = await this.target();
+    if (to) await this.approver.offerDocument(to, offer);
   }
 }
 

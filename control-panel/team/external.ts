@@ -91,9 +91,9 @@ const SHOW_LIMIT = 512 * 1024;
 export interface ShowDeps {
   cwd: string;
   /**
-   * Hands one file to the person: a markdown document is exported and sent as
-   * Word and PDF; anything else goes as it is on disk. Resolves to what the
-   * person received, in words, for the tool result.
+   * Offers one file to the person on a card: a markdown document is exported as
+   * Word and PDF and they tap the format they want; anything else is offered as
+   * it is on disk. Resolves to what was offered, in words, for the tool result.
    */
   show: (relPath: string, opts: { title?: string; note?: string }) => Promise<string>;
   trace: (entry: Record<string, unknown>) => void;
@@ -103,7 +103,8 @@ export interface ShowDeps {
  * publish_document (show_file is the old name, kept so older skill text still
  * works): the person reads in Slack and sees nothing of the run but what is
  * sent to them. A document goes from disk, not retyped by the model, which
- * could drift from what the file says, and arrives as a file they can edit.
+ * could drift from what the file says, and is offered on a card as a file they
+ * can edit, so a person on a phone downloads only the format they need.
  */
 export async function handleShow(deps: ShowDeps, { path: p, title, note }: { path: string; title?: string; note?: string }, name = "publish_document"): Promise<CallToolResult> {
   const fail = (text: string): CallToolResult => {
@@ -156,7 +157,7 @@ const reportSchema = {
       }),
     )
     .optional(),
-  documents: z.array(z.string()).optional().describe("Repo paths of documents the user should get as Word and PDF, if you have not already sent them with publish_document."),
+  documents: z.array(z.string()).optional().describe("Repo paths of documents to offer the user, who downloads Word or PDF from a card, if you have not already offered them with publish_document."),
 };
 
 /**
@@ -192,7 +193,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
       note: z.string().optional().describe("What changed in this version, in one plain sentence."),
     };
     const desc =
-      "Send a document from this worktree to the user in the thread where they asked. A markdown document arrives as Word and PDF, cleaned of tags, codes and paths, and is kept in the user's document library as a new version; any other file arrives as it is. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.";
+      "Offer a document from this worktree to the user in the thread where they asked. A markdown document is exported as Word and PDF, cleaned of tags, codes and paths, and kept in the user's document library as a new version; the user gets a card in the thread and downloads the format they want. Any other file is offered as it is. Do not tell the user you have sent them a file: say the document is ready on the card. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.";
     tools.push(tool("publish_document", desc, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "publish_document")));
     tools.push(tool("show_file", `The old name for publish_document; it does the same. ${desc}`, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "show_file")));
   }
@@ -201,7 +202,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
     tools.push(
       tool(
         "report",
-        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, sends the documents you list, and turns every next step for another agent into a suggestion the user can start with Do it or put off with Not now. Write every field for someone who has never seen this system.",
+        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, offers the documents you list on cards, and turns every next step for another agent into a suggestion the user can start with Do it or put off with Not now. Write every field for someone who has never seen this system.",
         reportSchema,
         async (a) => {
           report(a as RunReport);
@@ -216,7 +217,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
     tools.push(
       tool(
         "save_changes",
-        "Save this conversation's changes, when the user has said in the thread that they agree. It checks every changed document with verify first; if one fails, fix it and call again. The save happens when you end your turn, and the user is then sent the saved documents. Only a turn the user's own reply started can save: in any other turn, ask them whether to save instead.",
+        "Save this conversation's changes, when the user has said in the thread that they agree. It checks every changed document with verify first; if one fails, fix it and call again. The save happens when you end your turn, and the user is then offered the saved documents on cards. Only a turn the user's own reply started can save: in any other turn, ask them whether to save instead.",
         { summary: z.string().describe("What is being saved, in one plain sentence for the CEO.") },
         async (a) => {
           const r = await save(a.summary);

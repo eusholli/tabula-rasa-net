@@ -35,6 +35,9 @@ const terminal: Approver = {
   async shareFile(_to, f) {
     console.log(`\n[file] ${f.name}${f.path ? ` (${f.path})` : ""}\n${f.content ? `${"-".repeat(60)}\n${f.content}\n${"-".repeat(60)}\n` : ""}`);
   },
+  async offerDocument(_to, o) {
+    console.log(`\n[document card] ${o.title}: ${o.files.map((f) => `${f.label} (${Math.round(f.size / 1024)} KB)`).join(", ")}${o.note ? `\n  ${o.note}` : ""}\n`);
+  },
   async log(text) {
     console.log(`\n[ops-log] ${text}\n`);
   },

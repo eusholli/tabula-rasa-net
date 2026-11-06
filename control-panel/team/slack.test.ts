@@ -1,10 +1,17 @@
-// The Slack exit, with a stubbed client: a Word file goes up as bytes into the
-// thread it belongs to, and every part of a long message has passed the reader gate.
+// The Slack exit, with a stubbed client: a document is offered on a card and
+// nothing uploads until a tap, a tap sends that format's bytes into the card's
+// thread, and every part of a long message has passed the reader gate.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SlackApprover } from "./slack.ts";
+
+// The library and the outbox live in a scratch directory, set before the modules read it.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
+process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
+process.env.TEAM_DATA_DIR = path.join(dir, "team");
+const { SlackApprover, afterTap, sizeLabel } = await import("./slack.ts");
+const { holdFile, heldFile, pruneOutbox, OUTBOX } = await import("./outbox.ts");
 
 // Bolt checks the bot token when the app is built; the fake token fails that check, and nothing else depends on it.
 process.on("unhandledRejection", (e) => {
@@ -17,6 +24,7 @@ const fake = {
   chat: {
     postMessage: async (args: Record<string, unknown>) => (calls.push({ method: "postMessage", args }), { ts: "111.222" }),
     postEphemeral: async (args: Record<string, unknown>) => (calls.push({ method: "postEphemeral", args }), {}),
+    update: async (args: Record<string, unknown>) => (calls.push({ method: "update", args }), {}),
   },
   files: { uploadV2: async (args: Record<string, unknown>) => (calls.push({ method: "uploadV2", args }), {}) },
 };
@@ -24,20 +32,107 @@ const fake = {
 const s = new SlackApprover({ bot: "xoxb-test", app: "xapp-test" }, { hq: "C1", approvals: "C2", "team-log": "C3", search: "C4" }, [], async () => null);
 (s as unknown as { app: { client: unknown } }).app.client = fake;
 
-// A binary document: uploaded from its bytes, unchanged, in the thread, under its own name.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
-const docx = path.join(dir, "Weekly website report, version 1.docx");
+// A library version with Word and PDF, as documents.ts records it.
+const vdir = path.join(process.env.TEAM_DOCS_DIR!, "weekly-report", "v1");
+fs.mkdirSync(vdir, { recursive: true });
+const docx = path.join(vdir, "Weekly website report, version 1.docx");
+const pdf = path.join(vdir, "Weekly website report, version 1.pdf");
 const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0xfe, 0x80, 0x81]);
 fs.writeFileSync(docx, bytes);
-await s.shareFile({ channel: "search", thread: "999.000" }, { name: path.basename(docx), title: "Weekly website report", path: docx });
+fs.writeFileSync(pdf, Buffer.from("%PDF-1.7 test"));
+const registry = (status: string) => ({
+  docs: {
+    "weekly-report": {
+      id: "weekly-report", title: "Weekly website report", source: "research/acme/site-ops/weekly.md", agent: "search",
+      versions: [{ v: 1, at: "2026-11-06T10:00:00Z", status, files: [{ kind: "docx", name: path.basename(docx), path: docx }, { kind: "pdf", name: path.basename(pdf), path: pdf }] }],
+    },
+  },
+});
+fs.writeFileSync(path.join(process.env.TEAM_DOCS_DIR!, "registry.json"), JSON.stringify(registry("draft")));
+
+// The offer: one card in the thread, a button per format with its size, Both, the library link. No upload.
+await s.offerDocument({ channel: "search", thread: "999.000" }, {
+  title: "Weekly website report", note: "Added the referral numbers.", ref: { doc: "weekly-report", v: 1 },
+  files: [{ kind: "docx", label: "Word", size: 48_000 }, { kind: "pdf", label: "PDF", size: 1_300_000 }],
+  libraryUrl: "https://console.example.org/documents#weekly-report",
+});
+assert.equal(calls.filter((c) => c.method === "uploadV2").length, 0, "the offer uploaded a file");
+const card = calls.find((c) => c.method === "postMessage");
+assert.ok(card, "no card");
+assert.equal(card.args.channel, "C4");
+assert.equal(card.args.thread_ts, "999.000");
+const blocks = card.args.blocks as { type: string; elements?: { action_id: string; value?: string; url?: string; text: { text: string } }[] }[];
+const els = blocks.find((b) => b.type === "actions")!.elements!;
+assert.deepEqual(els.map((e) => e.action_id), ["doc_docx", "doc_pdf", "doc_both", "doc_link"]);
+assert.equal(els[0].text.text, "Word · 47 KB");
+assert.equal(els[1].text.text, "PDF · 1.2 MB");
+assert.equal(els[0].value, "d:weekly-report:1|docx");
+assert.equal(els[3].url, "https://console.example.org/documents#weekly-report");
+assert.equal(sizeLabel(10), "1 KB");
+
+// A tap on Word: the docx goes up from its bytes, unchanged, in the card's thread; the card keeps PDF and the link.
+const tap = (value: string, cardBlocks = blocks) =>
+  s.docTap({ action_id: `doc_${value.split("|")[1]}`, value }, { user: { id: "U9" }, channel: { id: "C4" }, message: { ts: "999.111", thread_ts: "999.000", blocks: cardBlocks as never } });
+calls.length = 0;
+await tap(els[0].value!);
 const up = calls.find((c) => c.method === "uploadV2");
 assert.ok(up, "no upload");
+assert.equal(calls.filter((c) => c.method === "uploadV2").length, 1, "Word tap sent more than Word");
 assert.equal(up.args.channel_id, "C4");
 assert.equal(up.args.thread_ts, "999.000");
 assert.equal(up.args.filename, "Weekly website report, version 1.docx");
 assert.ok(Buffer.isBuffer(up.args.file), "the file went as text, not bytes");
 assert.ok((up.args.file as Buffer).equals(bytes), "the bytes changed on the way");
 assert.equal(up.args.content, undefined);
+const upd = calls.find((c) => c.method === "update");
+assert.ok(upd, "the card was not updated");
+const left = (upd.args.blocks as typeof blocks).find((b) => b.type === "actions")!.elements!.map((e) => e.action_id);
+assert.deepEqual(left, ["doc_pdf", "doc_link"]);
+assert.match(JSON.stringify(upd.args.blocks), /Word sent to <@U9>/);
+
+// Both: two uploads. A card that survives a restart works the same, since the tap reads the registry.
+calls.length = 0;
+const fresh = new SlackApprover({ bot: "xoxb-test", app: "xapp-test" }, { search: "C4" }, ["U1"], async () => null);
+(fresh as unknown as { app: { client: unknown } }).app.client = fake;
+await fresh.docTap({ action_id: "doc_both", value: "d:weekly-report:1|both" }, { user: { id: "U9" }, channel: { id: "C4" }, message: { ts: "999.111", thread_ts: "999.000", blocks: blocks as never } });
+assert.deepEqual(calls.filter((c) => c.method === "uploadV2").map((c) => c.args.filename), [path.basename(docx), path.basename(pdf)]);
+
+// A rejected version is never sent: the user is told, and the download buttons go.
+fs.writeFileSync(path.join(process.env.TEAM_DOCS_DIR!, "registry.json"), JSON.stringify(registry("rejected")));
+calls.length = 0;
+await tap("d:weekly-report:1|pdf");
+assert.equal(calls.filter((c) => c.method === "uploadV2").length, 0, "a rejected version was sent");
+assert.ok(calls.find((c) => c.method === "postEphemeral"), "no word to the user");
+const rej = calls.find((c) => c.method === "update")!;
+assert.deepEqual((rej.args.blocks as typeof blocks).find((b) => b.type === "actions")!.elements!.map((e) => e.action_id), ["doc_link"]);
+
+// A version that is gone: told, nothing sent, card left alone.
+calls.length = 0;
+await tap("d:no-such-doc:4|docx");
+assert.equal(calls.filter((c) => c.method === "uploadV2" || c.method === "update").length, 0);
+assert.ok(calls.find((c) => c.method === "postEphemeral"));
+
+// The library link needs only the ack.
+calls.length = 0;
+await s.docTap({ action_id: "doc_link" }, { user: { id: "U9" }, channel: { id: "C4" }, message: { ts: "999.111" } });
+assert.equal(calls.length, 0);
+
+// afterTap on the last format leaves no empty actions block.
+const only = afterTap([{ type: "actions", elements: [{ action_id: "doc_file" }] }], "file", "The file sent");
+assert.deepEqual(only.map((b) => b.type), ["context"]);
+
+// The outbox: a held file is read back by its token, a foreign token is refused, and old copies are pruned.
+const loose = path.join(dir, "chart.png");
+fs.writeFileSync(loose, Buffer.from([1, 2, 3]));
+const token = holdFile(loose, "chart.png");
+assert.equal(heldFile(token)?.name, "chart.png");
+assert.equal(heldFile("../registry.json"), undefined);
+calls.length = 0;
+await tap(`h:${token}|file`);
+assert.equal(calls.find((c) => c.method === "uploadV2")?.args.filename, "chart.png");
+assert.equal(pruneOutbox(30), 0);
+assert.equal(pruneOutbox(30, Date.now() + 31 * 86_400_000), 1);
+assert.equal(fs.readdirSync(OUTBOX).length, 0);
 
 // A long post: split into several messages, and no part of it carries a path, tag or command.
 calls.length = 0;

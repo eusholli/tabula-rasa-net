@@ -133,8 +133,10 @@ an existing slug keeps its ports, key, `.env` and logins. Re-running `remote.sh 
 ## What bootstrap-server.sh installs
 
 Base packages and unattended security upgrades, a 4 GB swapfile (`next build` needs it on a small
-box), `ufw` allowing only 22, 80 and 443, key-only SSH, a `deploy` user carrying the authorized
-keys of the account you log in as, Node.js 24 from NodeSource (the version the Mac runs), `uv` in `/usr/local/bin`, Caddy from
+box), `ufw` allowing only 22, 80 and 443, key-only SSH with `fail2ban` banning addresses that keep
+failing it, a `deploy` user carrying the authorized
+keys of the account you log in as, Node.js 24 from NodeSource (the version the Mac runs), `uv` in `/usr/local/bin`,
+pinned `pandoc` and `typst` (the team turns documents into Word and PDF with them), Caddy from
 its official repository, and `bubblewrap` and `socat` for the team's sandbox. It writes
 `/etc/caddy/Caddyfile` as a global email plus `import /etc/caddy/sites/*.caddy`, copies the unit
 templates from `deploy/systemd/` into `/etc/systemd/system/`, and copies the deploy scripts into
@@ -408,7 +410,10 @@ hand.
 - The box only ever fast-forwards `main` and pushes branches of its own. It never force-pushes and
   never deletes `main`. On each company repository, turn on "block force pushes" and "restrict
   deletions" for `main` (GitHub: Settings, Rules or Branches). Leave "require a pull request" off,
-  or the team's publish is refused.
+  or the team's publish is refused. GitHub offers neither rules nor branch protection on a private
+  repository under a Free account: it answers 403 and asks for Pro. Either upgrade, or go without.
+  Going without is a smaller loss than it sounds, since the box's own code never force-pushes or
+  deletes `main`; the protection only guards against a mistake made somewhere else.
 - Each deploy key reaches one repository. Deleting it in GitHub cuts the box off that company at
   once.
 - The history lives in three places: GitHub, your Mac clone and the box. `remote.sh pause` stops a

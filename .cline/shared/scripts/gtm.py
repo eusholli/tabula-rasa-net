@@ -24,7 +24,8 @@ greps the cache when it genuinely needs a detail.
             (strategy-records is the same command with --doc strategy)
   claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat,
-            --export prints the body a .docx/.pdf export carries, --ledgers prints both ledgers as JSON)
+            --export prints the body a .docx/.pdf export carries, --ledgers prints both ledgers as JSON,
+            --stale re-renders every reader copy whose source is newer)
   site-sync   clone or fast-forward website/ from the spec's site_repo, an external site
   site-read   print what the live site says in public, as a compact digest (--json, --write-llms)
   design-check enforce the token contract and the primitive vocabulary in website/; exits 1
@@ -12048,6 +12049,9 @@ def cmd_render_refs(args, paths: Paths) -> None:
             print(f"{sid}: [{short_name(row)}]({row['url']})  {row['title']}")
         sys.exit(rc)
 
+    if args.stale:
+        _render_refs_stale(spec)
+        return
     if not args.file:
         die("give a file to render, or --refs S1 S2 to resolve tags for chat")
     target = Path(args.file)
@@ -12055,22 +12059,59 @@ def cmd_render_refs(args, paths: Paths) -> None:
         die(f"{target} not found")
     if target.name.endswith(".reader.md"):
         die("that is already a reader copy; render its source file")
+    out, bare, err = _render_reader_copy(target, spec)
+    if err:
+        die(err)
+    print(f"wrote {out}")
+    if bare:
+        print(f"note: {bare} ledger row(s) have no Short name, so their links use a trimmed title")
+
+
+def _render_reader_copy(target: Path, spec) -> tuple[Path | None, int, str | None]:
+    """Render one source file to <name>.reader.md. Returns (out, bare-row count, error)."""
     doc = target.read_text()
     fm = re.match(r"^---\n(.*?)\n---", doc, re.S)
     meta = (yaml.safe_load(fm.group(1)) or {}) if fm else {}
     if str(meta.get("audience", "")).strip().lower() == "external":
-        die("audience: external documents keep their numbered References table; not rendered here")
+        return None, 0, "audience: external documents keep their numbered References table; not rendered here"
     sources = extract_ledger(doc) or (spec.sources if spec else [])
     assumptions = extract_assumption_ledger(doc) or (spec.assumptions if spec else [])
     text, missing = render_reader_refs(doc, sources, assumptions)
     if missing:
-        die(f"{target}: tags resolve to no ledger row: {', '.join(missing)}")
+        return None, 0, f"{target}: tags resolve to no ledger row: {', '.join(missing)}"
     out = target.with_name(target.stem + ".reader.md")
     out.write_text(text)
-    bare = sum(1 for r in sources if not r.get("short"))
-    print(f"wrote {out}")
-    if bare:
-        print(f"note: {bare} ledger row(s) have no Short name, so their links use a trimmed title")
+    return out, sum(1 for r in sources if not r.get("short")), None
+
+
+def _render_refs_stale(spec) -> None:
+    """Re-render every reader copy whose source changed after it was written.
+
+    Reader copies are gitignored, so a `git pull` that brings a newer source (a remote team run,
+    say) leaves the local copy behind. This finds each existing <name>.reader.md, compares it with
+    <name>.md, and renders again where the source is newer. The post-merge hook runs it."""
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "--",
+             "*.reader.md", ":!:**/node_modules/**"],
+            capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError) as e:
+        die(f"git ls-files failed: {e}")
+    refreshed = failed = 0
+    for rel in listed:
+        copy = Path(rel)
+        source = copy.with_name(copy.name[: -len(".reader.md")] + ".md")
+        if not source.exists() or source.stat().st_mtime <= copy.stat().st_mtime:
+            continue
+        out, _, err = _render_reader_copy(source, spec)
+        if err:
+            print(f"stale, not refreshed: {copy} ({err})")
+            failed += 1
+        else:
+            print(f"refreshed {out}")
+            refreshed += 1
+    if not refreshed and not failed:
+        print(f"{len(listed)} reader copies, none stale")
 
 
 # ---------------------------------------------------------------- memory-check (the memory contract)
@@ -15054,6 +15095,8 @@ def main() -> None:
                    help="print the reader body (no frontmatter, ledgers, appendices or tags) for a .docx/.pdf export")
     p.add_argument("--ledgers", action="store_true",
                    help="print every source's reader name and link, and every assumption's claim, as JSON")
+    p.add_argument("--stale", action="store_true",
+                   help="re-render every existing reader copy whose source is newer (the post-merge hook runs this)")
     p.set_defaults(fn=cmd_render_refs)
 
     p = sub.add_parser("diff", help="what changed since last harvest")

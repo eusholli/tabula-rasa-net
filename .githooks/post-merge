@@ -1,0 +1,6 @@
+#!/bin/sh
+# Reader copies (*.reader.md) are gitignored, so a pull that brings a newer source leaves the
+# local copy behind. Re-render the stale ones. Never fail the merge over it.
+# Enabled per clone with: git config core.hooksPath .githooks
+command -v uv >/dev/null 2>&1 || exit 0
+uv run --quiet .cline/shared/scripts/gtm.py render-refs --stale || true

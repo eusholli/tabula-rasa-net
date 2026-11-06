@@ -113,6 +113,7 @@ git commit -m "Switch to instance mode"
 
 cp .env.example .env                       # fill in whatever keys you have; all are optional
 uv run .cline/shared/scripts/gtm.py init   # scaffold company_specification.md
+git config core.hooksPath .githooks        # post-merge re-renders stale *.reader.md copies
 
 # Optional: to run the control-panel's remote chat (see "Control panel" below),
 # also install its agent process separately — it is not part of the npm workspace above:

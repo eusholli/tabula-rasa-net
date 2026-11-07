@@ -19,7 +19,8 @@ import {
   type RawRequest,
 } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleEntry } from "./roster.ts";
-import { runTask, type Outcome, type Task } from "./runner.ts";
+import { originOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
+import { label } from "./identity.ts";
 import { taskWords, writeBoard } from "./status.ts";
 import { apiSpendToday, deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
 
@@ -164,6 +165,7 @@ export class Team {
       roster: this.roster,
       cards: this.cards,
       approver: this.approver,
+      enqueue: (next) => void this.enqueue(next),
       parked: (waiting) => {
         if (waiting) this.parked.add(t.id);
         else this.parked.delete(t.id);
@@ -200,6 +202,7 @@ export class Team {
           perRunCapUsd: Math.min(this.roster.caps.apiPerRunUsd, left),
           dailyLeftUsd: left,
           thread: out.thread,
+          origin: originOf(t),
         });
         if (choice === "api") {
           this.paused = false;
@@ -277,8 +280,8 @@ export class Team {
         await this.say(thread, copy.handoffRefused(from.agent, raw.to, raw.task.slice(0, 200)));
         continue;
       }
-      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, replyTo: thread, offRoute: res.offRoute };
-      logRequest({ ...base, event: "raised", route: req.route, class: req.class });
+      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, replyTo: thread, offRoute: res.offRoute, requester: requesterOf(from) };
+      logRequest({ ...base, event: "raised", route: req.route, class: req.class, requester: label(req.requester) });
       await this.approver.log(`:incoming_envelope: ${tag(req)} *${req.from}* asks *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)} (prompted by \`${req.source}\`)`);
       if (!req.offRoute && this.trust.list().map((r) => this.resolveRoute(r)).includes(req.route)) {
         logRequest({ ...base, event: "auto-approved", route: req.route, class: req.class, by: "trust" });
@@ -297,6 +300,7 @@ export class Team {
     const { choice, by } = await this.approver.approveRequest({
       id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route,
       skill: req.skill, class: req.class, task: req.task, source: req.source, thread: req.replyTo, trustable: !req.offRoute,
+      origin: { requester: req.requester },
     });
     if (choice === "reject") {
       // Not now keeps the step for the Monday plan; a card nobody answered is dropped.
@@ -328,6 +332,7 @@ export class Team {
       request: req,
       chain: receiverChain(req),
       replyTo: req.replyTo,
+      requester: req.requester,
     });
     if (err) {
       await this.approver.log(`:warning: ${tag(req)} could not start: ${err}`);

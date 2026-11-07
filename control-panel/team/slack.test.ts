@@ -10,7 +10,7 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
 process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
 process.env.TEAM_DATA_DIR = path.join(dir, "team");
-const { SlackApprover, afterTap, sizeLabel } = await import("./slack.ts");
+const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm } = await import("./slack.ts");
 const { holdFile, heldFile, pruneOutbox, OUTBOX } = await import("./outbox.ts");
 
 // Bolt checks the bot token when the app is built; the fake token fails that check, and nothing else depends on it.
@@ -147,6 +147,82 @@ for (const p of parts) {
 }
 // Every part after the first is in the first part's thread.
 for (const c of calls.filter((c) => c.method === "postMessage").slice(1)) assert.equal(c.args.thread_ts, "111.222");
+
+// A card from a panel conversation: it opens with who asked and what, points to nothing in Slack,
+// and its hooks hear it go up and come down with who decided.
+calls.length = 0;
+(s as unknown as { app: { client: unknown } }).app.client = { ...fake, chat: { ...fake.chat, getPermalink: async () => ({ permalink: "https://x.slack.com/p1" }) } };
+const heard: string[] = [];
+s.hooks = {
+  raised: (e) => void heard.push(`raised:${e.thread?.channel}:${e.origin?.requester?.surface}`),
+  decided: (e) => void heard.push(`decided:${e.value}:${e.by}`),
+};
+const panel = { channel: "@panel", thread: "wabc123456" };
+const verdict = s.approveAction({
+  runId: "r1", agent: "search", title: "Run a paid keyword pull", detail: "uv run gtm.py keywords", thread: panel,
+  origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "Find our best keywords" },
+});
+await new Promise((r) => setTimeout(r, 50));
+const raisedCard = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2");
+assert.ok(raisedCard, "no card in #approvals");
+const first = JSON.stringify((raisedCard.args.blocks as unknown[])[0]);
+assert.match(first, /colleague@example\.com on the panel/);
+assert.match(first, /Find our best keywords/);
+assert.equal(calls.filter((c) => c.method === "postMessage" && c.args.channel !== "C2" && c.args.channel !== "C3").length, 0, "a pointer was posted for a panel thread");
+assert.deepEqual(heard, ["raised:@panel:web"]);
+const cardId = [...(s as unknown as { cards: Map<string, unknown> }).cards.keys()].at(-1)!;
+(s as unknown as { waits: { settle: (id: string, v: string, u: string) => boolean } }).waits.settle(cardId, "approve", "U1");
+assert.equal(await verdict, "approve");
+assert.deepEqual(heard, ["raised:@panel:web", "decided:approve:U1"]);
+
+// A Slack thread's card names the asker without quoting them, and still gets its pointer.
+calls.length = 0;
+void s.approveAction({ runId: "r2", agent: "search", title: "Another pull", detail: "x", thread: { channel: "hq", thread: "5.5" }, origin: { requester: { surface: "slack", slackId: "U7", email: "u7@example.com" }, words: "secret words" } });
+await new Promise((r) => setTimeout(r, 50));
+const slackCard = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2")!;
+const head = JSON.stringify((slackCard.args.blocks as unknown[])[0]);
+assert.match(head, /u7@example\.com/);
+assert.doesNotMatch(head, /secret words|on the panel/);
+assert.ok(calls.some((c) => c.method === "postMessage" && c.args.channel === "C1"), "no pointer in the Slack thread");
+for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys()) (s as unknown as { waits: { settle: (id: string, v: string, u: string) => boolean } }).waits.settle(id, "reject", "U1");
+
+// The save card: who asks and for which document, the request that made it, the changed lines,
+// Reject with reason and Ask; a reason given in the form comes back with the decision.
+{
+  const lines = changedLines("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n keep\n+added line\n-gone line\n", 1);
+  assert.equal(lines.shown, "+added line");
+  assert.equal(lines.more, 1);
+  const form = reasonForm("card-9") as { callback_id: string; private_metadata: string; blocks: { optional: boolean; label: { text: string } }[] };
+  assert.equal(form.callback_id, "team_reason");
+  assert.equal(form.private_metadata, "card-9");
+  assert.ok(form.blocks[0].optional && form.blocks[0].label.text === "Why rejected?");
+
+  calls.length = 0;
+  const decision = s.approveSave({
+    runId: "r9", agent: "brand", summary: "One line added at the end of the Voice section",
+    files: ["research/acme/brand/brand-kit.md"], diff: "+++ b/x\n+Test note", ask: async () => "an answer",
+    asks: [{ by: "colleague@example.com", words: "add a test note" }, { by: "colleague@example.com", words: "make it shorter" }],
+    thread: { channel: "@panel", thread: "wsave1" },
+    origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "add a test note" },
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const posted = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2")!;
+  const text = JSON.stringify(posted.args.blocks);
+  assert.match(String(posted.args.text), /colleague@example\.com asks to save/);
+  assert.match(text, /add a test note/);
+  assert.match(text, /Then asked:.*make it shorter/);
+  assert.match(text, /\+Test note/);
+  assert.doesNotMatch(text, /save it|brand-kit\.md/);
+  assert.match(text, /team_reason/);
+  assert.match(text, /team_ask/);
+  const id = [...(s as unknown as { cards: Map<string, unknown> }).cards.keys()].at(-1)!;
+  await (s as unknown as { decide: (...a: unknown[]) => Promise<void> }).decide(id, "reject", "U1", "C2", "111.222", posted.args.blocks, "drop the date");
+  const d = await decision;
+  assert.deepEqual(d, { verdict: "reject", by: "U1", reason: "drop the date" });
+  const marked = JSON.stringify(calls.filter((c) => c.method === "update").at(-1)!.args.blocks);
+  assert.match(marked, /Rejected by <@U1>\. Reason: \\"drop the date\\"/);
+  assert.doesNotMatch(marked, /team_approve/);
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("slack: all pass");

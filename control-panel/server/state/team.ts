@@ -37,6 +37,10 @@ export interface WaitingItem {
   what: string;
   since: string;
   link?: string;
+  /** For a question: the conversation it was asked in. */
+  thread?: string;
+  /** Where to answer it: in Slack through `link`, or on the Team page in `thread`. */
+  where?: "slack" | "panel";
 }
 
 export interface Area {

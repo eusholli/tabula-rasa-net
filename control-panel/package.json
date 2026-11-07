@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "npm run db:setup",
-    "dev": "next dev -p 3100",
+    "dev": "next dev -p 3100 -H 127.0.0.1",
     "build": "next build",
     "prestart": "npm run db:setup",
     "start": "next start -p 3100",

@@ -72,8 +72,7 @@ runs twice.
 | What | Command | Needed for |
 |---|---|---|
 | The team | `cd control-panel/team && npm start` | everything in Slack |
-| The panel | `cd control-panel && npm run dev` | `http://localhost:3100` |
-| The panel's chat | `cd control-panel/agent && npm run dev` | the Chat page only |
+| The panel | `cd control-panel && npm run dev` | `http://localhost:3100`, the Team page included |
 
 The team posts a start line in `#team-log` naming the agents that are on. If a second line says
 files differ from `team-approved`, bring it up to `main` (Part 6, step 5) and restart.

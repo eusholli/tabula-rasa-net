@@ -3,7 +3,7 @@ import { library, type LibraryDoc, type LibraryVersion } from "@/server/state/do
 export const dynamic = "force-dynamic";
 
 // Every document the team has sent the user, by area, with each version as Word, PDF or text.
-// An edited copy goes back from here the same way it would from Slack: the team answers in #hq.
+// An edited copy sent back from here opens a conversation on the Team page, where the team answers.
 
 const STATUS: Record<LibraryVersion["status"], { label: string; cls: string }> = {
   draft: { label: "Draft", cls: "flag-watch" },
@@ -16,6 +16,7 @@ const ERRORS: Record<string, string> = {
   kind: "Send a Word file (.docx) or plain text.",
   size: "That file is larger than 20 MB.",
   nodoc: "That document is no longer in the library.",
+  who: "The panel does not know who you are, so it cannot send this. Ask the operator to make your login your email.",
 };
 
 const BUTTON =
@@ -60,14 +61,14 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       <div>
         <h1 className="text-h2">Documents</h1>
         <p className="mt-1 text-small text-neutral-600">
-          Everything the team has sent you. Download a Word copy, edit it, and send it back here or in its Slack thread; the
-          team reads your changes and answers in Slack.
+          Everything the team has sent you. Download a Word copy, edit it, and send it back here; the team reads your
+          changes and answers on the Team page.
         </p>
       </div>
 
       {sent && (
         <div className="panel-quiet p-4 text-small" role="status">
-          Sent: “{sent}”. The team will answer in #hq on Slack.
+          Sent: “{sent}”. The team will answer on the Team page.
         </div>
       )}
       {error && (
@@ -78,7 +79,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       {docs.length === 0 && (
         <div className="panel-empty p-6 text-small text-neutral-600">
-          Nothing here yet. Documents the team sends you in Slack appear here too.
+          Nothing here yet. Documents the team sends you appear here.
         </div>
       )}
 

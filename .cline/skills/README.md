@@ -151,11 +151,6 @@ none is a skill run:
   `gtm.py wiki-scan --notify` at 07:00 local. That command is deterministic preprocessing (hash
   + extract into the ingest queue; zero API calls, zero page writes); the wiki synthesis itself
   still happens interactively in a `wiki` session.
-- the console's transcript collector (`control-panel/agent/collect-chats.ts`) runs hourly on the
-  host serving `/chat`. It collapses the per-conversation git refs the console writes into one
-  commit and pushes it to a `new-chat` branch only it writes. It qualifies on the same grounds:
-  deterministic, zero API calls, zero model calls, no judgment. The reading of those transcripts
-  happens interactively, in `strategy` Phase 0. See `.clinerules/04-control-panel.md`.
 - `gtm.py pipeline-pull --publish`, daily on the host that holds the CRM key, reads the CRM and
   commits PII-free counts to `research/<slug>/gtm-os/pipeline.json` on a `pipeline-data` branch
   only it writes. Deterministic, no model call; `cmo` and `outbound` read and merge it. See

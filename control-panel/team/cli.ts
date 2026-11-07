@@ -1,5 +1,5 @@
 import readline from "node:readline/promises";
-import type { ActionRequest, Approver, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, Decision, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, Verdict } from "./approver.ts";
 import { defaultCredential } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
@@ -48,14 +48,14 @@ const terminal: Approver = {
     console.log(`\n=== ${req.agent} wants to: ${req.title}\n${req.detail}\n`);
     return (await yes("Approve?")) ? "approve" : "reject";
   },
-  async approveDiff(req: DiffRequest): Promise<Verdict> {
+  async approveDiff(req: DiffRequest): Promise<Decision> {
     console.log(`\n=== ${req.agent} finished: ${req.task}\n\n--- ops review\n${req.review}\n\n--- summary\n${req.summary}\n\n--- files\n${req.stat}\n`);
     if (req.dropped.length) console.log(`not landing: ${req.dropped.join(", ")}`);
     console.log(`cost $${req.costUsd.toFixed(2)} on ${req.credential}`);
     for (;;) {
       const a = (await rl.question("Approve, reject, or type a question: ")).trim();
-      if (/^a(pprove)?$/i.test(a)) return "approve";
-      if (/^r(eject)?$/i.test(a) || a === "") return "reject";
+      if (/^a(pprove)?$/i.test(a)) return { verdict: "approve", by: "operator" };
+      if (/^r(eject)?$/i.test(a) || a === "") return { verdict: "reject", by: "operator" };
       console.log(await req.ask(a));
     }
   },
@@ -66,6 +66,10 @@ const terminal: Approver = {
   async ask(_to: ReplyTarget, question: string, options: string[]): Promise<void> {
     // run-once ends with the turn; the question is shown, and a later turn would carry the answer.
     console.log(`\n[question] ${await forReader(question)}\n${options.map((o, i) => `  ${i + 1}. ${o}`).join("\n")}\n`);
+  },
+  async approveSave(req: SaveRequest): Promise<Decision> {
+    console.log(`\n=== ${req.agent} was asked to save: ${req.summary}\n${req.files.join("\n")}\n`);
+    return (await yes("Approve the save?")) ? { verdict: "approve", by: "operator" } : { verdict: "reject", by: "operator" };
   },
   async approveRequest(req: RequestCard): Promise<RequestChoice> {
     // run-once runs one task, so a request is shown and never started from here.

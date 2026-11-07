@@ -137,6 +137,50 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   a new session starts there with the user's message, and the thread says who has it. Only a turn
   the user's own message started may hand off, only before it changes anything, and a received
   hand-off cannot be handed on. The user asked on 2026-11-03 that any request work from `#hq`.
+- Only an approver lands work by agreement. The runtime judges the author of the message that
+  started the turn, against `slack.approvers` (an empty list means everyone, as before). A
+  non-approver's "save it" holds the changes, pinned to the commit they were made on, and raises a
+  save card in `#approvals`; Approve saves them only if that thread's branch has not moved since,
+  and the thread hears the outcome either way, naming who decided. The card quotes the requests
+  that made the held change (kept in the thread's session as `asks`), never the "save it", and
+  shows the changed lines; Reject with reason carries a reason to the thread, to the agent's next
+  turn as an outcome and to the audit log. A non-approver's `b:` runs as Class C. The user chose
+  this on 2026-11-06, when colleagues other than the CEO began asking the team for work.
+- Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
+  in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.
+  A panel author counts as an approver when the login equals an approver's resolved Slack email.
+  Every request, card raised, card decided, save requested and landing appends a line to
+  `data/team/audit.jsonl`, and every landing commit carries `Requested-by:` and `Approved-by:`
+  trailers (`Approved-by: none (class B)` where no approval applies). Attribution follows hand-offs
+  and agent-to-agent chains back to the person who asked; a schedule is `schedule`.
+
+### The panel's Team page works like `#hq`
+
+On 2026-11-06 the panel's read-only strategy chat was replaced by a Team page that reaches the team
+the way `#hq` does: the same router, thread sessions, hand-offs, question buttons, document offers
+and files. The runtime's web surface (`control-panel/team/web.ts`) reads messages the panel drops in
+`data/team/web/inbox/` and writes each conversation, through the reader gate, to
+`data/team/web/threads/`; `team/surfaces.ts` sends every reply to the surface that owns the thread.
+Web conversations stay on the web and Slack conversations in Slack, and scheduled posts stay in
+Slack. Every web conversation is visible to everyone with panel access. Only `status` and `routes`
+work from the web. Approvals stay in Slack `#approvals`: a card raised from the web says it came
+from the panel, names the requester's email and quotes the request, and its Ask thread stays in
+Slack. The web thread shows a pending notice with no link, then the decision (approved, rejected,
+expired or cancelled). A document uploaded on the panel opens a web thread with its owner.
+
+A web conversation can be archived from the panel, and reopened by anyone, by Reopen or by a reply.
+The runtime decides, not the panel: it refuses while a turn runs or a card on the thread waits, and
+when the thread's work branch holds changes the person's choice goes in as their own words ("save
+it" or "drop") through the ordinary path, so the save gate and the card still apply. A save before
+archiving archives only once the branch is gone; a rejected or expired card leaves it open, held.
+The runtime archives a conversation idle for 14 days (`ARCHIVE_IDLE_DAYS` in `team/web.ts`) when
+nothing runs, waits or is held, and keeps `data/team/web/index.json`, so the panel reads one file
+for its list. Delete removes an archived conversation for its starter or an approver: the
+transcript, its files in the inbox and outbox, its session and its work branch. It writes a
+`deleted` audit line; the audit log and the commit trailers are never deleted, and nothing is
+deleted automatically. The panel offers Delete from `data/team/web/approvers.json`, which the
+runtime writes, and the runtime checks again.
+
 A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
 usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a
 forgotten card frees its run and its locks rather than holding them indefinitely; silence is a no.

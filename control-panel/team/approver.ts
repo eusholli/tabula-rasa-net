@@ -1,9 +1,42 @@
+import type { Actor } from "./identity.ts";
+
 /**
- * Where a run's questions go. Slack in production (slack.ts); the terminal for
- * a local dry run (cli.ts). The runner knows nothing about either.
+ * Where a run's questions go. In production, surfaces.ts: a conversation on the
+ * panel's Team page is answered there (web.ts) and one in Slack in Slack, while
+ * every card goes to Slack's #approvals (slack.ts). The terminal for a local dry
+ * run (cli.ts). The runner knows nothing about any of them.
  */
 
+/**
+ * The channel name of a conversation on the panel's Team page. A Slack channel name cannot hold
+ * "@", so this never collides with one (the web agent's own channel is called web).
+ */
+export const WEB = "@panel";
+
+/** A conversation on the panel, not in Slack. */
+export function isWeb(to: ReplyTarget | undefined): boolean {
+  return to?.channel === WEB;
+}
+
+/**
+ * Who a card is for, shown as its opening line, so an approver reading #approvals knows whose
+ * request it is. A card from a panel conversation has no thread in Slack to point to, so it also
+ * quotes what was asked.
+ */
+export interface CardOrigin {
+  requester?: Actor;
+  /** The words that started the turn, quoted on a card from the panel. */
+  words?: string;
+}
+
 export type Verdict = "approve" | "reject";
+/** A verdict and who gave it: a Slack member id, "expiry" when nobody decided in time, or "operator" from the command line. */
+export interface Decision {
+  verdict: Verdict;
+  by: string;
+  /** Why it was turned down, when the approver used Reject with reason. */
+  reason?: string;
+}
 
 /**
  * A file handed to the user: a document export (Word, PDF) or a file from the
@@ -62,6 +95,7 @@ export interface ActionRequest {
   detail: string;
   /** The conversation the run is in, which is told the card is waiting. */
   thread?: ReplyTarget;
+  origin?: CardOrigin;
 }
 
 export interface DiffRequest {
@@ -86,6 +120,29 @@ export interface DiffRequest {
   /** Called when the user asks a question about this run. */
   ask: (question: string) => Promise<string>;
   thread?: ReplyTarget;
+  origin?: CardOrigin;
+}
+
+/**
+ * Someone who is not an approver agreed to a conversation's changes. Approve saves exactly what
+ * the conversation held when they asked; Reject leaves it held.
+ */
+export interface SaveRequest {
+  runId: string;
+  agent: string;
+  /** The agent's one-line account of the changes. */
+  summary: string;
+  files: string[];
+  /** The requests that made the held changes, oldest first, each with who asked. */
+  asks?: { by: string; words: string }[];
+  /** The diff of what Approve saves, shown in part on the card and in full in its thread. */
+  diff?: string;
+  /** The changed documents, offered in the card's thread. */
+  documents?: DocOffer[];
+  /** Answers a question asked in the card's thread, from the held changes. */
+  ask?: (question: string) => Promise<string>;
+  thread?: ReplyTarget;
+  origin?: CardOrigin;
 }
 
 export interface FallbackRequest {
@@ -96,6 +153,7 @@ export interface FallbackRequest {
   perRunCapUsd: number;
   dailyLeftUsd: number;
   thread?: ReplyTarget;
+  origin?: CardOrigin;
 }
 
 export type FallbackChoice = "wait" | "api" | "cancel";
@@ -115,6 +173,7 @@ export interface RequestCard {
   thread?: ReplyTarget;
   /** False on a request no roster route allows: the card then offers no "stop asking". */
   trustable?: boolean;
+  origin?: CardOrigin;
 }
 
 /** "trust" approves this request and trusts its route from now on. "reject" is the user's Not now, or expiry. */
@@ -146,15 +205,24 @@ export interface Approver {
   /** A Class C action inside a run: the run waits on the answer. */
   approveAction(req: ActionRequest): Promise<Verdict>;
   /** A finished run's changes: land them on the approved branch or discard them. */
-  approveDiff(req: DiffRequest): Promise<Verdict>;
+  approveDiff(req: DiffRequest): Promise<Decision>;
   /** The subscription's usage limit was hit. */
   chooseFallback(req: FallbackRequest): Promise<FallbackChoice>;
   /** An agent asks another to run: start it, start it and trust the route, or refuse. */
   approveRequest(req: RequestCard): Promise<RequestChoice>;
+  /** A save someone who may not approve asked for in a conversation. Nothing waits on it in the run. */
+  approveSave(req: SaveRequest): Promise<Decision>;
   /**
    * A question in a thread, with a button per answer. Nothing waits on it: a
    * click arrives as the user's reply in that thread, as if they had typed the
    * answer, and resumes the conversation. The user can also just write a reply.
    */
   ask(to: ReplyTarget, question: string, options: string[]): Promise<void>;
+  /**
+   * A run started or stopped working in this conversation. The panel shows the agent at work
+   * until it stops; Slack has its own "Working on it" line and ignores this.
+   */
+  working?(to: ReplyTarget, agent: string, busy: boolean): Promise<void>;
+  /** A save in this thread goes to an approver: a card is coming, so nothing waiting on the save gives up at the turn's end. */
+  saveRequested?(to: ReplyTarget): void;
 }

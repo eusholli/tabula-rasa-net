@@ -115,7 +115,7 @@ export function titleOf(id: string): string | undefined {
  * Drops an upload into the runtime's inbox: the file first, then a sidecar naming it, both
  * by rename, so the runtime never reads half a file. The runtime opens a thread in Slack for it.
  */
-export function dropInInbox(name: string, bytes: Buffer, meta: { doc?: string; v?: number; note?: string }): void {
+export function dropInInbox(name: string, bytes: Buffer, meta: { doc?: string; v?: number; note?: string; email?: string; thread?: string }): void {
   fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const ext = path.extname(name).toLowerCase().replace(/[^.a-z0-9]/g, "");
@@ -123,7 +123,7 @@ export function dropInInbox(name: string, bytes: Buffer, meta: { doc?: string; v
   const tmpFile = path.join(/*turbopackIgnore: true*/ INBOX, `.${stored}.tmp`);
   fs.writeFileSync(/*turbopackIgnore: true*/ tmpFile, bytes);
   fs.renameSync(/*turbopackIgnore: true*/ tmpFile, path.join(/*turbopackIgnore: true*/ INBOX, stored));
-  const sidecar = { name: path.basename(name), file: stored, doc: meta.doc, v: meta.v, note: meta.note, at: new Date().toISOString() };
+  const sidecar = { name: path.basename(name), file: stored, doc: meta.doc, v: meta.v, note: meta.note, email: meta.email, thread: meta.thread, at: new Date().toISOString() };
   const tmpSide = path.join(/*turbopackIgnore: true*/ INBOX, `.${stamp}.json.tmp`);
   fs.writeFileSync(/*turbopackIgnore: true*/ tmpSide, JSON.stringify(sidecar));
   fs.renameSync(/*turbopackIgnore: true*/ tmpSide, path.join(/*turbopackIgnore: true*/ INBOX, `${stamp}.json`));

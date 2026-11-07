@@ -179,6 +179,8 @@ export interface RequestRecord {
   /** Who decided (a Slack user id), "trust" for an auto-approval, or "expiry". */
   by?: string;
   detail?: string;
+  /** The person at the head of the chain, as identity.ts labels them: an email, a Slack member, or schedule. */
+  requester?: string;
   at: string;
 }
 

@@ -116,13 +116,15 @@ From then on, pushing to GitHub is the deploy. The day-to-day commands:
 | Need | Command |
 |---|---|
 | Is everything up? | `remote.sh status HOST [slug]` |
-| Read logs | `remote.sh logs HOST <slug> [team\|console\|agent\|sync\|score] [-f]` |
+| Read logs | `remote.sh logs HOST <slug> [team\|console\|sync\|score] [-f]` |
 | Copy the Mac clone's keys to the box | `remote.sh env HOST <slug> [--overwrite]`, run from that company's clone |
 | Check every key the box holds | `remote.sh keys HOST <slug>` (free calls only; also part of `status HOST <slug>`) |
 | Add or change a key | `remote.sh secret HOST <slug> NAME` (prompts, writes `.env`, restarts what reads it) |
 | Apply a push now | `remote.sh sync HOST <slug>` |
 | Stop a company's agents at once | `remote.sh pause HOST <slug>`, then `remote.sh resume HOST <slug>` |
 | Go back to a known commit | `remote.sh rollback HOST <slug> <sha>` (stays there until `resume`) |
+| Replace a company's logins with emails | `remote.sh logins HOST <slug>` (rewrites the Caddy site and restarts the console) |
+| Retire the old strategy chat on a box set up before 2026-11-06 | `remote.sh retire-console HOST <slug>` |
 | Install changed unit templates or scripts | `remote.sh units HOST` |
 | Copy what the repo cannot rebuild | `remote.sh backup HOST` |
 
@@ -179,19 +181,18 @@ weakens a protection for every program on the box, so it is a deliberate choice,
 |---|---|---|---|
 | Index | 1 | 2 | next free, from `/etc/mkt-agents/*.env` |
 | Console port | 3101 | 3102 | 3100 + index |
-| Agent port | 8788 | 8789 | 8787 + index |
 | Score port | 8901 | 8902 | 8900 + index |
 
-Every port binds `127.0.0.1`. The ports, the console's `AGENT_ORIGIN` and the public hostname go in
-`/etc/mkt-agents/<slug>.env`, which every unit for that company loads. The templates read
+Every port binds `127.0.0.1`. The ports, the public hostname and `PANEL_PROOF_FILE` go in
+`/etc/mkt-agents/<slug>.env`, which every unit for that company loads. `PANEL_PROOF_FILE` names
+`/etc/mkt-agents/<slug>.proof`, the secret Caddy sends beside each login (see "Caddy" below). The templates read
 `${CONSOLE_PORT}` from it, so a new company needs no unit edits and no `systemctl edit` drop-ins.
 
 Then, in order: a deploy key at `/home/deploy/.ssh/<slug>_deploy`, which it waits for you to add to
 the company's repository with write access; a clone to `/srv/<slug>` with `core.sshCommand` set for
 that checkout only; the company's own `ANTHROPIC_API_KEY` into `/srv/<slug>/.env`, mode 600 (with
 `--team`, also `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` and an optional `CLAUDE_CODE_OAUTH_TOKEN`; with
-`--outbound`, `SCORE_API_TOKEN`); `npm ci` in `control-panel/` and in `control-panel/agent/`, which
-is not a workspace of the parent app and has its own lockfile; `npm run build` into `.next-a` (or
+`--outbound`, `SCORE_API_TOKEN`); `npm ci` in `control-panel/`; `npm run build` into `.next-a` (or
 `.next-b`, whichever is not live), recorded as `NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`;
 with `--team`, the team's `npm ci` and the sandbox probe. Each install leaves a `.mkt-lock` marker
 so the sync timer does not repeat it, and a re-run keeps any line of the company's `.env` under
@@ -226,7 +227,7 @@ Each script runs without its key and reports no signal, so a box that was never 
   It exits 1 on an invalid key. It runs at the end of `add-company.sh` and in `status HOST <slug>`.
 - The team's start line in `#team-log` names every credential that is not set, by name only.
 
-`/srv/<slug>/.env` is loaded by the agent, scorer and pipeline units, never by the console unit:
+`/srv/<slug>/.env` is loaded by the team, scorer and pipeline units, never by the console unit:
 the console holds no API key (`.clinerules/04-control-panel.md`, invariant 4). The console unit
 runs `db:setup` (migrate, then seed targets from `research/<slug>/kpi-targets.json`) before
 `next start`, so every restart applies a pulled schema change and picks up edited targets. Both
@@ -241,9 +242,7 @@ The templates live in `control-panel/deploy/systemd/`, each instantiated by slug
 
 | Unit | Kind | Enabled by default | Holds the API key |
 |---|---|---|---|
-| `mkt-agent@` | service | yes | yes |
 | `mkt-console@` | service | yes | no |
-| `mkt-chat-collect@` | hourly timer | yes | no |
 | `mkt-sync@` | 15-minute timer | yes | no |
 | `mkt-team@` | service | `--team` | reads `.env` itself |
 | `mkt-score@` | service | `--outbound` | `.env` |
@@ -252,37 +251,39 @@ The templates live in `control-panel/deploy/systemd/`, each instantiated by slug
 
 ### Memory caps
 
-Every company shares the box's memory, so the three long-running units each carry a cap, and one
-company's runaway chat sessions cannot starve the others. The agent is the one that grows, since
-the Agent SDK starts a CLI process per open conversation: at `MemoryHigh=2G` the kernel throttles
-it and reclaims its cache, and at `MemoryMax=3G` it is killed and `Restart=on-failure` brings it
-back, ending that company's open conversations and no one else's. The console is capped at `MemoryMax=1G` and
-the scorer at half a gigabyte. The timer jobs are short and uncapped. The caps add up to more than the
-box holds on purpose: each one bounds a single company, and the box is sized for what they use
-together. The team runtime is capped at `MemoryHigh=3G` and `MemoryMax=4G`, since each live run is a
-Claude process of its own. To change one for a single company, run `systemctl edit mkt-agent@<slug>` and set
-`MemoryMax=` under `[Service]`; the drop-in outlives a re-run of `bootstrap-server.sh`.
+Every company shares the box's memory, so the long-running units each carry a cap, and one
+company's runaway runs cannot starve the others. The team runtime is the one that grows, since each
+live run is a Claude process of its own: at `MemoryHigh=3G` the kernel throttles it and reclaims
+its cache, and at `MemoryMax=4G` it is killed and `Restart=on-failure` brings it back, ending that
+company's live runs and no one else's. The console is capped at `MemoryMax=1G` and the scorer at
+half a gigabyte. The timer jobs are short and uncapped. The caps add up to more than the box holds
+on purpose: each one bounds a single company, and the box is sized for what they use together. To
+change one for a single company, run `systemctl edit mkt-team@<slug>` and set `MemoryMax=` under
+`[Service]`; the drop-in outlives a re-run of `bootstrap-server.sh`.
 
-### The hourly transcript collector
+The strategy chat's two units, `mkt-agent@` and the hourly `mkt-chat-collect@` timer, were removed
+on 2026-11-06 with the chat itself. A box set up before then still runs them until
+`remote.sh retire-console HOST <slug>`, which runs one last collect, so any transcript still on the
+box reaches the `new-chat` branch, and then disables and removes them. Merge that branch once, as
+below, and delete it.
 
-Each conversation on `/chat` writes a transcript and commits it on a git branch named for that
-conversation (`refs/heads/chat/<session-id>`). The collector collapses the finished ones into a
-single commit and pushes it to the `new-chat` branch on the company's remote, where the operator
-merges it before running `/strategy`. It reads `AGENT_PORT` to ask the running agent which
-conversations are still open, so it does not publish someone mid-sentence. It makes no model calls
-and never loads the `.env`.
+`remote.sh` copies the Mac's `deploy/` folder to the box for each command, so both commands below
+work before the change reaches GitHub. On a box set up before 2026-11-06, do it in this order:
 
-A scheduled job in a repo whose rule is that skills are invoked by a person is deliberate, and it
-qualifies on the same grounds `wiki-scan` does: deterministic, zero API calls, zero model calls, no
-judgment. See `AGENTS.md`.
+1. `remote.sh retire-console HOST <slug>` while the box's checkout still holds
+   `control-panel/agent/`. On a checkout already past the change the collector is gone; the command
+   says so, and `--no-collect` retires the units without it.
+2. `remote.sh logins HOST <slug>`, entering every login again as an email. It writes the Caddy
+   site with the login and proof headers and restarts the console.
+3. Push. The sync applies the Team page within 15 minutes.
 
 ### Git credentials
 
-The collector, the pipeline pull and the team's publish are the only things on the box that push. Each company's deploy
+The pipeline pull and the team's publish are the only things on the box that push. Each company's deploy
 key is scoped to that company's repository and set per checkout, never globally, so one company's
 key can never push to another's repository. The key lives in `~/.ssh` rather than under
-`/srv/<slug>/`: `~/.ssh` is a hard deny in `control-panel/agent/permissions.ts`, and the console
-has no shell command that can read a file outside the project anyway.
+`/srv/<slug>/`: `~/.ssh` is unreadable inside the team's sandbox (`control-panel/team/sandbox.ts`),
+and the console runs no shell commands at all.
 
 ### The scoring endpoint and the outbound timers
 
@@ -293,7 +294,7 @@ checks its own bearer token on every request, including `/score/health`.
 
 The daily pull writes raw CRM responses to the ignored `research/<slug>/gtm-os/raw/` and commits
 only `pipeline.json` to the `pipeline-data` branch, with git plumbing against a private index.
-Merge it the way `new-chat` is merged: `git fetch origin`, `git merge origin/pipeline-data`, push
+Merge it as "Merging a bot branch" below describes: `git fetch origin`, `git merge origin/pipeline-data`, push
 main, `git push origin --delete pipeline-data`. Each run parents on the branch if it exists and on
 `origin/main` if not.
 
@@ -374,12 +375,9 @@ command as `deploy`:
      (`NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`) only when the build succeeds. A failed
      build leaves the live console exactly as it was.
    - `npm ci` runs only where a lockfile changed, and never under a running process.
-     `control-panel/node_modules` is shared: the agent and the team run from it too. So a change
-     to `control-panel/package-lock.json` waits until no conversation is open and no team run is
-     live, then stops both, installs, builds and restarts all three.
-   - The chat agent restarts only when no conversation is open. A conversation nobody uses closes
-     after 30 minutes, so this waits at most that long; `remote.sh sync HOST <slug> --restart-now`
-     applies it at once.
+     `control-panel/node_modules` is shared: the team runs from it too. So a change to
+     `control-panel/package-lock.json` waits until no team run is live, then stops the console
+     and the team, installs, builds and restarts both.
    - The team restarts only when no run is live. A run waiting on a card counts as live, and a
      card can stay open for days, so a waiting restart posts once in `#team-log`; post `restart`
      in `#hq` to apply it at once, which stops those runs. Changes to the agent cards or the
@@ -422,21 +420,25 @@ hand.
 
 ## Sizing
 
-Expect 2 to 4 GB per company in real use: the console up to 1 GB, the chat agent up to 3 GB, and
-the team runtime plus one Claude process per live run. A VPS-3 (12 GB plus the 4 GB swapfile)
+Expect 2 to 4 GB per company in real use: the console up to 1 GB, and the team runtime plus one
+Claude process per live run. A VPS-3 (12 GB plus the 4 GB swapfile)
 should hold three companies. These are estimates: after the first company has run for a week,
 watch `systemd-cgtop` on the box during a busy hour. If one company's peak passes 3 GB, move to a
 VPS-4 (24 GB) before adding a fourth.
 
 ## Caddy: one file per company
 
-`add-company.sh` writes `/etc/caddy/sites/<slug>.caddy`. Every console sits behind basic auth: its
-read routes are otherwise open, and `/outbound` names the companies the outbound loop is working.
-Logins are bcrypt hashes in `/etc/caddy/users/<slug>.users`. The script offers to copy an earlier
+`deploy/write-site.sh` writes `/etc/caddy/sites/<slug>.caddy`, and `add-company.sh` and
+`remote.sh logins` both run it. Every console sits behind basic auth: its read routes are otherwise
+open, `/outbound` names the companies the outbound loop is working, and the Team page speaks to the
+team. Logins are bcrypt hashes in `/etc/caddy/users/<slug>.users`, and **each login is the person's
+email**, the same address as their Slack account. The Team page records every message under that
+email, and an approver's "save it" lands work only when the login matches their Slack email.
+`add-company.sh` refuses a login that is not an email. The script offers to copy an earlier
 company's logins, defaulting to no, because a colleague with access to one company's console has
-no business in another's. The index page's login is the first login entered for the first
-company, copied once into `/etc/caddy/users/_index.users`. With `--outbound`, `/score` is handled outside basic auth,
-because Clay calls it with a bearer token and cannot answer a browser challenge:
+no business in another's. The index page's login is the first login entered for the first company,
+copied once into `/etc/caddy/users/_index.users`. With `--outbound`, `/score` is handled outside
+basic auth, because Clay calls it with a bearer token and cannot answer a browser challenge:
 
 ```
 acme.console.example.com {
@@ -447,68 +449,66 @@ acme.console.example.com {
 		basic_auth {
 			import /etc/caddy/users/acme.users
 		}
-		reverse_proxy 127.0.0.1:3101
+		reverse_proxy 127.0.0.1:3101 {
+			header_up X-Panel-User {http.auth.user.id}
+			header_up X-Panel-Proof <the contents of /etc/mkt-agents/<slug>.proof>
+		}
 	}
 }
 ```
 
-To change a company's logins, edit its `.users` file (`caddy hash-password` makes a hash) and
-`systemctl reload caddy`.
+`header_up` replaces any `X-Panel-User` a browser sends with the login Caddy checked. `X-Panel-Proof`
+is a random secret from `/etc/mkt-agents/<slug>.proof`, and the console trusts the login only beside
+it. The proof matters because a team run may reach loopback ports to test a site build: without it,
+a run could post to the console under an approver's login and land work with no card. The site file
+is mode 640, group `caddy`. The proof is a file rather than an environment variable because every
+process on the box runs as `deploy`, and a run could read another process's environment under
+`/proc`. The proof file is mode 640, group `deploy`, in `/etc/mkt-agents/`, which is mode 710, group `deploy`, so the console can reach it without listing the directory. The sandbox denies every command a read
+of `/etc/mkt-agents/`; the Read tool reaches only the worktree, the shared checkout and temp. With `CONSOLE_HOST` set and no proven login, the console refuses every Team page message.
 
-No company's agent port ever appears in a Caddy file. That boundary is what keeps each company's
-API key reachable only through its own console process over loopback.
+To change a company's logins, run `remote.sh logins HOST <slug>`: it asks for every login again, as
+an email, rewrites the site, reloads Caddy and restarts the console. A site written before
+2026-11-06 passes neither header, and the same command brings it up to date.
 
-## Collecting and merging: the `new-chat` ritual
+No company's team runtime listens on any port Caddy reaches. The console reaches it only through
+files under `/srv/<slug>/control-panel/data/team/`.
+
+## Merging a bot branch
+
+`pipeline-data` is a branch only a bot writes, and so was `new-chat` while the strategy chat ran.
+Each one only adds or replaces its own files, so the merge cannot conflict:
 
 ```bash
-cd ~/dev/acme                      # your Mac checkout, never the box
+cd ~/dev/acme                           # your Mac checkout, never the box
 git fetch origin
-git merge origin/new-chat          # cannot conflict, see below
-# run /strategy: Phase 0 reads every pending transcript
+git merge origin/pipeline-data          # or origin/new-chat, once, after retire-console
 git push origin main
-git push origin --delete new-chat  # the next hourly run recreates it from main
+git push origin --delete pipeline-data  # the next run recreates it from main
 ```
 
-The merge cannot conflict because `new-chat` only ever adds files, each named for the conversation
-UUID that produced it, under `research/<slug>/strategy/interviews/console/`. No other branch writes
-those paths, and no two conversations write the same one.
-
-Once a transcript is on the remote, the collector removes the console's own working-tree copy. Git
-refuses to merge a branch that adds a file already sitting untracked in the tree, even a
-byte-identical one, so without that step the merge would abort on the very box that wrote the
-transcripts. A file that changed since it was read is kept and collected again next hour.
-
-Deleting the branch after merging is what keeps it small: the next run finds no `origin/new-chat`,
-parents its commit on the new `origin/main` instead, and recreates the branch with only what has
-happened since. Nothing tracks state between runs, so a deleted branch, a missed hour or a
-hand-triggered run all converge on the same result.
+Deleting the branch after merging is what keeps it small: the next run finds no branch, parents
+its commit on the new `origin/main` instead, and recreates the branch with only what has happened
+since. Nothing tracks state between runs, so a deleted branch, a missed run or a hand-triggered run
+all converge on the same result. After the last `new-chat` merge, run `/strategy` once: Phase 0
+reads every transcript it brought.
 
 ## Verifying a deploy
 
 ```bash
 ./control-panel/deploy/remote.sh status HOST acme
 # on the box, as a check of the setup:
-systemctl status mkt-agent@acme mkt-console@acme mkt-team@acme
+systemctl status mkt-console@acme mkt-team@acme
 systemctl list-timers 'mkt-*@acme.timer'
-curl 127.0.0.1:8788/health          # {"ok":true,"sessions":0}; the port is AGENT_PORT in /etc/mkt-agents/acme.env
 curl -sI https://acme.console.example.com | head -1                 # 401: basic auth is on
-curl -sI -u operator:<password> https://acme.console.example.com/outbound | head -1   # 200
+curl -sI -u you@example.com:<password> https://acme.console.example.com/outbound | head -1   # 200
+# no proof, so no identity: the console refuses a message sent straight to its port
+curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Panel-User: you@example.com' -F text=status 127.0.0.1:3101/api/team/messages   # 401
 ```
 
-The health response carries no filesystem path. That is deliberate: it is reachable through the
-public proxy, so it says whether the agent is up and nothing about the box it runs on.
-
-`add-company.sh` runs the first three of these itself. Then load `https://acme.console.example.com` over HTTPS, confirm the dashboard renders, and send
-a message on `/chat` to confirm the agent responds end to end. Repeat per company to confirm no
-port or environment crosstalk between instances.
-
-Confirm the collector before trusting it on a timer:
-
-```bash
-sudo -u deploy sh -c 'cd /srv/acme/control-panel/agent && npm run collect -- --dry-run'
-```
-
-It lists the conversations it would publish and pushes nothing.
+`add-company.sh` runs the first checks itself. Then load `https://acme.console.example.com` over
+HTTPS, confirm the dashboard renders, and write `status` on the Team page to confirm the team
+answers end to end, under your email. Repeat per company to confirm no port or environment
+crosstalk between instances.
 
 ## Adding another company later
 
@@ -521,36 +521,35 @@ page, if there is one, is rewritten to list it.
 Push to its repository. The sync timer applies it within 15 minutes, and `remote.sh sync HOST
 <slug>` applies it at once. Other companies on the box are untouched.
 
-## Troubleshooting the collector
+## Troubleshooting the Team page
 
-- **Push rejected.** Someone else moved `new-chat` between the fetch and the push. The collector
-  refetches and rebuilds on the new tip, three attempts, then gives up and leaves the chat refs
-  alone so the next hour retries. Never resolve this by hand with `--force`: the branch may hold
-  conversations nobody has merged yet.
-- **Chat refs piling up.** `git for-each-ref refs/heads/chat/` lists them. The collector skips a
-  conversation whose session is still open on the agent, and one whose last commit is under five
-  minutes old (`CONSOLE_CHAT_QUIET_SECONDS`). A ref that survives several runs usually means the
-  push is failing; read the timer's log.
-- **Logs.** `journalctl -u mkt-chat-collect@acme.service -n 50` for the last run,
-  `systemctl list-timers mkt-chat-collect@acme.timer` for the next one.
-- **Nothing arrives on the remote.** Check the checkout has an `origin` remote at all
-  (`git -C /srv/acme remote -v`). Without one the collector exits quietly, since a template clone
-  has only `upstream` and must never be pushed to.
+- **Every message is refused with "The panel cannot tell who you are".** The login is not an email,
+  or the site does not send the proof. `remote.sh logins HOST <slug>` fixes both. The console reads
+  the proof file on every message, but it learns `PANEL_PROOF_FILE` only when it starts, so restart
+  `mkt-console@<slug>` once after the first `logins` on an older box.
+- **The Team page says the panel does not know who you are, after a good login.** The console
+  cannot read the proof file. A box set up before 2026-11-07 made `/etc/mkt-agents/` root-only;
+  `remote.sh units HOST` opens it to group `deploy`, and the next page load picks the proof up.
+- **Messages wait and nothing answers.** `mkt-team@<slug>` is stopped or waiting for its keys
+  (`remote.sh status HOST <slug>`). Messages stay in `data/team/web/inbox/` until it starts.
+- **An approver's save always raises a card.** Their login and their Slack email differ, or the
+  Slack app lacks `users:read.email`. `npm run slack-setup` in `control-panel/team` prints each
+  approver's resolved email.
 
 ## What not to expose
 
-Every agent process must stay bound to `127.0.0.1` regardless of how many companies run on the
-box. If a firewall rule or a Caddy block is ever added that reaches an agent port directly, it
-defeats the entire design: the agent is the only process holding an API key, and its safety
-depends entirely on nothing but the local console process being able to reach it.
+Every console and scorer stays bound to `127.0.0.1` regardless of how many companies run on the
+box, and the team runtime listens on no port at all. If a firewall rule or a Caddy block is ever
+added that reaches a console port directly, it skips basic auth, and anyone could read that
+company's pages. The proof still keeps them from writing to the team as someone else.
 
 ## Never `git checkout` in a company's tree
 
 Every process on the box shares one working tree per company: the dashboard's artifact sync, the
-team's runtime, and every live conversation. Switching branches under them moves
+team's runtime, and every live run. Switching branches under them moves
 files beneath work already in progress, which is the exact clash this design exists to prevent.
 
-The agent and the collector both obey this. They build commits with git plumbing against a private
+The team and the pipeline pull both obey this. They build commits with git plumbing against a private
 temporary index, so `HEAD`, the working tree and the index never move. The team works in a worktree
 per run. Two things do move the tree, both under the checkout lock and both staying on `main`: the
 sync's `reset --hard` and the team's fast-forward after a publish. Any script added later must do

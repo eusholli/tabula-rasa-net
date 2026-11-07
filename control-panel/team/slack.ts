@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import bolt from "@slack/bolt";
-import type { ActionRequest, Approver, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SharedFile, Verdict } from "./approver.ts";
+import { isWeb, type CardOrigin } from "./approver.ts";
+import { label } from "./identity.ts";
+import type { ActionRequest, Approver, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
@@ -11,6 +13,8 @@ import { heldFile } from "./outbox.ts";
 import { docName } from "./reader.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
 import { addWaiting, answeredIn, dropWaiting } from "./status.ts";
+import type { Actor } from "./identity.ts";
+import { resolve as resolveEmail } from "./people.ts";
 
 const { App, LogLevel } = bolt;
 
@@ -32,6 +36,28 @@ const { App, LogLevel } = bolt;
 
 type Block = Record<string, unknown>;
 
+/** A card's life, for the audit log and the panel (surfaces.ts). */
+export interface CardEvent {
+  id: string;
+  what: string;
+  thread?: ReplyTarget;
+  origin?: CardOrigin;
+  /** A save card: turned down, the changes stay held in the conversation. */
+  held?: boolean;
+}
+
+export interface CardHooks {
+  raised?(e: CardEvent): void | Promise<void>;
+  decided?(e: CardEvent & { value: string; by: string; reason?: string }): void | Promise<void>;
+}
+
+/** What a card's buttons came to: the choice, who made it (empty on expiry), and any reason given. */
+export interface CardResult {
+  value: string;
+  user: string;
+  reason?: string;
+}
+
 export interface InboundMessage {
   channelName: string;
   text: string;
@@ -43,6 +69,8 @@ export interface InboundMessage {
   files?: { name: string; path: string }[];
   /** The document an upload from the panel was made against. */
   docHint?: { id: string; v?: number };
+  /** Who wrote it, by email where known (identity.ts). Absent only in old tests; read as the Slack member `user`. */
+  from?: Actor;
 }
 
 /** A file attached to a Slack message, as the event carries it. */
@@ -121,6 +149,37 @@ export function splitReview(review: string): { verdict: string; deciding: string
 
 function section(text: string): Block {
   return { type: "section", text: { type: "mrkdwn", text: text.length > MAX_SECTION ? `${text.slice(0, MAX_SECTION)}…` : text } };
+}
+
+/** The form behind Reject with reason: one optional text box. Its id is the card's. */
+export function reasonForm(id: string): Block {
+  return {
+    type: "modal",
+    callback_id: "team_reason",
+    private_metadata: id,
+    title: { type: "plain_text", text: copy.reasonTitle },
+    submit: { type: "plain_text", text: copy.reasonSubmit },
+    close: { type: "plain_text", text: "Cancel" },
+    blocks: [
+      {
+        type: "input",
+        block_id: "reason",
+        optional: true,
+        label: { type: "plain_text", text: copy.reasonLabel },
+        hint: { type: "plain_text", text: copy.reasonHint },
+        element: { type: "plain_text_input", action_id: "text", multiline: true, max_length: 1000 },
+      },
+    ],
+  };
+}
+
+/**
+ * The added and removed lines of a diff, without its headers, for a card. Documents are named
+ * on the card, so the file headers would only show the reader paths.
+ */
+export function changedLines(diff: string, max: number): { shown: string; more: number } {
+  const lines = diff.split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)( |$)/.test(l));
+  return { shown: lines.slice(0, max).join("\n").replace(/```/g, "ˋˋˋ"), more: Math.max(0, lines.length - max) };
 }
 
 function buttons(id: string, items: { label: string; value: string; style?: "primary" | "danger" }[]): Block {
@@ -202,20 +261,20 @@ export function afterTap(blocks: Block[], kind: string, line: string): Block[] {
  * usage-limit card), so a forgotten card never holds a run and its locks forever.
  */
 export class CardWaits {
-  private open = new Map<string, { settle: (value: string, user: string) => void; timer: NodeJS.Timeout }>();
+  private open = new Map<string, { settle: (value: string, user: string, reason?: string) => void; timer: NodeJS.Timeout }>();
 
   constructor(
     private expiryMs: number,
     private onExpire: (id: string) => void,
   ) {}
 
-  wait(id: string, fallback: string): Promise<{ value: string; user: string }> {
+  wait(id: string, fallback: string): Promise<CardResult> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (!this.settle(id, fallback, "")) return;
         this.onExpire(id);
       }, this.expiryMs);
-      this.open.set(id, { settle: (value, user) => resolve({ value, user }), timer });
+      this.open.set(id, { settle: (value, user, reason) => resolve({ value, user, ...(reason?.trim() ? { reason: reason.trim() } : {}) }), timer });
     });
   }
 
@@ -224,12 +283,12 @@ export class CardWaits {
   }
 
   /** Ends a wait. False when it already ended, by a click or by expiry. */
-  settle(id: string, value: string, user: string): boolean {
+  settle(id: string, value: string, user: string, reason?: string): boolean {
     const w = this.open.get(id);
     if (!w) return false;
     this.open.delete(id);
     clearTimeout(w.timer);
-    w.settle(value, user);
+    w.settle(value, user, reason);
     return true;
   }
 }
@@ -252,7 +311,7 @@ export class SlackApprover implements Approver {
     channels: Record<string, string>,
     private approvers: string[],
     private onMessage: (m: InboundMessage) => Promise<string | null>,
-    private expiryHours = 72,
+    readonly expiryHours = 72,
     private mode: PublishMode = { publish: "none", publishWebsite: "main" },
   ) {
     for (const [name, id] of Object.entries(channels)) {
@@ -300,27 +359,24 @@ export class SlackApprover implements Approver {
         }
         return;
       }
-      if (!this.waits.settle(id, choice, user)) return;
-      this.cards.delete(id);
-      dropWaiting(id);
-      if (msg.channel?.id && msg.message?.ts) {
-        const kept = (msg.message.blocks ?? []).filter((b) => b.type !== "actions");
-        const labels: Record<string, string> = {
-          approve: ":white_check_mark: Approved",
-          trust: ":white_check_mark: Approved and route trusted",
-          reject: ":x: Rejected",
-          wait: ":hourglass: Waiting for the reset",
-          api: ":credit_card: Continuing at extra cost",
-          cancel: ":x: Cancelled",
-        };
-        await this.app.client.chat.update({
-          channel: msg.channel.id,
-          ts: msg.message.ts,
-          text: labels[choice] ?? choice,
-          blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: `${labels[choice] ?? choice} by <@${user}>` }] }] as never,
-        });
-        this.askable.delete(msg.message.ts);
+      if (choice === "reason") {
+        // Nothing is decided until the form is sent; closing it leaves the card open.
+        const trigger = (body as { trigger_id?: string }).trigger_id;
+        if (trigger) await this.app.client.views.open({ trigger_id: trigger, view: reasonForm(id) as never });
+        return;
       }
+      await this.decide(id, choice, user, msg.channel?.id, msg.message?.ts, msg.message?.blocks);
+    });
+
+    // Reject with reason: the form's answer decides the card as a Reject, carrying the reason.
+    this.app.view("team_reason", async ({ ack, body, view }) => {
+      await ack();
+      const user = body.user?.id ?? "someone";
+      if (this.approvers.length > 0 && !this.approvers.includes(user)) return;
+      const id = view.private_metadata;
+      const card = this.cards.get(id);
+      const reason = (view.state.values as Record<string, Record<string, { value?: string | null }>>).reason?.text?.value ?? "";
+      await this.decide(id, "reject", user, this.channel("approvals"), card?.ts, card?.blocks, reason);
     });
 
     // A document card: the tap sends that format into the card's thread. Not a decision, so
@@ -347,7 +403,7 @@ export class SlackApprover implements Approver {
         .update({ channel: channelId, ts: b.message!.ts!, text: value, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: `${clip(value, 200)}, chosen by <@${user}>` }] }] as never })
         .catch(() => {});
       const ts = b.actions?.[0]?.action_ts ?? String(Date.now() / 1000);
-      const reply = await this.onMessage({ channelName: name, text: value, user, ts, threadTs: thread });
+      const reply = await this.onMessage({ channelName: name, text: value, user, ts, threadTs: thread, from: await this.person(user) });
       if (reply) await this.reply({ channel: name, thread }, reply);
     });
 
@@ -368,7 +424,7 @@ export class SlackApprover implements Approver {
       // A direct message reaches the team only from someone allowed to approve its work.
       if (name.startsWith("dm-") && this.approvers.length && !this.approvers.includes(m.user)) return;
       const files = shared ? await this.download(m.files!, m.ts) : undefined;
-      const reply = await this.onMessage({ channelName: name, text: slackText(m.text ?? ""), user: m.user, ts: m.ts, threadTs: m.thread_ts, files });
+      const reply = await this.onMessage({ channelName: name, text: slackText(m.text ?? ""), user: m.user, ts: m.ts, threadTs: m.thread_ts, files, from: await this.person(m.user) });
       if (reply) await say({ text: await this.toUser(reply), thread_ts: m.thread_ts ?? m.ts });
     });
   }
@@ -402,6 +458,33 @@ export class SlackApprover implements Approver {
 
   async start(): Promise<void> {
     await this.app.start();
+    // Resolve the approvers now, so a panel login can be matched to one from the first message.
+    for (const id of this.approvers) {
+      const email = (await this.person(id)).email;
+      if (!email) console.log(`[team] approver ${id} has no email on record, so their saves on the panel raise a card.`);
+    }
+  }
+
+  private scopeWarned = false;
+
+  /**
+   * Told when a card goes up and when it is decided or expires, with who decided (a member id,
+   * or "expiry"). surfaces.ts writes the audit line and tells a panel conversation.
+   */
+  hooks: CardHooks = {};
+
+  /** A Slack member as a person: their id, and their email once Slack has given it (people.ts). */
+  async person(slackId: string): Promise<Actor & { surface: "slack" }> {
+    const email = await resolveEmail(
+      slackId,
+      async (id) => ((await this.app.client.users.info({ user: id })).user?.profile?.email as string | undefined),
+      (why) => {
+        if (this.scopeWarned) return;
+        this.scopeWarned = true;
+        void this.log(`:warning: Requests are recorded by Slack member id, not email: the app cannot read profiles (${why}). Add users:read and users:read.email and reinstall it.`);
+      },
+    );
+    return { surface: "slack", slackId, email };
   }
 
   async stop(): Promise<void> {
@@ -445,8 +528,43 @@ export class SlackApprover implements Approver {
    * section is gated; `ops`, when given, is the operator's record of the card
    * (run id, cost, command, route) and goes to the operator channel instead.
    */
-  private async card(id: string, what: string, blocks: Block[], fallback = "reject", thread?: ReplyTarget, ops?: string): Promise<{ ts?: string; decided: Promise<{ value: string; user: string }> }> {
+  /** A card decided: the wait ends, and the card says what was chosen, by whom, and why when a reason was given. */
+  private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<void> {
+    if (!this.waits.settle(id, choice, user, reason)) return;
+    this.cards.delete(id);
+    dropWaiting(id);
+    if (!channel || !ts) return;
+    const kept = (blocks ?? []).filter((b) => b.type !== "actions");
+    const labels: Record<string, string> = {
+      approve: ":white_check_mark: Approved",
+      trust: ":white_check_mark: Approved and route trusted",
+      reject: ":x: Rejected",
+      wait: ":hourglass: Waiting for the reset",
+      api: ":credit_card: Continuing at extra cost",
+      cancel: ":x: Cancelled",
+    };
+    const line = copy.decidedCard(labels[choice] ?? choice, `<@${user}>`, reason);
+    await this.app.client.chat
+      .update({ channel, ts, text: labels[choice] ?? choice, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }] as never })
+      .catch((e) => console.error(`[team] could not mark a decided card: ${(e as Error).message}`));
+    this.askable.delete(ts);
+  }
+
+  private async card(
+    id: string,
+    what: string,
+    blocks: Block[],
+    fallback = "reject",
+    thread?: ReplyTarget,
+    ops?: string,
+    origin?: CardOrigin,
+    held = false,
+  ): Promise<{ ts?: string; decided: Promise<CardResult> }> {
     what = await this.toUser(what);
+    // Whose request it is. A card from the panel has no thread here to open, so it says what they asked.
+    const person = origin?.requester && origin.requester.surface !== "schedule" ? origin.requester : undefined;
+    // A save card quotes the request wherever it came from: "save it" says nothing about what is saved.
+    if (person) blocks.unshift(section(copy.cardOrigin(label(person), isWeb(thread), isWeb(thread) || held ? origin?.words : undefined)));
     for (const b of blocks) {
       const t = (b as { text?: { text?: string } }).text;
       if (b.type === "section" && t?.text) t.text = (await this.toUser(t.text)).slice(0, MAX_SECTION);
@@ -456,8 +574,15 @@ export class SlackApprover implements Approver {
     this.cards.set(id, { ts, what, blocks, fallback });
     // The panel's "waiting on you" shows the card, with a link to it, until it is decided or expires.
     addWaiting({ id, kind: "approval", what, link: ts ? await this.permalink(this.channel("approvals"), ts) : undefined });
-    if (thread && ts) await this.pointTo(thread, ts, what);
-    return { ts, decided: this.waits.wait(id, fallback) };
+    // A panel conversation has no Slack thread to point from; surfaces.ts tells it instead.
+    if (thread && ts && !isWeb(thread)) await this.pointTo(thread, ts, what);
+    const event = { id, what, thread, origin, held };
+    await Promise.resolve(this.hooks.raised?.(event)).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
+    const decided = this.waits.wait(id, fallback).then(async (d) => {
+      await Promise.resolve(this.hooks.decided?.({ ...event, value: d.value, by: d.user || "expiry", reason: d.reason })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
+      return d;
+    });
+    return { ts, decided };
   }
 
   private async permalink(channel: string, ts: string): Promise<string | undefined> {
@@ -664,9 +789,42 @@ export class SlackApprover implements Approver {
         { label: "Approve", value: "approve", style: "primary" },
         { label: "Reject", value: "reject", style: "danger" },
       ]),
-    ], "reject", req.thread, `run ${req.runId}, ${req.agent}, the exact command Approve runs:\n\`\`\`${req.detail.slice(0, 3500)}\`\`\``);
+    ], "reject", req.thread, `run ${req.runId}, ${req.agent}, the exact command Approve runs:\n\`\`\`${req.detail.slice(0, 3500)}\`\`\``, req.origin);
     const { value } = await decided;
     return value === "approve" ? "approve" : "reject";
+  }
+
+  /**
+   * A save someone who may not approve asked for. The card names the person, the documents and the
+   * requests that made the change, and shows the changed lines; the full change, the documents and
+   * any questions go in its thread.
+   */
+  async approveSave(req: SaveRequest): Promise<Decision> {
+    const id = randomUUID();
+    const who = req.origin?.requester ? label(req.origin.requester) : "Someone";
+    const docs = [...new Set(req.files.map((f) => docName(f)).filter((d): d is string => !!d && d !== "a working file"))].slice(0, 6);
+    const { shown, more } = changedLines(req.diff ?? "", 12);
+    const askable = !!req.ask;
+    const { ts, decided } = await this.card(id, copy.saveCardTitle(who, docs), [
+      ...((req.asks?.length ?? 0) > 1 ? [section(copy.saveCardAsks(req.asks!.slice(1)))] : []),
+      section(copy.saveCardWhat(req.summary)),
+      ...(shown ? [section(`\`\`\`${shown}\`\`\`${more ? `\n${copy.saveCardMore(more)}` : ""}`)] : []),
+      section(copy.saveCardButtons(who)),
+      buttons(id, [
+        { label: "Approve", value: "approve", style: "primary" },
+        { label: "Reject", value: "reject", style: "danger" },
+        { label: copy.reasonButton, value: "reason" },
+        ...(askable ? [{ label: "Ask", value: "ask" }] : []),
+      ]),
+    ], "reject", req.thread, `run ${req.runId}, ${req.agent}, a conversation's save. Files:\n${req.files.map((f) => `• ${f}`).join("\n").slice(0, 3500)}`, req.origin, true);
+    if (ts) {
+      const to = { channel: "approvals", thread: ts };
+      if (req.ask) this.askable.set(ts, req.ask);
+      if (more && req.diff) await this.reply(to, `${copy.saveDiffHeading}\n\`\`\`${changedLines(req.diff, 400).shown}\`\`\``);
+      for (const d of req.documents ?? []) await this.offerDocument(to, d);
+    }
+    const d = await decided;
+    return { verdict: d.value === "approve" ? "approve" : "reject", by: d.user || "expiry", reason: d.reason };
   }
 
   /**
@@ -675,7 +833,7 @@ export class SlackApprover implements Approver {
    * themselves go in the card's thread, where any reply is a question answered
    * from the diff while the card stays open.
    */
-  async approveDiff(req: DiffRequest): Promise<Verdict> {
+  async approveDiff(req: DiffRequest): Promise<Decision> {
     const id = randomUUID();
     const { verdict, deciding, rest } = splitReview(req.review);
     const task = req.requestedBy?.task ?? req.task;
@@ -691,6 +849,7 @@ export class SlackApprover implements Approver {
       buttons(id, [
         { label: "Approve", value: "approve", style: "primary" },
         { label: "Reject", value: "reject", style: "danger" },
+        { label: copy.reasonButton, value: "reason" },
         { label: "Ask", value: "ask" },
       ]),
     ], "reject", req.thread, [
@@ -698,17 +857,16 @@ export class SlackApprover implements Approver {
       `files: ${req.committed.join(", ")}`,
       req.dropped.length ? `not landing (outside what ${req.agent} owns): ${req.dropped.join(", ")}` : "",
       "```" + req.stat.slice(0, 2500) + "```",
-    ].filter(Boolean).join("\n"));
+    ].filter(Boolean).join("\n"), req.origin);
     if (ts) {
       this.askable.set(ts, req.ask);
       const to = { channel: "approvals", thread: ts };
       await this.reply(to, `${copy.diffCheckHeading}\n${rest || req.review}`);
       await this.reply(to, `${copy.diffSummaryHeading}\n${req.summary}`);
       for (const d of req.documents ?? []) await this.offerDocument(to, d);
-      await this.reply(to, copy.diffAskPrompt);
     }
-    const { value } = await decided;
-    return value === "approve" ? "approve" : "reject";
+    const { value, user, reason } = await decided;
+    return { verdict: value === "approve" ? "approve" : "reject", by: user || "expiry", reason };
   }
 
   async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
@@ -721,7 +879,7 @@ export class SlackApprover implements Approver {
         { label: "Continue at extra cost", value: "api" },
         { label: "Cancel this", value: "cancel", style: "danger" },
       ]),
-    ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run, $${req.dailyLeftUsd.toFixed(2)} left today`);
+    ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run, $${req.dailyLeftUsd.toFixed(2)} left today`, req.origin);
     const { value } = await decided;
     return value as FallbackChoice;
   }
@@ -738,7 +896,7 @@ export class SlackApprover implements Approver {
         ...(trustable ? [{ label: "Do it, and stop asking", value: "trust" }] : []),
         { label: "Not now", value: "reject" },
       ]),
-    ], "reject", req.thread, `route ${req.route} · request ${req.id} · chain ${req.chain} hop ${req.hop} · class ${req.class}${req.skill ? ` · skill ${req.skill}` : ""} · source ${req.source}. Undo trust with \`untrust ${req.route}\` in #hq.`);
+    ], "reject", req.thread, `route ${req.route} · request ${req.id} · chain ${req.chain} hop ${req.hop} · class ${req.class}${req.skill ? ` · skill ${req.skill}` : ""} · source ${req.source}. Undo trust with \`untrust ${req.route}\` in #hq.`, req.origin);
     const { value, user } = await decided;
     return { choice: value === "approve" || value === "trust" ? value : "reject", by: user || "expiry" };
   }

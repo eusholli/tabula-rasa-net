@@ -8,8 +8,11 @@ import { namedAgent, routeHq, routeTo, skillDescription, type Candidate, type Cl
 import { DROP, holdTurn, isTurning, keyOf, releaseTurn, wipBranch, type Mode, type ThreadTurn } from "./thread-session.ts";
 import type { InboundMessage, SlackApprover } from "./slack.ts";
 import { liveRunIds } from "./state.ts";
-import type { Team } from "./team.ts";
+import { jobTitle, type Team } from "./team.ts";
+import { isWeb } from "./approver.ts";
 import type { Task } from "./runner.ts";
+import { isApprover, label, logWho, type Actor } from "./identity.ts";
+import { emailOf } from "./people.ts";
 
 /**
  * Every message the user sends the team, from Slack or from the panel's library, and what
@@ -46,8 +49,8 @@ function candidateOf(d: InboundDeps, a: string): Candidate {
  * returned document reaching its owner, and a run's hand_off. registerThread replaces the record,
  * so what the old owner held for the thread (its session, a spend approval) does not carry over.
  */
-function takeThread(here: { channel: string; thread: string }, agent: string, mode: Mode, words: string, task: string, said?: string): ThreadTurn {
-  registerThread(here, { agent, task, said });
+function takeThread(here: { channel: string; thread: string }, agent: string, mode: Mode, words: string, task: string, said?: string, startedBy?: Actor): ThreadTurn {
+  registerThread(here, { agent, task, said, startedBy });
   return { key: keyOf(here.thread), mode, userTurn: true, words };
 }
 
@@ -67,7 +70,7 @@ export function handOverHandler(d: InboundDeps): (from: Task, to: string, why: s
     const words = from.turn?.words ?? "";
     const prior = threadOwner(here);
     const route = await routeTo(words, [candidateOf(d, agent)], d.classify);
-    const turn = takeThread({ channel: here.channel, thread: here.thread }, agent, route.mode, words, words || prior?.task || from.task.slice(0, 1500), prior?.said);
+    const turn = takeThread({ channel: here.channel, thread: here.thread }, agent, route.mode, words, words || prior?.task || from.task.slice(0, 1500), prior?.said, prior?.startedBy);
     return d.team.enqueue({
       id: `${from.id}-to-${agent}`,
       agent,
@@ -82,16 +85,37 @@ export function handOverHandler(d: InboundDeps): (from: Task, to: string, why: s
         .join("\n"),
       turn,
       handedFrom: from.agent,
+      // The same person's request, now with another agent.
+      requester: from.requester,
     });
   };
+}
+
+/** A command that works only in #hq: restart, trust or untrust a route, or run a scheduled job now. */
+export function slackOnly(text: string, roster: Pick<Roster, "schedule">): boolean {
+  const t = text.trim();
+  if (/^restart$/i.test(t) || /^untrust\s+all$/i.test(t)) return true;
+  if (/^(trust|untrust)\b/i.test(t) && t.includes("->")) return true;
+  const run = t.match(/^run\s+(?:the\s+)?(.+?)[.!]?$/i);
+  if (!run) return false;
+  const want = run[1].toLowerCase().trim();
+  return (roster.schedule ?? []).some((e) => e.id === want || jobTitle(e).toLowerCase() === want) || /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(want);
 }
 
 export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<string | null> {
   return async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
+    /** Who wrote this message: the person a save from this turn is checked against, and recorded by. */
+    const who: Actor = m.from ?? { surface: "slack", slackId: m.user };
     // A message carrying a file is never a command: its words go with the file.
     const commands = !m.files?.length;
     if (commands && /^status\b/i.test(text)) return d.team.status();
+    // The panel takes two commands. The rest change how the team runs, and stay in Slack's #hq.
+    const web = isWeb({ channel: m.channelName, thread: "" });
+    if (commands && web) {
+      if (/^routes$/i.test(text)) return d.team.trustCommand(text, m.user);
+      if (slackOnly(text, d.roster)) return copy.slackOnlyCommand;
+    }
     // The server defers an engine update while runs are live (deploy/sync-company.sh).
     // `restart` applies it now: the process exits and systemd starts the new code.
     if (commands && m.channelName === "hq" && /^restart$/i.test(text)) {
@@ -105,12 +129,14 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       const trust = (await d.team.trustCommand(text, m.user)) ?? (await d.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
       if (trust) return trust;
     }
-    const b = /^b:\s*/i.test(text);
+    // `b:` saves without a card, so only an approver's counts; anyone else's runs with a card, as any task does.
+    const b = /^b:\s*/i.test(text) && isApprover(who, d.roster.approvers, emailOf);
     let body = text.replace(/^b:\s*/i, "");
     const thread = m.threadTs ?? m.ts;
     const here = { channel: m.channelName, thread };
     // #hq and a direct message to the team are the places the user writes without naming anyone.
-    const open = m.channelName === "hq" || m.channelName.startsWith("dm-");
+    // The panel's Team page is the same: one conversation per thread, routed like #hq.
+    const open = m.channelName === "hq" || m.channelName.startsWith("dm-") || web;
     const enabled = d.roster.enabled.filter((a) => d.cards.has(a));
     const candidate = (a: string): Candidate => candidateOf(d, a);
     const owner = m.threadTs ? threadOwner(here) : undefined;
@@ -126,12 +152,12 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
         await git(REPO_ROOT, ["branch", "-D", wipBranch(sess.key)]).catch(() => "");
         updateThread(here, prior.agent, (o) => ({
           ...o,
-          session: { ...sess, wip: false, idleAsked: false, lastAt: new Date().toISOString(), lastOutcome: "The user dropped the changes held in this conversation; they are gone, and nothing was saved." },
+          session: { ...sess, wip: false, idleAsked: false, asks: undefined, lastAt: new Date().toISOString(), lastOutcome: "The user dropped the changes held in this conversation; they are gone, and nothing was saved." },
         }));
       } finally {
         releaseTurn(sess.key);
       }
-      await d.slack()?.log(`:wastebasket: <@${m.user}> dropped the unsaved changes of *${prior.agent}* conversation ${sess.key}`);
+      await d.slack()?.log(`:wastebasket: ${logWho(who)} dropped the unsaved changes of *${prior.agent}* conversation ${sess.key}`);
       return copy.dropped;
     }
 
@@ -199,11 +225,11 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       skill = route.skill;
       // Merging the user's own edits is a conversation: it holds the changes until they say save.
       const mode: Mode = matched ? "co-create" : route.mode;
-      turn = takeThread(here, agent, mode, body, matched ? `the edited copy of "${matched.entry.title}" the user sent back` : body || routeText.slice(0, 300), prior?.said);
+      turn = takeThread(here, agent, mode, body, matched ? `the edited copy of "${matched.entry.title}" the user sent back` : body || routeText.slice(0, 300), prior?.said, prior?.startedBy ?? who);
       task = matched
         ? returnTask(matched, body)
         : agent === "head-of-marketing" && open && mode === "task"
-          ? `The user, who is the CEO, posted this in #hq: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.${attached}`
+          ? `${web ? `The user (${label(who)}) wrote this on the panel's Team page` : "The user, who is the CEO, posted this in #hq"}: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.${attached}`
           : `The user asked you directly: "${body}"${attached}`;
       note = matched
         ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v)
@@ -213,7 +239,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     }
     // One turn at a time: a reply while the last one runs, or waits on its card, would only queue in silence.
     if (isTurning(turn.key)) return copy.stillWorking;
-    noteSaid(here, "the user", file ? `${body}${body ? " " : ""}(sent the file "${file.name}")` : body);
+    noteSaid(here, label(who), file ? `${body}${body ? " " : ""}(sent the file "${file.name}")` : body);
     const err = d.team.enqueue({
       id: `adhoc-${m.ts.replace(".", "")}`,
       agent,
@@ -222,6 +248,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       replyTo: here,
       task,
       turn,
+      requester: who,
     });
     if (err) return err;
     return `${turn.mode === "task" && !b ? `${note} ${copy.askBeforeSaving}` : note}${fileNote}`;

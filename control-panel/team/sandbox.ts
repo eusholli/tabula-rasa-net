@@ -71,8 +71,7 @@ export const FREE_READS = [
 
 /** Keys that hold no credential for an outside service: settings, model names, local ports, our own tokens. */
 export const NOT_VENDOR = [
-  "AGENT_ORIGIN", "AGENT_PORT", "ANTHROPIC_MODEL", "BLENDER_BIN", "COMPANY_SLUG", "COMPANY_WEBSITE",
-  "CONSOLE_CHAT_BRANCH", "CONSOLE_CHAT_QUIET_SECONDS", "CONSOLE_EFFORT", "CONSOLE_GIT_REMOTE", "CONSOLE_HOST", "CONSOLE_MODEL", "CONSOLE_OPERATOR", "CONSOLE_SESSION_IDLE_MINUTES",
+  "ANTHROPIC_MODEL", "BLENDER_BIN", "COMPANY_SLUG", "COMPANY_WEBSITE", "CONSOLE_HOST", "CONSOLE_OPERATOR",
   "CONTROL_DB_PATH", "CONTROL_PANEL_TOKEN", "ENRICH_PROFILE", "ENRICH_REUSE_DAYS", "ENRICH_TIMEOUT",
   "GEO_AUDIT_TARGET_DOMAIN", "GOOGLE_MODEL", "HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_SKIP_SKILLS",
   "MANUS_AGENT_PROFILE", "MANUS_TIMEOUT", "MKT_AGENTS_ROOT", "OPENAI_MODEL", "PERPLEXITY_MODEL",
@@ -86,7 +85,9 @@ export const NOT_VENDOR = [
 /** Never readable by a shell command: they hold credentials no script needs. */
 const SECRET_FILES = [".env", ".ssh", ".aws", ".config/gh", ".netrc", ".claude", ".config/claude", ".docker", ".kube", ".gnupg"];
 
-/** The runtime's own credentials. The run process needs a model one; no script needs any, approved or not. */
+/**
+ * The runtime's own credentials. The run process needs a model one; no script needs any, approved or not.
+ */
 export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "CONTROL_PANEL_TOKEN"];
 
 /**
@@ -149,7 +150,9 @@ export function sandboxFor(wt: Worktree, readOnly = false): SandboxSettings {
       // The runtime runs git. The repository's object store and refs sit outside
       // the worktree, so a model-issued commit or branch fails here.
       denyWrite: [path.join(REPO_ROOT, ".git")],
-      denyRead: [...SECRET_FILES.map((f) => path.join(home, f)), path.join(REPO_ROOT, ".env"), path.join(wt.dir, ".env")],
+      // /etc/mkt-agents holds the console's proof file: a run that read it could speak on the
+      // Team page under any login (deploy/write-site.sh).
+      denyRead: [...SECRET_FILES.map((f) => path.join(home, f)), path.join(REPO_ROOT, ".env"), path.join(wt.dir, ".env"), "/etc/mkt-agents"],
     },
     network: { deniedDomains: deniedHosts() },
     credentials: { envVars: hiddenEnv().map((name) => ({ name, mode: "deny" as const })) },

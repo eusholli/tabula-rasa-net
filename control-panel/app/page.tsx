@@ -36,7 +36,7 @@ export default function Home() {
         {wait.length === 0 ? (
           <div className="panel-quiet p-4 text-small text-neutral-600">
             Nothing right now. When the team needs a decision or an answer, it
-            shows here and in Slack.
+            shows here. An approver decides in Slack.
           </div>
         ) : (
           <ul className="space-y-3">
@@ -51,7 +51,14 @@ export default function Home() {
                 <p className="text-small">
                   <InlineMd text={plain(w.what)} />
                 </p>
-                {w.link && (
+                {w.where === "panel" && w.thread ? (
+                  <Link
+                    href={`/team/${w.thread}`}
+                    className="text-small underline hover:text-primary"
+                  >
+                    Answer on the Team page
+                  </Link>
+                ) : w.link && (
                   <a
                     href={w.link}
                     className="text-small underline hover:text-primary"

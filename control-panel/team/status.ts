@@ -76,6 +76,8 @@ export interface WaitingItem {
   link?: string;
   /** For a question: the thread it was asked in, so the user's reply clears it. */
   thread?: string;
+  /** Where to answer it: in Slack (the default, through `link`), or on the panel's Team page, in that thread. */
+  where?: "slack" | "panel";
 }
 
 export interface TeamBoard {

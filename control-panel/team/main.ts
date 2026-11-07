@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { available } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
-import { reconcile } from "./git.ts";
+import { audit } from "./audit.ts";
+import { forgetThread, threadOwner } from "./delivery.ts";
+import { git, reconcile } from "./git.ts";
+import { isApprover } from "./identity.ts";
+import { emailOf } from "./people.ts";
 import { definitionDrift, loadCards, loadRoster } from "./roster.ts";
 import { copy } from "./copy.ts";
 import { handOverHandler, inboundHandler } from "./inbound.ts";
@@ -11,11 +15,14 @@ import { publishStanding } from "./documents.ts";
 import { pruneOutbox } from "./outbox.ts";
 import { readerContext, setDisplayNames } from "./reader-context.ts";
 import { modelClassifier } from "./routing.ts";
-import { askIdle } from "./thread-session.ts";
+import { askIdle, holdTurn, keyOf, releaseTurn, wipBranch } from "./thread-session.ts";
 import { missingCredentials } from "./sandbox.ts";
 import { SlackApprover } from "./slack.ts";
+import { Surfaces } from "./surfaces.ts";
+import { newThreadId, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
+import { WEB } from "./approver.ts";
 import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
-import { clearLiveWaits, clearRunning } from "./status.ts";
+import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
 import { Team } from "./team.ts";
 import type { Task } from "./runner.ts";
 
@@ -46,8 +53,10 @@ async function main(): Promise<void> {
   if (removed.length) console.log(`[team] cleaned up after dead runs: ${removed.join(", ")}`);
 
   // The message handler is built before the Team it hands work to.
-  const ref = {} as { team: Team; slack?: SlackApprover };
+  const ref = {} as { team: Team; slack?: SlackApprover; surfaces?: Surfaces; stopWebInbox?: () => void };
+  const web = new WebSurface();
   const shutdown = async () => {
+    ref.stopWebInbox?.();
     ref.team?.stop();
     await ref.slack?.stop().catch(() => {});
     process.exit(0);
@@ -56,20 +65,79 @@ async function main(): Promise<void> {
   const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), trustCommand: (...a: Parameters<Team["trustCommand"]>) => ref.team.trustCommand(...a), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
   const onMessage = inboundHandler(inbound);
 
-  // An upload from the panel's document library opens a thread in #hq, then goes the way a file dropped there would.
+  // An upload from the panel's document library opens a conversation on the panel's Team page,
+  // then goes the way a file sent there would.
   const fromLibrary = async (item: InboxItem): Promise<void> => {
-    if (!ref.slack) return;
-    const to = await ref.slack.post("hq", copy.fromLibrary(item.name, item.note));
-    if (!to?.thread) return;
+    const email = item.email?.toLowerCase() ?? "panel";
+    const id = item.thread && THREAD_ID.test(item.thread) && !readMeta(item.thread) ? item.thread : newThreadId();
+    web.createThread(id, email, item.note ?? "", [{ name: item.name }]);
+    web.appendUser(id, email, item.note ?? "", [item.name]);
+    const to = { channel: WEB, thread: id };
+    await web.note(to, copy.fromLibrary(item.name, item.note));
     const reply = await onMessage({
-      channelName: "hq",
+      channelName: WEB,
       text: item.note ?? "",
-      user: "library",
-      ts: to.thread,
+      user: email,
+      ts: id,
       files: [{ name: item.name, path: item.file }],
       docHint: item.doc ? { id: item.doc, v: item.v } : undefined,
+      from: item.email ? { surface: "web", email } : undefined,
     });
-    if (reply) await ref.slack.reply(to, reply);
+    if (reply) await web.note(to, reply);
+  };
+
+  /**
+   * Delete, from the panel: an archived conversation, by the person who started it or an approver.
+   * Its held changes go with it (the branch), then what was said and its files. The audit log and
+   * the commits it already landed stay.
+   */
+  const deleteFromPanel = async (to: { channel: string; thread: string }, email: string): Promise<void> => {
+    const m = readMeta(to.thread);
+    if (!m) return;
+    if (!m.archived) return void (await web.note(to, copy.deleteNotArchived));
+    if (m.working) return void (await web.note(to, copy.deleteBusy));
+    if (m.startedBy.toLowerCase() !== email && !isApprover({ surface: "web", email }, roster.approvers, emailOf)) return void (await web.note(to, copy.deleteNotAllowed));
+    // The session's key, or the thread's own when the record is gone, so a held branch is never orphaned.
+    const key = threadOwner(to)?.session?.key ?? keyOf(to.thread);
+    if (!holdTurn(key)) return void (await web.note(to, copy.deleteBusy));
+    try {
+      const tree = path.join(DATA_DIR, "worktrees", key);
+      if (fs.existsSync(tree)) await git(REPO_ROOT, ["worktree", "remove", "--force", tree]).catch(() => "");
+      await git(REPO_ROOT, ["branch", "-D", wipBranch(key)]).catch(() => "");
+      // Still there: refuse, rather than say the changes went when they did not.
+      const left = await git(REPO_ROOT, ["rev-parse", "--verify", "--quiet", `refs/heads/${wipBranch(key)}`]).catch(() => "");
+      if (left.trim()) return void (await web.note(to, copy.deleteBusy));
+    } finally {
+      releaseTurn(key);
+    }
+    dropWaiting(`unsaved:${key}`);
+    dropWaiting(`q:${to.thread}`);
+    forgetThread(to);
+    if (!web.remove(to.thread)) return;
+    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}` });
+    await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}`).catch(() => {});
+  };
+
+  // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
+  const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
+    const email = msg.email.toLowerCase();
+    if (msg.action === "delete") return deleteFromPanel(to, email);
+    // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
+    if (msg.action) {
+      await web.act(to, msg, (text) => onMessage({ channelName: WEB, text, user: email, ts: msg.id, threadTs: msg.thread, from: { surface: "web", email } }));
+      if (msg.choice === "drop") await web.settle(to);
+      return;
+    }
+    const reply = await onMessage({
+      channelName: WEB,
+      text: msg.text,
+      user: email,
+      ts: msg.new ? msg.thread : msg.id,
+      threadTs: msg.new ? undefined : msg.thread,
+      files: files.length ? files : undefined,
+      from: { surface: "web", email },
+    });
+    if (reply) await web.note(to, reply);
   };
   const inbox = setInterval(() => {
     if (ref.slack) void scanInbox(fromLibrary).catch((e) => console.error(`[team] inbox: ${(e as Error).message}`));
@@ -78,7 +146,7 @@ async function main(): Promise<void> {
 
   // Once an hour: a conversation holding unsaved changes for IDLE_DAYS gets one "save or drop" message.
   const idle = setInterval(() => {
-    if (ref.slack) void askIdle(ref.slack).catch((e) => console.error(`[team] idle check: ${(e as Error).message}`));
+    if (ref.surfaces) void askIdle(ref.surfaces).catch((e) => console.error(`[team] idle check: ${(e as Error).message}`));
   }, 3_600_000);
   idle.unref();
 
@@ -97,13 +165,22 @@ async function main(): Promise<void> {
   standingTimer.unref();
 
   const slack = new SlackApprover({ bot: s.SLACK_BOT_TOKEN, app: s.SLACK_APP_TOKEN }, roster.channels, roster.approvers, onMessage, roster.cardExpiryHours, { publish: roster.publish, publishWebsite: roster.publishWebsite });
-  const team = new Team(roster, cards, slack);
+  const surfaces = new Surfaces(slack, web);
+  const team = new Team(roster, cards, surfaces);
   // A run that hands the user's request on goes through the same steps as the user naming the agent.
   team.handOver = handOverHandler(inbound);
   ref.team = team;
   ref.slack = slack;
+  ref.surfaces = surfaces;
   await slack.start();
   team.start();
+  // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
+  const approvers = () => web.writeApprovers(roster.approvers.flatMap((id) => emailOf(id) ?? []), roster.approvers.length === 0);
+  approvers();
+  setInterval(approvers, 3_600_000).unref();
+  const asked = await web.afterRestart();
+  if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
+  ref.stopWebInbox = web.watch(fromPanel);
   // A test run on a branch: say up front which definitions the team cannot see yet.
   const drift = definitionDrift(roster.approvedBranch);
   if (drift.length) {

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import * as G from "./git.ts";
 import { loadRoster } from "./roster.ts";
+import { trailers } from "./audit.ts";
 
 /**
  * Landing approved work without a checkout, against a throwaway repository:
@@ -257,14 +258,14 @@ async function main(): Promise<void> {
   await G.git(mac, ["remote", "set-url", "origin", origin]);
   await G.git(mac, ["fetch", "--quiet", "origin"]);
   const srvWts = path.join(tmp, "srv-wt");
-  const landRun = async (id: string, file: string, text: string) => {
+  const landRun = async (id: string, file: string, text: string, message = id) => {
     await G.ensureApprovedBranch(srv, "team-approved");
     await G.syncFrom(srv, "team-approved", "main");
     const w = await G.createWorktree(srv, srvWts, "content", id, "team-approved");
     fs.mkdirSync(path.dirname(path.join(w.dir, file)), { recursive: true });
     fs.writeFileSync(path.join(w.dir, file), text);
     await G.commitOwned(w, () => true, id);
-    const l = await G.land(srv, "team-approved", w.branch, id);
+    const l = await G.land(srv, "team-approved", w.branch, message);
     await G.removeWorktree(srv, w);
     return l;
   };
@@ -282,9 +283,14 @@ async function main(): Promise<void> {
   await G.git(mac, ["add", "mac.md"]);
   await G.git(mac, ["commit", "--quiet", "-m", "mac work"]);
   await G.git(mac, ["push", "--quiet", "origin", "HEAD:main"]);
-  check("p2 lands", (await landRun("p2", "q.md", "two\n")).ok);
+  const who = trailers({ surface: "web", email: "colleague@example.com" }, "ceo@example.com (in conversation)");
+  check("p2 lands", (await landRun("p2", "q.md", "two\n", `team: land content run p2\n\nthe task\n\n${who}`)).ok);
+  const landMsg = await G.git(srv, ["log", "-1", "--format=%(trailers:key=Requested-by,key=Approved-by)", "team-approved"]);
+  check("land commit carries the trailers", landMsg.includes("Requested-by: colleague@example.com") && landMsg.includes("Approved-by: ceo@example.com (in conversation)"), landMsg);
   const p2 = await G.publish(srv, "team-approved", { runId: "p2" });
   check("publish merges onto a moved remote", p2.ok && (await G.showFile(origin, "main", "mac.md")) === "from the mac" && (await G.showFile(origin, "main", "q.md")) === "two", JSON.stringify(p2));
+  const mergeMsg = await G.git(origin, ["log", "-1", "--format=%B", "main"]);
+  check("publish merge carries the trailers of what it brings", mergeMsg.includes("Requested-by: colleague@example.com") && mergeMsg.includes("Approved-by: ceo@example.com (in conversation)"), mergeMsg);
 
   // A push rejected because the remote moved in between is refetched and retried.
   check("p3 lands", (await landRun("p3", "r.md", "three\n")).ok);

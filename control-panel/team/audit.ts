@@ -29,6 +29,8 @@ export interface AuditLine {
   what?: string;
   decision?: string;
   sha?: string;
+  /** Why a card was turned down, when the approver gave a reason. */
+  reason?: string;
   /** web or slack, where the conversation is. */
   surface?: string;
 }

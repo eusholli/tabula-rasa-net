@@ -152,7 +152,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
         await git(REPO_ROOT, ["branch", "-D", wipBranch(sess.key)]).catch(() => "");
         updateThread(here, prior.agent, (o) => ({
           ...o,
-          session: { ...sess, wip: false, idleAsked: false, lastAt: new Date().toISOString(), lastOutcome: "The user dropped the changes held in this conversation; they are gone, and nothing was saved." },
+          session: { ...sess, wip: false, idleAsked: false, asks: undefined, lastAt: new Date().toISOString(), lastOutcome: "The user dropped the changes held in this conversation; they are gone, and nothing was saved." },
         }));
       } finally {
         releaseTurn(sess.key);

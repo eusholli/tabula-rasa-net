@@ -219,8 +219,14 @@ uninstall`, run from the same repo.
   Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the
   library, where any document downloads as Word or PDF and an edited copy goes back by upload,
   which opens a Team page conversation with the agent that owns it.
-- A card. Approve lands the work, Reject discards it. Ask opens a thread: reply there with a
-  question and an agent answers from the diff while the card stays open. A card nobody decides
+- A card. Approve lands the work, Reject discards it. Reject with reason opens a short form, "Why
+  rejected?", and passes the answer to the person who asked, in their conversation, and to the
+  agent as what happened rather than as work to do; the audit log keeps it. Ask opens a thread:
+  reply there with a question and a read-only agent answers from the diff while the card stays
+  open. The person who asked never sees the questions. A save card, raised when someone who may
+  not approve says "save it", names them and the documents, quotes the requests that made the
+  change rather than the "save it", and shows the changed lines; the full change and the documents
+  are in its thread. A card nobody decides
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
   the hours with `slack.card_expiry_hours` in the roster.
 

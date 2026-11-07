@@ -27,10 +27,11 @@ export class Surfaces implements Approver {
     if (e.thread && isWeb(e.thread)) await this.web.pending(e.thread, e.id, e.what);
   }
 
-  private async decided(e: CardEvent & { value: string; by: string }): Promise<void> {
+  private async decided(e: CardEvent & { value: string; by: string; reason?: string }): Promise<void> {
     const value = e.by === "expiry" ? "expired" : e.value;
-    audit({ event: "card-decided", requester: e.origin?.requester, card: e.id, what: e.what, decision: value, by: deciderLabel(e.by), surface: isWeb(e.thread) ? "web" : "slack" });
-    if (e.thread && isWeb(e.thread)) await this.web.decided(e.thread, e.id, value);
+    const by = deciderLabel(e.by);
+    audit({ event: "card-decided", requester: e.origin?.requester, card: e.id, what: e.what, decision: value, by, reason: e.reason, surface: isWeb(e.thread) ? "web" : "slack" });
+    if (e.thread && isWeb(e.thread)) await this.web.decided(e.thread, e.id, value, { by, reason: e.reason, held: e.held, hours: this.slack.expiryHours });
   }
 
   reply(to: ReplyTarget, text: string): Promise<void> {

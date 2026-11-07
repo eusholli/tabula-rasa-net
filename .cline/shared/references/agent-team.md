@@ -141,7 +141,10 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   started the turn, against `slack.approvers` (an empty list means everyone, as before). A
   non-approver's "save it" holds the changes, pinned to the commit they were made on, and raises a
   save card in `#approvals`; Approve saves them only if that thread's branch has not moved since,
-  and the thread hears the outcome either way. A non-approver's `b:` runs as Class C. The user chose
+  and the thread hears the outcome either way, naming who decided. The card quotes the requests
+  that made the held change (kept in the thread's session as `asks`), never the "save it", and
+  shows the changed lines; Reject with reason carries a reason to the thread, to the agent's next
+  turn as an outcome and to the audit log. A non-approver's `b:` runs as Class C. The user chose
   this on 2026-11-06, when colleagues other than the CEO began asking the team for work.
 - Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
   in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.

@@ -87,7 +87,9 @@ Architecture invariants (do not undo):
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver's resolved Slack email
    (`team/people.ts`, the `users:read.email` scope). Anyone else gets a save card, which pins the
-   held work and refuses it if the branch moved before Approve. Every request and decision appends
+   held work and refuses it if the branch moved before Approve, and quotes the requests that made
+   the change rather than the "save it". A reason given with Reject reaches the thread and the
+   agent as an outcome, never an instruction. Every request and decision appends
    a line to `data/team/audit.jsonl` (`team/audit.ts`), and every landing commit carries
    `Requested-by:` and `Approved-by:` trailers; a Class B landing writes `Approved-by: none
    (class B)`. A run a person asked for answers in that person's thread whatever the outcome, and

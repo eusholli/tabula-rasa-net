@@ -34,6 +34,8 @@ export type Verdict = "approve" | "reject";
 export interface Decision {
   verdict: Verdict;
   by: string;
+  /** Why it was turned down, when the approver used Reject with reason. */
+  reason?: string;
 }
 
 /**
@@ -131,6 +133,14 @@ export interface SaveRequest {
   /** The agent's one-line account of the changes. */
   summary: string;
   files: string[];
+  /** The requests that made the held changes, oldest first, each with who asked. */
+  asks?: { by: string; words: string }[];
+  /** The diff of what Approve saves, shown in part on the card and in full in its thread. */
+  diff?: string;
+  /** The changed documents, offered in the card's thread. */
+  documents?: DocOffer[];
+  /** Answers a question asked in the card's thread, from the held changes. */
+  ask?: (question: string) => Promise<string>;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

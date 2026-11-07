@@ -13,7 +13,7 @@ import { isWeb, type Approver, type CardOrigin, type DocOffer, type ReplyTarget 
 import { defaultCredential, runEnv, type Credential } from "./auth.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
-import { Conversation, destinationFor, threadOwner, updateThread } from "./delivery.ts";
+import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
 import { noteSentTo, publishDocument, setStatus } from "./documents.ts";
 import { holdFile } from "./outbox.ts";
 import * as G from "./git.ts";
@@ -89,7 +89,14 @@ export interface Task {
    * calls no model: it saves what the conversation holds if that is still exactly what was
    * pinned when the save was asked for, and refuses otherwise.
    */
-  approvedSave?: { pinned: string; summary: string; by: string };
+  approvedSave?: { pinned: string; summary: string; by: string; docs?: SaveDoc[] };
+}
+
+/** A document shown on a save card: the version made for the card, which takes the card's outcome. */
+export interface SaveDoc {
+  rel: string;
+  offer: DocOffer;
+  version?: { id: string; v: number };
 }
 
 /** Who a run is for: its own requester, or the person who started the chain its request came from. */
@@ -523,6 +530,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   let lastOutcome: string | undefined;
   /** Set by save_changes once its checks pass; the save itself runs when the turn ends. */
   let saveAsked: string | undefined;
+  /** The requests that made what the conversation holds, carried in its session for the save card. */
+  let asks = (t.replyTo ? threadOwner(t.replyTo)?.session?.asks : undefined) ?? [];
   /** Set by hand_off once its checks pass; the thread changes hands when the turn ends. */
   let handoffAsked: { to: string; why: string } | undefined;
 
@@ -628,7 +637,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       }
       saveAsked = summary;
       if (!isApprover(requesterOf(t), roster.approvers, emailOf)) {
-        return { ok: true, text: "Accepted. The user who asked cannot approve a save, so when you end your turn the changes go to an approver, and stay held here until one decides. End your turn now with one short line." };
+        return { ok: true, text: "Accepted. Only approvers may save, and the user who asked is not one, so when you end your turn the changes go to an approver in Slack and stay held here until one decides. The team tells the user this itself. End your turn now, saying nothing more." };
       }
       return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved documents on cards. End your turn now with one short line." };
     };
@@ -653,10 +662,20 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       }
       await G.git(REPO_ROOT, ["branch", "-D", wip]).catch(() => {});
       wipHeld = false;
-      lastOutcome = "Your changes were saved, as the user agreed.";
-      await answer(withNote(landed.note && landed.note !== copy.saved ? `${copy.savedAgreed} ${landed.note}` : copy.savedAgreed));
+      // An approver's card decided this one: the requester is told who approved it, and the panel's decision line already has.
+      const byCard = t.approvedSave ? deciderLabel(t.approvedSave.by) : undefined;
+      const head = byCard ? (isWeb(t.replyTo) ? copy.saved : copy.savedApproved(byCard)) : copy.savedAgreed;
+      lastOutcome = byCard ? `Your changes were saved: ${byCard} approved them in Slack.` : "Your changes were saved, as the user agreed.";
+      await answer(withNote(landed.note && landed.note !== copy.saved ? `${head} ${landed.note}` : head));
       // The saved documents, as agreed versions; one the agent already sent this turn is not sent twice.
       for (const d of [...new Set([...pending.filter(isReadableDoc), ...listed])]) {
+        // A document the card showed was made for it: that version is the one saved, not a new one.
+        const shown = t.approvedSave?.docs?.find((x) => x.rel === d);
+        if (shown) {
+          if (shown.version) setStatus(shown.version.id, "agreed", shown.version.v);
+          await conv.offer(shown.offer);
+          continue;
+        }
         try {
           const sent = exported.has(d);
           const e = await exportDoc(d);
@@ -767,6 +786,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (commit.sha) await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, commit.sha]);
       const pending = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) ? await G.changedSince(REPO_ROOT, roster.approvedBranch, wip) : [];
       wipHeld = pending.length > 0;
+      // This turn's request made part of what is held; a save request itself is not one.
+      if (commit.sha && turn?.userTurn && turn.words?.trim() && !saveAsked) asks = [...asks, { by: label(requesterOf(t)), words: turn.words.trim().slice(0, 400) }].slice(-6);
       if (!saveAsked || !wipHeld) {
         lastOutcome = wipHeld ? "Your changes are held in this conversation and not saved." : undefined;
         logRun({ ...base, ...metrics, status: "finished", detail: wipHeld ? `conversation ${key}: ${pending.length} file(s) held` : "conversation turn" });
@@ -781,9 +802,32 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         lastOutcome = "The user asked to save and cannot approve a save, so it went to an approver. The changes are still held until one decides.";
         logRun({ ...base, ...metrics, status: "finished", detail: `conversation ${key}: save sent for approval, pinned ${pinned.slice(0, 7)}` });
         audit({ event: "save-requested", requester: requesterOf(t), agent: t.agent, runId, sha: pinned, what: summary.slice(0, 300), surface: isWeb(t.replyTo) ? "web" : "slack" });
-        await answer(`${said}\n\n_${copy.sentForApproval}_`);
+        // The team says it once: on the panel the waiting notice does, in Slack this line.
+        if (!isWeb(t.replyTo)) await answer(copy.sentForApproval);
         await deliverAll(listed, deliver, approver, t.agent);
-        requestSave(t, deps, { runId, pinned, summary, files: pending, thread: conv.thread ?? t.replyTo });
+        const diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${roster.approvedBranch}...${pinned}`]).catch(() => "");
+        const docs: SaveDoc[] = [];
+        for (const d of pending.filter(isReadableDoc).slice(0, 3)) {
+          try {
+            const e = await exportDoc(d);
+            docs.push({ rel: d, offer: e.offer, version: e.version });
+          } catch (e) {
+            await approver.log(`:warning: could not export ${d} for the save card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);
+          }
+        }
+        const first = asks[0]?.words ?? (t.replyTo ? threadOwner(t.replyTo)?.task : undefined);
+        requestSave(t, deps, {
+          runId,
+          pinned,
+          summary,
+          files: pending,
+          thread: conv.thread ?? t.replyTo,
+          asks,
+          diff,
+          docs,
+          words: first,
+          ask: (question) => answerQuestion(null, owners, credential, question, runId, { branch: wip, agent: t.agent, diff }),
+        });
         return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
       }
       const landed = await saveHeld(pending, said, metrics, listed, `${label(requesterOf(t))} (in conversation)`, `on the user's word in the thread: "${(turn?.words ?? "").slice(0, 300)}". ${saveAsked}`);
@@ -822,7 +866,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         await approver.log(`:warning: could not export ${d} for the card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);
       }
     }
-    const { verdict, by } = await waiting(deps, () => approver.approveDiff({
+    const { verdict, by, reason } = await waiting(deps, () => approver.approveDiff({
       runId,
       agent: t.agent,
       task: t.task,
@@ -842,10 +886,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     }));
     if (verdict === "reject") {
       settle("rejected");
-      lastOutcome = "The user rejected your changes on the approval card, so nothing was saved.";
+      lastOutcome = copy.rejectedOutcome(deciderLabel(by), "changes", reason);
       logRun({ ...base, ...metrics, status: "rejected", card: { type: "diff", decision: "reject" } });
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
-      await answer(copy.rejected);
+      // On the panel the decision line has said it, with the reason.
+      if (!isWeb(t.replyTo)) await answer(copy.rejected(deciderLabel(by), reason));
       if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
       return { status: "rejected", costUsd: r.costUsd + review.costUsd, thread: conv.thread };
     }
@@ -886,6 +931,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         wip: wipHeld,
         lastAt: new Date().toISOString(),
         lastOutcome,
+        asks: wipHeld && asks.length ? asks : undefined,
       };
       updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
     }
@@ -897,9 +943,26 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
  * Approve queues a run that saves what was pinned; Reject or expiry leaves it held, and the
  * thread is told (the panel's own decision line says it there).
  */
-export function requestSave(t: Task, deps: RunnerDeps, o: { runId: string; pinned: string; summary: string; files: string[]; thread?: ReplyTarget }): void {
+export function requestSave(
+  t: Task,
+  deps: RunnerDeps,
+  o: {
+    runId: string;
+    pinned: string;
+    summary: string;
+    files: string[];
+    thread?: ReplyTarget;
+    asks?: { by: string; words: string }[];
+    diff?: string;
+    docs?: SaveDoc[];
+    /** The request the card quotes: the first that made the held changes, never the "save it". */
+    words?: string;
+    ask?: (question: string) => Promise<string>;
+  },
+): void {
+  const origin = { ...originOf(t), ...(o.words ? { words: o.words } : {}) };
   void deps.approver
-    .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, thread: o.thread, origin: originOf(t) })
+    .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.ask, thread: o.thread, origin })
     .then(async (d) => {
       if (d.verdict === "approve") {
         if (!deps.enqueue) throw new Error("this runtime cannot queue the approved save");
@@ -911,11 +974,18 @@ export function requestSave(t: Task, deps: RunnerDeps, o: { runId: string; pinne
           request: undefined,
           requester: requesterOf(t),
           task: `Save the changes held in this conversation: ${o.summary}`,
-          approvedSave: { pinned: o.pinned, summary: o.summary, by: d.by },
+          approvedSave: { pinned: o.pinned, summary: o.summary, by: d.by, docs: o.docs },
         });
-      } else if (o.thread && !isWeb(o.thread)) {
-        await deps.approver.reply(o.thread, copy.saveNotApproved);
+        return;
       }
+      for (const x of o.docs ?? []) if (x.version) setStatus(x.version.id, "rejected", x.version.v);
+      const by = deciderLabel(d.by);
+      const to = o.thread ?? t.replyTo;
+      if (!to) return;
+      // The agent hears it at the next message, as what happened rather than as work to do.
+      updateThread(to, t.agent, (x) => (x.session ? { ...x, session: { ...x.session, lastOutcome: copy.rejectedOutcome(by, "save", d.reason) } } : x));
+      if (!isWeb(to)) await deps.approver.reply(to, copy.saveNotApproved(by, d.reason));
+      else noteSaid(to, "team", copy.saveNotApproved(by, d.reason));
     })
     .catch((e) => deps.approver.log(`:warning: *${t.agent}* save card for run ${o.runId} failed: ${(e as Error).message.slice(0, 300)}`).catch(() => {}));
 }
@@ -1058,24 +1128,40 @@ async function explainDiff(
 }
 
 async function answerQuestion(
-  wt: G.Worktree,
+  given: G.Worktree | null,
   owners: { path: string; agent: string }[],
   credential: Credential,
   question: string,
   runId: string,
+  /** A save card's question: the run's tree is gone, so one is made from the conversation's branch for the answer. */
+  held?: { branch: string; agent: string; diff: string },
 ): Promise<string> {
-  const diff = await G.diffText(wt.dir, wt.base, 30_000);
-  const r = await runQuery({
-    prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff.\n\n\`\`\`diff\n${diff}\n\`\`\``,
-    wt,
-    ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
-    skills: [],
-    append: "You answer questions about a pending change. Read only.",
-    ...pick(modelFor("quality")),
-    credential,
-    maxTurns: 12,
-    traceFile: path.join(DATA_DIR, "runs", `${runId}.review.jsonl`),
-    onAction: async () => false,
-  });
-  return r.ok ? r.text : `I could not answer that (${r.error}).`;
+  const askId = held ? `${runId}-ask-${randomUUID().slice(0, 6)}` : runId;
+  let wt = given;
+  try {
+    if (!wt && held) {
+      markLive(askId);
+      wt = await G.createWorktree(REPO_ROOT, WORKTREES, held.agent, askId, held.branch);
+    }
+    if (!wt) return "I could not answer that: the change is no longer held.";
+    const diff = held ? (held.diff.length > 30_000 ? `${held.diff.slice(0, 30_000)}\n… (truncated)` : held.diff) : await G.diffText(wt.dir, wt.base, 30_000);
+    const r = await runQuery({
+      prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff.\n\n\`\`\`diff\n${diff}\n\`\`\``,
+      wt,
+      ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
+      skills: [],
+      append: "You answer questions about a pending change. Read only.",
+      ...pick(modelFor("quality")),
+      credential,
+      maxTurns: 12,
+      traceFile: path.join(DATA_DIR, "runs", `${askId}.review.jsonl`),
+      onAction: async () => false,
+    });
+    return r.ok ? r.text : `I could not answer that (${r.error}).`;
+  } catch (e) {
+    return `I could not answer that (${(e as Error).message.slice(0, 200)}).`;
+  } finally {
+    if (held && wt) await G.removeWorktree(REPO_ROOT, wt);
+    if (held) clearLive(askId);
+  }
 }

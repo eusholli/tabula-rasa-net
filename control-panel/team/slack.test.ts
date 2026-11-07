@@ -10,7 +10,7 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
 process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
 process.env.TEAM_DATA_DIR = path.join(dir, "team");
-const { SlackApprover, afterTap, sizeLabel } = await import("./slack.ts");
+const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm } = await import("./slack.ts");
 const { holdFile, heldFile, pruneOutbox, OUTBOX } = await import("./outbox.ts");
 
 // Bolt checks the bot token when the app is built; the fake token fails that check, and nothing else depends on it.
@@ -185,6 +185,44 @@ assert.match(head, /u7@example\.com/);
 assert.doesNotMatch(head, /secret words|on the panel/);
 assert.ok(calls.some((c) => c.method === "postMessage" && c.args.channel === "C1"), "no pointer in the Slack thread");
 for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys()) (s as unknown as { waits: { settle: (id: string, v: string, u: string) => boolean } }).waits.settle(id, "reject", "U1");
+
+// The save card: who asks and for which document, the request that made it, the changed lines,
+// Reject with reason and Ask; a reason given in the form comes back with the decision.
+{
+  const lines = changedLines("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n keep\n+added line\n-gone line\n", 1);
+  assert.equal(lines.shown, "+added line");
+  assert.equal(lines.more, 1);
+  const form = reasonForm("card-9") as { callback_id: string; private_metadata: string; blocks: { optional: boolean; label: { text: string } }[] };
+  assert.equal(form.callback_id, "team_reason");
+  assert.equal(form.private_metadata, "card-9");
+  assert.ok(form.blocks[0].optional && form.blocks[0].label.text === "Why rejected?");
+
+  calls.length = 0;
+  const decision = s.approveSave({
+    runId: "r9", agent: "brand", summary: "One line added at the end of the Voice section",
+    files: ["research/acme/brand/brand-kit.md"], diff: "+++ b/x\n+Test note", ask: async () => "an answer",
+    asks: [{ by: "colleague@example.com", words: "add a test note" }, { by: "colleague@example.com", words: "make it shorter" }],
+    thread: { channel: "@panel", thread: "wsave1" },
+    origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "add a test note" },
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const posted = calls.find((c) => c.method === "postMessage" && c.args.channel === "C2")!;
+  const text = JSON.stringify(posted.args.blocks);
+  assert.match(String(posted.args.text), /colleague@example\.com asks to save/);
+  assert.match(text, /add a test note/);
+  assert.match(text, /Then asked:.*make it shorter/);
+  assert.match(text, /\+Test note/);
+  assert.doesNotMatch(text, /save it|brand-kit\.md/);
+  assert.match(text, /team_reason/);
+  assert.match(text, /team_ask/);
+  const id = [...(s as unknown as { cards: Map<string, unknown> }).cards.keys()].at(-1)!;
+  await (s as unknown as { decide: (...a: unknown[]) => Promise<void> }).decide(id, "reject", "U1", "C2", "111.222", posted.args.blocks, "drop the date");
+  const d = await decision;
+  assert.deepEqual(d, { verdict: "reject", by: "U1", reason: "drop the date" });
+  const marked = JSON.stringify(calls.filter((c) => c.method === "update").at(-1)!.args.blocks);
+  assert.match(marked, /Rejected by <@U1>\. Reason: \\"drop the date\\"/);
+  assert.doesNotMatch(marked, /team_approve/);
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("slack: all pass");

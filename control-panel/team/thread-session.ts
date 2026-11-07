@@ -41,6 +41,8 @@ export interface Session {
   lastOutcome?: string;
   /** The idle "save or drop" message has been sent for the current unsaved work. */
   idleAsked?: boolean;
+  /** The requests that made the unsaved changes, oldest first, quoted on a save card. Cleared when nothing is held. */
+  asks?: { by: string; words: string }[];
 }
 
 /** A turn of a thread's conversation, carried on the Task. */

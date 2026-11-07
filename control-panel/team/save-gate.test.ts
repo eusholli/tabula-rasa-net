@@ -102,6 +102,7 @@ const msg = git("log", "-1", "--format=%B", "team-approved-gate");
 check("the landing names who asked and who approved", /Requested-by: colleague@example\.com/.test(msg) && /Approved-by: slack:UBOSS/.test(msg), msg);
 check("the held branch is dropped once saved", git("branch", "--list", wipBranch("kgate1")) === "");
 check("the thread is told it is saved", said.some((s) => /Saved/.test(s)), said.join(" | "));
+check("the requester is never told they agreed", !said.some((s) => /as you agreed/.test(s)), said.join(" | "));
 check("audit: the landing is recorded", readAudit().some((r) => r.event === "landed" && r.requester === "colleague@example.com"));
 check("requester carried", requesterOf(task("x", "y") as never)?.surface === "web");
 
@@ -121,23 +122,25 @@ check("a dropped conversation saves nothing", gone.status === "nothing-to-land" 
 
 // The card itself: Approve queues the save run with the pin, Reject tells a Slack thread and queues nothing.
 const queued: { id: string; approvedSave?: { pinned: string; by: string }; requester?: unknown }[] = [];
-const cardsRaised: { files: string[]; origin?: { requester?: unknown } }[] = [];
+const cardsRaised: { files: string[]; origin?: { requester?: unknown; words?: string }; asks?: unknown[]; diff?: string }[] = [];
 let verdict: "approve" | "reject" = "approve";
 const cardDeps = {
   roster, cards,
-  approver: { ...approver, approveSave: async (r: { files: string[] }) => (cardsRaised.push(r), { verdict, by: "UBOSS" }) },
+  approver: { ...approver, approveSave: async (r: { files: string[] }) => (cardsRaised.push(r), { verdict, by: "UBOSS", reason: verdict === "reject" ? "drop the date" : undefined }) },
   enqueue: (t: never) => void queued.push(t),
 } as never;
 const asker = { id: "adhoc-1", agent: "strategist", class: "C" as const, replyTo: to, task: "save it", requester: colleague };
-requestSave(asker as never, cardDeps, { runId: "r1", pinned: "abcdef1234", summary: "rewrote the plan", files: ["docs/plan.md"], thread: to });
+requestSave(asker as never, cardDeps, { runId: "r1", pinned: "abcdef1234", summary: "rewrote the plan", files: ["docs/plan.md"], thread: to, words: "rewrite the plan around three bets", asks: [{ by: "colleague@example.com", words: "rewrite the plan around three bets" }], diff: "+three bets" });
 await new Promise((r) => setTimeout(r, 20));
 check("a non-approver's save raises a card naming them", cardsRaised.length === 1 && (cardsRaised[0].origin?.requester as { email?: string })?.email === "colleague@example.com");
+check("the card quotes the request that made the change, not the save", cardsRaised[0].origin?.words === "rewrite the plan around three bets" && cardsRaised[0].asks?.length === 1 && cardsRaised[0].diff === "+three bets", JSON.stringify(cardsRaised[0]));
 check("approve queues the save with its pin", queued.length === 1 && queued[0].approvedSave?.pinned === "abcdef1234" && queued[0].approvedSave?.by === "UBOSS", JSON.stringify(queued));
 said.length = 0;
 verdict = "reject";
 requestSave(asker as never, cardDeps, { runId: "r2", pinned: "abcdef1234", summary: "x", files: [], thread: { channel: "hq", thread: "1.2" } });
 await new Promise((r) => setTimeout(r, 20));
 check("reject queues nothing and tells a Slack thread", queued.length === 1 && said.some((s) => /turned down/.test(s)), said.join(" | "));
+check("the reject names who decided and the reason", said.some((s) => /drop the date/.test(s) && /still held/.test(s)), said.join(" | "));
 
 fs.rmSync(repo, { recursive: true, force: true });
 if (failed) {

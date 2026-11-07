@@ -284,10 +284,10 @@ export class WebSurface {
   }
 
   /** The card was decided or expired. The run's own reply says what happens next. */
-  async decided(to: ReplyTarget, card: string, value: string): Promise<void> {
+  async decided(to: ReplyTarget, card: string, value: string, o: { by?: string; reason?: string; held?: boolean; hours?: number } = {}): Promise<void> {
     const was = readMeta(to.thread)?.pending.some((p) => p.card === card);
     this.change(to.thread, (m) => ({ ...m, pending: m.pending.filter((p) => p.card !== card) }));
-    if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value)) });
+    if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value, o.by ?? "an approver", o)) });
   }
 
   /**

@@ -155,6 +155,12 @@ await fakeSlack.hooks.decided!({ id: "card-1", what: "Content has changes ready 
 check("hook: the decision clears it and says so", readMeta(id)?.pending.length === 0 && readEntries(id).at(-1)?.kind === "decision");
 const rows = readAudit();
 check("audit: raised and decided, with the requester", rows.some((r) => r.event === "card-raised" && r.requester === "colleague@example.com" && r.surface === "web") && rows.some((r) => r.event === "card-decided" && r.decision === "approve"), JSON.stringify(rows));
+// A save turned down with a reason: a cross, who decided, the reason, and where the changes are.
+await fakeSlack.hooks.raised!({ id: "card-r", what: "A colleague asks to save a change", thread: to, origin, held: true });
+await fakeSlack.hooks.decided!({ id: "card-r", what: "A colleague asks to save a change", thread: to, origin, held: true, value: "reject", by: "boss@example.com", reason: "make it one sentence" });
+const line = (readEntries(id).at(-1) as { kind: string; text: string });
+check("decision: a rejection is a cross with who and why", line.kind === "decision" && line.text.startsWith("❌") && /boss@example\.com/.test(line.text) && /make it one sentence/.test(line.text) && /still held/.test(line.text), line.text);
+check("audit: the reason is kept", readAudit().some((r) => r.card === "card-r" && r.reason === "make it one sentence"));
 await fakeSlack.hooks.decided!({ id: "card-2", what: "x", thread: { channel: "hq", thread: "1.2" }, value: "reject", by: "expiry" });
 check("audit: an expired card is recorded as expired", readAudit().some((r) => r.card === "card-2" && r.decision === "expired" && r.by === "expiry"));
 

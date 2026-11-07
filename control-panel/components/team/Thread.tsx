@@ -52,9 +52,7 @@ function Said({ e, last, onAnswer, canWrite }: { e: Entry; last: boolean; onAnsw
       );
     case "team":
       return (
-        <p className="text-small text-neutral-600">
-          <InlineMd text={e.text} />
-        </p>
+        <AssistantText text={e.text} note />
       );
     case "ask":
       return (

@@ -188,6 +188,10 @@ spare_dist() { [[ "$(live_dist)" == .next-a ]] && echo .next-b || echo .next-a; 
 build() {  # the console's Next.js build, into the spare directory; switches only on success
   local next; next="$(spare_dist)"
   rm -rf "${CP:?}/$next"
+  # tsconfig type-checks every build directory's generated types, and the live one's still name the
+  # routes of the commit it was built from. A route this push deletes would fail the check, so they
+  # go first. The running console never reads them.
+  rm -rf "${CP:?}/$(live_dist)/types" "${CP:?}/$(live_dist)/dev/types" "${CP:?}/.next/types"
   as_deploy_in "$CP" "NEXT_DIST_DIR=$next npm run build" || return 1
   if grep -q '^NEXT_DIST_DIR=' "$CONF"; then sed -i "s/^NEXT_DIST_DIR=.*/NEXT_DIST_DIR=$next/" "$CONF"
   else echo "NEXT_DIST_DIR=$next" >> "$CONF"; fi

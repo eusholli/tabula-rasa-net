@@ -912,28 +912,32 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     clearLive(runId);
     if (key !== runId) clearLive(key);
     if (turn) releaseTurn(key);
-    if (t.replyTo) await approver.working?.(t.replyTo, t.agent, false).catch(() => {});
-    // The panel's view of the area: the report when there is one, the run either way, and any held conversation.
-    const documents = [...exported.values()].flatMap((e) => (e.version ? [{ id: e.version.id, title: e.version.title }] : []));
-    await recordEnd(t.agent, { what: taskWords(t), outcome, report: outcome === "finished" ? report : undefined, documents });
-    if (talk) await recordUnsaved(t.agent, key, taskWords(t), wipHeld);
-    // The thread's session, so a reply there resumes this conversation. A run another agent asked
-    // for answers in someone else's thread, and leaves that thread's session alone.
-    const to = conv.thread;
-    if (to?.thread && sessionId && !t.request) {
-      const prior = threadOwner(to)?.session;
-      const session: Session = {
-        key,
-        id: sessionId,
-        agent: t.agent,
-        skill: t.skill ?? prior?.skill,
-        mode: turn?.mode ?? "task",
-        wip: wipHeld,
-        lastAt: new Date().toISOString(),
-        lastOutcome,
-        asks: wipHeld && asks.length ? asks : undefined,
-      };
-      updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
+    try {
+      // The panel's view of the area: the report when there is one, the run either way, and any held conversation.
+      const documents = [...exported.values()].flatMap((e) => (e.version ? [{ id: e.version.id, title: e.version.title }] : []));
+      await recordEnd(t.agent, { what: taskWords(t), outcome, report: outcome === "finished" ? report : undefined, documents });
+      if (talk) await recordUnsaved(t.agent, key, taskWords(t), wipHeld);
+      // The thread's session, so a reply there resumes this conversation. A run another agent asked
+      // for answers in someone else's thread, and leaves that thread's session alone.
+      const to = conv.thread;
+      if (to?.thread && sessionId && !t.request) {
+        const prior = threadOwner(to)?.session;
+        const session: Session = {
+          key,
+          id: sessionId,
+          agent: t.agent,
+          skill: t.skill ?? prior?.skill,
+          mode: turn?.mode ?? "task",
+          wip: wipHeld,
+          lastAt: new Date().toISOString(),
+          lastOutcome,
+          asks: wipHeld && asks.length ? asks : undefined,
+        };
+        updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
+      }
+    } finally {
+      // Last, so the panel reads the session this turn just wrote when it records what is held.
+      if (t.replyTo) await approver.working?.(t.replyTo, t.agent, false).catch(() => {});
     }
   }
 }

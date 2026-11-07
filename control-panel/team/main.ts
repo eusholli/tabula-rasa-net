@@ -85,6 +85,12 @@ async function main(): Promise<void> {
   // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
   const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
     const email = msg.email.toLowerCase();
+    // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
+    if (msg.action) {
+      await web.act(to, msg, (text) => onMessage({ channelName: WEB, text, user: email, ts: msg.id, threadTs: msg.thread, from: { surface: "web", email } }));
+      if (msg.choice === "drop") await web.settle(to);
+      return;
+    }
     const reply = await onMessage({
       channelName: WEB,
       text: msg.text,

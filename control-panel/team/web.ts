@@ -2,13 +2,15 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { WEB, type DocOffer, type ReplyTarget, type SharedFile } from "./approver.ts";
-import { DATA_DIR } from "./config.ts";
+import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { copy } from "./copy.ts";
 import { threadOwner } from "./delivery.ts";
 import { holdFile } from "./outbox.ts";
 import { forReader } from "./reader-context.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
+import { resolve as resolveRef } from "./git.ts";
 import { emoji } from "./slack.ts";
+import { wipBranch } from "./thread-session.ts";
 import { addWaiting, answeredIn } from "./status.ts";
 
 /**
@@ -51,6 +53,12 @@ export interface WebMeta {
   pending: { card: string; what: string; since: string }[];
   /** The last entry's number; the panel asks for what came after the one it has. */
   seq: number;
+  /** It holds changes not yet saved, as of the end of its last turn. The panel asks before archiving it. */
+  held?: boolean;
+  /** Put away by someone; the main list leaves it out. Anyone can reopen it, and a reply reopens it. */
+  archived?: { at: string; by: string };
+  /** Archive once the save asked for on archiving has landed: set by Save and archive. */
+  archiveAfterSave?: { by: string };
 }
 
 export interface WebLink {
@@ -84,7 +92,13 @@ export interface WebInboxMessage {
   at?: string;
   /** Attached files, stored beside the message in the inbox. */
   files?: { name: string; stored: string }[];
+  /** Not words for the team: archive or reopen the conversation. Archive says what to do with held changes. */
+  action?: "archive" | "unarchive";
+  choice?: "save" | "drop" | "keep";
 }
+
+/** Sends words into the conversation as its person would, and gives back the runtime's own reply, if any. */
+export type Say = (text: string) => Promise<string | null | undefined>;
 
 /** What the runtime is handed for one panel message: where to answer, and the message itself. */
 export interface WebTurn {
@@ -274,6 +288,66 @@ export class WebSurface {
 
   async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
     this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent }));
+    if (!busy) await this.settle(to);
+  }
+
+  /** Whether the conversation holds unsaved changes: its branch, which is what a save or a drop removes. */
+  private async holds(to: ReplyTarget): Promise<boolean> {
+    const key = threadOwner(to)?.session?.key;
+    return key ? (await resolveRef(REPO_ROOT, `refs/heads/${wipBranch(key)}`).catch(() => null)) !== null : false;
+  }
+
+  /**
+   * After a turn, a drop or a decision: records whether changes are held, and finishes a Save and
+   * archive. It archives once nothing is held or waiting, and gives up, saying so, when the save
+   * is over and the changes are still held.
+   */
+  async settle(to: ReplyTarget): Promise<void> {
+    const held = await this.holds(to);
+    const m = this.change(to.thread, (x) => ({ ...x, held }));
+    if (!m?.archiveAfterSave || m.working || m.pending.length) return;
+    const by = m.archiveAfterSave.by;
+    this.change(to.thread, (x) => ({ ...x, archiveAfterSave: undefined, ...(held ? {} : { archived: { at: new Date().toISOString(), by } }) }));
+    await this.note(to, held ? copy.archiveNotSaved : copy.archived(by, false));
+  }
+
+  /**
+   * Archive or reopen, from the panel. Nothing is archived while the team works in the
+   * conversation or a decision on it waits in Slack. Held changes go the way the person chose:
+   * saved first (archived when the save lands, which may wait for an approver), dropped, or kept.
+   */
+  async act(to: ReplyTarget, msg: WebInboxMessage, say: Say): Promise<void> {
+    const by = msg.email.toLowerCase();
+    const m = readMeta(to.thread);
+    if (!m) return;
+    if (msg.action === "unarchive") {
+      if (!m.archived) return;
+      this.change(to.thread, (x) => ({ ...x, archived: undefined }));
+      await this.note(to, copy.reopened(by));
+      return;
+    }
+    if (m.archived) return;
+    if (m.working) return void (await this.note(to, copy.archiveBusy));
+    if (m.pending.length) return void (await this.note(to, copy.archiveWaiting));
+    const held = await this.holds(to);
+    if (held && msg.choice === "save") {
+      this.change(to.thread, (x) => ({ ...x, archiveAfterSave: { by } }));
+      this.appendUser(to.thread, by, "save it");
+      // The save is a turn like any other; the end of it, or the decision on its card, finishes the archive.
+      const reply = await say("save it");
+      if (reply) await this.note(to, reply);
+      await this.note(to, copy.archiveAfterSave);
+      return;
+    }
+    if (held && msg.choice === "drop") {
+      this.appendUser(to.thread, by, "drop");
+      const reply = await say("drop");
+      if (reply) await this.note(to, reply);
+      if (await this.holds(to)) return;
+    }
+    const keep = held && msg.choice !== "drop";
+    this.change(to.thread, (x) => ({ ...x, held: keep, archived: { at: new Date().toISOString(), by } }));
+    await this.note(to, copy.archived(by, keep));
   }
 
   /** A card went up for this conversation: a notice, with no link, since the approver decides in Slack. */
@@ -286,8 +360,10 @@ export class WebSurface {
   /** The card was decided or expired. The run's own reply says what happens next. */
   async decided(to: ReplyTarget, card: string, value: string, o: { by?: string; reason?: string; held?: boolean; hours?: number } = {}): Promise<void> {
     const was = readMeta(to.thread)?.pending.some((p) => p.card === card);
-    this.change(to.thread, (m) => ({ ...m, pending: m.pending.filter((p) => p.card !== card) }));
+    const m = this.change(to.thread, (x) => ({ ...x, pending: x.pending.filter((p) => p.card !== card) }));
     if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value, o.by ?? "an approver", o)) });
+    // Approve runs the save, whose end archives; anything else ends a Save and archive here.
+    if (m?.archiveAfterSave && value !== "approve" && value !== "trust") await this.settle(to);
   }
 
   /**
@@ -298,6 +374,7 @@ export class WebSurface {
     let n = 0;
     for (const m of listThreads()) {
       if (m.working) this.change(m.id, (x) => ({ ...x, working: undefined }));
+      await this.settle({ channel: WEB, thread: m.id });
       if (!m.pending.length) continue;
       this.change(m.id, (x) => ({ ...x, pending: [] }));
       await this.note({ channel: WEB, thread: m.id }, copy.pendingLostOnRestart);
@@ -332,20 +409,26 @@ export class WebSurface {
       try {
         msg = JSON.parse(fs.readFileSync(claimed, "utf8")) as WebInboxMessage;
         if (!MSG_ID.test(msg.id) || !THREAD_ID.test(msg.thread) || typeof msg.text !== "string" || typeof msg.email !== "string" || !msg.email.includes("@")) throw new Error("malformed");
+        if (msg.action !== undefined && msg.action !== "archive" && msg.action !== "unarchive") throw new Error("malformed");
+        if (msg.choice !== undefined && !["save", "drop", "keep"].includes(msg.choice)) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
         continue;
       }
       fs.rmSync(claimed, { force: true });
-      const files = this.takeFiles(msg);
-      if (msg.new) this.createThread(msg.thread, msg.email.toLowerCase(), msg.text, files);
+      const files = msg.action ? [] : this.takeFiles(msg);
+      if (msg.new && !msg.action) this.createThread(msg.thread, msg.email.toLowerCase(), msg.text, files);
       if (!readMeta(msg.thread)) {
         console.error(`[web] inbox ${name}: no conversation ${msg.thread}`);
         for (const f of files) fs.rmSync(f.path, { force: true });
         continue;
       }
-      this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
+      if (!msg.action) {
+        // A reply reopens an archived conversation: it is in use again.
+        if (readMeta(msg.thread)?.archived) this.change(msg.thread, (x) => ({ ...x, archived: undefined }));
+        this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
+      }
       n++;
       const turn: WebTurn = { to: { channel: WEB, thread: msg.thread }, msg, files };
       // In order within a conversation, side by side across them: one person's message never waits

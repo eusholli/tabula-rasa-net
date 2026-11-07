@@ -213,7 +213,9 @@ uninstall`, run from the same repo.
   files, for anyone with a panel login. Its conversations stay on the panel and Slack's stay in
   Slack. Only `status` and `routes` work there. A decision a panel conversation needs is a card in
   `#approvals` that names the person and quotes the request; the panel shows that it waits, then
-  the decision. `docs/console-guide.md` covers it.
+  the decision. Anyone can archive a panel conversation, never while the team works in it or a
+  decision on it waits, and is asked first to save, drop or keep its unsaved changes; anyone can
+  reopen it, and a reply reopens it. `docs/console-guide.md` covers it.
 - The panel. Home shows what waits on you, the plan's figures and one tile per area; each area's
   page has its latest report, what it recommends next, its documents and what is coming up. The
   Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the

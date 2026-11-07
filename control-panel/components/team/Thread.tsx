@@ -133,6 +133,77 @@ function Said({ e, last, onAnswer, canWrite }: { e: Entry; last: boolean; onAnsw
   }
 }
 
+const button =
+  "rounded-md border-2 border-neutral-300 px-3 py-1 text-small transition-colors hover:border-primary hover:text-primary disabled:opacity-50";
+
+/**
+ * Archive and Reopen. Archive is not offered while the team works or a decision waits in Slack, and
+ * asks first when changes are held: save them, drop them, or keep them held. The runtime does it and
+ * says so in the conversation, so the page only sends the choice.
+ */
+function Actions({ id, view, canWrite, onDone }: { id: string; view: ThreadView; canWrite: boolean; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const t = view.thread;
+  async function send(action: "archive" | "unarchive", choice?: "save" | "drop" | "keep") {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/team/threads/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, choice }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not go through. Try again.");
+      setAsking(false);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!canWrite) return null;
+  if (t.archived) {
+    return (
+      <button type="button" className={button} disabled={busy} onClick={() => void send("unarchive")}>
+        Reopen
+      </button>
+    );
+  }
+  if (t.working || t.waiting || t.archiving) return null;
+  return (
+    <div className="space-y-2">
+      {asking ? (
+        <div className="panel space-y-3 p-4" role="dialog" aria-label="Unsaved changes">
+          <p className="text-small text-ink">This conversation holds changes that are not saved. What should happen to them?</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "save")}>
+              Save, then archive
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "drop")}>
+              Drop them and archive
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "keep")}>
+              Keep them held and archive
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+          <p className="text-micro text-neutral-600">Saving needs an approver. If you are not one, the save waits for their decision in Slack, and the conversation is archived once it is approved.</p>
+        </div>
+      ) : (
+        <button type="button" className={button} disabled={busy} onClick={() => (t.held ? setAsking(true) : void send("archive"))}>
+          Archive
+        </button>
+      )}
+      {err ? <p className="text-small text-secondary">{err}</p> : null}
+    </div>
+  );
+}
+
 export function Thread({ id, canWrite, who }: { id: string; canWrite: boolean; who: string | null }) {
   const [sent, setSent] = useState<string | null>(null);
   const { data, error, mutate } = useSWR(`/api/team/threads/${id}`, fetcher, {
@@ -155,14 +226,30 @@ export function Thread({ id, canWrite, who }: { id: string; canWrite: boolean; w
   return (
     <div className="space-y-section-sm">
       <div className="space-y-1">
-        <Link href="/team" className="text-small text-neutral-600 underline hover:text-primary">
-          All conversations
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={data?.thread.archived ? "/team?view=archived" : "/team"} className="text-small text-neutral-600 underline hover:text-primary">
+            {data?.thread.archived ? "Archived conversations" : "All conversations"}
+          </Link>
+          <div className="flex flex-wrap items-start gap-2">
+            {data ? <Actions id={id} view={data} canWrite={canWrite} onDone={() => void mutate()} /> : null}
+            {canWrite ? (
+              <Link href="/team#new" className={button}>
+                New conversation
+              </Link>
+            ) : null}
+          </div>
+        </div>
         <h1 className="text-h2">{data?.thread.title ?? "New conversation"}</h1>
         {data ? (
           <p className="text-small text-neutral-600">
             Started by {data.thread.startedBy}, {time(data.thread.startedAt)}
             {data.thread.with ? `. With ${data.thread.with}.` : "."}
+          </p>
+        ) : null}
+        {data?.thread.archived ? (
+          <p className="panel-quiet p-3 text-small text-neutral-600">
+            Archived by {data.thread.archived.by}, {time(data.thread.archived.at)}
+            {data.thread.held ? ", with changes still held and not saved" : ""}. Reopen it, or reply, to use it again.
           </p>
         ) : null}
       </div>

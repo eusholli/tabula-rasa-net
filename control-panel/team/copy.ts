@@ -153,6 +153,15 @@ export const copy = {
     if (value === "cancel") return `:x: Cancelled in Slack by ${by}.`;
     return `:x: Turned down in Slack by ${by}.${because(o.reason)}${held}`;
   },
+  archived: (by: string, held: boolean) =>
+    held
+      ? `Archived by ${by}, with its changes still held and not saved. Anyone can reopen it, and a reply here reopens it too.`
+      : `Archived by ${by}. Anyone can reopen it, and a reply here reopens it too.`,
+  reopened: (by: string) => `Reopened by ${by}.`,
+  archiveBusy: "The team is still working here, so this conversation stays open. Archive it once the answer is in.",
+  archiveWaiting: "This conversation waits for a decision in Slack, so it stays open until that decision comes.",
+  archiveAfterSave: "Saving the changes first. The conversation is archived once they are saved, which may wait for an approver.",
+  archiveNotSaved: "The changes were not saved, so this conversation stays open with them held.",
   pendingLostOnRestart: "The team restarted while this waited for a decision, so that decision will not come. Ask again if you still want it.",
   sentForApproval: "Only an approver can save, so I have asked one in Slack. The changes stay held here until they decide.",
   /** The save card's title: who asks, and what they want saved. */

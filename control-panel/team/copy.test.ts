@@ -21,6 +21,8 @@ const args: Record<string, unknown[]> = {
   pendingOnPanel: ["Content has changes ready for you: the pricing page"],
   decidedOnPanel: ["reject", "geoff@example.com", { reason: "make it one sentence", held: true }],
   savedApproved: ["geoff@example.com"],
+  archived: ["colleague@example.com", true],
+  reopened: ["colleague@example.com"],
   rejected: ["geoff@example.com", "not now"],
   saveNotApproved: ["geoff@example.com", "drop the date"],
   rejectedOutcome: ["geoff@example.com", "save", "make it one sentence"],

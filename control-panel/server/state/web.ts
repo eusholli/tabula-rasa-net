@@ -32,6 +32,9 @@ interface RawMeta {
   working?: string;
   pending: { card: string; what: string; since: string }[];
   seq: number;
+  held?: boolean;
+  archived?: { at: string; by: string };
+  archiveAfterSave?: { by: string };
 }
 
 export interface ThreadSummary {
@@ -47,6 +50,12 @@ export interface ThreadSummary {
   /** How many decisions it waits on in Slack. */
   waiting: number;
   seq: number;
+  /** It holds changes not saved yet; archiving asks what to do with them. */
+  held: boolean;
+  /** Put away, by whom and when; anyone can reopen it. */
+  archived?: { at: string; by: string };
+  /** Saving before it is archived. */
+  archiving: boolean;
 }
 
 export interface Link {
@@ -100,11 +109,14 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
     working: name(m.working),
     waiting: m.pending?.length ?? 0,
     seq: m.seq,
+    held: !!m.held,
+    archived: m.archived,
+    archiving: !!m.archiveAfterSave,
   };
 }
 
-/** Every conversation, the most recent first. Everyone with panel access sees all of them. */
-export function listThreads(): ThreadSummary[] {
+/** The conversations in use, or the archived ones, the most recent first. Everyone with panel access sees all of them. */
+export function listThreads(o: { archived?: boolean } = {}): ThreadSummary[] {
   let files: string[];
   try {
     files = fs.readdirSync(/*turbopackIgnore: true*/ THREADS).filter((f) => f.endsWith(".json"));
@@ -115,6 +127,7 @@ export function listThreads(): ThreadSummary[] {
   return files
     .map((f) => readMeta(f.slice(0, -5)))
     .filter((m): m is RawMeta => !!m)
+    .filter((m) => !!m.archived === !!o.archived)
     .map((m) => summary(m, name))
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
@@ -182,6 +195,20 @@ export function dropMessage(m: { thread?: string; text: string; email: string; f
   fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
   fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
   return { id, thread };
+}
+
+/**
+ * Archive or reopen, dropped in the inbox like a message. The runtime decides: it refuses while the
+ * team works or a decision waits, and carries out what the person chose for held changes.
+ */
+export function dropAction(m: { thread: string; email: string; action: "archive" | "unarchive"; choice?: "save" | "drop" | "keep" }): { id: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const msg = { id, thread: m.thread, text: "", email: m.email, at: new Date().toISOString(), action: m.action, ...(m.choice ? { choice: m.choice } : {}) };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id };
 }
 
 /** Is there a conversation with this id for a reply to go to? */

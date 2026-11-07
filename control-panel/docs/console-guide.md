@@ -36,6 +36,20 @@ still go to Slack.
 Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.
 `restart`, `run`, `trust` and `untrust` work only in Slack, where the operator is.
 
+## Archiving a conversation
+
+New conversation, at the top of every conversation, takes you back to the box that starts one.
+Archive puts a conversation away: the list leaves it out, and Archived, beside the list's heading,
+shows what was put away and by whom. Anyone can archive any conversation, and anyone can reopen
+one, with Reopen or simply by replying in it.
+
+Archive is not offered while the team works in the conversation or while a decision on it waits in
+Slack. When the conversation holds changes nobody has saved, Archive asks what to do with them
+first. Save, then archive saves them, and the conversation is archived once they land; if you are
+not an approver, that waits for an approver's decision, and a rejection leaves the conversation
+open with the changes held. Drop them and archive throws them away. Keep them held and archive puts
+the conversation away with the changes untouched, so reopening it later picks them up again.
+
 ## Who you are
 
 The panel knows you by the email you log in with, and every message you send carries it. On a

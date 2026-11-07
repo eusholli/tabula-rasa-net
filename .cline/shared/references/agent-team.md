@@ -168,6 +168,12 @@ from the panel, names the requester's email and quotes the request, and its Ask 
 Slack. The web thread shows a pending notice with no link, then the decision (approved, rejected,
 expired or cancelled). A document uploaded on the panel opens a web thread with its owner.
 
+A web conversation can be archived from the panel, and reopened by anyone, by Reopen or by a reply.
+The runtime decides, not the panel: it refuses while a turn runs or a card on the thread waits, and
+when the thread's work branch holds changes the person's choice goes in as their own words ("save
+it" or "drop") through the ordinary path, so the save gate and the card still apply. A save before
+archiving archives only once the branch is gone; a rejected or expired card leaves it open, held.
+
 A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
 usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a
 forgotten card frees its run and its locks rather than holding them indefinitely; silence is a no.

@@ -13,9 +13,10 @@ import { label, type Actor } from "./identity.ts";
  *   save-requested  someone without approval rights asked to save; a card was raised
  *   saved           a conversation's changes were saved on an approver's word
  *   landed          work landed on the approved branch
+ *   deleted         someone deleted an archived panel conversation; this line outlives it
  */
 
-export type AuditEvent = "card-raised" | "card-decided" | "save-requested" | "saved" | "landed";
+export type AuditEvent = "card-raised" | "card-decided" | "save-requested" | "saved" | "landed" | "deleted";
 
 export interface AuditLine {
   event: AuditEvent;

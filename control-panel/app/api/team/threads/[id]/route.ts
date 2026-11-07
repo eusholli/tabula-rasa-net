@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { assertAuthorized } from "@/server/guard";
 import { requirePanelUser } from "@/server/identity";
-import { dropAction, readThread, THREAD_ID } from "@/server/state/web";
+import { dropAction, mayDelete, readThread, THREAD_ID } from "@/server/state/web";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +18,9 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/team/threads
 
 const CHOICES = new Set(["save", "drop", "keep"]);
 
-// Archive or reopen. The panel only drops the request in the runtime's inbox, with the login of
-// who pressed it; the runtime refuses while the team works or a decision waits in Slack.
+// Archive, reopen or delete. The panel only drops the request in the runtime's inbox, with the login
+// of who pressed it; the runtime refuses while the team works or a decision waits in Slack, and
+// deletes only an archived conversation, for the person who started it or an approver.
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/team/threads/[id]">) {
   const denied = assertAuthorized(req);
   if (denied) return denied;
@@ -31,7 +32,11 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/team/thread
   if (!view) return Response.json({ error: "That conversation is not there any more." }, { status: 404 });
   const body = (await req.json().catch(() => null)) as { action?: string; choice?: string } | null;
   const action = body?.action;
-  if (action !== "archive" && action !== "unarchive") return Response.json({ error: "Archive or reopen only." }, { status: 400 });
+  if (action !== "archive" && action !== "unarchive" && action !== "delete") return Response.json({ error: "Archive, reopen or delete only." }, { status: 400 });
+  if (action === "delete") {
+    if (!view.thread.archived) return Response.json({ error: "Only an archived conversation can be deleted." }, { status: 409 });
+    if (!mayDelete(id, who.email)) return Response.json({ error: "Only the person who started it, or an approver, can delete it." }, { status: 403 });
+  }
   const choice = body?.choice && CHOICES.has(body.choice) ? (body.choice as "save" | "drop" | "keep") : undefined;
   if (action === "archive") {
     if (view.thread.working || view.thread.waiting) return Response.json({ error: "Not while the team is working or a decision waits in Slack." }, { status: 409 });

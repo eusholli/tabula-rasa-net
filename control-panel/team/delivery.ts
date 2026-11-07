@@ -147,6 +147,12 @@ function key(to: ReplyTarget): string {
   return `${to.channel}:${to.thread}`;
 }
 
+/** The thread is deleted: forget who has it, and its session. */
+export function forgetThread(to: ReplyTarget): void {
+  load();
+  if (threads.delete(key(to))) save();
+}
+
 export function registerThread(to: ReplyTarget, owner: ThreadOwner): void {
   if (!to.thread) return;
   load();

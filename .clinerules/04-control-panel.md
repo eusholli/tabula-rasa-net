@@ -60,7 +60,9 @@ Architecture invariants (do not undo):
    the save gate to know them. Never take an identity from the request body or a query string.
    Archive and Reopen are inbox messages like any other: the runtime refuses an archive while the
    team works or a decision waits, and held changes are saved or dropped through the person's own
-   "save it" or "drop", never by the panel.
+   "save it" or "drop", never by the panel. Delete is one too: the runtime deletes only an archived
+   conversation, for its starter or an approver, and keeps the audit log and the commit trailers.
+   The panel lists conversations from the runtime's `web/index.json` and never writes it.
 6. **Never `git checkout` in the panel's or the runtime's cwd.** It is one working tree shared by
    the dashboard sync, the operator's own session and every team run's landing. The runtime builds
    commits with plumbing against a private `GIT_INDEX_FILE` (`hash-object` → `read-tree` →

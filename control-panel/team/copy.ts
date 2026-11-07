@@ -158,6 +158,10 @@ export const copy = {
       ? `Archived by ${by}, with its changes still held and not saved. Anyone can reopen it, and a reply here reopens it too.`
       : `Archived by ${by}. Anyone can reopen it, and a reply here reopens it too.`,
   reopened: (by: string) => `Reopened by ${by}.`,
+  archivedIdle: (days: number) => `Archived after ${days} days with nothing said and nothing waiting. Anyone can reopen it, and a reply here reopens it too.`,
+  deleteNotArchived: "Only an archived conversation can be deleted. Archive it first.",
+  deleteNotAllowed: "Only the person who started this conversation, or an approver, can delete it.",
+  deleteBusy: "The team is working here, so this conversation cannot be deleted now.",
   archiveBusy: "The team is still working here, so this conversation stays open. Archive it once the answer is in.",
   archiveWaiting: "This conversation waits for a decision in Slack, so it stays open until that decision comes.",
   archiveAfterSave: "Saving the changes first. The conversation is archived once they are saved, which may wait for an approver.",

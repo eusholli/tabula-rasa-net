@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { InlineMd } from "@/components/InlineMd";
@@ -141,12 +142,14 @@ const button =
  * asks first when changes are held: save them, drop them, or keep them held. The runtime does it and
  * says so in the conversation, so the page only sends the choice.
  */
-function Actions({ id, view, canWrite, onDone }: { id: string; view: ThreadView; canWrite: boolean; onDone: () => void }) {
+function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: ThreadView; canWrite: boolean; canDelete: boolean; onDone: () => void }) {
+  const router = useRouter();
   const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const t = view.thread;
-  async function send(action: "archive" | "unarchive", choice?: "save" | "drop" | "keep") {
+  async function send(action: "archive" | "unarchive" | "delete", choice?: "save" | "drop" | "keep") {
     setBusy(true);
     setErr(null);
     try {
@@ -157,6 +160,7 @@ function Actions({ id, view, canWrite, onDone }: { id: string; view: ThreadView;
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not go through. Try again.");
       setAsking(false);
+      if (action === "delete") return router.push("/team?view=archived");
       onDone();
     } catch (e) {
       setErr((e as Error).message);
@@ -167,9 +171,36 @@ function Actions({ id, view, canWrite, onDone }: { id: string; view: ThreadView;
   if (!canWrite) return null;
   if (t.archived) {
     return (
-      <button type="button" className={button} disabled={busy} onClick={() => void send("unarchive")}>
-        Reopen
-      </button>
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button} disabled={busy} onClick={() => void send("unarchive")}>
+            Reopen
+          </button>
+          {canDelete && !deleting ? (
+            <button type="button" className={button} disabled={busy} onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+          ) : null}
+        </div>
+        {deleting ? (
+          <div className="panel space-y-3 p-4" role="dialog" aria-label="Delete this conversation">
+            <p className="text-small text-ink">
+              Delete this conversation for everyone? What was said in it and the files in it go, and cannot be brought back.
+              {t.held ? " Its unsaved changes are thrown away too." : ""}
+            </p>
+            <p className="text-micro text-neutral-600">Anything it already saved stays saved, and the audit log keeps a line saying who deleted it.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={busy} onClick={() => void send("delete")}>
+                Delete it
+              </button>
+              <button type="button" className={button} disabled={busy} onClick={() => setDeleting(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {err ? <p className="text-small text-secondary">{err}</p> : null}
+      </div>
     );
   }
   if (t.working || t.waiting || t.archiving) return null;
@@ -204,7 +235,7 @@ function Actions({ id, view, canWrite, onDone }: { id: string; view: ThreadView;
   );
 }
 
-export function Thread({ id, canWrite, who }: { id: string; canWrite: boolean; who: string | null }) {
+export function Thread({ id, canWrite, who, canDelete = false }: { id: string; canWrite: boolean; who: string | null; canDelete?: boolean }) {
   const [sent, setSent] = useState<string | null>(null);
   const { data, error, mutate } = useSWR(`/api/team/threads/${id}`, fetcher, {
     refreshInterval: (d) => (!d || d.thread.working ? 1500 : 10_000),
@@ -231,7 +262,7 @@ export function Thread({ id, canWrite, who }: { id: string; canWrite: boolean; w
             {data?.thread.archived ? "Archived conversations" : "All conversations"}
           </Link>
           <div className="flex flex-wrap items-start gap-2">
-            {data ? <Actions id={id} view={data} canWrite={canWrite} onDone={() => void mutate()} /> : null}
+            {data ? <Actions id={id} view={data} canWrite={canWrite} canDelete={canDelete} onDone={() => void mutate()} /> : null}
             {canWrite ? (
               <Link href="/team#new" className={button}>
                 New conversation
@@ -248,7 +279,7 @@ export function Thread({ id, canWrite, who }: { id: string; canWrite: boolean; w
         ) : null}
         {data?.thread.archived ? (
           <p className="panel-quiet p-3 text-small text-neutral-600">
-            Archived by {data.thread.archived.by}, {time(data.thread.archived.at)}
+            {data.thread.archived.auto ? "Archived automatically after 14 quiet days" : `Archived by ${data.thread.archived.by}`}, {time(data.thread.archived.at)}
             {data.thread.held ? ", with changes still held and not saved" : ""}. Reopen it, or reply, to use it again.
           </p>
         ) : null}

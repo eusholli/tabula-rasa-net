@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { available } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
-import { reconcile } from "./git.ts";
+import { audit } from "./audit.ts";
+import { forgetThread, threadOwner } from "./delivery.ts";
+import { git, reconcile } from "./git.ts";
+import { isApprover } from "./identity.ts";
+import { emailOf } from "./people.ts";
 import { definitionDrift, loadCards, loadRoster } from "./roster.ts";
 import { copy } from "./copy.ts";
 import { handOverHandler, inboundHandler } from "./inbound.ts";
@@ -11,14 +15,14 @@ import { publishStanding } from "./documents.ts";
 import { pruneOutbox } from "./outbox.ts";
 import { readerContext, setDisplayNames } from "./reader-context.ts";
 import { modelClassifier } from "./routing.ts";
-import { askIdle } from "./thread-session.ts";
+import { askIdle, holdTurn, keyOf, releaseTurn, wipBranch } from "./thread-session.ts";
 import { missingCredentials } from "./sandbox.ts";
 import { SlackApprover } from "./slack.ts";
 import { Surfaces } from "./surfaces.ts";
 import { newThreadId, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
 import { WEB } from "./approver.ts";
 import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
-import { clearLiveWaits, clearRunning } from "./status.ts";
+import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
 import { Team } from "./team.ts";
 import type { Task } from "./runner.ts";
 
@@ -82,9 +86,42 @@ async function main(): Promise<void> {
     if (reply) await web.note(to, reply);
   };
 
+  /**
+   * Delete, from the panel: an archived conversation, by the person who started it or an approver.
+   * Its held changes go with it (the branch), then what was said and its files. The audit log and
+   * the commits it already landed stay.
+   */
+  const deleteFromPanel = async (to: { channel: string; thread: string }, email: string): Promise<void> => {
+    const m = readMeta(to.thread);
+    if (!m) return;
+    if (!m.archived) return void (await web.note(to, copy.deleteNotArchived));
+    if (m.working) return void (await web.note(to, copy.deleteBusy));
+    if (m.startedBy.toLowerCase() !== email && !isApprover({ surface: "web", email }, roster.approvers, emailOf)) return void (await web.note(to, copy.deleteNotAllowed));
+    // The session's key, or the thread's own when the record is gone, so a held branch is never orphaned.
+    const key = threadOwner(to)?.session?.key ?? keyOf(to.thread);
+    if (!holdTurn(key)) return void (await web.note(to, copy.deleteBusy));
+    try {
+      const tree = path.join(DATA_DIR, "worktrees", key);
+      if (fs.existsSync(tree)) await git(REPO_ROOT, ["worktree", "remove", "--force", tree]).catch(() => "");
+      await git(REPO_ROOT, ["branch", "-D", wipBranch(key)]).catch(() => "");
+      // Still there: refuse, rather than say the changes went when they did not.
+      const left = await git(REPO_ROOT, ["rev-parse", "--verify", "--quiet", `refs/heads/${wipBranch(key)}`]).catch(() => "");
+      if (left.trim()) return void (await web.note(to, copy.deleteBusy));
+    } finally {
+      releaseTurn(key);
+    }
+    dropWaiting(`unsaved:${key}`);
+    dropWaiting(`q:${to.thread}`);
+    forgetThread(to);
+    if (!web.remove(to.thread)) return;
+    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}` });
+    await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}`).catch(() => {});
+  };
+
   // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
   const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
     const email = msg.email.toLowerCase();
+    if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {
       await web.act(to, msg, (text) => onMessage({ channelName: WEB, text, user: email, ts: msg.id, threadTs: msg.thread, from: { surface: "web", email } }));
@@ -137,6 +174,10 @@ async function main(): Promise<void> {
   ref.surfaces = surfaces;
   await slack.start();
   team.start();
+  // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
+  const approvers = () => web.writeApprovers(roster.approvers.flatMap((id) => emailOf(id) ?? []), roster.approvers.length === 0);
+  approvers();
+  setInterval(approvers, 3_600_000).unref();
   const asked = await web.afterRestart();
   if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
   ref.stopWebInbox = web.watch(fromPanel);

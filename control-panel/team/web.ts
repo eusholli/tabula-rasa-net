@@ -5,7 +5,7 @@ import { WEB, type DocOffer, type ReplyTarget, type SharedFile } from "./approve
 import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { copy } from "./copy.ts";
 import { threadOwner } from "./delivery.ts";
-import { holdFile } from "./outbox.ts";
+import { holdFile, OUTBOX } from "./outbox.ts";
 import { forReader } from "./reader-context.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
 import { resolve as resolveRef } from "./git.ts";
@@ -25,6 +25,8 @@ import { addWaiting, answeredIn } from "./status.ts";
  *   data/team/web/inbox/<msg>-<n>-<name>   a file attached to one, written before its .json
  *   data/team/web/threads/<id>.json        a conversation's summary (WebMeta), written only here
  *   data/team/web/threads/<id>.jsonl       what was said in it (WebEntry), appended only here
+ *   data/team/web/index.json               every conversation's summary in one file, the panel's list
+ *   data/team/web/approvers.json           the approvers' emails, so the panel offers Delete to them
  *
  * Every word an agent or the runtime says passes the reader gate before it is written, so the panel
  * renders the files as they are.
@@ -33,6 +35,10 @@ import { addWaiting, answeredIn } from "./status.ts";
 export const WEB_DIR = path.join(DATA_DIR, "web");
 export const WEB_INBOX = path.join(WEB_DIR, "inbox");
 export const WEB_THREADS = path.join(WEB_DIR, "threads");
+export const WEB_INDEX = path.join(WEB_DIR, "index.json");
+export const WEB_APPROVERS = path.join(WEB_DIR, "approvers.json");
+/** A conversation nobody has said anything in for this long is archived, when nothing in it waits. */
+export const ARCHIVE_IDLE_DAYS = 14;
 
 /** A conversation id: "w" and base-36, so it is also a safe branch and file name (keyOf). */
 export const THREAD_ID = /^w[a-z0-9]{6,40}$/;
@@ -56,9 +62,11 @@ export interface WebMeta {
   /** It holds changes not yet saved, as of the end of its last turn. The panel asks before archiving it. */
   held?: boolean;
   /** Put away by someone; the main list leaves it out. Anyone can reopen it, and a reply reopens it. */
-  archived?: { at: string; by: string };
+  archived?: { at: string; by: string; auto?: boolean };
   /** Archive once the save asked for on archiving has landed: set by Save and archive. */
   archiveAfterSave?: { by: string; card?: boolean };
+  /** Files people attached, where the runtime keeps them, so Delete can remove them. */
+  stored?: string[];
 }
 
 export interface WebLink {
@@ -93,7 +101,7 @@ export interface WebInboxMessage {
   /** Attached files, stored beside the message in the inbox. */
   files?: { name: string; stored: string }[];
   /** Not words for the team: archive or reopen the conversation. Archive says what to do with held changes. */
-  action?: "archive" | "unarchive";
+  action?: "archive" | "unarchive" | "delete";
   choice?: "save" | "drop" | "keep";
 }
 
@@ -149,6 +157,7 @@ export function readEntries(id: string, after = 0): WebEntry[] {
   }
 }
 
+/** Every conversation, from each one's own file: the index's source, and its rebuild. */
 export function listThreads(): WebMeta[] {
   try {
     return fs
@@ -177,10 +186,30 @@ function sizeOf(p: string): number {
   }
 }
 
+/** The index as last written; undefined when there is none yet. */
+export function readIndex(): WebMeta[] | undefined {
+  try {
+    return (JSON.parse(fs.readFileSync(WEB_INDEX, "utf8")) as { threads: WebMeta[] }).threads;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One conversation's summary changed, or it is gone: its own file and the index, both by rename. */
+function put(id: string, m: WebMeta | null): void {
+  if (m) writeJson(metaPath(id), m);
+  const all = (readIndex() ?? listThreads()).filter((x) => x.id !== id);
+  if (m) all.push(m);
+  all.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  writeJson(WEB_INDEX, { threads: all });
+}
+
 export class WebSurface {
   constructor() {
     fs.mkdirSync(WEB_INBOX, { recursive: true });
     fs.mkdirSync(WEB_THREADS, { recursive: true });
+    // Rebuilt from the conversations' own files once a start, so the index never drifts for long.
+    writeJson(WEB_INDEX, { threads: listThreads() });
   }
 
   /** The thread's summary changed. Synchronous from read to rename, so two changes never interleave. */
@@ -188,8 +217,65 @@ export class WebSurface {
     const m = readMeta(id);
     if (!m) return undefined;
     const next = f(m);
-    writeJson(metaPath(id), next);
+    put(id, next);
     return next;
+  }
+
+  /** The approvers' emails, for the panel to offer Delete; the runtime still decides. */
+  writeApprovers(emails: string[], everyone = false): void {
+    writeJson(WEB_APPROVERS, { everyone, emails: [...new Set(emails.map((e) => e.toLowerCase()))] });
+  }
+
+  /**
+   * Archives each conversation nobody has said anything in for `days`, when nothing in it waits:
+   * no turn running, no card, no save pending and nothing held. Held changes keep it open, because
+   * they are someone's unsaved work.
+   */
+  async sweep(now = Date.now(), days = ARCHIVE_IDLE_DAYS): Promise<number> {
+    let n = 0;
+    for (const m of readIndex() ?? listThreads()) {
+      if (m.archived || m.working || m.pending.length || m.archiveAfterSave) continue;
+      if (now - Date.parse(m.lastAt) < days * 86_400_000) continue;
+      const to = { channel: WEB, thread: m.id };
+      const held = await this.holds(to);
+      if (held) {
+        if (!m.held) this.change(m.id, (x) => ({ ...x, held: true }));
+        continue;
+      }
+      this.change(m.id, (x) => ({ ...x, held: false, archived: { at: new Date(now).toISOString(), by: "the team", auto: true } }));
+      await this.note(to, copy.archivedIdle(days));
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Deletes an archived conversation: what was said, the files in it and the record of who has it.
+   * The caller has checked who may, and removed any held changes. The audit log keeps that it
+   * happened; nothing here touches it or the repository's history.
+   */
+  remove(id: string): boolean {
+    const m = readMeta(id);
+    if (!m?.archived) return false;
+    const tokens = new Set<string>();
+    for (const e of readEntries(id)) {
+      const hrefs = e.kind === "file" ? [e.href] : e.kind === "doc" ? e.files.map((f) => f.href) : [];
+      for (const h of hrefs) {
+        const t = /^\/api\/team\/held\/([0-9a-f-]{36})$/.exec(h)?.[1];
+        if (t) tokens.add(t);
+      }
+    }
+    for (const t of tokens) fs.rmSync(path.join(OUTBOX, t), { recursive: true, force: true });
+    const kept = path.join(INBOX, "web");
+    for (const s of m.stored ?? []) {
+      const p = path.join(kept, path.basename(s));
+      fs.rmSync(p, { force: true });
+    }
+    fs.rmSync(logPath(id), { force: true });
+    fs.rmSync(metaPath(id), { force: true });
+    put(id, null);
+    this.lanes.delete(id);
+    return true;
   }
 
   /** Appends an entry and moves the summary on. Text is already gated. */
@@ -203,7 +289,7 @@ export class WebSurface {
     const entry = { ...body, seq: m.seq + 1, at } as WebEntry;
     fs.appendFileSync(logPath(id), `${JSON.stringify(entry)}\n`);
     const agent = "agent" in body && body.agent ? body.agent : m.agent;
-    writeJson(metaPath(id), { ...m, seq: entry.seq, lastAt: at, agent });
+    put(id, { ...m, seq: entry.seq, lastAt: at, agent });
     return entry;
   }
 
@@ -222,7 +308,7 @@ export class WebSurface {
     if (existing) return existing;
     const at = new Date().toISOString();
     const meta: WebMeta = { id, title: titleOf(firstWords, files), startedBy: email, startedAt: at, lastAt: at, pending: [], seq: 0 };
-    writeJson(metaPath(id), meta);
+    put(id, meta);
     return meta;
   }
 
@@ -419,7 +505,7 @@ export class WebSurface {
       try {
         msg = JSON.parse(fs.readFileSync(claimed, "utf8")) as WebInboxMessage;
         if (!MSG_ID.test(msg.id) || !THREAD_ID.test(msg.thread) || typeof msg.text !== "string" || typeof msg.email !== "string" || !msg.email.includes("@")) throw new Error("malformed");
-        if (msg.action !== undefined && msg.action !== "archive" && msg.action !== "unarchive") throw new Error("malformed");
+        if (msg.action !== undefined && !["archive", "unarchive", "delete"].includes(msg.action)) throw new Error("malformed");
         if (msg.choice !== undefined && !["save", "drop", "keep"].includes(msg.choice)) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
@@ -437,6 +523,7 @@ export class WebSurface {
       if (!msg.action) {
         // A reply reopens an archived conversation: it is in use again.
         if (readMeta(msg.thread)?.archived) this.change(msg.thread, (x) => ({ ...x, archived: undefined }));
+        if (files.length) this.change(msg.thread, (x) => ({ ...x, stored: [...(x.stored ?? []), ...files.map((f) => path.basename(f.path))] }));
         this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
       }
       n++;
@@ -508,9 +595,14 @@ export class WebSurface {
     const timer = setInterval(() => void run(), 2000);
     timer.unref();
     void run();
+    const sweep = () => void this.sweep().then((n) => n && console.log(`[web] archived ${n} idle conversation(s)`)).catch((e) => console.error(`[web] sweep: ${(e as Error).message}`));
+    const hourly = setInterval(sweep, 3_600_000);
+    hourly.unref();
+    sweep();
     return () => {
       watcher?.close();
       clearInterval(timer);
+      clearInterval(hourly);
     };
   }
 }

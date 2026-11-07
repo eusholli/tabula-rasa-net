@@ -173,6 +173,13 @@ The runtime decides, not the panel: it refuses while a turn runs or a card on th
 when the thread's work branch holds changes the person's choice goes in as their own words ("save
 it" or "drop") through the ordinary path, so the save gate and the card still apply. A save before
 archiving archives only once the branch is gone; a rejected or expired card leaves it open, held.
+The runtime archives a conversation idle for 14 days (`ARCHIVE_IDLE_DAYS` in `team/web.ts`) when
+nothing runs, waits or is held, and keeps `data/team/web/index.json`, so the panel reads one file
+for its list. Delete removes an archived conversation for its starter or an approver: the
+transcript, its files in the inbox and outbox, its session and its work branch. It writes a
+`deleted` audit line; the audit log and the commit trailers are never deleted, and nothing is
+deleted automatically. The panel offers Delete from `data/team/web/approvers.json`, which the
+runtime writes, and the runtime checks again.
 
 A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
 usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a

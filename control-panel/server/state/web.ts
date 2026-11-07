@@ -14,6 +14,10 @@ const DATA = process.env.TEAM_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ RE
 const WEB = path.join(/*turbopackIgnore: true*/ DATA, "web");
 const THREADS = path.join(/*turbopackIgnore: true*/ WEB, "threads");
 const INBOX = path.join(/*turbopackIgnore: true*/ WEB, "inbox");
+const INDEX = path.join(/*turbopackIgnore: true*/ WEB, "index.json");
+const APPROVERS = path.join(/*turbopackIgnore: true*/ WEB, "approvers.json");
+/** How many archived conversations one view of the list shows before Show more. */
+export const ARCHIVED_PAGE = 50;
 const OUTBOX = path.join(/*turbopackIgnore: true*/ DATA, "outbox");
 
 export const THREAD_ID = /^w[a-z0-9]{6,40}$/;
@@ -33,7 +37,7 @@ interface RawMeta {
   pending: { card: string; what: string; since: string }[];
   seq: number;
   held?: boolean;
-  archived?: { at: string; by: string };
+  archived?: { at: string; by: string; auto?: boolean };
   archiveAfterSave?: { by: string };
 }
 
@@ -52,8 +56,8 @@ export interface ThreadSummary {
   seq: number;
   /** It holds changes not saved yet; archiving asks what to do with them. */
   held: boolean;
-  /** Put away, by whom and when; anyone can reopen it. */
-  archived?: { at: string; by: string };
+  /** Put away, by whom and when (auto when the team did it after the idle days); anyone can reopen it. */
+  archived?: { at: string; by: string; auto?: boolean };
   /** Saving before it is archived. */
   archiving: boolean;
 }
@@ -115,21 +119,66 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
   };
 }
 
-/** The conversations in use, or the archived ones, the most recent first. Everyone with panel access sees all of them. */
-export function listThreads(o: { archived?: boolean } = {}): ThreadSummary[] {
-  let files: string[];
+/**
+ * Every conversation's summary, from the one index file the runtime keeps, so a refresh reads one
+ * file however many conversations there are. Before the runtime has written one, each file is read.
+ */
+function allMeta(): RawMeta[] {
   try {
-    files = fs.readdirSync(/*turbopackIgnore: true*/ THREADS).filter((f) => f.endsWith(".json"));
+    return (JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ INDEX, "utf8")) as { threads: RawMeta[] }).threads;
   } catch {
-    return [];
+    try {
+      return fs
+        .readdirSync(/*turbopackIgnore: true*/ THREADS)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => readMeta(f.slice(0, -5)))
+        .filter((m): m is RawMeta => !!m);
+    } catch {
+      return [];
+    }
   }
+}
+
+/**
+ * The conversations in use, or the archived ones, the most recent first, and how many match.
+ * Everyone with panel access sees all of them. `q` finds words in the title, who started it, the
+ * area it is with and who archived it; `limit` caps how many come back.
+ */
+export function listThreads(o: { archived?: boolean; q?: string; limit?: number } = {}): { threads: ThreadSummary[]; total: number } {
   const name = names();
-  return files
-    .map((f) => readMeta(f.slice(0, -5)))
-    .filter((m): m is RawMeta => !!m)
+  const words = (o.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const all = allMeta()
     .filter((m) => !!m.archived === !!o.archived)
     .map((m) => summary(m, name))
+    .filter((t) => {
+      if (!words.length) return true;
+      const hay = [t.title, t.startedBy, t.with ?? "", t.archived?.by ?? ""].join(" ").toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  return { threads: o.limit ? all.slice(0, o.limit) : all, total: all.length };
+}
+
+/** How many conversations are archived, for the link to them. */
+export function archivedCount(): number {
+  return allMeta().filter((m) => !!m.archived).length;
+}
+
+/**
+ * Whether the panel offers this person Delete: the one who started the conversation, or an
+ * approver, as the runtime last wrote them. The runtime checks again and refuses anyone else.
+ */
+export function mayDelete(id: string, who: string | null): boolean {
+  if (!who) return false;
+  const m = readMeta(id);
+  if (!m) return false;
+  if (m.startedBy.toLowerCase() === who.toLowerCase()) return true;
+  try {
+    const a = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ APPROVERS, "utf8")) as { everyone?: boolean; emails?: string[] };
+    return !!a.everyone || (a.emails ?? []).includes(who.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 /** One conversation, with what was said after entry `after`; null when there is no such conversation yet. */
@@ -201,7 +250,7 @@ export function dropMessage(m: { thread?: string; text: string; email: string; f
  * Archive or reopen, dropped in the inbox like a message. The runtime decides: it refuses while the
  * team works or a decision waits, and carries out what the person chose for held changes.
  */
-export function dropAction(m: { thread: string; email: string; action: "archive" | "unarchive"; choice?: "save" | "drop" | "keep" }): { id: string } {
+export function dropAction(m: { thread: string; email: string; action: "archive" | "unarchive" | "delete"; choice?: "save" | "drop" | "keep" }): { id: string } {
   fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
   const id = newId("m");
   const msg = { id, thread: m.thread, text: "", email: m.email, at: new Date().toISOString(), action: m.action, ...(m.choice ? { choice: m.choice } : {}) };

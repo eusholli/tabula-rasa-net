@@ -11,7 +11,7 @@ import type { DashboardData, SyncInfo } from "@/lib/types";
 // The operator's view: the old Overview, kept whole. "Sync now" re-imports repo artifacts
 // into the metrics projection (idempotent, local); everything else is computed from
 // research/<slug>/ on every poll. The CEO's pages are Home, Scorecard and Documents; this one
-// speaks the backend's language on purpose and is linked only when CONSOLE_OPERATOR is set.
+// speaks the backend's language on purpose and is linked last in the navigation.
 export default function OpsPage() {
   // Artifacts land when a session finishes, not by the second: a minute is fresh enough, and
   // returning to the tab refreshes at once.

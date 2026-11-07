@@ -18,7 +18,7 @@ const git = (...a: string[]) => execFileSync("git", a, { cwd: process.env.MKT_AG
 git("init", "-q", "-b", "main");
 git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "start");
 
-const { WebSurface, WEB_INBOX, newThreadId, readEntries, readMeta, readIndex } = await import("./web.ts");
+const { WebSurface, WEB_INBOX, deletedIds, newThreadId, readEntries, readMeta, readIndex } = await import("./web.ts");
 const { OUTBOX } = await import("./outbox.ts");
 const { INBOX } = await import("./returns.ts");
 const { WEB } = await import("./approver.ts");
@@ -143,9 +143,30 @@ check("delete: refused unless archived", !web.remove(gone.to.thread) && !!readMe
 await web.act(gone.to, act(gone.to, "archive"), say);
 check("delete: an archived one goes", web.remove(gone.to.thread));
 check("delete: what was said is gone", !readMeta(gone.to.thread) && readEntries(gone.to.thread).length === 0 && !idx().some((m) => m.id === gone.to.thread));
-check("delete: the files people attached are gone", stored.length === 1 && !fs.existsSync(path.join(INBOX, "web", stored[0])), JSON.stringify(stored));
+check("delete: the files people attached are gone", stored.length === 1 && stored[0].startsWith("web/") && !fs.existsSync(path.join(INBOX, stored[0])), JSON.stringify(stored));
 check("delete: the files the team shared are gone", token.length === 36 && !fs.existsSync(path.join(OUTBOX, token)), token);
 check("delete: other conversations stay", !!readMeta(idle.to.thread));
+check("delete: the index says it was deleted", deletedIds().includes(gone.to.thread), JSON.stringify(deletedIds()));
+new WebSurface();
+check("delete: a restart's rebuild keeps the deleted ids", deletedIds().includes(gone.to.thread) && idx().some((m) => m.id === idle.to.thread));
+
+// A conversation opened from the library: its upload and sidecar, in done/, go with it. A bare name,
+// as written before paths, is under web/. A path that climbs out of the inbox is left alone.
+const lib = open(false);
+const done = path.join(INBOX, "done");
+fs.mkdirSync(done, { recursive: true });
+fs.mkdirSync(path.join(INBOX, "web"), { recursive: true });
+fs.writeFileSync(path.join(done, "plan.docx"), "x");
+fs.writeFileSync(path.join(done, "plan.docx.json"), "{}");
+fs.writeFileSync(path.join(INBOX, "web", "m0old-note.txt"), "x");
+fs.writeFileSync(path.join(root, "outside.txt"), "x");
+web.keep(lib.to.thread, ["done/plan.docx", "done/plan.docx.json", "m0old-note.txt", "../../outside.txt", "done/../../outside.txt"]);
+await web.act(lib.to, act(lib.to, "archive"), say);
+check("delete: a library conversation goes", web.remove(lib.to.thread));
+check("delete: the library upload and its sidecar are gone", !fs.existsSync(path.join(done, "plan.docx")) && !fs.existsSync(path.join(done, "plan.docx.json")));
+check("delete: a bare stored name is under web/", !fs.existsSync(path.join(INBOX, "web", "m0old-note.txt")));
+check("delete: nothing outside the inbox is touched", fs.existsSync(path.join(root, "outside.txt")));
+check("delete: both deleted ids are kept", deletedIds().includes(gone.to.thread) && deletedIds().includes(lib.to.thread), JSON.stringify(deletedIds()));
 
 fs.rmSync(root, { recursive: true, force: true });
 if (failed) {

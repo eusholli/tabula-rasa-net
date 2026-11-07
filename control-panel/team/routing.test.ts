@@ -38,11 +38,7 @@ check("a document goes to its owner however it is phrased", /goes to the agent t
 check("the prompt names the three modes", ["answer:", "co-create:", "task:"].every((m) => routerPrompt("hi", cands).includes(`- ${m}`)));
 
 const main = async () => {
-  let calls = 0;
-  const stub = (a: string) => async () => {
-    calls++;
-    return a;
-  };
+  const stub = (a: string) => async () => a;
   const named = await routeHq("content: draft the brief", cands, stub('{"agent":"intel","mode":"task","why":"x"}'));
   check("a named agent stays named; the model's agent is ignored", named.agent === "content" && named.how === "named" && named.mode === "co-create" && named.body === "draft the brief", JSON.stringify(named));
   const namedSkill = await routeHq("strategist: revisit the buyers", cands, stub('{"agent":"strategist","skill":"strategy","mode":"co-create","why":"x"}'));

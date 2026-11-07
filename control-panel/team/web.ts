@@ -25,7 +25,8 @@ import { addWaiting, answeredIn } from "./status.ts";
  *   data/team/web/inbox/<msg>-<n>-<name>   a file attached to one, written before its .json
  *   data/team/web/threads/<id>.json        a conversation's summary (WebMeta), written only here
  *   data/team/web/threads/<id>.jsonl       what was said in it (WebEntry), appended only here
- *   data/team/web/index.json               every conversation's summary in one file, the panel's list
+ *   data/team/web/index.json               every conversation's summary in one file, the panel's list,
+ *                                          and the ids deleted, so an open page can say so
  *   data/team/web/approvers.json           the approvers' emails, so the panel offers Delete to them
  *
  * Every word an agent or the runtime says passes the reader gate before it is written, so the panel
@@ -65,7 +66,10 @@ export interface WebMeta {
   archived?: { at: string; by: string; auto?: boolean };
   /** Archive once the save asked for on archiving has landed: set by Save and archive. */
   archiveAfterSave?: { by: string; card?: boolean };
-  /** Files people attached, where the runtime keeps them, so Delete can remove them. */
+  /**
+   * Files people sent into it, as paths under the inbox ("web/<name>", "done/<name>"), so Delete can
+   * remove them. A bare name, as written before 2026-11-07, is under "web/".
+   */
   stored?: string[];
 }
 
@@ -186,22 +190,48 @@ function sizeOf(p: string): number {
   }
 }
 
-/** The index as last written; undefined when there is none yet. */
-export function readIndex(): WebMeta[] | undefined {
+interface WebIndex {
+  threads: WebMeta[];
+  /** Conversations someone deleted, so a page still open on one says so instead of waiting. */
+  deleted?: string[];
+}
+
+function readIndexFile(): WebIndex | undefined {
   try {
-    return (JSON.parse(fs.readFileSync(WEB_INDEX, "utf8")) as { threads: WebMeta[] }).threads;
+    return JSON.parse(fs.readFileSync(WEB_INDEX, "utf8")) as WebIndex;
   } catch {
     return undefined;
   }
 }
 
+/** The index as last written; undefined when there is none yet. */
+export function readIndex(): WebMeta[] | undefined {
+  return readIndexFile()?.threads;
+}
+
+/** The ids of the conversations deleted so far. */
+export function deletedIds(): string[] {
+  return readIndexFile()?.deleted ?? [];
+}
+
 /** One conversation's summary changed, or it is gone: its own file and the index, both by rename. */
-function put(id: string, m: WebMeta | null): void {
+function put(id: string, m: WebMeta | null, deleted = false): void {
   if (m) writeJson(metaPath(id), m);
-  const all = (readIndex() ?? listThreads()).filter((x) => x.id !== id);
+  const was = readIndexFile();
+  const all = (was?.threads ?? listThreads()).filter((x) => x.id !== id);
   if (m) all.push(m);
   all.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
-  writeJson(WEB_INDEX, { threads: all });
+  const gone = [...(was?.deleted ?? [])];
+  if (deleted && !gone.includes(id)) gone.push(id);
+  writeJson(WEB_INDEX, gone.length ? { threads: all, deleted: gone } : { threads: all });
+}
+
+/** Where a stored entry is, or undefined when it would reach outside the inbox's web/ and done/. */
+function storedPath(s: string): string | undefined {
+  const rel = s.includes("/") ? s : `web/${s}`;
+  const p = path.resolve(INBOX, rel);
+  const ok = ["web", "done"].some((d) => path.dirname(p) === path.join(path.resolve(INBOX), d));
+  return ok ? p : undefined;
 }
 
 export class WebSurface {
@@ -209,7 +239,9 @@ export class WebSurface {
     fs.mkdirSync(WEB_INBOX, { recursive: true });
     fs.mkdirSync(WEB_THREADS, { recursive: true });
     // Rebuilt from the conversations' own files once a start, so the index never drifts for long.
-    writeJson(WEB_INDEX, { threads: listThreads() });
+    // The deleted ids have no file to rebuild from, so they are carried over.
+    const deleted = readIndexFile()?.deleted;
+    writeJson(WEB_INDEX, deleted?.length ? { threads: listThreads(), deleted } : { threads: listThreads() });
   }
 
   /** The thread's summary changed. Synchronous from read to rename, so two changes never interleave. */
@@ -266,16 +298,20 @@ export class WebSurface {
       }
     }
     for (const t of tokens) fs.rmSync(path.join(OUTBOX, t), { recursive: true, force: true });
-    const kept = path.join(INBOX, "web");
     for (const s of m.stored ?? []) {
-      const p = path.join(kept, path.basename(s));
-      fs.rmSync(p, { force: true });
+      const p = storedPath(s);
+      if (p) fs.rmSync(p, { force: true });
     }
     fs.rmSync(logPath(id), { force: true });
     fs.rmSync(metaPath(id), { force: true });
-    put(id, null);
+    put(id, null, true);
     this.lanes.delete(id);
     return true;
+  }
+
+  /** Files sent into the conversation, as paths under the inbox, so Delete removes them too. */
+  keep(id: string, rel: string[]): void {
+    if (rel.length) this.change(id, (x) => ({ ...x, stored: [...(x.stored ?? []), ...rel] }));
   }
 
   /** Appends an entry and moves the summary on. Text is already gated. */
@@ -523,7 +559,7 @@ export class WebSurface {
       if (!msg.action) {
         // A reply reopens an archived conversation: it is in use again.
         if (readMeta(msg.thread)?.archived) this.change(msg.thread, (x) => ({ ...x, archived: undefined }));
-        if (files.length) this.change(msg.thread, (x) => ({ ...x, stored: [...(x.stored ?? []), ...files.map((f) => path.basename(f.path))] }));
+        this.keep(msg.thread, files.map((f) => `web/${path.basename(f.path)}`));
         this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
       }
       n++;

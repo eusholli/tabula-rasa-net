@@ -119,6 +119,17 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
   };
 }
 
+/** Whether someone deleted this conversation: the runtime keeps the ids in its index. */
+export function wasDeleted(id: string): boolean {
+  if (!THREAD_ID.test(id)) return false;
+  try {
+    const deleted = (JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ INDEX, "utf8")) as { deleted?: unknown }).deleted;
+    return Array.isArray(deleted) && deleted.includes(id);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Every conversation's summary, from the one index file the runtime keeps, so a refresh reads one
  * file however many conversations there are. Before the runtime has written one, each file is read.

@@ -131,8 +131,8 @@ Architecture invariants (do not undo):
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. The
    operator's view, `app/ops/` and the pages it links (sync, metric keys, outbound, pipeline), is
-   linked from the navigation only on a panel started with `CONSOLE_OPERATOR` set; its pages still
-   answer at their URLs. No existing page is deleted to make room. After a change to these pages,
+   always linked, last in the navigation, and speaks the backend's language, so the plain-words
+   rule does not bind it. No existing page is deleted to make room. After a change to these pages,
    render them and scan the text and the `/api/team/threads*` JSON for leaks (paths, `[S#]`, plan
    codes, agent ids, Slack links).
 

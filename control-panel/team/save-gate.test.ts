@@ -27,7 +27,7 @@ git("add", "-A");
 git("commit", "-qm", "base");
 git("branch", "team-approved-gate");
 
-const { runTask, requesterOf, requestSave } = await import("./runner.ts");
+const { runTask, requesterOf, requestSave, saveWaitsIn } = await import("./runner.ts");
 const { wipBranch } = await import("./thread-session.ts");
 const { readAudit } = await import("./audit.ts");
 
@@ -130,6 +130,12 @@ const cardDeps = {
   enqueue: (t: never) => void queued.push(t),
 } as never;
 const asker = { id: "adhoc-1", agent: "strategist", class: "C" as const, replyTo: to, task: "save it", requester: colleague };
+let release: (d: unknown) => void = () => {};
+requestSave(asker as never, { ...(cardDeps as object), approver: { ...approver, approveSave: () => new Promise((r) => (release = r)) } } as never, { runId: "r0", pinned: "abcdef1234", summary: "x", files: [], thread: to });
+check("a save waiting on its card is known in its thread, and only there", saveWaitsIn(to) && !saveWaitsIn({ channel: "hq", thread: "9.9" }));
+release({ verdict: "cancel", by: undefined });
+await new Promise((r) => setTimeout(r, 20));
+check("a decided card no longer waits", !saveWaitsIn(to));
 requestSave(asker as never, cardDeps, { runId: "r1", pinned: "abcdef1234", summary: "rewrote the plan", files: ["docs/plan.md"], thread: to, words: "rewrite the plan around three bets", asks: [{ by: "colleague@example.com", words: "rewrite the plan around three bets" }], diff: "+three bets" });
 await new Promise((r) => setTimeout(r, 20));
 check("a non-approver's save raises a card naming them", cardsRaised.length === 1 && (cardsRaised[0].origin?.requester as { email?: string })?.email === "colleague@example.com");

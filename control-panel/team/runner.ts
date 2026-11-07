@@ -201,6 +201,7 @@ export function conversationRules(mode: Mode): string {
       : "You are working on a document with the user. Where the skill says to ask the user, ask: call AskUserQuestion (it is posted in the thread with a button per answer) or end your turn with the question in plain words. Then end your turn and wait for the reply. Ask one thing at a time, the way the skill does in a local session.",
     "Your changes are not saved when your turn ends. They are held in this conversation, and your next turn starts with them in your worktree. Offer the document with publish_document whenever it changes, so the user can download the current draft as Word or PDF.",
     "When the user says in the thread that they agree to the changes (for example \"yes, save it\"), call save_changes with a one-line summary. It runs verify on each changed document first; fix what fails and call it again. Never call it on your own judgment or because the work looks finished: only the user's words in their latest message allow it.",
+    "Whether a save already waits for an approver is for save_changes to say, never your memory of an earlier turn: a card can lapse, for example when the team restarts. When the user asks to save, call it.",
     "End each turn with a short plain reply. Use the report tool only when a piece of work is finished and has next steps or documents to list.",
   ].join("\n");
 }
@@ -629,6 +630,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (!turn?.userTurn) {
         return { ok: false, text: "Only a turn the user's own reply started can save. Ask them in plain words whether to save these changes, and end your turn." };
       }
+      const here = conv.thread ?? t.replyTo;
+      if (here && saveWaitsIn(here)) {
+        return { ok: false, text: "A save from this conversation already waits for an approver in Slack. Tell the user so in one line, and end your turn." };
+      }
       const files = await pendingChanges(REPO_ROOT, roster.approvedBranch, tree, (p) => mayWrite(ctx, p));
       if (files.length === 0) return { ok: false, text: "There is nothing to save: no file you own has changed in this conversation." };
       const failed = await verifyChanged(tree.dir, files, deps.verify);
@@ -947,6 +952,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
  * Approve queues a run that saves what was pinned; Reject or expiry leaves it held, and the
  * thread is told (the panel's own decision line says it there).
  */
+/** Threads whose save waits on an approver's card, in memory because a card does not survive a restart either. */
+const savesWaiting = new Set<string>();
+const threadKey = (to: ReplyTarget) => `${to.channel}:${to.thread}`;
+/** A save from this thread waits on an approver. */
+export const saveWaitsIn = (to: ReplyTarget): boolean => savesWaiting.has(threadKey(to));
+
 export function requestSave(
   t: Task,
   deps: RunnerDeps,
@@ -966,11 +977,13 @@ export function requestSave(
 ): void {
   const origin = { ...originOf(t), ...(o.words ? { words: o.words } : {}) };
   // Before the card is posted, which can land after this turn has ended.
-  const to = o.thread ?? t.replyTo;
-  if (to) deps.approver.saveRequested?.(to);
+  const where = o.thread ?? t.replyTo;
+  if (where) deps.approver.saveRequested?.(where);
+  if (where) savesWaiting.add(threadKey(where));
   void deps.approver
     .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.ask, thread: o.thread, origin })
     .then(async (d) => {
+      if (where) savesWaiting.delete(threadKey(where));
       if (d.verdict === "approve") {
         if (!deps.enqueue) throw new Error("this runtime cannot queue the approved save");
         deps.enqueue({

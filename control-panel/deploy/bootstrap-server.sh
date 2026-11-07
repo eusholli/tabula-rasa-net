@@ -165,7 +165,9 @@ import /etc/caddy/sites/*.caddy
 EOF
 
 step "Per-company config directory, checkout root and systemd templates"
-install -d -m 700 /etc/mkt-agents
+# Group deploy may pass through, never list: the console reads its proof file here. Each env
+# file stays root-only, and the sandbox denies team runs the whole directory.
+install -d -m 710 -o root -g "$DEPLOY_USER" /etc/mkt-agents
 install -d -m 755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" /srv
 # A re-run without index-host keeps the one already set rather than blanking it.
 if [[ -n "$INDEX_HOST" || ! -f /etc/mkt-agents/server.conf ]]; then

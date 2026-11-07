@@ -63,6 +63,29 @@ check("each person's words are recorded with who wrote them", entries[0].kind ==
 check("an attachment is named on the message", (entries[0] as { files?: string[] }).files?.[0] === "notes.txt");
 check("a second scan takes nothing", (await web.scan(async () => {})) === 0);
 
+// Two people at once: a slow message in one conversation never holds up another's, and each
+// conversation keeps its own order.
+{
+  const a = "wpar0001aa", b = "wpar0002bb";
+  const drop = (mid: string, thread: string, text: string, email: string) =>
+    fs.writeFileSync(path.join(WEB_INBOX, `${mid}.json`), JSON.stringify({ id: mid, thread, new: mid.endsWith("1"), text, email }));
+  drop("mpar00001", a, "first in a", "ceo@example.com");
+  drop("mpar00002", a, "second in a", "ceo@example.com");
+  drop("mpar00011", b, "first in b", "colleague@example.com");
+  const order: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const scanned = web.scan(async (t) => {
+    if (t.msg.text === "first in a") await gate;
+    order.push(t.msg.text);
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  check("another conversation goes ahead while one is slow", order.join("|") === "first in b", order.join("|"));
+  release();
+  await scanned;
+  check("one conversation's messages keep their order", order.join("|") === "first in b|first in a|second in a", order.join("|"));
+}
+
 // ---- what the team says ----
 const to = { channel: WEB, thread: id };
 await web.working(to, "content", true);

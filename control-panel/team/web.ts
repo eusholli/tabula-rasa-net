@@ -311,7 +311,8 @@ export class WebSurface {
    * is claimed by rename before it is read, so a second scan never takes it twice; one that cannot
    * be read is set aside as .bad rather than retried forever.
    */
-  async scan(handle: (t: WebTurn) => Promise<void>): Promise<number> {
+  async scan(handle: (t: WebTurn) => Promise<void>, opts: { wait?: boolean } = {}): Promise<number> {
+    const started: Promise<void>[] = [];
     let names: string[];
     try {
       names = fs.readdirSync(WEB_INBOX).filter((f) => f.endsWith(".json")).sort();
@@ -346,10 +347,23 @@ export class WebSurface {
       }
       this.appendUser(msg.thread, msg.email.toLowerCase(), msg.text, files.map((f) => f.name));
       n++;
-      await handle({ to: { channel: WEB, thread: msg.thread }, msg, files }).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`));
+      const turn: WebTurn = { to: { channel: WEB, thread: msg.thread }, msg, files };
+      // In order within a conversation, side by side across them: one person's message never waits
+      // on another's routing, the same as two Slack threads.
+      const prev = this.lanes.get(msg.thread) ?? Promise.resolve();
+      const next = prev.then(() => handle(turn)).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`));
+      this.lanes.set(msg.thread, next);
+      void next.then(() => {
+        if (this.lanes.get(msg.thread) === next) this.lanes.delete(msg.thread);
+      });
+      started.push(next);
     }
+    if (opts.wait !== false) await Promise.all(started);
     return n;
   }
+
+  /** Each conversation's last message handed on, so the next one in it waits its turn. */
+  private lanes = new Map<string, Promise<void>>();
 
   /** A message's attachments, moved to where the runtime keeps files people send. Only names the panel wrote beside it. */
   private takeFiles(msg: WebInboxMessage): { name: string; path: string }[] {
@@ -384,7 +398,7 @@ export class WebSurface {
       try {
         do {
           again = false;
-          await this.scan(handle);
+          await this.scan(handle, { wait: false });
         } while (again);
       } catch (e) {
         console.error(`[web] inbox: ${(e as Error).message}`);

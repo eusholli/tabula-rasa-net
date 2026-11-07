@@ -33,6 +33,10 @@ if [[ ! -s "$PROOF_FILE" ]]; then
 fi
 # The console (user deploy) reads it; team runs, also deploy, are denied the path by the sandbox.
 chown root:deploy "$PROOF_FILE"; chmod 640 "$PROOF_FILE"
+# The directory must let deploy through as well. On a box from before 2026-11-07 it was root-only,
+# so the console never saw the proof and every login read as unknown.
+chown root:deploy /etc/mkt-agents; chmod 710 /etc/mkt-agents
+sudo -u deploy test -r "$PROOF_FILE" || { echo "the console (user deploy) cannot read $PROOF_FILE" >&2; exit 1; }
 sed -i '/^PANEL_PROOF=/d' "$ENV_FILE"
 grep -q '^PANEL_PROOF_FILE=' "$ENV_FILE" || echo "PANEL_PROOF_FILE=$PROOF_FILE" >> "$ENV_FILE"
 [[ "$PROOF_ONLY" == 1 ]] && exit 0

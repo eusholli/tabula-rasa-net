@@ -463,7 +463,7 @@ it. The proof matters because a team run may reach loopback ports to test a site
 a run could post to the console under an approver's login and land work with no card. The site file
 is mode 640, group `caddy`. The proof is a file rather than an environment variable because every
 process on the box runs as `deploy`, and a run could read another process's environment under
-`/proc`. The proof file is mode 640, group `deploy`, and the sandbox denies every command a read
+`/proc`. The proof file is mode 640, group `deploy`, in `/etc/mkt-agents/`, which is mode 710, group `deploy`, so the console can reach it without listing the directory. The sandbox denies every command a read
 of `/etc/mkt-agents/`; the Read tool reaches only the worktree, the shared checkout and temp. With `CONSOLE_HOST` set and no proven login, the console refuses every Team page message.
 
 To change a company's logins, run `remote.sh logins HOST <slug>`: it asks for every login again, as
@@ -527,6 +527,9 @@ Push to its repository. The sync timer applies it within 15 minutes, and `remote
   or the site does not send the proof. `remote.sh logins HOST <slug>` fixes both. The console reads
   the proof file on every message, but it learns `PANEL_PROOF_FILE` only when it starts, so restart
   `mkt-console@<slug>` once after the first `logins` on an older box.
+- **The Team page says the panel does not know who you are, after a good login.** The console
+  cannot read the proof file. A box set up before 2026-11-07 made `/etc/mkt-agents/` root-only;
+  `remote.sh units HOST` opens it to group `deploy`, and the next page load picks the proof up.
 - **Messages wait and nothing answers.** `mkt-team@<slug>` is stopped or waiting for its keys
   (`remote.sh status HOST <slug>`). Messages stay in `data/team/web/inbox/` until it starts.
 - **An approver's save always raises a card.** Their login and their Slack email differ, or the

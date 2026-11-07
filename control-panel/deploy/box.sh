@@ -225,6 +225,8 @@ units)
   install -m 644 "$HERE"/systemd/mkt-*@.service "$HERE"/systemd/mkt-*@.timer /etc/systemd/system/
   install -d -m 755 "$LIB"
   install -m 755 "$HERE"/*.sh "$LIB"/
+  # The console reads its proof file in /etc/mkt-agents (write-site.sh), so deploy passes through.
+  chown root:deploy /etc/mkt-agents; chmod 710 /etc/mkt-agents
   systemctl daemon-reload
   echo "unit templates and deploy scripts installed; running services keep going until their next restart"
   ;;

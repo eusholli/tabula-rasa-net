@@ -128,7 +128,7 @@ export const copy = {
   onlyApprovers: "Only the people allowed to approve work can decide this.",
   restartedCard: "This stopped when the team restarted. Ask again if you still want it.",
   restartedCardNote: "Expired: the team restarted while this was open.",
-  askHere: "Reply in this thread with your question. This stays open until you decide.",
+  askHere: 'Reply in this thread with your question, for example "what would a reader object to?" or "does this change anything else?". This stays open until you decide.',
   waitingOnYou: (where: string, what: string) => `:raised_hand: Waiting on your decision ${where}: ${what}`,
   /** A card's opening line: whose request it is, and on a card from the panel what they asked, since there is no thread to open. */
   cardOrigin: (who: string, onPanel: boolean, words?: string) =>
@@ -187,7 +187,6 @@ export const copy = {
   diffThread: ":thread: *Open the thread* for the full check, the summary and the documents. Reply there with any question and you get an answer from the changes; this stays open.",
   diffCheckHeading: "*What the check found*",
   diffSummaryHeading: "*Summary*",
-  diffAskPrompt: 'Ask anything about this change by replying here, for example "what would a reader object to?" or "show me the claim with the weakest source". This waits for you.',
 
   fallbackTitle: (agent: string) => `${dn(agent)}: the plan's usage allowance is used up`,
   fallbackBody: (agent: string, task: string, when: string, runCap: number, dayLeft: number) =>

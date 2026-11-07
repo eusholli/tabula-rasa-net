@@ -1146,11 +1146,11 @@ async function answerQuestion(
     if (!wt) return "I could not answer that: the change is no longer held.";
     const diff = held ? (held.diff.length > 30_000 ? `${held.diff.slice(0, 30_000)}\n… (truncated)` : held.diff) : await G.diffText(wt.dir, wt.base, 30_000);
     const r = await runQuery({
-      prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff.\n\n\`\`\`diff\n${diff}\n\`\`\``,
+      prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff, in plain words for someone deciding: name a document or section by its title, and never mention a file path, a command, a branch, a commit or a line number.\n\n\`\`\`diff\n${diff}\n\`\`\``,
       wt,
       ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
       skills: [],
-      append: "You answer questions about a pending change. Read only.",
+      append: "You answer questions about a pending change for the person deciding it. Read only. Your answer is read by a non-technical decision maker.",
       ...pick(modelFor("quality")),
       credential,
       maxTurns: 12,

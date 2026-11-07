@@ -822,7 +822,6 @@ export class SlackApprover implements Approver {
       if (req.ask) this.askable.set(ts, req.ask);
       if (more && req.diff) await this.reply(to, `${copy.saveDiffHeading}\n\`\`\`${changedLines(req.diff, 400).shown}\`\`\``);
       for (const d of req.documents ?? []) await this.offerDocument(to, d);
-      if (askable) await this.reply(to, copy.diffAskPrompt);
     }
     const d = await decided;
     return { verdict: d.value === "approve" ? "approve" : "reject", by: d.user || "expiry", reason: d.reason };
@@ -865,7 +864,6 @@ export class SlackApprover implements Approver {
       await this.reply(to, `${copy.diffCheckHeading}\n${rest || req.review}`);
       await this.reply(to, `${copy.diffSummaryHeading}\n${req.summary}`);
       for (const d of req.documents ?? []) await this.offerDocument(to, d);
-      await this.reply(to, copy.diffAskPrompt);
     }
     const { value, user, reason } = await decided;
     return { verdict: value === "approve" ? "approve" : "reject", by: user || "expiry", reason };

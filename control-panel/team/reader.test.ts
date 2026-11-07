@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { codesFrom, findLeaks, fixMechanical, gateText, stripLeaks } from "./reader.ts";
+import { codesFrom, findLeaks, fixMechanical, gateText, isRewriteOf, stripLeaks } from "./reader.ts";
 
 /**
  * The reader gate, tested on text agents really wrote. Fixtures are lines from
@@ -92,6 +92,13 @@ const leaky = "Under W9, `foo/bar.md` and Class A apply.";
 assert.equal(await gateText(leaky, ctx, async () => "Under the new plan, the work is routine."), "Under the new plan, the work is routine.");
 const stripped = await gateText(leaky, ctx, async () => null);
 assert.doesNotMatch(stripped, /foo\/bar|Class A/);
+// A rewrite that declines or comments is not used: the strip goes out instead.
+const refused = await gateText(leaky, ctx, async () => "I can't finish that rewrite here, so I've stopped. I can help with a different version or another task.");
+assert.doesNotMatch(refused, /can't finish|rewrite/);
+assert.doesNotMatch(refused, /foo\/bar|Class A/);
+const long = "The change adds one line at the end of the Voice section and nothing else. ".repeat(6) + "See `research/x/brand.md`.";
+assert.equal(isRewriteOf(long, "Fine."), false, "a rewrite far shorter than the message is not used");
+assert.equal(isRewriteOf(long, long.replace(" See `research/x/brand.md`.", "")), true);
 
 // Frontmatter never reaches the user.
 assert.equal(fixMechanical("---\ndate: 2026-11-02\n---\n# Title\nBody", ctx), "# Title\nBody");

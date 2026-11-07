@@ -354,6 +354,17 @@ export function gate(text: string, ctx: ReaderContext = {}): { text: string; lea
 }
 
 /**
+ * Whether a rewrite is the message rewritten, not the model declining or
+ * commenting. A refusal sent in place of the answer reached a card's thread on
+ * 2026-11-07; the strip loses less than that does.
+ */
+export function isRewriteOf(original: string, rewritten: string): boolean {
+  if (rewritten.length < Math.min(original.length * 0.4, 200)) return false;
+  const meta = /\b(I can(?:no|')t|I'm unable|I am unable|I won't|rewrite|rewritten|the message (?:above|below))\b/i;
+  return !(meta.test(rewritten) && !meta.test(original));
+}
+
+/**
  * The full gate: rules, then one rewrite pass when something is left, then
  * the strip. `rewrite` is the quality-tier model call the runtime supplies;
  * without one the text goes straight to the strip.
@@ -367,7 +378,7 @@ export async function gateText(
   if (!first.leaks.length) return first.text;
   if (rewrite) {
     const again = await rewrite(first.text, first.leaks).catch(() => null);
-    if (again) {
+    if (again && isRewriteOf(first.text, again)) {
       const second = gate(again, ctx);
       if (!second.leaks.length) return second.text;
       return stripLeaks(second.text, ctx);

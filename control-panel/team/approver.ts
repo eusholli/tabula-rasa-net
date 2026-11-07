@@ -223,4 +223,6 @@ export interface Approver {
    * until it stops; Slack has its own "Working on it" line and ignores this.
    */
   working?(to: ReplyTarget, agent: string, busy: boolean): Promise<void>;
+  /** A save in this thread goes to an approver: a card is coming, so nothing waiting on the save gives up at the turn's end. */
+  saveRequested?(to: ReplyTarget): void;
 }

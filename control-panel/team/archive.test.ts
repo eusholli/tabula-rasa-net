@@ -100,8 +100,10 @@ check("save: archived once the save has landed", readMeta(e.to.thread)?.archived
 const f = open(true);
 await web.act(f.to, act(f.to, "archive", "save"), say);
 await web.working(f.to, "brand", true);
-await web.pending(f.to, "card-2", "a save");
+web.saveRequested(f.to);
 await web.working(f.to, "brand", false);
+check("save: a card on its way is waited for", !readMeta(f.to.thread)?.archived && !!readMeta(f.to.thread)?.archiveAfterSave && !notes(f.to.thread).some((x) => /not saved/.test(x)), notes(f.to.thread).join(" | "));
+await web.pending(f.to, "card-2", "a save");
 check("save: a card raised waits for the decision", !readMeta(f.to.thread)?.archived && !!readMeta(f.to.thread)?.archiveAfterSave);
 await web.decided(f.to, "card-2", "reject", { by: "boss@example.com" });
 check("save: a rejection leaves it open and says so", !readMeta(f.to.thread)?.archived && !readMeta(f.to.thread)?.archiveAfterSave && /not saved, so this conversation stays open/.test(notes(f.to.thread).at(-1) ?? ""), notes(f.to.thread).join(" | "));

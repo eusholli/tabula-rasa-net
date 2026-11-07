@@ -54,6 +54,10 @@ export class Surfaces implements Approver {
     return isWeb(to) ? this.web.ask(to, question, options) : this.slack.ask(to, question, options);
   }
 
+  saveRequested(to: ReplyTarget): void {
+    if (isWeb(to)) this.web.saveRequested(to);
+  }
+
   async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
     if (isWeb(to)) await this.web.working(to, agent, busy);
   }

@@ -965,6 +965,9 @@ export function requestSave(
   },
 ): void {
   const origin = { ...originOf(t), ...(o.words ? { words: o.words } : {}) };
+  // Before the card is posted, which can land after this turn has ended.
+  const to = o.thread ?? t.replyTo;
+  if (to) deps.approver.saveRequested?.(to);
   void deps.approver
     .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.ask, thread: o.thread, origin })
     .then(async (d) => {

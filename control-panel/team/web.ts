@@ -58,7 +58,7 @@ export interface WebMeta {
   /** Put away by someone; the main list leaves it out. Anyone can reopen it, and a reply reopens it. */
   archived?: { at: string; by: string };
   /** Archive once the save asked for on archiving has landed: set by Save and archive. */
-  archiveAfterSave?: { by: string };
+  archiveAfterSave?: { by: string; card?: boolean };
 }
 
 export interface WebLink {
@@ -302,10 +302,15 @@ export class WebSurface {
    * archive. It archives once nothing is held or waiting, and gives up, saying so, when the save
    * is over and the changes are still held.
    */
+  /** A Save and archive went to an approver: wait for the card's decision rather than the turn's end. */
+  saveRequested(to: ReplyTarget): void {
+    this.change(to.thread, (x) => (x.archiveAfterSave ? { ...x, archiveAfterSave: { ...x.archiveAfterSave, card: true } } : x));
+  }
+
   async settle(to: ReplyTarget): Promise<void> {
     const held = await this.holds(to);
     const m = this.change(to.thread, (x) => ({ ...x, held }));
-    if (!m?.archiveAfterSave || m.working || m.pending.length) return;
+    if (!m?.archiveAfterSave || m.working || m.pending.length || (held && m.archiveAfterSave.card)) return;
     const by = m.archiveAfterSave.by;
     this.change(to.thread, (x) => ({ ...x, archiveAfterSave: undefined, ...(held ? {} : { archived: { at: new Date().toISOString(), by } }) }));
     await this.note(to, held ? copy.archiveNotSaved : copy.archived(by, false));
@@ -360,7 +365,12 @@ export class WebSurface {
   /** The card was decided or expired. The run's own reply says what happens next. */
   async decided(to: ReplyTarget, card: string, value: string, o: { by?: string; reason?: string; held?: boolean; hours?: number } = {}): Promise<void> {
     const was = readMeta(to.thread)?.pending.some((p) => p.card === card);
-    const m = this.change(to.thread, (x) => ({ ...x, pending: x.pending.filter((p) => p.card !== card) }));
+    // The card is decided: from here the approved save's turn, or this, finishes a Save and archive.
+    const m = this.change(to.thread, (x) => ({
+      ...x,
+      pending: x.pending.filter((p) => p.card !== card),
+      ...(x.archiveAfterSave ? { archiveAfterSave: { by: x.archiveAfterSave.by } } : {}),
+    }));
     if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value, o.by ?? "an approver", o)) });
     // Approve runs the save, whose end archives; anything else ends a Save and archive here.
     if (m?.archiveAfterSave && value !== "approve" && value !== "trust") await this.settle(to);

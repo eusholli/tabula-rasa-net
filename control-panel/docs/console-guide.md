@@ -15,7 +15,7 @@ agent that owns it. Team is the conversation below.
 
 The team runtime writes everything these pages show, already in plain words, so the pages work
 only on a machine where the team runs. The operator's pages (sync, metric keys, outbound, pipeline)
-are under Operations, linked only when the panel starts with `CONSOLE_OPERATOR=1`.
+are under Operations, last in the navigation.
 
 ## The Team page
 
@@ -56,8 +56,9 @@ happened. The Archived list shows 50 at a time, with Show more below it, and a s
 a conversation by its title, who started it, its area or who archived it.
 
 Delete is offered only on an archived conversation, and only to the person who started it or an
-approver. It asks first, then removes what was said, the files people sent and the files the team
-shared, and any changes it still held. It cannot be undone. Work the conversation already saved
+approver. It asks first, then removes what was said, the files people sent (a document sent back
+from the library included) and the files the team shared, and any changes it still held. It cannot
+be undone. Anyone with the conversation open in another tab sees that it was deleted. Work the conversation already saved
 stays saved, the commit still names who asked and who approved, and the team's audit log keeps a
 line saying who deleted it. Nothing is ever deleted automatically.
 

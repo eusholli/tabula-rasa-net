@@ -67,10 +67,12 @@ async function main(): Promise<void> {
 
   // An upload from the panel's document library opens a conversation on the panel's Team page,
   // then goes the way a file sent there would.
-  const fromLibrary = async (item: InboxItem): Promise<void> => {
+  const fromLibrary = async (item: InboxItem, sidecar: string): Promise<void> => {
     const email = item.email?.toLowerCase() ?? "panel";
     const id = item.thread && THREAD_ID.test(item.thread) && !readMeta(item.thread) ? item.thread : newThreadId();
     web.createThread(id, email, item.note ?? "", [{ name: item.name }]);
+    // The upload and its sidecar, in done/ now, go when the conversation is deleted.
+    web.keep(id, [`done/${path.basename(item.file)}`, `done/${path.basename(sidecar)}`]);
     web.appendUser(id, email, item.note ?? "", [item.name]);
     const to = { channel: WEB, thread: id };
     await web.note(to, copy.fromLibrary(item.name, item.note));

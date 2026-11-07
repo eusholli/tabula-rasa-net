@@ -16,8 +16,10 @@ import { Composer, sendMessage } from "./Composer";
  * shows the decision when it comes.
  */
 
-const fetcher = async (url: string): Promise<ThreadView | null> => {
+// null: the runtime has not opened it yet. "deleted": someone deleted it.
+const fetcher = async (url: string): Promise<ThreadView | null | "deleted"> => {
   const res = await fetch(url, { cache: "no-store" });
+  if (res.status === 410) return "deleted";
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("The conversation could not be loaded.");
   return (await res.json()) as ThreadView;
@@ -237,10 +239,17 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
 
 export function Thread({ id, canWrite, who, canDelete = false }: { id: string; canWrite: boolean; who: string | null; canDelete?: boolean }) {
   const [sent, setSent] = useState<string | null>(null);
-  const { data, error, mutate } = useSWR(`/api/team/threads/${id}`, fetcher, {
-    refreshInterval: (d) => (!d || d.thread.working ? 1500 : 10_000),
+  // It was here once: if it is not there now, it was deleted, not still waiting to be opened.
+  const [seen, setSeen] = useState(false);
+  const { data: raw, error, mutate } = useSWR(`/api/team/threads/${id}`, fetcher, {
+    refreshInterval: (d) => (d === "deleted" || (d === null && seen) ? 0 : !d || d.thread.working ? 1500 : 10_000),
     revalidateOnFocus: true,
+    onSuccess: (d) => {
+      if (d && d !== "deleted") setSeen(true);
+    },
   });
+  const gone = raw === "deleted" || (raw === null && seen);
+  const data = raw === "deleted" || gone ? undefined : raw;
 
   async function send(text: string, file: File | null) {
     await sendMessage(text, file, id);
@@ -270,7 +279,7 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
             ) : null}
           </div>
         </div>
-        <h1 className="text-h2">{data?.thread.title ?? "New conversation"}</h1>
+        <h1 className="text-h2">{data?.thread.title ?? (gone ? "Deleted conversation" : "New conversation")}</h1>
         {data ? (
           <p className="text-small text-neutral-600">
             Started by {data.thread.startedBy}, {time(data.thread.startedAt)}
@@ -287,6 +296,11 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
 
       {error ? <p className="text-small text-secondary">{(error as Error).message}</p> : null}
       {data === null ? <p className="text-small text-neutral-600">Sending your message to the team.</p> : null}
+      {gone ? (
+        <p className="panel-quiet p-4 text-small text-neutral-600">
+          This conversation was deleted. <Link href="/team" className="underline hover:text-primary">Back to the Team page</Link>
+        </p>
+      ) : null}
 
       <ol className="space-y-4">
         {entries.map((e, i) => (
@@ -309,7 +323,7 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
         </p>
       ) : null}
 
-      {canWrite ? (
+      {gone ? null : canWrite ? (
         <Composer disabled={!data} placeholder={data ? "Reply to the team" : "Waiting for the team to take your message"} onSend={send} />
       ) : (
         <p className="panel-quiet p-4 text-small text-neutral-600">

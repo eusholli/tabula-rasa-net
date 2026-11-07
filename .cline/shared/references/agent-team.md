@@ -176,8 +176,9 @@ archiving archives only once the branch is gone; a rejected or expired card leav
 The runtime archives a conversation idle for 14 days (`ARCHIVE_IDLE_DAYS` in `team/web.ts`) when
 nothing runs, waits or is held, and keeps `data/team/web/index.json`, so the panel reads one file
 for its list. Delete removes an archived conversation for its starter or an approver: the
-transcript, its files in the inbox and outbox, its session and its work branch. It writes a
-`deleted` audit line; the audit log and the commit trailers are never deleted, and nothing is
+transcript, its files in the inbox (a library upload and its sidecar in `inbox/done/` too) and
+outbox, its session and its work branch. It keeps the id in the index's `deleted` list, so a page
+still open on it says it was deleted, and writes a `deleted` audit line; the audit log and the commit trailers are never deleted, and nothing is
 deleted automatically. The panel offers Delete from `data/team/web/approvers.json`, which the
 runtime writes, and the runtime checks again.
 

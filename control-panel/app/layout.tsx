@@ -32,8 +32,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// The user's pages. The operator's view (sync, metric keys, outbound internals) is linked
-// only on a console started with CONSOLE_OPERATOR set; its pages still answer at their URLs.
+// The user's pages, then Operations, the operator's view (sync, metric keys, outbound internals),
+// always linked and always last: what happened is one click away when someone needs to know.
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/scorecard", label: "Scorecard" },
@@ -55,7 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="tag-lockup text-micro text-neutral-600">{COMPANY_NAME}</span>
             </div>
             <nav className="flex flex-wrap gap-x-5 gap-y-1 text-small">
-              {(process.env.CONSOLE_OPERATOR ? [...NAV, OPS] : NAV).map((n) => (
+              {[...NAV, OPS].map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}

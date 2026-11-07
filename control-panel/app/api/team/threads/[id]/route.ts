@@ -1,18 +1,19 @@
 import type { NextRequest } from "next/server";
 import { assertAuthorized } from "@/server/guard";
 import { requirePanelUser } from "@/server/identity";
-import { dropAction, mayDelete, readThread, THREAD_ID } from "@/server/state/web";
+import { dropAction, mayDelete, readThread, THREAD_ID, wasDeleted } from "@/server/state/web";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // One conversation, and what was said after the entry the page already has (?after=<seq>).
-// Read-only. A conversation the runtime has not opened yet answers 404, and the page keeps asking.
+// Read-only. A conversation the runtime has not opened yet answers 404, and the page keeps asking;
+// one someone deleted answers 410, and the page says so.
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/team/threads/[id]">) {
   const { id } = await ctx.params;
   const after = Math.max(0, Number(req.nextUrl.searchParams.get("after") ?? 0) || 0);
   const view = readThread(id, after);
-  if (!view) return Response.json({ error: "not found" }, { status: 404 });
+  if (!view) return wasDeleted(id) ? Response.json({ error: "deleted" }, { status: 410 }) : Response.json({ error: "not found" }, { status: 404 });
   return Response.json(view, { headers: { "Cache-Control": "no-store" } });
 }
 

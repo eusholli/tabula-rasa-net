@@ -186,6 +186,14 @@ export const copy = {
   saveCardButtons: (who: string) =>
     `*Approve* saves exactly this. *Reject* saves nothing; the change stays held in ${who}'s conversation. *Ask* answers your questions in the thread first.`,
   saveDiffHeading: "*The full change:*",
+  saveCardWhatRevised: (by: string, words: string, summary: string) =>
+    `*What changes now*, after ${by} asked "${clause(words).slice(0, 300)}": ${summary.trim().slice(0, 1200)}`,
+  saveCardRevised: (agent: string, by: string) =>
+    `:pencil2: ${agent} revised this change after ${by}'s question. The lines above are the revised change, and *Approve* saves them.`,
+  saveAnswer: (agent: string, starter: string, said: string) =>
+    `*${agent} answered*, in ${starter}'s conversation too:\n${said.split("\n").map((l) => `> ${l}`).join("\n").slice(0, 3000)}`,
+  saveRevisedPointer: "The card above now shows the revised change.",
+  heldOnCard: "These changes wait on the save card in #approvals, which now shows them. Nothing more is needed here.",
   saveChangedSince: "The conversation changed after the save was asked for, so nothing was saved. Say save again to have what it holds now approved.",
   saveGone: "The changes this save was for are no longer held in the conversation, so nothing was saved.",
   saveNotApproved: (by: string, reason?: string) =>

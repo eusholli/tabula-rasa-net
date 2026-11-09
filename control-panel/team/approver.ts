@@ -31,7 +31,14 @@ export interface CardOrigin {
 
 export type Verdict = "approve" | "reject";
 /** An answer to a question on a card, and, when the agent revised the change, a note for the card itself. */
-export type AskAnswer = string | { text: string; cardNote?: string };
+export type AskAnswer =
+  | string
+  | {
+      text: string;
+      cardNote?: string;
+      /** A save card's revised change: the card is rewritten to show what Approve now saves. */
+      card?: { summary: string; diff: string; asked: { by: string; words: string } };
+    };
 /** A verdict and who gave it: a Slack member id, "expiry" when nobody decided in time, or "operator" from the command line. */
 export interface Decision {
   verdict: Verdict;

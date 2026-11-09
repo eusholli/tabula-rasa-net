@@ -418,6 +418,7 @@ export class SlackApprover implements Approver {
         const got = await this.askable.get(m.thread_ts)!(slackText(m.text), await this.person(m.user));
         const answer = typeof got === "string" ? got : got.text;
         for (const part of chunks(await this.toUser(answer), 3900)) await say({ text: part, thread_ts: m.thread_ts });
+        if (typeof got !== "string" && got.card) await this.reviseSaveCard(m.thread_ts, got.card);
         if (typeof got !== "string" && got.cardNote) await this.noteOnCard(m.thread_ts, got.cardNote);
         return;
       }
@@ -609,6 +610,28 @@ export class SlackApprover implements Approver {
   }
 
   /** A card whose change was revised says so above its buttons, which still decide the latest. */
+  /**
+   * A save card after a question revised the change: what it says changes and the lines it shows
+   * become the revised ones, so the card never shows one change while Approve saves another.
+   */
+  private async reviseSaveCard(ts: string, rev: { summary: string; diff: string; asked: { by: string; words: string } }): Promise<void> {
+    const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
+    if (!entry) return;
+    const [, card] = entry;
+    const textOf = (b: Block) => String((b as { text?: { text?: string } }).text?.text ?? "");
+    const at = card.blocks.findIndex((b) => b.type === "section" && /^\*What changes/.test(textOf(b)));
+    if (at < 0) return;
+    const hadLines = card.blocks[at + 1]?.type === "section" && textOf(card.blocks[at + 1]).startsWith("```");
+    const { shown, more } = changedLines(rev.diff, 12);
+    const what = section((await this.toUser(copy.saveCardWhatRevised(rev.asked.by, rev.asked.words, rev.summary))).slice(0, MAX_SECTION));
+    const lines = shown ? [section(`\`\`\`${shown}\`\`\`${more ? `\n${copy.saveCardMore(more)}` : ""}`)] : [];
+    card.blocks = [...card.blocks.slice(0, at), what, ...lines, ...card.blocks.slice(at + (hadLines ? 2 : 1))];
+    await this.app.client.chat
+      .update({ channel: this.channel("approvals"), ts, text: card.what, blocks: card.blocks as never })
+      .catch((e) => console.error(`[team] could not revise a save card: ${(e as Error).message}`));
+    if (more) await this.reply({ channel: "approvals", thread: ts }, `${copy.saveDiffHeading}\n\`\`\`${changedLines(rev.diff, 400).shown}\`\`\``);
+  }
+
   private async noteOnCard(ts: string, note: string): Promise<void> {
     const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
     if (!entry) return;

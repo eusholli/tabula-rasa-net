@@ -133,6 +133,8 @@ export type Outcome = (
   costUsd?: number;
   /** The thread the run's words went to, so requests it raised are reported there too. */
   thread?: ReplyTarget;
+  /** What a conversation turn answered, so a question asked from a card can quote it there. */
+  said?: string;
 };
 
 const WORKTREES = path.join(DATA_DIR, "worktrees");
@@ -833,9 +835,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (!saveAsked || !wipHeld) {
         lastOutcome = wipHeld ? "Your changes are held in this conversation and not saved." : undefined;
         logRun({ ...base, ...metrics, status: "finished", detail: wipHeld ? `conversation ${key}: ${pending.length} file(s) held` : "conversation turn" });
-        await answer(wipHeld && commit.sha ? `${said}\n\n_${copy.heldNotSaved}_` : said);
+        // While a save waits on a card, the card is where the change is decided, not another "save it".
+        const waiting = !!(conv.thread ?? t.replyTo) && saveWaitsIn((conv.thread ?? t.replyTo)!);
+        await answer(wipHeld && commit.sha ? `${said}\n\n_${waiting ? copy.heldOnCard : copy.heldNotSaved}_` : said);
         await deliverAll(listed, deliver, approver, t.agent);
-        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread, said };
       }
       // Only an approver saves by agreement. Anyone else's save is pinned and goes to a card.
       if (!isApprover(requesterOf(t), roster.approvers, emailOf)) {
@@ -1098,12 +1102,19 @@ export function requestSave(
       { ...deps, parked: undefined },
     );
     if (out.status === "stopped") return copy.askFailed;
+    // The approver reads the answer where they asked, and whoever started the conversation reads it there.
+    const said = out.said?.trim() ? out.said.trim() : undefined;
+    const reply = said ? copy.saveAnswer(dn(t.agent), label(requesterOf(t)), said) : copy.answeredInOriginOnly(dn(t.agent));
     const now = await G.resolve(REPO_ROOT, `refs/heads/${o.wip}`);
-    if (!now || now === pinned) return copy.answeredInOriginOnly(dn(t.agent));
+    if (!now || now === pinned) return reply;
     pinned = now;
     diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${deps.roster.approvedBranch}...${pinned}`]).catch(() => diff ?? "");
     await deps.approver.log(`:pencil2: *${t.agent}* revised the held save of run ${o.runId} after a question from #approvals, now ${pinned.slice(0, 7)}`);
-    return { text: `${copy.answeredInOriginOnly(dn(t.agent))}\n\n${copy.saveDiffHeading}\n\`\`\`${(diff ?? "").slice(0, 3500)}\`\`\``, cardNote: copy.cardRevised(dn(t.agent)) };
+    return {
+      text: `${reply}\n\n${copy.saveRevisedPointer}`,
+      cardNote: copy.saveCardRevised(dn(t.agent), who),
+      card: { summary: said ?? o.summary, diff: diff ?? "", asked: { by: who, words: question } },
+    };
   };
   const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
     const next = asking.then(() => askTurn(question, from));

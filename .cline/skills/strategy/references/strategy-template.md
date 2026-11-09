@@ -18,8 +18,9 @@ last_reviewed: <date>
 
 > Decision document. It states the latest agreed decisions and nothing else: no history, no
 > argument. Evidence lives in `company_specification.md`, and citations here resolve against its
-> Source Ledger. The reasoning behind a decision, including what it replaced, is in
-> `research/<slug>/strategy/interviews/`.
+> Source Ledger. The reasoning behind a decision, including what it replaced, is in the commit that
+> made it (`git log -p strategy.md`). Where each company stands against it is
+> `research/<slug>/strategy/market-map.md`.
 
 ## 1. The Disease
 ## 2. The False Cures

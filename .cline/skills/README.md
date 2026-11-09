@@ -12,7 +12,9 @@ need to know which skill to reach for; a session already inside a skill does not
   messaging, the stakes, the buyers, validation), plus a tenth since 2026-11-03 listing the plays,
   each with the competitors it is fought against, that `cmo` plans against and
   `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
-  decisions only, never their history; a later session re-opens only what the user names.
+  decisions as they stand, edited in place with git as the history, and keeps
+  `research/<slug>/strategy/market-map.md`, which places every company the wiki follows as a rival,
+  a benchmark, adjacent or ignored, and is re-placed when the company or the strategy moves.
 - **`content-radar`** sweeps press, earned media and competitor and own-site changes against
   the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
   each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts

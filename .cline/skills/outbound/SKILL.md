@@ -62,8 +62,9 @@ tables, which sit under The Stakes: `uv run $G spec --file strategy.md --section
 - Every criterion carries a tag on its `id` line: `[S#]` when a source stands behind it, `[A#]`
   for a registered assumption, otherwise `[Assumption]` or `[Inferred]`. Until a customer signs,
   most weights are assumptions, and the file should say so rather than dress a guess as a fact.
-- `decision` names the record that set this version: a `strategy/decisions/<id>.md` or a dated
-  row in `spec/decision-log.md`.
+- `decision` names what set this version: the commit to `strategy.md` (its short sha), a frozen
+  `strategy/archive/decisions/<id>.md` for a version set before 2026-11-09, or a dated row in
+  `spec/decision-log.md`.
 - Register every signal source in `signals.yaml`: `id`, `segment` (a segment id or `all`),
   `run` (`engine`, `manual` or `vendor`), `kind` (`finds` or `refires`), `source`, `query`,
   `cadence`, `owner`. A `run: engine` signal also carries a `brief` whose `{field}` slots the
@@ -169,7 +170,7 @@ Run when `cmo` queues one or the user asks why a segment or signal is or is not 
 2. Name the divergence in numbers: a signal producing deals at twice the rate its weight implies,
    a required gate that blocks accounts that then arrive inbound, a segment with replies and no
    deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
-3. Edit `icp-rules.yaml`, write the decision record (`strategy/decisions/<id>.md` for a change of
+3. Edit `icp-rules.yaml`, record the decision (a commit to `strategy.md` for a change of
    segment, a dated decision-log row for a weight), set `decision` to its id, recompile.
 4. Where the evidence moves an assumption, propose the Assumption Ledger change and, on the
    user's go, apply it in this session under `company-spec`'s rules.

@@ -238,20 +238,20 @@ rather than in one blocking session.
 
 ## The records tier: caps, anchors and one row window
 
-Three documents are rendered from decision records rather than edited in place: `strategy.md` since
-2026-09-21, `research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/cmo/operating-plan.md`
-since 2026-09-27. One record per decision under that document's `decisions/` directory, and the
+Two documents are rendered from decision records rather than edited in place:
+`research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/cmo/operating-plan.md`, since
+2026-09-27. `strategy.md` was the first, from 2026-09-21, and left the tier on 2026-11-09: it is
+edited in place, git is its history, and its records are frozen under `strategy/archive/`. One record per decision under that document's `decisions/` directory, and the
 document is what the `active` ones render to, so its size follows the number of live decisions rather
-than the number of sessions. `gtm.py records --doc strategy|brand|cmo` is the whole interface:
+than the number of sessions. `gtm.py records --doc brand|cmo` is the whole interface:
 `--new`, `--supersedes`, `--demote`, `--promote`, `--section`.
 
 Two warnings per document, both advisory for the reason the strategy budget is advisory: these are
 decision sheets a human reads, so an overage costs readability, and a failure here would push a
 session into shaving prose to pass.
 
-- **a section over its prose-word cap.** The caps are `STRATEGY_SECTION_CAPS`,
-  `BRAND_SECTION_CAPS` and `CMO_SECTION_CAPS` in `gtm.py`. The strategy's were set 2026-09-21 and
-  sum to its global budget; the other two were set 2026-09-27 at each section's own count that day
+- **a section over its prose-word cap.** The caps are `BRAND_SECTION_CAPS` and `CMO_SECTION_CAPS`
+  in `gtm.py`, set 2026-09-27 at each section's own count that day
   rounded up to the next fifty, floor 150. That is a ratchet, not a judgment about the right length:
   a section that needs more room raises its own cap in a commit rather than drifting. The fix for an
   overage is never to shave words — it is `records --demote <id>`, which takes a decision out of the

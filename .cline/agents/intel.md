@@ -50,8 +50,11 @@ your report, your file as its `source` (the run prompt gives your routes):
   `content-writer`;
 - a buyer question the site does not answer: a request to `web`;
 - an answer engine getting us wrong: a request to `search`;
-- a finding that argues a spec or strategy change: a request to `strategist`, Class B, for a
-  proposal it writes and the user argues with.
+- a company that changed (a launch, a new claim, a published benchmark): the fact on its wiki page,
+  then a request to `strategist` naming the company and the fact, which runs the re-test pass and
+  re-places it on the market map. Say what changed, never where it should sit: "rival",
+  "benchmark" and "adjacent" are the strategy's call, made against what we claim;
+- any other finding that argues a spec or strategy change: a request to `strategist` naming it.
 
 An earned-media action has no route: name it for `comms` in the findings file, and `head-of-marketing`'s
 weekly plan turns it into a queue row.

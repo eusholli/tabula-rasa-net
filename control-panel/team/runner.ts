@@ -913,7 +913,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       extraCost += q.costUsd;
       const reply = report ? renderReport(report) : stripRequests(q.text);
       report = report ?? before;
-      if (!q.ok) return copy.askFailed;
+      if (!q.ok) {
+        if (elsewhere) await answer(copy.askFailed);
+        return copy.askFailed;
+      }
       const again = await G.commitOwned(tree2, (p) => mayWrite(ctx, p), `team(${t.agent}): revise after a question from #approvals\n\nrun ${runId}, class ${t.class}`);
       let cardNote: string | undefined;
       let check = "";
@@ -969,7 +972,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       thread: conv.thread,
       origin: originOf(t),
     }));
-    // Approve lands what the card holds now, revisions included.
+    // A question still being answered finishes before anything lands or the tree is removed, and
+    // Approve lands what the card holds then, revisions included.
+    await asking.catch(() => {});
     commit.committed = committed;
     if (verdict === "reject") {
       settle("rejected");

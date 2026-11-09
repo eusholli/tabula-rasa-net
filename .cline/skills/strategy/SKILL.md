@@ -133,7 +133,8 @@ The four relations, and what each lets the rest of the team do:
 gates it; `verify --file strategy.md` runs the same check. It fails on a relation outside the four,
 on a duplicate row, and on a row naming a pillar or section `strategy.md` does not hold. It warns on
 a company the wiki follows that the map does not place, on a rival with no battlecard, and on a
-benchmark or ignored company named in the website's source, content or `llms.txt`.
+benchmark company named in the website's source, content or `llms.txt`. An ignored company may be
+cited as evidence, since citing a survey is not messaging against its publisher.
 
 The spec's §7 carries evidence about competitors, not their placement; it points at this map. A
 company's wiki page carries facts and none of our judgment about it.

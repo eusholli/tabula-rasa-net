@@ -2972,7 +2972,9 @@ def market_map_problems(paths: Paths) -> tuple[list[str], list[str]]:
                 continue
             if page.stem not in seen:
                 warns.append(f"market map: the wiki follows {page.stem} and the map does not place it")
-    quiet = [r for r in rows if r["relation"] in ("benchmark", "ignore") and len(r["name"]) > 2]
+    # Benchmarks only. An ignore row is often cited as evidence (a survey, a published study), and
+    # citing a company is not messaging against it.
+    quiet = [r for r in rows if r["relation"] == "benchmark" and len(r["name"]) > 2]
     if quiet:
         pats = [(r, re.compile(rf"(?<![\w-]){re.escape(r['name'])}(?![\w-])", re.I)) for r in quiet]
         for rel in PUBLIC_COPY_DIRS:
@@ -15263,7 +15265,7 @@ def main() -> None:
                        help="place each company against the strategy: print the map, or --check it")
     p.add_argument("--check", action="store_true",
                    help="exit 1 on a row the strategy cannot support; warn on gaps and on a "
-                        "benchmark or ignored company named in public copy")
+                        "benchmark company named in public copy")
     p.set_defaults(fn=cmd_market_map)
 
     p = sub.add_parser("claims-sweep",

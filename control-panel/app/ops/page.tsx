@@ -7,6 +7,7 @@ import { BriefingSummaryCard } from "@/components/BriefingView";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
 import type { DashboardData, SyncInfo } from "@/lib/types";
+import type { Spend } from "@/server/state/spend";
 
 // The operator's view: the old Overview, kept whole. "Sync now" re-imports repo artifacts
 // into the metrics projection (idempotent, local); everything else is computed from
@@ -19,6 +20,8 @@ export default function OpsPage() {
     refreshInterval: 60_000,
     revalidateOnFocus: true,
   });
+  // The paid route in the operator's words: who bills now and the key's raw figures (team/credit.ts).
+  const { data: spendData } = useSWR<{ spend: Spend | null }>("/api/spend", fetcher, { refreshInterval: 60_000, revalidateOnFocus: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +71,8 @@ export default function OpsPage() {
         </button>
       </div>
 
+      {spendData?.spend ? <PaidRoute s={spendData.spend} /> : null}
+
       <section>
         <h2 className="mb-3 text-h3">Key performance flags</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -107,6 +112,27 @@ export default function OpsPage() {
         Analysis and execution happen in skill sessions. Ask the cmo skill (/cmo) what to do
         next; it reads the same artifacts and targets shown here.
       </p>
+    </div>
+  );
+}
+
+const BILLER: Record<Spend["route"], string> = {
+  openrouter: "OpenRouter key",
+  fallback: "Anthropic key (backup: OpenRouter credit is used up)",
+  direct: "Anthropic key (no OpenRouter key set)",
+  none: "nothing: no paid key",
+};
+
+function PaidRoute({ s }: { s: Spend }) {
+  const p = s.period;
+  return (
+    <div className="font-mono-data text-micro text-neutral-600">
+      paid runs bill: {BILLER[s.route]} · state {s.state}
+      {s.stoppedReason ? ` (${s.stoppedReason} until ${s.resumesAt ? new Date(s.resumesAt).toLocaleString() : "?"})` : ""}
+      {p ? ` · OpenRouter ${p.interval ?? "no-reset"} $${p.spent.toFixed(4)} of ${p.limit === null ? "no limit" : `$${p.limit}`}, resets ${new Date(p.resetsAt).toLocaleString()}` : ""}
+      {` · today $${s.today.spent.toFixed(2)} of $${s.today.cap} · per run $${s.perRunCap}`}
+      {s.fallback.available ? ` · backup $${s.fallback.spent.toFixed(2)} of $${s.fallback.cap}${s.fallback.active ? " (active)" : ""}` : ""}
+      {` · key read ${s.checkedAt ? new Date(s.checkedAt).toLocaleTimeString() : "never"}${s.stale ? " (stale)" : ""}`}
     </div>
   );
 }

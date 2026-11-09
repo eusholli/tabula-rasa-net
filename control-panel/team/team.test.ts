@@ -210,6 +210,9 @@ async function main(): Promise<void> {
   const b1 = apiBudget(caps, 9.25);
   check("near the daily cap: what is left", "maxBudgetUsd" in b1 && Math.abs(b1.maxBudgetUsd - 0.75) < 1e-9, JSON.stringify(b1));
   check("daily cap spent: refused", "refuse" in apiBudget(caps, 10));
+  const b2 = apiBudget(caps, 0, 0.5);
+  check("on the backup: what is left of its cap", "maxBudgetUsd" in b2 && b2.maxBudgetUsd === 0.5, JSON.stringify(b2));
+  check("backup cap spent: refused", "refuse" in apiBudget(caps, 0, 0));
 
   team.stop();
 

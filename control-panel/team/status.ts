@@ -85,7 +85,7 @@ export interface TeamBoard {
   areas: { agent: string; name: string; slug: string; about: string; jobs: { title: string; next: string }[] }[];
 }
 
-function writeJson(file: string, value: unknown): void {
+export function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));

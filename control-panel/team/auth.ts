@@ -1,4 +1,5 @@
 import { settings } from "./config.ts";
+import { paidRoute, type PaidProvider } from "./credit.ts";
 import { modelFor, type Tier } from "./tiers.ts";
 
 /**
@@ -18,7 +19,11 @@ import { modelFor, type Tier } from "./tiers.ts";
  *                 name the CLI might send is a pinned OpenRouter slug
  *     anthropic   otherwise: ANTHROPIC_API_KEY present, the OAuth token removed
  *
- * While OPENROUTER_API_KEY is set, ANTHROPIC_API_KEY never bills a run. Only
+ * While OPENROUTER_API_KEY is set and its key has credit, ANTHROPIC_API_KEY never
+ * bills a run. Once the key's credit is used up (credit.ts), the Anthropic key bills
+ * as backup, up to the roster's fallback_weekly_usd. A run resolves its provider once,
+ * at its start, and passes it to runEnv and runModel, so its environment and its model
+ * names never disagree if the credit runs out while it works. Only
  * Anthropic's own models run through OpenRouter, pinned rather than "~…-latest",
  * so a tier never moves to a new model without a commit (tiers.ts).
  *
@@ -28,7 +33,7 @@ import { modelFor, type Tier } from "./tiers.ts";
 
 export type Credential = "subscription" | "api";
 
-export type PaidProvider = "openrouter" | "anthropic";
+export type { PaidProvider };
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api";
 
@@ -43,9 +48,13 @@ const MODEL_CREDENTIALS = [
   "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
 ];
 
-/** Who serves the paid route: OpenRouter whenever its key is set. */
+/**
+ * Who serves the paid route now: OpenRouter while its key has credit, then the
+ * Anthropic key as backup (credit.ts). When no route can bill, the key that would
+ * be refused, so a caller that did not check paidRoute() fails loudly, not silently.
+ */
 export function paidProvider(s: Record<string, string> = settings()): PaidProvider {
-  return s.OPENROUTER_API_KEY ? "openrouter" : "anthropic";
+  return paidRoute(s).provider ?? (s.OPENROUTER_API_KEY ? "openrouter" : "anthropic");
 }
 
 export function available(): Record<Credential, boolean> {
@@ -68,8 +77,8 @@ export function openRouterSlug(model: string): string {
  * which is kept apart from TEAM_MODEL_<TIER> so pinning one route leaves the
  * other alone.
  */
-export function runModel(model: string, credential: Credential, s: Record<string, string> = settings()): string {
-  if (credential !== "api" || paidProvider(s) !== "openrouter") return model;
+export function runModel(model: string, credential: Credential, s: Record<string, string> = settings(), provider: PaidProvider = paidProvider(s)): string {
+  if (credential !== "api" || provider !== "openrouter") return model;
   for (const tier of ["quality", "mechanical"] as Tier[]) {
     const override = s[`TEAM_OPENROUTER_MODEL_${tier.toUpperCase()}`];
     if (override && model === modelFor(tier, s).model) return override;
@@ -86,7 +95,7 @@ export function defaultCredential(): Credential {
   return available().subscription ? "subscription" : "api";
 }
 
-export function runEnv(credential: Credential, s: Record<string, string> = settings()): Record<string, string | undefined> {
+export function runEnv(credential: Credential, s: Record<string, string> = settings(), provider: PaidProvider = paidProvider(s)): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(s)) if (!MODEL_CREDENTIALS.includes(k)) env[k] = v;
   // Explicit undefined so the SDK does not fall back to the parent's value.
@@ -95,9 +104,10 @@ export function runEnv(credential: Credential, s: Record<string, string> = setti
   if (credential === "subscription") {
     if (!s.CLAUDE_CODE_OAUTH_TOKEN) throw new Error("CLAUDE_CODE_OAUTH_TOKEN is not set. Run `claude setup-token` and add it to .env.");
     env.CLAUDE_CODE_OAUTH_TOKEN = s.CLAUDE_CODE_OAUTH_TOKEN;
-  } else if (paidProvider(s) === "openrouter") {
-    const quality = runModel(modelFor("quality", s).model, "api", s);
-    const mechanical = runModel(modelFor("mechanical", s).model, "api", s);
+  } else if (provider === "openrouter") {
+    if (!s.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY is not set.");
+    const quality = runModel(modelFor("quality", s).model, "api", s, "openrouter");
+    const mechanical = runModel(modelFor("mechanical", s).model, "api", s, "openrouter");
     env.ANTHROPIC_BASE_URL = OPENROUTER_BASE_URL;
     env.ANTHROPIC_AUTH_TOKEN = s.OPENROUTER_API_KEY;
     // Empty, not removed: OpenRouter's guide requires it, and it beats any key the CLI could find.

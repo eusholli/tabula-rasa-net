@@ -75,6 +75,8 @@ enabled:
 caps:
   api_per_run_usd: 2      # a run on the API key stops when it reaches this
   api_daily_usd: 10       # no new API runs once today's spend reaches this
+  # fallback_weekly_usd: 50 # with both OPENROUTER_API_KEY and ANTHROPIC_API_KEY set: once the OpenRouter key's
+  #                         # credit is used up, paid runs bill the Anthropic key, up to this much per OpenRouter period
   max_turns: 80
 
 concurrency: 2

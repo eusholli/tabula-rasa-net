@@ -277,6 +277,17 @@ it is set, `ANTHROPIC_API_KEY` otherwise (`control-panel/team/auth.ts`). Continu
 that conversation's later turns too, until the thread ends or changes hands (above); a run outside
 a conversation asks each time. Runs on the paid route are held to the daily and per-run caps in `roster.yaml`.
 
+With both paid keys set, the Anthropic key is a backup rather than an alternative
+(`control-panel/team/credit.ts`, the one owner of paid-route money). The runtime reads the OpenRouter
+key's credit (`GET /api/v1/key`, free) at start, every five minutes and after each paid run. Once
+under $1 is left, or once OpenRouter refuses a run for credit, new paid runs bill `ANTHROPIC_API_KEY`
+until the key's period resets, up to `caps.fallback_weekly_usd` (default $50) per period. A run
+OpenRouter refuses partway starts again once on the backup; with no backup, the user hears when the
+money resets. A run's provider is fixed when it starts, so its environment and model names never
+disagree. Each paid run's log row names its provider and whether the backup paid. The runtime
+writes the figures to `data/team/status/spend.json`, numbers and times only, and the panel's header
+badge shows them to every user in fixed words that never name a provider.
+
 The router and the roster read skills from the approved branch, as runs do, so the router never
 offers a skill a run cannot load. When the checked-out tree's `.cline/skills/` or `.cline/agents/`
 differ from it, the runtime says so in `#team-log` at start-up. Every run's cost and tokens are written to the run log

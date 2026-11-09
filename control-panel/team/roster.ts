@@ -86,6 +86,8 @@ export interface Roster {
     apiPerRunUsd: number;
     /** Daily total across all paid-route runs. */
     apiDailyUsd: number;
+    /** What the Anthropic key may bill as backup once the OpenRouter credit is used up, per OpenRouter period (credit.ts). */
+    fallbackWeeklyUsd: number;
     maxTurns: number;
   };
   concurrency: number;
@@ -104,7 +106,7 @@ const DEFAULT_ROSTER: Roster = {
   approvers: [],
   cardExpiryHours: 72,
   enabled: [],
-  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 },
+  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, fallbackWeeklyUsd: 50, maxTurns: 80 },
   concurrency: 2,
   schedule: [],
   requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
@@ -201,7 +203,7 @@ interface RawRoster {
   slack?: { channels?: Record<string, string>; approvers?: unknown; card_expiry_hours?: number };
   enabled?: unknown;
   display?: Record<string, unknown>;
-  caps?: { api_per_run_usd?: number; api_daily_usd?: number; max_turns?: number };
+  caps?: { api_per_run_usd?: number; api_daily_usd?: number; fallback_weekly_usd?: number; max_turns?: number };
   concurrency?: number;
   schedule?: Record<string, unknown>[];
   requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
@@ -240,6 +242,7 @@ export function loadRoster(file = ROSTER_PATH): Roster {
     caps: {
       apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),
       apiDailyUsd: Number(caps.api_daily_usd ?? DEFAULT_ROSTER.caps.apiDailyUsd),
+      fallbackWeeklyUsd: Number(caps.fallback_weekly_usd ?? DEFAULT_ROSTER.caps.fallbackWeeklyUsd),
       maxTurns: Number(caps.max_turns ?? DEFAULT_ROSTER.caps.maxTurns),
     },
     concurrency: Number(raw.concurrency ?? DEFAULT_ROSTER.concurrency),

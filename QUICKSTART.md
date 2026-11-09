@@ -42,6 +42,9 @@ set up as `README.md`, "Create a company instance", describes.
    SLACK_APP_TOKEN=xapp-...
    ```
 
+   To pay for runs past the plan's limit through OpenRouter rather than `ANTHROPIC_API_KEY`, add
+   `OPENROUTER_API_KEY` too (team guide, "When the subscription runs out").
+
    Then check every key you have, without printing any of them:
    `uv run .cline/shared/scripts/gtm.py keys-check`.
 6. Install and test:
@@ -150,7 +153,9 @@ When `git fetch upstream && git merge upstream/main` brings engine changes:
 5. Bring `team-approved` up to `main` so the team runs the new files. With the team stopped and
    nothing on `team-approved` that `main` lacks (`git log main..team-approved` prints nothing):
    `git fetch . main:team-approved`.
-6. Run `npm run probe`, then start the team again.
+6. Run `npm run probe`, then start the team again. When the update moved the Agent SDK version
+   and `OPENROUTER_API_KEY` is set, run `npm run parity` too (team guide, "When something goes
+   wrong").
 
 ## When something goes wrong
 
@@ -160,6 +165,6 @@ When `git fetch upstream && git merge upstream/main` brings engine changes:
 | A direct message goes unanswered | the app lacks the direct-message permissions: Part 6, step 3 |
 | `slack-setup` says `missing_scope` | the app lacks a permission: Part 6, step 3 |
 | "files differ from `team-approved`" in `#team-log` | Part 6, step 5, then `restart` |
-| A usage-limit card | choose wait, continue on the API key, or cancel |
+| A usage-limit card | choose wait, continue at extra cost (OpenRouter or the API key), or cancel |
 | The panel's chat says "Reconnecting" | start the panel's chat (Part 2) |
 | Anything else | the team guide's "When something goes wrong" |

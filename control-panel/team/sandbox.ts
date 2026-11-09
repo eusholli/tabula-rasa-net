@@ -44,6 +44,7 @@ export const VENDORS: Record<string, { hosts: string[]; why: string }> = {
   SERPER_API_KEY: { hosts: ["google.serper.dev"], why: "paid search" },
   X_API_BEARER_TOKEN: { hosts: ["api.x.com", "api.twitter.com"], why: "paid reads and list changes" },
   ANTHROPIC_API_KEY: { hosts: ["api.anthropic.com"], why: "paid model calls" },
+  OPENROUTER_API_KEY: { hosts: ["openrouter.ai"], why: "paid model calls" },
   OPENAI_API_KEY: { hosts: ["api.openai.com"], why: "paid model calls" },
   GOOGLE_API_KEY: { hosts: ["generativelanguage.googleapis.com"], why: "paid model calls" },
   PERPLEXITY_API_KEY: { hosts: ["api.perplexity.ai"], why: "paid model calls" },
@@ -76,7 +77,7 @@ export const NOT_VENDOR = [
   "GEO_AUDIT_TARGET_DOMAIN", "GOOGLE_MODEL", "HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_SKIP_SKILLS",
   "MANUS_AGENT_PROFILE", "MANUS_TIMEOUT", "MKT_AGENTS_ROOT", "OPENAI_MODEL", "PERPLEXITY_MODEL",
   "PIPELINE_BRANCH", "PIPELINE_GIT_REMOTE", "PLAUSIBLE_GOAL", "PLAUSIBLE_SITE_ID", "SCORE_PORT",
-  "SIGNAL_PROFILE", "SIGNAL_TIMEOUT", "SKIP_CHANNELS", "TEAM_DATA_DIR", "TEAM_DOCS_DIR", "TEAM_EFFORT_MECHANICAL", "TEAM_EFFORT_QUALITY", "TEAM_MODEL_MECHANICAL", "TEAM_MODEL_OPUS", "TEAM_MODEL_QUALITY", "TEAM_PUBLISH",
+  "SIGNAL_PROFILE", "SIGNAL_TIMEOUT", "SKIP_CHANNELS", "TEAM_DATA_DIR", "TEAM_DOCS_DIR", "TEAM_EFFORT_MECHANICAL", "TEAM_EFFORT_QUALITY", "TEAM_MODEL_MECHANICAL", "TEAM_MODEL_OPUS", "TEAM_MODEL_QUALITY", "TEAM_OPENROUTER_MODEL_MECHANICAL", "TEAM_OPENROUTER_MODEL_QUALITY", "TEAM_PUBLISH",
   "TEAM_INBOX_DIR", "TEAM_SIMULATE_USAGE_LIMIT", "TEAM_STATUS_DIR", "WIKI_JUDGE_MODEL", "X_LIST_IDS", "X_OAUTH_REDIRECT", "X_SEARCH",
   // The runtime's own credentials, hidden from every command by MODEL_ENV below.
   "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_APP_TOKEN", "SLACK_BOT_TOKEN",
@@ -88,7 +89,10 @@ const SECRET_FILES = [".env", ".ssh", ".aws", ".config/gh", ".netrc", ".claude",
 /**
  * The runtime's own credentials. The run process needs a model one; no script needs any, approved or not.
  */
-export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "CONTROL_PANEL_TOKEN"];
+export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENROUTER_API_KEY", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "CONTROL_PANEL_TOKEN",
+  // The OpenRouter route's routing keys (auth.ts). A script that calls Claude itself (gtm.py) honours
+  // ANTHROPIC_BASE_URL, so an approved command that inherited it would send the real key to OpenRouter.
+  "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
 
 /**
  * The uv cache sandboxed commands use. It is kept apart from the user's own

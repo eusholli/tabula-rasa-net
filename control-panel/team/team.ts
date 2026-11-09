@@ -21,6 +21,7 @@ import {
 import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleEntry } from "./roster.ts";
 import { originOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
 import { label } from "./identity.ts";
+import { paidProvider } from "./auth.ts";
 import { taskWords, writeBoard } from "./status.ts";
 import { apiSpendToday, deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
 
@@ -188,7 +189,7 @@ export class Team {
         // One Approve covers the conversation: a thread already approved goes on at extra cost without a new card.
         if (this.spendApproved(where)) {
           this.queue.unshift({ ...t, credential: "api" });
-          await this.approver.log(`:moneybag: *${t.agent}* hit the plan's limit in a conversation the user approved for extra cost; it goes on on the API key.`);
+          await this.approver.log(`:moneybag: *${t.agent}* hit the plan's limit in a conversation the user approved for extra cost; it goes on at extra cost.`);
           break;
         }
         this.paused = true;
@@ -588,7 +589,7 @@ export function weekStats(): string {
   for (const r of done) byStatus[r.status] = (byStatus[r.status] ?? 0) + 1;
   return [
     `Runs this week by outcome: ${JSON.stringify(byStatus)}`,
-    `Estimated cost: subscription $${cost("subscription").toFixed(2)} (no extra charge), API $${cost("api").toFixed(2)}`,
+    `Estimated cost: subscription $${cost("subscription").toFixed(2)} (no extra charge), ${paidProvider() === "openrouter" ? "OpenRouter" : "API"} $${cost("api").toFixed(2)}`,
     `Cards by type: ${JSON.stringify(cards)}${Object.entries(cards).some(([, n]) => n > 5) ? " (a type above 5 is a candidate to move into a hook or a lower class)" : ""}`,
     `Agent requests by route: ${requestStats()}`,
     `Stopped runs: ${done.filter((r) => r.status === "stopped" || r.status === "error").map((r) => `${r.agent}: ${r.detail ?? ""}`).join("; ") || "none"}`,

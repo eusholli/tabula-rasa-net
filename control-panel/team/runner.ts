@@ -9,7 +9,7 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { isWeb, type Approver, type CardOrigin, type DocOffer, type ReplyTarget } from "./approver.ts";
+import { isWeb, type Approver, type AskAnswer, type CardOrigin, type DocOffer, type ReplyTarget } from "./approver.ts";
 import { defaultCredential, paidProvider, runEnv, runModel, type Credential } from "./auth.ts";
 import { isCreditError, markOpenRouterOut, paidRoute, refreshCredit, routeHeadroom, setPaidActive, type PaidProvider } from "./credit.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
@@ -892,8 +892,51 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     }
 
     await answer(said);
-    const stat = await G.diffStat(wt.dir, wt.base);
+    let stat = await G.diffStat(wt.dir, wt.base);
     const review = await explainDiff(wt, card, owners, credential, t, runId);
+    // A question on the card goes back to this agent, in this run's tree and session, and is
+    // answered in the conversation the work came from, so whoever started it sees the flow
+    // continue. A revision commits here and Approve lands the latest. One question at a time.
+    let committed = [...commit.committed];
+    let extraCost = 0;
+    let asking: Promise<unknown> = Promise.resolve();
+    const tree2 = wt;
+    const askAgent = async (question: string, from?: Actor): Promise<AskAnswer> => {
+      const who = from ? label(from) : "An approver";
+      const origin = await conv.target();
+      const elsewhere = !!origin && origin.channel !== "approvals";
+      if (elsewhere) await answer(copy.askedFromApprovals(who, question));
+      const before = report;
+      report = undefined;
+      const q = await go(copy.approverQuestionPrompt(who, question), sessionId);
+      sessionId = q.sessionId ?? sessionId;
+      extraCost += q.costUsd;
+      const reply = report ? renderReport(report) : stripRequests(q.text);
+      report = report ?? before;
+      if (!q.ok) return copy.askFailed;
+      const again = await G.commitOwned(tree2, (p) => mayWrite(ctx, p), `team(${t.agent}): revise after a question from #approvals\n\nrun ${runId}, class ${t.class}`);
+      let cardNote: string | undefined;
+      let check = "";
+      if (again.sha) {
+        committed = [...new Set([...committed, ...again.committed])];
+        stat = await G.diffStat(tree2.dir, tree2.base);
+        const re = await explainDiff(tree2, card, owners, credential, t, runId);
+        extraCost += re.costUsd;
+        check = `\n\n${copy.diffCheckHeading}\n${re.text}`;
+        cardNote = copy.cardRevised(dn(t.agent));
+        await approver.log(`:pencil2: *${t.agent}* revised run ${runId} after a question from #approvals`, stat.slice(0, 2500));
+      }
+      if (elsewhere) {
+        await answer(reply);
+        return { text: `${copy.answeredInOrigin(dn(t.agent))}\n\n${reply}${check}`, cardNote };
+      }
+      return { text: `${reply}${check}`, cardNote };
+    };
+    const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
+      const next = asking.then(() => askAgent(question, from));
+      asking = next.catch(() => {});
+      return next.catch((e) => `${copy.askFailed} (${(e as Error).message.slice(0, 200)})`);
+    };
     const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
     const documents: DocOffer[] = [];
     // The library versions this card shows take the card's outcome: agreed when saved, rejected otherwise.
@@ -922,10 +965,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       landsOn: roster.approvedBranch,
       requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
       documents,
-      ask: (question) => answerQuestion(wt as G.Worktree, owners, credential, question, runId),
+      ask,
       thread: conv.thread,
       origin: originOf(t),
     }));
+    // Approve lands what the card holds now, revisions included.
+    commit.committed = committed;
     if (verdict === "reject") {
       settle("rejected");
       lastOutcome = copy.rejectedOutcome(deciderLabel(by), "changes", reason);
@@ -934,13 +979,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // On the panel the decision line has said it, with the reason.
       if (!isWeb(t.replyTo)) await answer(copy.rejected(deciderLabel(by), reason));
       if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
-      return { status: "rejected", costUsd: r.costUsd + review.costUsd, thread: conv.thread };
+      return { status: "rejected", costUsd: r.costUsd + review.costUsd + extraCost, thread: conv.thread };
     }
     const landed = await landAndReport(t, wt, runId, base, metrics, commit, said, deps, deciderLabel(by));
     settle(landed.status === "landed" ? "agreed" : "rejected");
     lastOutcome = landed.status === "landed" ? "The user approved your changes and they were saved." : "The user approved your changes and they could not be saved.";
     await answer(landed.status === "landed" ? copy.approvedSaved(landed.note === copy.saved ? undefined : landed.note) : copy.approvedNotSaved(landedNote(landed)));
-    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd, thread: conv.thread } : { ...landed, thread: conv.thread };
+    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd + extraCost, thread: conv.thread } : { ...landed, thread: conv.thread };
   } catch (err) {
     outcome = "stopped";
     const msg = (err as Error).message;
@@ -967,7 +1012,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // The thread's session, so a reply there resumes this conversation. A run another agent asked
       // for answers in someone else's thread, and leaves that thread's session alone.
       const to = conv.thread;
-      if (to?.thread && sessionId && !t.request) {
+      // A run another agent asked for takes the thread over once it has made a change, so a reply
+      // there reaches the agent that made it; it never takes over a thread whose owner holds changes.
+      const takeOver = !!t.request && !!to?.thread && !threadOwner(to)?.session?.wip;
+      if (to?.thread && sessionId && (!t.request || takeOver)) {
         const prior = threadOwner(to)?.session;
         const session: Session = {
           key,
@@ -980,7 +1028,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           lastOutcome,
           asks: wipHeld && asks.length ? asks : undefined,
         };
-        updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
+        updateThread(to, t.agent, (o) => ({ ...o, ...(takeOver ? { agent: t.agent } : {}), task: o.task || t.task.slice(0, 1500), session }));
       }
     } finally {
       // Last, so the panel reads the session this turn just wrote when it records what is held.
@@ -1166,11 +1214,12 @@ async function explainDiff(
   const r = await runQuery({
     prompt: [
       `The ${t.agent} agent finished this task: ${t.task}`,
-      "Explain its changes to the user in plain language, the way your review skill does. Start with exactly these two lines, each one sentence, no bold:",
-      "Verdict: what this change is and whether you would land it.",
-      "Deciding: the one thing the user is really deciding by approving, in their terms (for example: whether this draft is a good enough spine to take to an interview).",
-      "Then a blank line and at most 12 short lines: what changed, what a reader of the site or the document would notice, anything that looks wrong or unsupported, and whether verify passes on the changed documents.",
-      "Do not commit and do not edit. The user decides with the card your account goes on.",
+      "The agent's own summary is what the user reads about the substance. Yours is the factual check beside it, and you never restate, reframe or argue the agent's position or the company's strategy.",
+      "Start with exactly these two lines, each one sentence, no bold:",
+      "Verdict: whether verify passes on the changed documents, and any fault you found (an unsourced line, a broken link, a file outside the request).",
+      "Deciding: which documents change, named by title, in a few words.",
+      "Then a blank line and at most 6 short lines, one per changed document: its title and what changed in it, in plain words. Then one line per fault, if any. Nothing else.",
+      "Do not commit and do not edit.",
       "",
       "```diff",
       diff,

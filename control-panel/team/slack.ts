@@ -4,7 +4,7 @@ import path from "node:path";
 import bolt from "@slack/bolt";
 import { isWeb, type CardOrigin } from "./approver.ts";
 import { label } from "./identity.ts";
-import type { ActionRequest, Approver, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, SharedFile, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
@@ -299,7 +299,7 @@ export class SlackApprover implements Approver {
   /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
   private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string }>();
   /** Card ts -> question handler, for "Ask" threads. */
-  private askable = new Map<string, (q: string) => Promise<string>>();
+  private askable = new Map<string, (q: string, from?: Actor) => Promise<AskAnswer>>();
   private byName = new Map<string, string>();
   private byId = new Map<string, string>();
   /** The operator channel's name: ops-log once the roster has it, team-log until then. */
@@ -415,8 +415,10 @@ export class SlackApprover implements Approver {
       if (m.bot_id || (m.subtype && !shared) || (!m.text && !shared) || !m.user) return;
       if (m.thread_ts) answeredIn(m.thread_ts);
       if (m.thread_ts && this.askable.has(m.thread_ts) && m.text && !shared) {
-        const answer = await this.askable.get(m.thread_ts)!(slackText(m.text));
-        await say({ text: (await this.toUser(answer)).slice(0, 3900), thread_ts: m.thread_ts });
+        const got = await this.askable.get(m.thread_ts)!(slackText(m.text), await this.person(m.user));
+        const answer = typeof got === "string" ? got : got.text;
+        for (const part of chunks(await this.toUser(answer), 3900)) await say({ text: part, thread_ts: m.thread_ts });
+        if (typeof got !== "string" && got.cardNote) await this.noteOnCard(m.thread_ts, got.cardNote);
         return;
       }
       const name = this.nameOf(m.channel, (message as { channel_type?: string }).channel_type);
@@ -604,6 +606,22 @@ export class SlackApprover implements Approver {
       /* the channel name will do */
     }
     await this.reply(thread, copy.waitingOnYou(where, what)).catch((e) => console.error(`[team] card pointer failed: ${(e as Error).message}`));
+  }
+
+  /** A card whose change was revised says so above its buttons, which still decide the latest. */
+  private async noteOnCard(ts: string, note: string): Promise<void> {
+    const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
+    if (!entry) return;
+    const [, card] = entry;
+    const text = await this.toUser(note);
+    const revisedNote = (b: Block) => b.type === "context" && String((b as { elements?: { text?: string }[] }).elements?.[0]?.text ?? "").startsWith(":pencil2:");
+    const kept = card.blocks.filter((b) => !revisedNote(b));
+    const at = kept.findIndex((b) => b.type === "actions");
+    const block = { type: "context", elements: [{ type: "mrkdwn", text }] } as Block;
+    card.blocks = at < 0 ? [...kept, block] : [...kept.slice(0, at), block, ...kept.slice(at)];
+    await this.app.client.chat
+      .update({ channel: this.channel("approvals"), ts, text: card.what, blocks: card.blocks as never })
+      .catch((e) => console.error(`[team] could not mark a revised card: ${(e as Error).message}`));
   }
 
   /** Nobody decided in time: the card says so, and #team-log keeps the record. */

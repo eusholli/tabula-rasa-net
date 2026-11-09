@@ -204,8 +204,22 @@ export const copy = {
   diffAsked: (agent: string, task: string, from?: string) => (from ? `*${dn(from)}* asked *${dn(agent)}* for this: ${task}` : `*${dn(agent)}* was asked: ${task}`),
   diffVerdict: (verdict: string, deciding: string) => [deciding && `*You are deciding:* ${deciding}`, verdict && `*Our check:* ${verdict}`].filter(Boolean).join("\n"),
   diffDocs: (names: string[]) => (names.length ? `*What changes:* ${names.join(", ")}` : ""),
-  diffThread: ":thread: *Open the thread* for the full check, the summary and the documents. Reply there with any question and you get an answer from the changes; this stays open.",
+  diffThread: ":thread: *Open the thread* for the check, the summary and the documents. Reply there with a question or a change you want: it goes to the agent that made this, in the conversation it came from, and the card holds the latest.",
   diffCheckHeading: "*What the check found*",
+  /** An approver's question from a card's thread, shown in the conversation the work came from. */
+  askedFromApprovals: (who: string, question: string) => `_${who} asked about this change from #approvals:_\n> ${question.trim().replace(/\n/g, "\n> ")}`,
+  /** What the agent that made a change is told when an approver asks about it from the card. */
+  approverQuestionPrompt: (who: string, question: string) =>
+    [
+      `${who}, who decides the change you made in this run, asked this from the approval card: "${question.trim()}"`,
+      "Answer them directly, in plain words. If they asked for a change, or stated a direction, make it in the files now: their words are the decision, and you may raise one line of concern, not a debate.",
+      "Keep their agreed wording verbatim. Your reply is posted in the conversation the work came from and in the card's thread, and the card then decides the latest version.",
+    ].join("\n"),
+  /** In the card's thread, above the agent's answer, when the answer also went to the originating conversation. */
+  answeredInOrigin: (agent: string) => `_${agent} answered in the conversation this came from, so whoever started it sees it too:_`,
+  askFailed: "The agent could not answer that just now. Ask again, or decide on the card as it stands.",
+  /** On the card itself, above the buttons, once the change was revised after a question. */
+  cardRevised: (agent: string) => `:pencil2: ${agent} revised this change after a question in its thread. Approve saves the revised version; the latest check is in the thread.`,
   diffSummaryHeading: "*Summary*",
 
   fallbackTitle: (agent: string) => `${dn(agent)}: the plan's usage allowance is used up`,

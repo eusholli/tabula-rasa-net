@@ -30,6 +30,8 @@ export interface CardOrigin {
 }
 
 export type Verdict = "approve" | "reject";
+/** An answer to a question on a card, and, when the agent revised the change, a note for the card itself. */
+export type AskAnswer = string | { text: string; cardNote?: string };
 /** A verdict and who gave it: a Slack member id, "expiry" when nobody decided in time, or "operator" from the command line. */
 export interface Decision {
   verdict: Verdict;
@@ -117,8 +119,12 @@ export interface DiffRequest {
   requestedBy?: { from: string; id: string; chain: string; task: string };
   /** The changed documents, offered on cards under the card so the user can download one to read before deciding. */
   documents?: DocOffer[];
-  /** Called when the user asks a question about this run. */
-  ask: (question: string) => Promise<string>;
+  /**
+   * Called when someone asks a question in the card's thread. It goes to the agent that made the
+   * change, which answers in the conversation the work came from and may revise; `cardNote` says
+   * the card now holds a revision.
+   */
+  ask: (question: string, from?: Actor) => Promise<AskAnswer>;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

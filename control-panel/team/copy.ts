@@ -186,14 +186,13 @@ export const copy = {
   saveCardButtons: (who: string) =>
     `*Approve* saves exactly this. *Reject* saves nothing; the change stays held in ${who}'s conversation. *Ask* answers your questions in the thread first.`,
   saveDiffHeading: "*The full change:*",
-  saveCardWhatRevised: (by: string, words: string, summary: string) =>
-    `*What changes now*, after ${by} asked "${clause(words).slice(0, 300)}": ${summary.trim().slice(0, 1200)}`,
-  saveCardRevised: (agent: string, by: string) =>
-    `:pencil2: ${agent} revised this change after ${by}'s question. The lines above are the revised change, and *Approve* saves them.`,
-  saveAnswer: (agent: string, starter: string, said: string) =>
-    `*${agent} answered*, in ${starter}'s conversation too:\n${said.split("\n").map((l) => `> ${l}`).join("\n").slice(0, 3000)}`,
-  saveRevisedPointer: "The card above now shows the revised change.",
+  saveNoLines: "_No changed lines are left to show._",
+  revisedBy: (by: string) => `*Revised in ${by}'s conversation.*`,
+  revisedAfter: (by: string, words: string) => `*Revised after ${by} asked:* "${clause(words).slice(0, 300)}"`,
   heldOnCard: "These changes wait on the save card in #approvals, which now shows them. Nothing more is needed here.",
+  revisionNotOnCard: (why: string) =>
+    `This change did not pass its checks (${why}), so the save card in #approvals still holds the earlier version. Fix it here and the card follows.`,
+  revisionNoBranch: "the conversation holds no changes",
   saveChangedSince: "The conversation changed after the save was asked for, so nothing was saved. Say save again to have what it holds now approved.",
   saveGone: "The changes this save was for are no longer held in the conversation, so nothing was saved.",
   saveNotApproved: (by: string, reason?: string) =>
@@ -228,7 +227,7 @@ export const copy = {
   answeredInOriginOnly: (agent: string) => `_${agent} answered in the conversation this came from, so whoever started it sees the question and the answer there._`,
   askFailed: "The agent could not answer that just now. Ask again, or decide on the card as it stands.",
   /** On the card itself, above the buttons, once the change was revised after a question. */
-  cardRevised: (agent: string) => `:pencil2: ${agent} revised this change after a question in its thread. Approve saves the revised version; the latest check is in the thread.`,
+  cardRevised: (agent: string) => `:pencil2: ${agent} revised this change. The card shows it as it stands now, and Approve saves that.`,
   diffSummaryHeading: "*Summary*",
 
   fallbackTitle: (agent: string) => `${dn(agent)}: the plan's usage allowance is used up`,

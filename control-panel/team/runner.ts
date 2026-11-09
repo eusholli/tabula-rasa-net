@@ -9,7 +9,7 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { isWeb, type Approver, type AskAnswer, type CardOrigin, type DocOffer, type ReplyTarget } from "./approver.ts";
+import { isWeb, type Approver, type AskAnswer, type CardOrigin, type DocOffer, type ReplyTarget, type Revision } from "./approver.ts";
 import { defaultCredential, paidProvider, runEnv, runModel, type Credential } from "./auth.ts";
 import { isCreditError, markOpenRouterOut, paidRoute, refreshCredit, routeHeadroom, setPaidActive, type PaidProvider } from "./credit.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
@@ -28,6 +28,7 @@ import { modelFor, modelForRun } from "./tiers.ts";
 import { recordEnd, recordStart, recordUnsaved, taskWords } from "./status.ts";
 import { acquireLocks, apiSpendToday, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 import { pendingChanges, verifyChanged, type VerifyRunner } from "./save.ts";
+import { splitReview } from "./review-text.ts";
 import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { audit, trailers } from "./audit.ts";
@@ -835,9 +836,17 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (!saveAsked || !wipHeld) {
         lastOutcome = wipHeld ? "Your changes are held in this conversation and not saved." : undefined;
         logRun({ ...base, ...metrics, status: "finished", detail: wipHeld ? `conversation ${key}: ${pending.length} file(s) held` : "conversation turn" });
-        // While a save waits on a card, the card is where the change is decided, not another "save it".
-        const waiting = !!(conv.thread ?? t.replyTo) && saveWaitsIn((conv.thread ?? t.replyTo)!);
-        await answer(wipHeld && commit.sha ? `${said}\n\n_${waiting ? copy.heldOnCard : copy.heldNotSaved}_` : said);
+        // While a save waits on a card, the card is where the change is decided. Any turn that moved
+        // the held work, a question from the card or the requester's own edit, re-pins the card to it.
+        const here = conv.thread ?? t.replyTo;
+        const repin = commit.sha && here ? savePins.get(threadKey(here)) : undefined;
+        let footer = copy.heldNotSaved;
+        if (repin) {
+          const by = label(requesterOf(t));
+          const got = await repin({ tree: wt, card, owners, credential, runId, asked: turn?.words?.trim() ? { by, words: turn.words.trim() } : undefined });
+          footer = got.ok ? copy.heldOnCard : copy.revisionNotOnCard(got.why);
+        }
+        await answer(wipHeld && commit.sha ? `${said}\n\n_${footer}_` : said);
         await deliverAll(listed, deliver, approver, t.agent);
         return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread, said };
       }
@@ -922,7 +931,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         return copy.askFailed;
       }
       const again = await G.commitOwned(tree2, (p) => mayWrite(ctx, p), `team(${t.agent}): revise after a question from #approvals\n\nrun ${runId}, class ${t.class}`);
-      let cardNote: string | undefined;
+      let revision: Revision | undefined;
       let check = "";
       if (again.sha) {
         committed = [...new Set([...committed, ...again.committed])];
@@ -930,14 +939,14 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         const re = await explainDiff(tree2, card, owners, credential, t, runId);
         extraCost += re.costUsd;
         check = `\n\n${copy.diffCheckHeading}\n${re.text}`;
-        cardNote = copy.cardRevised(dn(t.agent));
+        revision = { agent: dn(t.agent), asked: { by: who, words: question }, summary: reply, review: re.text, files: committed };
         await approver.log(`:pencil2: *${t.agent}* revised run ${runId} after a question from #approvals`, stat.slice(0, 2500));
       }
       if (elsewhere) {
         await answer(reply);
-        return { text: `${copy.answeredInOrigin(dn(t.agent))}\n\n${reply}${check}`, cardNote };
+        return { text: `${copy.answeredInOrigin(dn(t.agent))}\n\n${reply}${check}`, revision };
       }
-      return { text: `${reply}${check}`, cardNote };
+      return { text: `${reply}${check}`, revision };
     };
     const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
       const next = asking.then(() => askAgent(question, from));
@@ -1056,6 +1065,16 @@ const savesWaiting = new Set<string>();
 const threadKey = (to: ReplyTarget) => `${to.channel}:${to.thread}`;
 /** A save from this thread waits on an approver. */
 export const saveWaitsIn = (to: ReplyTarget): boolean => savesWaiting.has(threadKey(to));
+type Repin = (o: {
+  tree: G.Worktree;
+  card: AgentCard;
+  owners: { path: string; agent: string }[];
+  credential: Credential;
+  runId: string;
+  asked?: { by: string; words: string };
+}) => Promise<{ ok: true } | { ok: false; why: string }>;
+/** Per thread whose save waits: moves the card to the held work as it now stands, or says why not. */
+const savePins = new Map<string, Repin>();
 
 export function requestSave(
   t: Task,
@@ -1079,8 +1098,33 @@ export function requestSave(
   // Before the card is posted, which can land after this turn has ended.
   const where = o.thread ?? t.replyTo;
   let pinned = o.pinned;
-  let diff = o.diff;
+  let summary = o.summary;
   let asking: Promise<unknown> = Promise.resolve();
+  let onCard: ((r: Revision) => Promise<void>) | undefined;
+  let lastRepin: { ok: true } | { ok: false; why: string } | undefined;
+  // Whatever moved the held work while the card waits, the card follows it, held to the same bar as
+  // the first save: verify passes, and the check describes the whole change against what is approved.
+  const repin: Repin = async (x) => {
+    if (!o.wip) return (lastRepin = { ok: false, why: copy.revisionNoBranch });
+    const now = await G.resolve(REPO_ROOT, `refs/heads/${o.wip}`);
+    if (!now || now === pinned) return (lastRepin = { ok: true });
+    const files = await G.changedSince(REPO_ROOT, deps.roster.approvedBranch, o.wip);
+    const failed = await verifyChanged(x.tree.dir, files, deps.verify);
+    if (failed.length) {
+      const why = failed.map((f) => `${f.file}: ${f.output.split("\n")[0]}`).join("; ").slice(0, 400);
+      await deps.approver.log(`:warning: *${t.agent}* changed the held save of run ${o.runId}, and verify failed, so the card keeps ${pinned.slice(0, 7)}: ${why}`);
+      return (lastRepin = { ok: false, why });
+    }
+    const since = (await G.git(x.tree.dir, ["merge-base", deps.roster.approvedBranch, "HEAD"])).trim();
+    const review = await explainDiff(x.tree, x.card, x.owners, x.credential, t, x.runId, since);
+    const diff = await G.diffText(x.tree.dir, since).catch(() => "");
+    pinned = now;
+    const { verdict, rest } = splitReview(review.text);
+    summary = rest || verdict || summary;
+    await deps.approver.log(`:pencil2: *${t.agent}* revised the held save of run ${o.runId}, now ${pinned.slice(0, 7)}`);
+    await onCard?.({ agent: dn(t.agent), asked: x.asked ?? { by: label(requesterOf(t)), words: "" }, summary, diff, review: review.text, files });
+    return (lastRepin = { ok: true });
+  };
   // A question on the card is a turn of the conversation the save came from, with its session and
   // tools, so whoever started it sees the question and the answer there. A revision re-pins the card.
   const askTurn = async (question: string, from?: Actor): Promise<AskAnswer> => {
@@ -1102,19 +1146,11 @@ export function requestSave(
       { ...deps, parked: undefined },
     );
     if (out.status === "stopped") return copy.askFailed;
-    // The approver reads the answer where they asked, and whoever started the conversation reads it there.
+    // The approver reads the answer where they asked, and whoever started the conversation reads it
+    // there. The turn's end re-pinned the card if it changed the held work.
     const said = out.said?.trim() ? out.said.trim() : undefined;
-    const reply = said ? copy.saveAnswer(dn(t.agent), label(requesterOf(t)), said) : copy.answeredInOriginOnly(dn(t.agent));
-    const now = await G.resolve(REPO_ROOT, `refs/heads/${o.wip}`);
-    if (!now || now === pinned) return reply;
-    pinned = now;
-    diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${deps.roster.approvedBranch}...${pinned}`]).catch(() => diff ?? "");
-    await deps.approver.log(`:pencil2: *${t.agent}* revised the held save of run ${o.runId} after a question from #approvals, now ${pinned.slice(0, 7)}`);
-    return {
-      text: `${reply}\n\n${copy.saveRevisedPointer}`,
-      cardNote: copy.saveCardRevised(dn(t.agent), who),
-      card: { summary: said ?? o.summary, diff: diff ?? "", asked: { by: who, words: question } },
-    };
+    const reply = said ? `${copy.answeredInOrigin(dn(t.agent))}\n\n${said}` : copy.answeredInOriginOnly(dn(t.agent));
+    return lastRepin && !lastRepin.ok ? `${reply}\n\n_${copy.revisionNotOnCard(lastRepin.why)}_` : reply;
   };
   const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
     const next = asking.then(() => askTurn(question, from));
@@ -1123,12 +1159,18 @@ export function requestSave(
   };
   if (where) deps.approver.saveRequested?.(where);
   if (where) savesWaiting.add(threadKey(where));
+  if (where) savePins.set(threadKey(where), repin);
   void deps.approver
-    .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.wip ? ask : undefined, thread: o.thread, origin })
+    .approveSave({
+      runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff,
+      documents: o.docs?.map((d) => d.offer), ask: o.wip ? ask : undefined, thread: o.thread, origin,
+      onRevise: (fn) => (onCard = fn),
+    })
     .then(async (d) => {
       // A question still being answered finishes first, so Approve saves what the card holds then.
       await asking.catch(() => {});
       if (where) savesWaiting.delete(threadKey(where));
+      if (where) savePins.delete(threadKey(where));
       if (d.verdict === "approve") {
         if (!deps.enqueue) throw new Error("this runtime cannot queue the approved save");
         deps.enqueue({
@@ -1138,8 +1180,8 @@ export function requestSave(
           // The save is the person's, not a reply to another agent's request.
           request: undefined,
           requester: requesterOf(t),
-          task: `Save the changes held in this conversation: ${o.summary}`,
-          approvedSave: { pinned, summary: o.summary, by: d.by, docs: o.docs },
+          task: `Save the changes held in this conversation: ${summary}`,
+          approvedSave: { pinned, summary, by: d.by, docs: o.docs },
         });
         return;
       }
@@ -1262,10 +1304,12 @@ async function explainDiff(
   credential: Credential,
   t: Task,
   runId: string,
+  /** What the change is measured from: the run's base, or the approved branch for a held save. */
+  base: string = wt.base,
 ): Promise<{ text: string; costUsd: number }> {
   const site = card.owns.some((o) => o.startsWith("website/"));
   const skill = site ? "website-review" : "content-review";
-  const diff = await G.diffText(wt.dir, wt.base);
+  const diff = await G.diffText(wt.dir, base);
   const r = await runQuery({
     prompt: [
       `The ${t.agent} agent finished this task: ${t.task}`,

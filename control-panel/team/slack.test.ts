@@ -224,5 +224,79 @@ for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys())
   assert.doesNotMatch(marked, /team_approve/);
 }
 
+// A question that revised the change rewrites what each card says changes, so the card always
+// shows what its Approve does. Both cards that offer Ask, and a second revision replaces the first.
+{
+  const priv = s as unknown as { revise: (ts: string, r: unknown) => Promise<void>; cards: Map<string, { ts?: string }> };
+  const lastUpdate = () => JSON.stringify(calls.filter((c) => c.method === "update").at(-1)!.args.blocks);
+  const count = (text: string, re: RegExp) => (text.match(re) ?? []).length;
+
+  const decideLast = async () => {
+    const id = [...priv.cards.keys()].at(-1)!;
+    await (s as unknown as { decide: (...a: unknown[]) => Promise<void> }).decide(id, "reject", "U1", "C2", "111.222", [], "test over");
+  };
+  calls.length = 0;
+  const saved = s.approveSave({
+    runId: "r10", agent: "strategist", summary: "Adds the item under Position and proof",
+    files: ["research/acme/strategy/open-questions.md"], diff: "+++ b/x\n+- Northwind as a rival", ask: async () => "an answer",
+    thread: { channel: "@panel", thread: "wsave2" },
+    origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "add the item" },
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  await priv.revise("111.222", {
+    agent: "Strategy", asked: { by: "geoff@example.com", words: "Move it under a new Market map heading" },
+    summary: "I moved the item under a new Market map heading.", diff: "+++ b/x\n+## Market map\n+- Northwind as a rival",
+  });
+  let text = lastUpdate();
+  assert.match(text, /Moved|moved the item under a new Market map heading/);
+  assert.doesNotMatch(text, /under Position and proof/, "the save card still shows the old change");
+  assert.match(text, /\+## Market map/);
+  assert.match(text, /Revised after geoff@example\.com asked/);
+  assert.match(text, /:pencil2: Strategy revised this change/);
+  await priv.revise("111.222", {
+    agent: "Strategy", asked: { by: "geoff@example.com", words: "Drop the heading again" },
+    summary: "I put it back under Position and proof.", diff: "",
+  });
+  text = lastUpdate();
+  assert.equal(count(text, /Revised after/g), 1, "a second revision added a second question line");
+  assert.equal(count(text, /:pencil2:/g), 1, "a second revision added a second note");
+  assert.doesNotMatch(text, /## Market map/, "lines from the first revision were kept");
+  assert.match(text, /Drop the heading again/);
+  // The requester's own edit while the card waits revises it too, and says so without a question.
+  await priv.revise("111.222", {
+    agent: "Strategy", asked: { by: "colleague@example.com", words: "" },
+    summary: "Open questions: the Northwind item now names its source.", diff: "+++ b/x\n+- Northwind as a rival, with its launch post",
+    files: ["research/acme/strategy/open-questions.md", "strategy.md"],
+  });
+  text = lastUpdate();
+  assert.match(text, /Revised in colleague@example\.com's conversation/);
+  assert.doesNotMatch(text, /Drop the heading again/);
+  assert.match(text, /with its launch post/);
+  assert.match(String(calls.filter((c) => c.method === "update").at(-1)!.args.text), /strategy/i, "the title did not follow the documents");
+  await decideLast();
+  await saved;
+
+  calls.length = 0;
+  const diffed = s.approveDiff({
+    runId: "r11", agent: "content", task: "draft the piece", summary: "Drafted it.",
+    review: "Verdict: A first draft with a weak ending.\nDeciding: whether the ending works",
+    stat: "1 file changed", committed: ["research/acme/content/drafts/piece.md"], dropped: [], costUsd: 0.1,
+    credential: "subscription", landsOn: "team-approved", ask: async () => "an answer",
+  } as never);
+  await new Promise((r) => setTimeout(r, 50));
+  await priv.revise("111.222", {
+    agent: "Content", asked: { by: "geoff@example.com", words: "Rewrite the ending" },
+    summary: "I rewrote the ending.", review: "Verdict: A clean draft that I would save.\nDeciding: whether to publish",
+    files: ["research/acme/content/drafts/piece.md"],
+  });
+  text = lastUpdate();
+  assert.match(text, /A clean draft that I would save/);
+  assert.doesNotMatch(text, /weak ending/, "the diff card still shows the old check");
+  assert.match(text, /Revised after geoff@example\.com asked/);
+  assert.match(text, /:pencil2: Content revised this change/);
+  await decideLast();
+  await diffed;
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("slack: all pass");

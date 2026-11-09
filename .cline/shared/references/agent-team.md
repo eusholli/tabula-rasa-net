@@ -126,7 +126,7 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   one message asking whether to save or drop them.
 - Spending, publishing and sending keep their cards inside a conversation: agreement in a thread
   approves a document change, nothing that leaves the repo. One Approve on the usage-limit card
-  covers the rest of that conversation, inside the caps: later turns continue on the API with no
+  covers the rest of that conversation, inside the caps: later turns continue on the paid route with no
   new card and a `#team-log` line each. A new thread asks again, and so does a thread that changes
   hands. The user chose this on 2026-11-03 because a card on every reply was the approval fatigue
   described below.
@@ -272,9 +272,10 @@ run to quality and never lower it. This is the user's rule of 2026-11-03.
 
 Runs use the user's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN` (made with
 `claude setup-token`). When a run hits the plan's usage limit, the runtime pauses the queue and posts
-a card offering to wait for the reset or to continue on `ANTHROPIC_API_KEY`. Continuing approves
+a card offering to wait for the reset or to continue on the paid route: `OPENROUTER_API_KEY` when
+it is set, `ANTHROPIC_API_KEY` otherwise (`control-panel/team/auth.ts`). Continuing approves
 that conversation's later turns too, until the thread ends or changes hands (above); a run outside
-a conversation asks each time. API runs are held to the daily and per-run caps in `roster.yaml`.
+a conversation asks each time. Runs on the paid route are held to the daily and per-run caps in `roster.yaml`.
 
 The router and the roster read skills from the approved branch, as runs do, so the router never
 offers a skill a run cannot load. When the checked-out tree's `.cline/skills/` or `.cline/agents/`

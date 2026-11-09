@@ -14873,6 +14873,9 @@ def _kc_check(name: str, v: str, root: Path) -> tuple[str, str]:
     if name == "ANTHROPIC_API_KEY":
         return _kc_verdict(*_kc_http("GET", "https://api.anthropic.com/v1/models",
                                      headers={"x-api-key": v, "anthropic-version": "2023-06-01"}))
+    if name == "OPENROUTER_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://openrouter.ai/api/v1/key",
+                                     headers={"Authorization": f"Bearer {v}"}))
     if name == "OPENAI_API_KEY":
         return _kc_verdict(*_kc_http("GET", "https://api.openai.com/v1/models",
                                      headers={"Authorization": f"Bearer {v}"}))
@@ -14937,7 +14940,7 @@ def _kc_check(name: str, v: str, root: Path) -> tuple[str, str]:
 
 # Credential keys in .env.example order. A pair (DataForSEO, Reddit) is checked once.
 KEYS_CHECKED = [
-    "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN",
+    "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN",
     "SERPER_API_KEY", "EXA_API_KEY", "BRAVE_API_KEY", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET",
     "X_API_BEARER_TOKEN", "X_CLIENT_ID", "X_CLIENT_SECRET", "X_OAUTH_REFRESH_TOKEN",
     "OPENAI_API_KEY", "GOOGLE_API_KEY", "PERPLEXITY_API_KEY", "PANGRAM_API_KEY",

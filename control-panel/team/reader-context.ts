@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { query, type EffortLevel, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { defaultCredential, runEnv } from "./auth.ts";
+import { defaultCredential, runEnv, runModel } from "./auth.ts";
 import { REPO_ROOT, SLUG } from "./config.ts";
 import { codesFrom, DEFAULT_NAMES, gateText, type Leak, type ReaderContext } from "./reader.ts";
 import { sandboxEnv } from "./sandbox.ts";
@@ -114,7 +114,7 @@ export async function rewriteForReader(text: string, leaks: Leak[]): Promise<str
       cwd: REPO_ROOT,
       settingSources: [],
       tools: [],
-      model: choice.model,
+      model: runModel(choice.model, defaultCredential()),
       effort: choice.effort as EffortLevel,
       maxTurns: 1,
       persistSession: false,

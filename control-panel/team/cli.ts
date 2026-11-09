@@ -1,6 +1,6 @@
 import readline from "node:readline/promises";
 import type { ActionRequest, Approver, Decision, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, Verdict } from "./approver.ts";
-import { defaultCredential } from "./auth.ts";
+import { defaultCredential, paidProvider } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
 import { forReader } from "./reader-context.ts";
@@ -61,7 +61,7 @@ const terminal: Approver = {
   },
   async chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
     console.log(`\nUsage limit reached. Resets ${req.resetsAt ? new Date(req.resetsAt * 1000).toLocaleString() : "at an unknown time"}.`);
-    return (await yes(`Continue on the API key (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
+    return (await yes(`Continue on ${paidProvider() === "openrouter" ? "OpenRouter" : "the API key"} (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
   },
   async ask(_to: ReplyTarget, question: string, options: string[]): Promise<void> {
     // run-once ends with the turn; the question is shown, and a later turn would carry the answer.

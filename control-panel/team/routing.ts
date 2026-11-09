@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { query, type EffortLevel, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { runEnv, type Credential } from "./auth.ts";
+import { runEnv, runModel, type Credential } from "./auth.ts";
 import { REPO_ROOT } from "./config.ts";
 import { sandboxEnv } from "./sandbox.ts";
 import { modelFor } from "./tiers.ts";
@@ -199,7 +199,7 @@ export function modelClassifier(credential: Credential): Classify {
         cwd: REPO_ROOT,
         settingSources: [],
         tools: [],
-        model: modelFor("mechanical").model,
+        model: runModel(modelFor("mechanical").model, credential),
         effort: modelFor("mechanical").effort as EffortLevel,
         maxTurns: 1,
         persistSession: false,

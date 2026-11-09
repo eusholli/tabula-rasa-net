@@ -10,7 +10,7 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { isWeb, type Approver, type CardOrigin, type DocOffer, type ReplyTarget } from "./approver.ts";
-import { defaultCredential, runEnv, type Credential } from "./auth.ts";
+import { defaultCredential, runEnv, runModel, type Credential } from "./auth.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
@@ -386,7 +386,7 @@ export async function runQuery(opts: {
               }),
             },
           }),
-      model: opts.model,
+      model: runModel(opts.model, opts.credential),
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
       ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),

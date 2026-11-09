@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { available } from "./auth.ts";
+import { available, paidProvider } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
 import { audit } from "./audit.ts";
 import { forgetThread, threadOwner } from "./delivery.ts";
@@ -41,7 +41,7 @@ async function main(): Promise<void> {
   if (!fs.existsSync(ROSTER_PATH)) throw new Error(`No roster at ${ROSTER_PATH}. Run npm run slack-setup in control-panel/team/, or copy roster.example.yaml there.`);
   if (!s.SLACK_BOT_TOKEN || !s.SLACK_APP_TOKEN) throw new Error("SLACK_BOT_TOKEN and SLACK_APP_TOKEN must be set in .env.");
   const creds = available();
-  if (!creds.subscription && !creds.api) throw new Error("Set CLAUDE_CODE_OAUTH_TOKEN (preferred) or ANTHROPIC_API_KEY in .env.");
+  if (!creds.subscription && !creds.api) throw new Error("Set CLAUDE_CODE_OAUTH_TOKEN (preferred), OPENROUTER_API_KEY or ANTHROPIC_API_KEY in .env.");
 
   // A previous process's runs cannot be resumed: they died with it.
   clearOwnLocks();
@@ -192,7 +192,7 @@ async function main(): Promise<void> {
   void standing().catch((e) => console.error(`[team] library: ${(e as Error).message}`));
 
   const on = roster.enabled.filter((a) => cards.has(a));
-  console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}`);
+  console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}, paid route ${paidProvider()}`);
   const gone = missingCredentials(s);
   const keys = gone.length ? ` Keys not set here, so the skills that read them report no signal: ${gone.join(", ")}.` : "";
   const lands = roster.publish === "main" ? "Approved work is pushed to `main` on GitHub." : `Approved work lands on \`${roster.approvedBranch}\`.`;

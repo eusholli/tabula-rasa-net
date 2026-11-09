@@ -105,7 +105,8 @@ Architecture invariants (do not undo):
    layers are `.cline/shared/references/agent-team.md`, "Two layers". Its hook (`team/policy.ts`)
    decides only what the SDK hands over structured (ownership of Write and Edit paths, reads,
    unknown tools); it does not parse shell. Verify with `npm run typecheck && npm test` in `team/`,
-   and `npm run probe` after a change to the policy, the sandbox or the SDK. Setup is
+   and `npm run probe` after a change to the policy, the sandbox or the SDK, plus `npm run parity`
+   after an SDK change when `OPENROUTER_API_KEY` serves the paid route. Setup is
    `docs/team-guide.md`.
 9. **The document library is the team runtime's, and the panel only reads it and drops in the
    inbox.** `team/documents.ts` is the one writer of `data/documents/` (the registry and every

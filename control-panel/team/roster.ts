@@ -82,9 +82,9 @@ export interface Roster {
   cardExpiryHours: number;
   enabled: string[];
   caps: {
-    /** Per-run budget when a run is on the API key. */
+    /** Per-run budget when a run is on the paid route (OpenRouter or the API key, auth.ts). */
     apiPerRunUsd: number;
-    /** Daily total across all API runs. */
+    /** Daily total across all paid-route runs. */
     apiDailyUsd: number;
     maxTurns: number;
   };

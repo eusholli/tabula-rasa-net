@@ -191,7 +191,8 @@ Every port binds `127.0.0.1`. The ports, the public hostname and `PANEL_PROOF_FI
 Then, in order: a deploy key at `/home/deploy/.ssh/<slug>_deploy`, which it waits for you to add to
 the company's repository with write access; a clone to `/srv/<slug>` with `core.sshCommand` set for
 that checkout only; the company's own `ANTHROPIC_API_KEY` into `/srv/<slug>/.env`, mode 600 (with
-`--team`, also `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN` and an optional `CLAUDE_CODE_OAUTH_TOKEN`; with
+`--team`, also `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, an optional `CLAUDE_CODE_OAUTH_TOKEN` and an optional
+`OPENROUTER_API_KEY`; with
 `--outbound`, `SCORE_API_TOKEN`); `npm ci` in `control-panel/`; `npm run build` into `.next-a` (or
 `.next-b`, whichever is not live), recorded as `NEXT_DIST_DIR` in `/etc/mkt-agents/<slug>.env`;
 with `--team`, the team's `npm ci` and the sandbox probe. Each install leaves a `.mkt-lock` marker
@@ -324,9 +325,16 @@ first and only then starts the team on the box. `remote.sh add --team` warns whe
 runs any team.
 
 **Credentials.** Each company runs on its own `ANTHROPIC_API_KEY`. When `CLAUDE_CODE_OAUTH_TOKEN`
-is set in its `.env`, runs use that subscription instead and fall back to the key when the
-subscription's limit is reached. On the key, every run counts against `caps.api_per_run_usd` and
-`caps.api_daily_usd` in the roster, so set them for each company.
+is set in its `.env`, runs use that subscription instead and fall back to the paid route when the
+subscription's limit is reached. When `OPENROUTER_API_KEY` is set, OpenRouter serves the paid route
+in place of the API key, on the same pinned Claude models, and the API key never bills a run. On
+the paid route, every run counts against `caps.api_per_run_usd` and `caps.api_daily_usd` in the
+roster, so set them for each company. For OpenRouter, give each company its own key and set a
+credit limit on it as the hard stop. OpenRouter routes these models to Anthropic, Bedrock, Azure
+and Google, and the account's data policy decides which: with zero data retention on, Anthropic's
+own endpoint is excluded and Bedrock serves the runs. OpenRouter supports Claude Code only on
+Anthropic, so run `npm run parity` in `control-panel/team/` before shipping a new Agent SDK
+version (`team-guide.md`, "When something goes wrong").
 
 **Clock.** Schedules read local time. `/etc/mkt-agents/<slug>.env` sets `TZ`, which `remote.sh add`
 fills with the Mac's own time zone, so "weekdays 07:00" fires at the hour it fired on the Mac.

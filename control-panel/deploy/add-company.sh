@@ -126,11 +126,12 @@ ask_key() {  # name, required(1/0), hint
   [[ -n "$value" ]] && { sed -i "/^$name=/d" "$DOTENV"; echo "$name=$value" >> "$DOTENV"; }
   return 0
 }
-ask_key ANTHROPIC_API_KEY 1 "required, this company's own key: team runs with no subscription token, and the skills that call Claude"
+ask_key ANTHROPIC_API_KEY 1 "required, this company's own key: the skills that call Claude, and team runs with no subscription token unless OPENROUTER_API_KEY is set"
 if [[ "$TEAM" == --team ]]; then
   ask_key SLACK_BOT_TOKEN 1 "xoxb-..., the team's Slack app for this company"
   ask_key SLACK_APP_TOKEN 1 "xapp-..., Socket Mode token of the same app"
   ask_key CLAUDE_CODE_OAUTH_TOKEN 0 "optional subscription token from claude setup-token; Enter to run on the API key"
+  ask_key OPENROUTER_API_KEY 0 "optional OpenRouter key; set, paid team runs bill OpenRouter instead of the API key. Enter to skip"
 fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   ask_key SCORE_API_TOKEN 0 "bearer token Clay sends to /score, Enter to skip"

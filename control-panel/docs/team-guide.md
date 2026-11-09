@@ -95,7 +95,8 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    ```
 
    Keep `ANTHROPIC_API_KEY` if you have one. The runtime never gives it to a subscription run; it is
-   used only when you choose the API on a usage-limit card.
+   used only when you choose to continue at extra cost on a usage-limit card. Set `OPENROUTER_API_KEY` instead to pay
+   for those runs through OpenRouter (see "When the subscription runs out").
 5. Install. Both installs are needed, because the runtime runs on the control panel's `tsx`:
 
    ```bash
@@ -287,7 +288,7 @@ the approved work are the company's and do not. After a merge that touched `cont
    `team-approved`, and each run brings `main` into it first, so a card or skill on any other
    branch is invisible to them; the start line in `#team-log` names any that differ.
 7. Start the runtime again, and run `npm run probe` when the update changed `policy.ts`,
-   `sandbox.ts` or the Agent SDK.
+   `sandbox.ts` or the Agent SDK. Run `npm run parity` too when it changed the Agent SDK.
 
 ## Moving a company's team to the server
 
@@ -316,15 +317,22 @@ Three things change once the team runs there:
 ## When the subscription runs out
 
 A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and the company's
-`ANTHROPIC_API_KEY` when it is not. With no token every run is on the API key, so every run counts
-against `caps.api_per_run_usd` and `caps.api_daily_usd`: set them for each company.
+paid route when it is not. The paid route is OpenRouter when `OPENROUTER_API_KEY` is set and
+`ANTHROPIC_API_KEY` otherwise. Both run the same Claude models. With no token every run is on the
+paid route, so every run counts against `caps.api_per_run_usd` and `caps.api_daily_usd`: set them
+for each company. On OpenRouter, set a credit limit on the key. OpenRouter picks the provider from
+the account's data policy: with zero data retention (ZDR) on, it excludes Anthropic's own endpoint
+and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anthropic, so check the
+paid route with `npm run parity` (see "When something goes wrong") whenever the Agent SDK version
+changes.
 
 When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
-three choices: wait for the reset, continue on the API key, or cancel. Continuing covers the rest
-of that conversation: later replies in the same thread go on the API with no new card, and each
+three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
+covers the rest of that conversation: later replies in the same thread go on the paid route with no
+new card, and each
 one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another
-agent. A scheduled run outside a conversation asks each time. On the API a run stops at
-`caps.api_per_run_usd`, and no new API run starts once the day reaches `caps.api_daily_usd`. Every
+agent. A scheduled run outside a conversation asks each time. On the paid route a run stops at
+`caps.api_per_run_usd`, and no new paid run starts once the day reaches `caps.api_daily_usd`. Every
 run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
 reports the week.
 
@@ -343,6 +351,28 @@ subscription usage, and fails unless every limit above held:
 ```bash
 npm run probe
 ```
+
+When OpenRouter serves the paid route, check that it still does what a run needs, the same way
+Anthropic does, with the parity check from `control-panel/team/`:
+
+```bash
+npm run parity            # both routes: the subscription (Anthropic) and OpenRouter
+npm run parity -- --paid  # OpenRouter alone, when no subscription token is set
+```
+
+It runs the same small tasks on both routes, with the models and effort levels a real run uses: a
+reply on each tier, a repeat call that must read the prompt cache, and a file read through a tool.
+It then checks that no API error came back inside a successful result, that the runtime's cost
+equals what OpenRouter billed (the caps depend on it), and names the provider that served the
+calls. It costs about 4 cents on OpenRouter and takes three or four minutes, most of it waiting
+for OpenRouter's usage counter. It exits 1 on any failure, and says when a check failed on
+Anthropic too, which means the fault is not the provider's. The last result, with the SDK version
+it ran on, is kept in `control-panel/data/team/parity.json`.
+
+Run it whenever `control-panel/team/package-lock.json` moves the Agent SDK to a new version,
+before that commit ships, and after any change to the OpenRouter key or account. The box installs
+exactly what the lockfile names (`npm ci`), so the version you checked on the Mac is the version
+that runs there.
 
 On Linux (Phase 4) the sandbox needs `bubblewrap` and `socat` installed; without them a run
 refuses to start rather than running unconfined.

@@ -3,8 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import bolt from "@slack/bolt";
 import { isWeb, type CardOrigin } from "./approver.ts";
+import { splitReview } from "./review-text.ts";
+export { splitReview };
 import { label } from "./identity.ts";
-import type { ActionRequest, Approver, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, SharedFile, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
@@ -130,22 +132,6 @@ export function slackText(text: string): string {
   return text.replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
 }
 
-/** The ops review's opening "Verdict:" and "Deciding:" lines, and what follows them. */
-export function splitReview(review: string): { verdict: string; deciding: string; rest: string } {
-  const lines = review.split("\n");
-  let verdict = "";
-  let deciding = "";
-  const rest: string[] = [];
-  for (const l of lines) {
-    const t = l.replace(/^[*_\s]+|[*_\s]+$/g, "");
-    const v = t.match(/^verdict:\s*(.+)$/i);
-    const d = t.match(/^deciding:\s*(.+)$/i);
-    if (v && !verdict) verdict = v[1].replace(/\*+/g, "");
-    else if (d && !deciding) deciding = d[1].replace(/\*+/g, "");
-    else rest.push(l);
-  }
-  return { verdict, deciding, rest: rest.join("\n").trim() };
-}
 
 function section(text: string): Block {
   return { type: "section", text: { type: "mrkdwn", text: text.length > MAX_SECTION ? `${text.slice(0, MAX_SECTION)}…` : text } };
@@ -299,7 +285,9 @@ export class SlackApprover implements Approver {
   /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
   private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string }>();
   /** Card ts -> question handler, for "Ask" threads. */
-  private askable = new Map<string, (q: string) => Promise<string>>();
+  private askable = new Map<string, (q: string, from?: Actor) => Promise<AskAnswer>>();
+  /** Per card that offers Ask: the blocks describing its change, rebuilt from a revision. Each block carries a block_id. */
+  private revisers = new Map<string, (r: Revision) => Promise<{ blocks: Block[]; what?: string }>>();
   private byName = new Map<string, string>();
   private byId = new Map<string, string>();
   /** The operator channel's name: ops-log once the roster has it, team-log until then. */
@@ -415,8 +403,10 @@ export class SlackApprover implements Approver {
       if (m.bot_id || (m.subtype && !shared) || (!m.text && !shared) || !m.user) return;
       if (m.thread_ts) answeredIn(m.thread_ts);
       if (m.thread_ts && this.askable.has(m.thread_ts) && m.text && !shared) {
-        const answer = await this.askable.get(m.thread_ts)!(slackText(m.text));
-        await say({ text: (await this.toUser(answer)).slice(0, 3900), thread_ts: m.thread_ts });
+        const got = await this.askable.get(m.thread_ts)!(slackText(m.text), await this.person(m.user));
+        const answer = typeof got === "string" ? got : got.text;
+        for (const part of chunks(await this.toUser(answer), 3900)) await say({ text: part, thread_ts: m.thread_ts });
+        if (typeof got !== "string" && got.revision) await this.revise(m.thread_ts, got.revision);
         return;
       }
       const name = this.nameOf(m.channel, (message as { channel_type?: string }).channel_type);
@@ -548,6 +538,7 @@ export class SlackApprover implements Approver {
       .update({ channel, ts, text: labels[choice] ?? choice, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }] as never })
       .catch((e) => console.error(`[team] could not mark a decided card: ${(e as Error).message}`));
     this.askable.delete(ts);
+    this.revisers.delete(ts);
   }
 
   private async card(
@@ -606,6 +597,56 @@ export class SlackApprover implements Approver {
     await this.reply(thread, copy.waitingOnYou(where, what)).catch((e) => console.error(`[team] card pointer failed: ${(e as Error).message}`));
   }
 
+  /** A card whose change was revised says so above its buttons, which still decide the latest. */
+  /**
+   * A question revised the change: the card's own reviser rewrites the blocks that describe it, a
+   * line names the question, and the note says Approve now does the revised version. Every card
+   * that offers Ask registers a reviser, so no card shows one change while Approve does another.
+   */
+  private async revise(ts: string, rev: Revision): Promise<void> {
+    const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
+    const reviser = this.revisers.get(ts);
+    if (!entry || !reviser) return;
+    const [id, card] = entry;
+    const got = await reviser(rev);
+    const why = rev.asked.words.trim() ? copy.revisedAfter(rev.asked.by, rev.asked.words) : copy.revisedBy(rev.asked.by);
+    const fresh = [{ ...section(why), block_id: "revised-asked" } as Block, ...got.blocks];
+    // A revision that touches other documents retitles the card and the panel's waiting line.
+    if (got.what) {
+      card.what = await this.toUser(got.what);
+      addWaiting({ id, kind: "approval", what: card.what, link: await this.permalink(this.channel("approvals"), ts) });
+    }
+    for (const b of fresh) {
+      const t = (b as { text?: { text?: string } }).text;
+      if (b.type === "section" && t?.text) t.text = (await this.toUser(t.text)).slice(0, MAX_SECTION);
+    }
+    const ids = new Set(fresh.map((b) => (b as { block_id?: string }).block_id).filter(Boolean));
+    const isOld = (b: Block) => ids.has((b as { block_id?: string }).block_id ?? "");
+    const at = card.blocks.findIndex(isOld);
+    const kept = card.blocks.filter((b) => !isOld(b));
+    // The question line goes where the old description began; a first revision puts it before the buttons' explanation.
+    const pos = at >= 0 ? at : Math.max(0, kept.findIndex((b) => b.type === "actions") - 1);
+    card.blocks = [...kept.slice(0, pos), ...fresh, ...kept.slice(pos)];
+    await this.noteOnCard(ts, copy.cardRevised(rev.agent));
+    // The documents as revised, so the version an approver opens is the one Approve saves.
+    for (const d of rev.documents ?? []) await this.offerDocument({ channel: "approvals", thread: ts }, d);
+  }
+
+  private async noteOnCard(ts: string, note: string): Promise<void> {
+    const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
+    if (!entry) return;
+    const [, card] = entry;
+    const text = await this.toUser(note);
+    const revisedNote = (b: Block) => b.type === "context" && String((b as { elements?: { text?: string }[] }).elements?.[0]?.text ?? "").startsWith(":pencil2:");
+    const kept = card.blocks.filter((b) => !revisedNote(b));
+    const at = kept.findIndex((b) => b.type === "actions");
+    const block = { type: "context", elements: [{ type: "mrkdwn", text }] } as Block;
+    card.blocks = at < 0 ? [...kept, block] : [...kept.slice(0, at), block, ...kept.slice(at)];
+    await this.app.client.chat
+      .update({ channel: this.channel("approvals"), ts, text: card.what, blocks: card.blocks as never })
+      .catch((e) => console.error(`[team] could not mark a revised card: ${(e as Error).message}`));
+  }
+
   /** Nobody decided in time: the card says so, and #team-log keeps the record. */
   private async expire(id: string): Promise<void> {
     const card = this.cards.get(id);
@@ -615,6 +656,7 @@ export class SlackApprover implements Approver {
     const note = copy.expired(this.expiryHours, card.fallback === "cancel");
     if (card.ts) {
       this.askable.delete(card.ts);
+      this.revisers.delete(card.ts);
       await this.app.client.chat
         .update({
           channel: this.channel("approvals"),
@@ -803,12 +845,19 @@ export class SlackApprover implements Approver {
     const id = randomUUID();
     const who = req.origin?.requester ? label(req.origin.requester) : "Someone";
     const docs = [...new Set(req.files.map((f) => docName(f)).filter((d): d is string => !!d && d !== "a working file"))].slice(0, 6);
-    const { shown, more } = changedLines(req.diff ?? "", 12);
     const askable = !!req.ask;
+    // What changes and its lines: built from the request, and again from a question's revision.
+    const describe = (summary: string, diff: string): Block[] => {
+      const { shown, more } = changedLines(diff, 12);
+      return [
+        { ...section(copy.saveCardWhat(summary.slice(0, 1200))), block_id: "change-what" } as Block,
+        ...(shown ? [{ ...section(`\`\`\`${shown}\`\`\`${more ? `\n${copy.saveCardMore(more)}` : ""}`), block_id: "change-lines" } as Block] : []),
+      ];
+    };
+    const more = changedLines(req.diff ?? "", 12).more;
     const { ts, decided } = await this.card(id, copy.saveCardTitle(who, docs), [
       ...((req.asks?.length ?? 0) > 1 ? [section(copy.saveCardAsks(req.asks!.slice(1)))] : []),
-      section(copy.saveCardWhat(req.summary)),
-      ...(shown ? [section(`\`\`\`${shown}\`\`\`${more ? `\n${copy.saveCardMore(more)}` : ""}`)] : []),
+      ...describe(req.summary, req.diff ?? ""),
       section(copy.saveCardButtons(who)),
       buttons(id, [
         { label: "Approve", value: "approve", style: "primary" },
@@ -820,6 +869,17 @@ export class SlackApprover implements Approver {
     if (ts) {
       const to = { channel: "approvals", thread: ts };
       if (req.ask) this.askable.set(ts, req.ask);
+      this.revisers.set(ts, async (r) => {
+        const lines = changedLines(r.diff ?? "", 12);
+        if (lines.more) await this.reply(to, `${copy.saveDiffHeading}\n\`\`\`${changedLines(r.diff ?? "", 400).shown}\`\`\``);
+        const now = [...new Set((r.files ?? req.files).map((f) => docName(f)).filter((d): d is string => !!d && d !== "a working file"))].slice(0, 6);
+        // A block a revision drops is still named, so the old one is removed rather than kept.
+        return {
+          blocks: [...describe(r.summary, r.diff ?? ""), ...(lines.shown ? [] : [{ ...section(copy.saveNoLines), block_id: "change-lines" } as Block])],
+          what: copy.saveCardTitle(who, now),
+        };
+      });
+      req.onRevise?.((r) => this.revise(ts, r));
       if (more && req.diff) await this.reply(to, `${copy.saveDiffHeading}\n\`\`\`${changedLines(req.diff, 400).shown}\`\`\``);
       for (const d of req.documents ?? []) await this.offerDocument(to, d);
     }
@@ -835,16 +895,23 @@ export class SlackApprover implements Approver {
    */
   async approveDiff(req: DiffRequest): Promise<Decision> {
     const id = randomUUID();
-    const { verdict, deciding, rest } = splitReview(req.review);
+    const { rest } = splitReview(req.review);
     const task = req.requestedBy?.task ?? req.task;
-    const docs = [...new Set(req.committed.map((f) => docName(f) ?? "a working file"))];
-    const named = docs.filter((d) => d !== "a working file").slice(0, 8);
-    const others = docs.length - named.length;
-    const changes = [...named, ...(others || !named.length ? ["supporting working files"] : [])];
+    // The check's verdict and what changes: built from the run, and again from a question's revision.
+    const describe = (review: string, committed: string[]): Block[] => {
+      const s = splitReview(review);
+      const docs = [...new Set(committed.map((f) => docName(f) ?? "a working file"))];
+      const named = docs.filter((d) => d !== "a working file").slice(0, 8);
+      const others = docs.length - named.length;
+      const changes = [...named, ...(others || !named.length ? ["supporting working files"] : [])];
+      return [
+        { ...section(copy.diffVerdict(s.verdict, s.deciding) || `*Our check:* ${review.slice(0, 600)}`), block_id: "change-verdict" } as Block,
+        { ...section(`${copy.diffDocs(changes)}\n${diffLanding(committed, this.mode)}`), block_id: "change-docs" } as Block,
+      ];
+    };
     const { ts, decided } = await this.card(id, copy.diffTitle(req.agent, clip(task, 100)), [
       section(copy.diffAsked(req.agent, task.slice(0, 400), req.requestedBy?.from)),
-      section(copy.diffVerdict(verdict, deciding) || `*Our check:* ${req.review.slice(0, 600)}`),
-      section(`${copy.diffDocs(changes)}\n${diffLanding(req.committed, this.mode)}`),
+      ...describe(req.review, req.committed),
       section(copy.diffThread),
       buttons(id, [
         { label: "Approve", value: "approve", style: "primary" },
@@ -860,6 +927,7 @@ export class SlackApprover implements Approver {
     ].filter(Boolean).join("\n"), req.origin);
     if (ts) {
       this.askable.set(ts, req.ask);
+      this.revisers.set(ts, async (r) => ({ blocks: describe(r.review ?? req.review, r.files ?? req.committed) }));
       const to = { channel: "approvals", thread: ts };
       await this.reply(to, `${copy.diffCheckHeading}\n${rest || req.review}`);
       await this.reply(to, `${copy.diffSummaryHeading}\n${req.summary}`);

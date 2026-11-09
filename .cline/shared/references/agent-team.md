@@ -59,7 +59,7 @@ one lands.
 |---|---|---|
 | A, mechanical | on its schedule, or when another agent queues it | its report, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
 | B, delegable | on its schedule, or when `cmo` queues it | its report, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
-| C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with the review skill's plain-language account of the diff and a card per changed document in its thread, offering Word, PDF or both |
+| C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with a short check (verify, and what changed by document) and a card per changed document in its thread, offering Word, PDF or both. A reply in the card's thread goes to the agent that made the change |
 
 No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
 asked for it, so every run's closing message, and every stop, failure, conflict or rejection, goes to
@@ -67,6 +67,26 @@ a place the user reads: the thread they asked in; for a run another agent reques
 chain started in, labelled with who asked; and for a schedule or queue row, a new post in `#hq`
 headed by the agent and the job. A reply under that post goes to the same agent. A card waits in
 `#approvals`, and the conversation links to it. A run that found nothing new says so in one line.
+
+A question or a direction typed under a Class C card goes to the agent that made the change, not
+to a read-only answerer (decided 2026-11-09, after an approver was told to "pass the instruction to
+the strategist"). The runtime resumes that run's session in its still-open worktree, posts the
+question, attributed, in the conversation the work came from (Slack or the panel), and posts the
+agent's answer there and in the card's thread. Whoever started the flow, a colleague for example, sees
+it continue where they are. The approver's words are the decision, so a change they ask for is made
+then. The agent commits it, the check runs again, and the card says it holds a revision. Approve
+lands the latest. A save card, raised when someone who cannot approve says "save it", works the same
+way: the question becomes a turn of that conversation, with its session and tools. On both cards a
+revision rewrites the parts that describe the change (the check's verdict and documents, or what
+changes and its lines), adds a line naming what caused it, and keeps one note that the card shows
+the change as it stands, so a card never shows one change while Approve does another. A save card
+follows any turn that moves the held work while it waits, the requester's own edits included. The
+revision is verified and checked against what is approved first; one that fails verify leaves the
+card on the earlier version, and the conversation is told so. A run another agent asked for takes over the conversation's thread once it has
+changed something, unless the thread's owner holds changes, so a later reply there also reaches the
+agent that made the change. The check beside the card reports verify and lists what changed, by
+document. It never restates the agent's position, so the agent's own summary is the one account of
+the substance.
 `#team-log` stays the ordered record, one line per step.
 
 ### Two layers: what the machine keeps and what the user reads

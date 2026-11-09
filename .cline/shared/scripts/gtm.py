@@ -19,9 +19,9 @@ greps the cache when it genuinely needs a detail.
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
-  records   the records tier for strategy.md, brand-contract.md and cmo/operating-plan.md:
+  records   the records tier for brand-contract.md and cmo/operating-plan.md:
             section caps, load a section, write a record, demote it, promote it back
-            (strategy-records is the same command with --doc strategy)
+            (strategy left the tier 2026-11-09: strategy.md is the state, git its history)
   claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat,
             --export prints the body a .docx/.pdf export carries, --ledgers prints both ledgers as JSON,
@@ -1365,8 +1365,12 @@ STRATEGY_WORD_BUDGET = 4150  # the same prose measure applied to strategy.md, th
 # `records --new --section 10` refused and the first play's record was written by hand. Its
 # plays are table blocks, so like section 8 its cap bounds only the prose around them: 150, the
 # floor the brand caps use, and the global budget rose by the same 150 so the sum still holds.
-STRATEGY_SECTION_CAPS = {"1": 600, "2": 100, "3": 550, "4": 250, "5": 350, "6": 1000,
-                         "7": 550, "8": 350, "9": 250, "10": 150}
+#
+# 2026-11-09: strategy.md left the records tier, and these caps went with it. A strategy session
+# now edits the document in place and git keeps the history, because 111 records and a capped
+# render had turned the strategy into a log of past sessions that nothing re-analysed. The
+# records already written are frozen under research/<slug>/strategy/archive/. The word budget
+# below still warns on the whole document.
 # brand-contract.md's and operating-plan.md's were set 2026-09-27, when the caps mechanism
 # was extended to them. Basis: each section's prose count that day rounded up to the next 50,
 # with a floor of 150 so a section can gain a paragraph of explanation without a warning.
@@ -1419,9 +1423,6 @@ class RecordDoc:
 
 
 RECORD_DOCS: dict[str, RecordDoc] = {
-    "strategy": RecordDoc("strategy", "strategy.md", "strategy.md",
-                          "research/{slug}/strategy/decisions",
-                          STRATEGY_SECTION_CAPS, r"\s*(\d+)\."),
     "brand": RecordDoc("brand", "brand-contract.md",
                        "research/{slug}/brand-kit/brand-contract.md",
                        "research/{slug}/brand-kit/decisions",
@@ -1888,6 +1889,12 @@ def cmd_records(args, paths: Paths) -> None:
     section's records, create a record, demote one out of the render or promote it back."""
     f = parse_spec_md(paths.spec_md)
     paths.slug = f.slug
+    if args.doc in (None, "strategy"):
+        print("strategy.md left the records tier on 2026-11-09. It is the current state: edit it in "
+              "place, run verify, and commit with the user's words in the message, so git is its "
+              "history. The old records are frozen under research/<slug>/strategy/archive/. "
+              "`records --doc brand|cmo` still works.")
+        return
     cfg = RECORD_DOCS[args.doc]
     records = load_records(cfg, paths)
     by_id = {r["id"]: r for r in records}
@@ -2884,6 +2891,129 @@ def claims_sweep(root: Path) -> "list[tuple[str, int, str, str]]":
     return hits
 
 
+MARKET_RELATIONS = ("rival", "benchmark", "adjacent", "ignore")
+# Where a company named in public copy would be messaged against. Drafts are left out: a draft
+# that names a benchmark is caught when it reaches one of these.
+PUBLIC_COPY_DIRS = ("website/src", "website/content", "website/public/llms.txt")
+
+
+def market_map_path(paths: Paths) -> Path:
+    return paths.out / "strategy" / "market-map.md"
+
+
+def market_map_rows(paths: Paths) -> list[dict]:
+    """The map's rows as dicts keyed by lower-cased header. The company cell may be a link,
+    `[Name](../wiki/companies/<slug>.md)`, and its slug is what ties the row to the wiki page."""
+    fp = market_map_path(paths)
+    if not fp.exists():
+        return []
+    header, _sep, rows = parse_table(strip_frontmatter(fp.read_text(encoding="utf-8")))
+    cols = [c.strip().lower() for c in header.strip().strip("|").split("|")]
+    out = []
+    for r in rows:
+        cells = [c.strip() for c in r.strip().strip("|").split("|")]
+        row = dict(zip(cols, cells))
+        comp = row.get("company", "")
+        m = re.match(r"\[([^\]]+)\]\(([^)]+)\)", comp)
+        row["name"] = m.group(1).strip() if m else comp
+        row["slug"] = (Path(m.group(2)).stem if m and m.group(2).endswith(".md")
+                       else heading_slug(row["name"]))
+        row["relation"] = row.get("relation", "").strip().lower().split()[0] if row.get("relation") else ""
+        out.append(row)
+    return out
+
+
+def market_map_problems(paths: Paths) -> tuple[list[str], list[str]]:
+    """(failures, warnings) for research/<slug>/strategy/market-map.md.
+
+    The map places every company the wiki follows against the strategy as it stands, so it is
+    derived rather than kept: when strategy.md or a company moves, the strategy skill's re-test
+    pass re-places the rows. Fails on what makes a row meaningless (a relation outside the four,
+    a claim strategy.md no longer makes). Warns on what is unfinished (a followed company with no
+    row, a rival with no battlecard) and on the one thing the map exists to stop: a company we
+    benchmark against or ignore named in public copy, where it reads as a competitor."""
+    fails: list[str] = []
+    warns: list[str] = []
+    fp = market_map_path(paths)
+    if not fp.exists():
+        return fails, ["no market map yet (research/<slug>/strategy/market-map.md): place each "
+                       "company the wiki follows against the strategy in a strategy session"]
+    rows = market_map_rows(paths)
+    strat = (paths.root / "strategy.md").read_text(encoding="utf-8") if (paths.root / "strategy.md").exists() else ""
+    sections = {m.group(1) for m in re.finditer(r"^## (\d+)\.", strat, re.M)}
+    pillars = {m.group(1) for m in re.finditer(r"\*\*Pillar (\d+)\.", strat)}
+    seen: set[str] = set()
+    for r in rows:
+        name = r["name"] or "(blank)"
+        if r["slug"] in seen:
+            fails.append(f"market map: {name} has two rows")
+        seen.add(r["slug"])
+        if r["relation"] not in MARKET_RELATIONS:
+            fails.append(f"market map: {name} has relation '{r.get('relation', '')}', not one of "
+                         + ", ".join(MARKET_RELATIONS))
+        claim = r.get("claim it touches", r.get("claim", "")).strip()
+        if r["relation"] != "ignore" and claim in ("", "-", "\u2014"):
+            fails.append(f"market map: {name} names no claim, and only an ignore row may")
+        for n in re.findall(r"\bPillar (\d+)", claim):
+            if n not in pillars:
+                fails.append(f"market map: {name} names Pillar {n}, which strategy.md does not hold")
+        for n in re.findall(r"\u00a7(\d+)", claim):
+            if n not in sections:
+                fails.append(f"market map: {name} names \u00a7{n}, which strategy.md does not hold")
+        if r["relation"] == "rival" and not (paths.out / "battlecards" / f"{r['slug']}.md").exists():
+            warns.append(f"market map: {name} is a rival with no battlecard at "
+                         f"research/<slug>/battlecards/{r['slug']}.md")
+    wiki = paths.out / "wiki" / "companies"
+    if wiki.is_dir():
+        for page in sorted(wiki.glob("*.md")):
+            fm = re.match(r"^---\n(.*?)\n---", page.read_text(encoding="utf-8"), re.S)
+            meta = (yaml.safe_load(fm.group(1)) or {}) if fm else {}
+            if str(meta.get("status", "active")) in ("archived", "dormant"):
+                continue
+            if page.stem not in seen:
+                warns.append(f"market map: the wiki follows {page.stem} and the map does not place it")
+    # Benchmarks only. An ignore row is often cited as evidence (a survey, a published study), and
+    # citing a company is not messaging against it.
+    quiet = [r for r in rows if r["relation"] == "benchmark" and len(r["name"]) > 2]
+    if quiet:
+        pats = [(r, re.compile(rf"(?<![\w-]){re.escape(r['name'])}(?![\w-])", re.I)) for r in quiet]
+        for rel in PUBLIC_COPY_DIRS:
+            base = paths.root / rel
+            files = [base] if base.is_file() else (
+                [q for q in base.rglob("*") if q.is_file() and q.suffix in
+                 (".tsx", ".ts", ".jsx", ".md", ".mdx", ".txt", ".json")] if base.is_dir() else [])
+            for q in files:
+                if "node_modules" in q.parts:
+                    continue
+                text = q.read_text(encoding="utf-8", errors="ignore")
+                for r, pat in pats:
+                    if pat.search(text):
+                        warns.append(f"market map: {r['name']} is a {r['relation']}, and public copy "
+                                     f"names it in {q.relative_to(paths.root)}: we do not message "
+                                     "against it")
+    return fails, warns
+
+
+def cmd_market_map(args, paths: Paths) -> None:
+    """Check the market map, or print it grouped by relation."""
+    f = parse_spec_md(paths.spec_md)
+    paths.slug = f.slug
+    fails, warns = market_map_problems(paths)
+    if not args.check:
+        rows = market_map_rows(paths)
+        for rel in MARKET_RELATIONS:
+            names = [r["name"] for r in rows if r["relation"] == rel]
+            print(f"{rel} ({len(names)}): {', '.join(names) if names else '-'}")
+    for w in warns:
+        print(f"WARN {w}")
+    for x in fails:
+        print(f"FAIL {x}")
+    if args.check:
+        print(f"market map: {len(fails)} failure(s), {len(warns)} warning(s)")
+    if fails:
+        sys.exit(1)
+
+
 def cmd_claims_sweep(args, paths: Paths) -> None:
     """Print every live line still carrying a figure strategy.md has retired, grouped by the
     skill that owns the file, so the session that changed the figure can name each fix."""
@@ -3627,6 +3757,11 @@ def cmd_verify(args, paths: Paths) -> None:
                 )
 
     if role == "strategy":
+        # 2026-11-09: the market map is derived from this document, so a claim the strategy
+        # drops shows here as a row that names nothing.
+        mm_fail, mm_warn = market_map_problems(paths)
+        problems.extend(mm_fail)
+        warnings.extend(mm_warn)
         # 2026-10-17: section 8 moved from Website Direction to Buyers, and page decisions moved
         # to website-builder. Detection only: what leaves the section is judgment, so there is
         # no migrate step, and a strategy session does the move.
@@ -7959,8 +8094,8 @@ def recall_tier(rel: str) -> tuple[int, str]:
         return (90, "frozen archives — superseded, ranked last so they cannot outrank a live document")
     if name == "company_specification.md" or "/spec/" in rel:
         return (10, "the specification and its append-only tail")
-    if name == "strategy.md" or "/strategy/decisions/" in rel:
-        return (20, "the strategy and its decision records")
+    if name in ("strategy.md", "market-map.md") or "/strategy/decisions/" in rel:
+        return (20, "the strategy and its market map")
     # The live document and its records, not the whole directory: a brand-kit interview or a dated
     # cmo report holds far more hits than the decision it produced, and groups sort by score, so
     # `/brand-kit/` as the test let a 12-point interview rank above the contract itself. Both fall
@@ -12692,13 +12827,19 @@ def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
     if not decision:
         probs.append("no `decision`: a contract version must name the record that set it")
     else:
-        rec = paths.out / "strategy" / "decisions" / f"{decision}.md"
+        # A strategy decision is a commit to strategy.md since 2026-11-09; a version set before
+        # then names a record now frozen in strategy/archive/decisions/.
+        rec = [paths.out / "strategy" / d / f"{decision}.md"
+               for d in ("decisions", "archive/decisions")]
         log = paths.out / "spec" / "decision-log.md"
         in_log = log.exists() and re.search(rf"^\|\s*{re.escape(decision)}\s*\|",
                                             log.read_text(encoding="utf-8"), re.M)
-        if not rec.exists() and not in_log:
-            probs.append(f"decision `{decision}` is neither strategy/decisions/{decision}.md "
-                         "nor a dated row in spec/decision-log.md")
+        is_commit = bool(re.fullmatch(r"[0-9a-f]{7,40}", decision)) and subprocess.run(
+            ["git", "-C", str(paths.root), "cat-file", "-e", f"{decision}^{{commit}}"],
+            capture_output=True).returncode == 0
+        if not any(r.exists() for r in rec) and not in_log and not is_commit:
+            probs.append(f"decision `{decision}` is neither a commit, an archived "
+                         "strategy decision record, nor a dated row in spec/decision-log.md")
 
     # Cross-reference only: strategy.md keeps the reasoning, the YAML keeps the rules, and each
     # segment strategy names must have rules. A segment column with no rules is a segment we
@@ -15025,10 +15166,10 @@ def main() -> None:
     p.set_defaults(fn=cmd_ledger_add)
 
     p = sub.add_parser("records",
-                       help="the records tier for strategy.md, brand-contract.md and the "
-                            "operating plan: section caps, load, new, demote, promote")
-    p.add_argument("--doc", choices=sorted(RECORD_DOCS), default="strategy",
-                   help="which document's records (default: strategy)")
+                       help="the records tier for brand-contract.md and the operating plan: "
+                            "section caps, load, new, demote, promote")
+    p.add_argument("--doc", choices=sorted([*RECORD_DOCS, "strategy"]), default=None,
+                   help="which document's records: brand or cmo (strategy is retired)")
     p.add_argument("--section", help="print the active records for one section, and what each "
                                      "one replaced (strategy 1-9, brand 2.1-5.8, cmo a slug)")
     p.add_argument("--new", metavar="ID", help="write a new record; the body is read from stdin "
@@ -15045,7 +15186,7 @@ def main() -> None:
     # The name this was born under, kept because six call sites across AGENTS.md, strategy.md,
     # the records README and strategy/SKILL.md name it. Same command, --doc pinned to strategy.
     p = sub.add_parser("strategy-records",
-                       help="alias for `records --doc strategy`")
+                       help="retired 2026-11-09: strategy.md is edited in place now")
     p.add_argument("--section", help="print the active records for one section, and what each "
                                      "one replaced (strategy 1-9, brand 2.1-5.8, cmo a slug)")
     p.add_argument("--new", metavar="ID", help="write a new record; the body is read from stdin "
@@ -15119,6 +15260,13 @@ def main() -> None:
     p = sub.add_parser("site-sync",
                        help="clone or update website/ from the spec's site_repo (read-only here)")
     p.set_defaults(fn=cmd_site_sync)
+
+    p = sub.add_parser("market-map",
+                       help="place each company against the strategy: print the map, or --check it")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 on a row the strategy cannot support; warn on gaps and on a "
+                        "benchmark company named in public copy")
+    p.set_defaults(fn=cmd_market_map)
 
     p = sub.add_parser("claims-sweep",
                        help="list live lines still carrying a figure strategy.md has retired")

@@ -366,6 +366,10 @@ Cite claims inline: [[2026-05-12-some-source]].
 ## Follow-worthiness
 Where they talk (blog, X, LinkedIn, conference circuit, standards body), how often,
 and whether the signal justifies the attention. This section feeds watchlist.md.
+Facts only: whether a company is a rival, a benchmark or adjacent to us is a placement against
+the strategy, and lives in `research/<slug>/strategy/market-map.md`, which `strategy` re-places
+when the company or the strategy moves. Name the fact that would matter ("ships change history"),
+not the verdict it would earn.
 
 ## Source trail
 - [[source-page]]: what this source added to the picture (one line), newest first.
@@ -539,7 +543,9 @@ A manual run writes it when something was borderline.
 ## What this means for us
 Implications for `strategy.md`'s Category and Messaging sections and the spec's Assumption Ledger,
 phrased as proposed
-changes with the ledger IDs they touch. This report proposes. `strategy` and
+changes with the ledger IDs they touch. A company that moved is named as "<company> changed: <the
+fact>", never as a placement ("move X to direct"): the `strategy` skill's re-test pass re-places it
+on the market map. This report proposes. `strategy` and
 `company-spec` dispose, under their own rules, argued with the user, in the session that reads
 the report if the user says go. Nothing under the wiki's rules edits either document.
 

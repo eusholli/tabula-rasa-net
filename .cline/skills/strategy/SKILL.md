@@ -1,65 +1,71 @@
 ---
 name: strategy
-description: "Develop or revisit the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework: the disease, the false cures, the category, the cure, positioning, messaging, the stakes, the buyers and validation. Use when the user asks to work on strategy, category design, positioning, messaging, message house, buyers or personas, or to \"challenge my assumptions\" or explore options without deciding. Bootstrap walks the framework once; every later run is a conversation over a short ranked agenda, one issue per turn, and every decision not on the agenda stands. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a specific content piece from a topic (content-writer), page copy, page structure or which page argues what (website-builder)."
+description: "Develop or change the company's committed market strategy, held in strategy.md as nine decision sections built on the Play Bigger category framework (the disease, the false cures, the category, the cure, positioning, messaging, the stakes, the buyers, validation) plus the plays, and keep the market map that places every company the wiki follows against that strategy: rival, benchmark, adjacent or ignore. Use when the user asks to work on strategy, category design, positioning, messaging, buyers or personas, to place or re-place a competitor, to re-test the position after a market move, or to \"challenge my assumptions\" or explore without deciding. strategy.md is the current state: a session edits it in place and git is its history. DO NOT USE FOR: evidence gathering or company_specification.md maintenance (company-spec), facts about a company (wiki, intel), status or next-actions briefings (cmo), finding content gaps (content-radar), writing a content piece (content-writer), page copy, page structure or which page argues what (website-builder)."
 compatibility: "Requires uv (Python 3.11+) for the verify gate; no network or API keys needed."
 metadata:
   author: eusholli
-  version: "4.0.0"
+  version: "5.0.0"
 ---
 
-# Strategy: the committed market strategy
+# Strategy: the committed market strategy and the market map
 
-Builds `strategy.md` at the repo root. The document is nine sections following the Play Bigger
-category framework, and it holds **decisions and nothing else**: no rationale paragraphs, no
-falsifiers, no decision log, no dates inside a section. The argument behind a decision lives in the
-dated interview archive, git, and `company_specification.md`; the reasons a decision changed are
-there too. What stays here is what everyone else executes against.
+Two files, both current state and neither a log.
 
-Two consequences, and the second is what changed on 2026-09-15.
+- **`strategy.md`** at the repo root: nine sections following the Play Bigger category framework,
+  plus the plays. It holds the decisions everyone else executes against, as they stand today.
+- **`research/<slug>/strategy/market-map.md`**: one row per company the wiki follows, placed against
+  the strategy. Where a company sits depends on what we claim and on what the company does now, so
+  the map is derived from the two and re-placed whenever either moves.
 
-**Re-opening is the exception, not the loop.** A bootstrap interview walks the framework. An
-existing decision is taken as correct until the user says otherwise.
+**Git is the history.** There are no decision records, no rendered sections, no per-session
+interview files and no decision log. Every change is a commit whose message carries the user's
+words, so `git log -p strategy.md` answers "why did this change", and `git log -S "<phrase>"`
+finds when a line arrived. What changed on 2026-11-09, and why: 111 records, 35 interview files and
+a dated open-questions log had grown to thirteen times the size of the strategy itself. Sessions
+took every old decision as correct, re-analysed nothing, and kept re-arguing positions the user
+had settled. Competitors sat in three places, sorted by how they attack rather than by what we
+claim. The records and interviews are frozen under `research/<slug>/strategy/archive/`, unread
+unless the user points at them.
 
-**A revisit is a conversation, not a report.** The session is a peer arguing with the user about the
-few things that are actually live, one at a time, in the order that matters. It is not an analysis
-emitted in one turn and it is not a menu of all nine sections. That shape produced output the user
-called unhelpful, and it made repetition structural: when a single turn has to carry the analysis,
-the recommendations and the menu, every finding gets restated once per frame. The fix is the shape,
-not a rule about prose.
+## The user decides
 
-## The evidence/decision split: read before anything else
+A request is the decision. When the user states a direction ("record Northwind as a benchmark",
+"tokens go last", "drop the third play"), make the change, run the gate and commit. If you see a
+problem, say it in one line beside the work: a contradiction with the spec's evidence, a proof gap,
+a claim another company now makes too. Then carry on. Never restate the proposal, never argue the
+counter-case unasked, never send the user to another agent or another session to get the edit made.
 
-| | `company_specification.md` | `strategy.md` |
+Agreed wording goes in verbatim (`memory/agreed-words-are-verbatim.md`). A line the user wrote or
+agreed is not reworded to pass a rule; flag the problem and let them change it.
+
+**Explore only when asked.** When the user says "explore", "think through", "challenge my
+assumptions" or asks for options, lay out the options (more than two where they exist), the
+trade-off of each and which way you lean, argue the strongest case against the standing decision,
+and end on an open question. Nothing is settled until the user says it is, and an explore session
+writes nothing to `strategy.md`. An idea relayed from a colleague is one more option to develop.
+
+## The evidence/decision split
+
+| | `company_specification.md` | `strategy.md` and the market map |
 |---|---|---|
-| Role | Evidence twin: what is *true* | Decision document: what we *say and do* |
+| Role | Evidence twin: what is *true* | Decision documents: what we *say and do*, and where each company stands against it |
 | Owner skill | `company-spec` | `strategy` (this skill) |
-| Consumed by | this skill, all others | `cmo`, `website-builder`, `content-radar`, `content-writer`, `geo-audit` |
+| Consumed by | this skill, all others | `cmo`, `website-builder`, `content-radar`, `content-writer`, `geo-audit`, `enablement` |
 
-1. **No new facts here.** Every factual claim cites the spec's Source Ledger. This document carries
-   no ledger of its own, and `verify` resolves its citations against the spec's. A fact discovered
-   mid-interview is added to the **spec's** ledger by this session, then cited:
-   `uv run .cline/shared/scripts/gtm.py ledger-add <wiki source page | url>` prints the `S#`.
-   The ledgers are shared registers (`data-flow.md`), so a missing row is never a reason to park
-   evidence for a `company-spec` session.
+1. **No new facts here.** Every factual claim cites the spec's Source Ledger, and `verify` resolves
+   this document's citations against it. A fact found mid-session is added to the spec's ledger by
+   this session, then cited: `uv run .cline/shared/scripts/gtm.py ledger-add <wiki source page | url>`
+   prints the `S#`. Facts about a company (what it sells, what it launched, what it claims) live on
+   its wiki page, which `intel` keeps; the map links the page and adds only the placement.
 2. **A decision states itself.** One sentence, plus the constraint it puts on someone else's work,
-   tagged per `evidence-rules.md` where it rests on evidence. No falsifier, no rationale paragraph,
-   no "superseded on `<date>`". Nothing in this document points backwards.
+   tagged per `evidence-rules.md` where it rests on evidence. No rationale paragraph, no dates, no
+   "superseded on". The reason is in the commit message.
 3. **Claims are tracked here and nowhere else.** Which claims the company makes, where, and how well
-   each is proven live in this document, read from `gtm.py site-read` rather than copied from the
-   site. Proof status cites the spec's `[A#]` or `[S#]` row instead of restating the evidence, so the
-   spec stays the single record of whether a claim is true and this document stays the single list
-   of what we claim.
-4. **This document governs, and nothing it decides is copied upstream.** The spec holds evidence
-   and no decisions, so a decision changed here owes the spec nothing. Where the spec has drifted
-   anyway, this session closes the mechanical part itself in Phase H's spec sync: a restated
-   decision cut to a pointer, a broken pointer fixed, a figure swapped for the one a source this
-   session ledgered reports. What remains is the analysis, a spec argument the new evidence
-   changes: raise it in one line and, on the user's go, make it in this session under
-   `company-spec`'s rules. `.cline/shared/references/data-flow.md` says why the arrow
-   runs one way and why the sync does not reverse it.
+   each is proven, read from `gtm.py site-read` rather than copied from the site. Proof status cites
+   the spec's `[A#]` or `[S#]` row instead of restating the evidence.
+4. **This document governs, and nothing it decides is copied upstream.** The spec holds evidence and
+   no decisions. Where the spec has drifted anyway, Phase H closes the mechanical part.
 
-**Never regenerate a section the user has not asked to re-open.** Every line exists because it was
-debated, either in this session or in the one that committed it.
 
 ## The nine sections
 
@@ -85,8 +91,8 @@ competitors each is fought against. A play is not a second story: its claims, pi
 buyers come from sections 5 to 8 and it adds none. It is appended last so the nine sections keep
 their numbers and every cross-document reference stays true. A document without it still passes
 `verify`, with a warning. It is filled only in a conversation with the user, one play per turn, the
-same as any other section; a scheduled or unattended run that finds it missing raises it on the
-agenda and writes nothing. A campaign plan names the play it carries (`cmo`, "A launch or
+same as any other section; a scheduled or unattended run that finds it missing raises it in one
+line and writes nothing. A campaign plan names the play it carries (`cmo`, "A launch or
 campaign plan").
 
 Dunford's positioning half feeds sections 5 and 7 and is not repeated: the alternatives in 2 are the
@@ -98,194 +104,96 @@ Frameworks are loaded, never re-derived by memory: `category-design.md` for phas
 grunt test used in 4 and 6, `icp-and-channels.md` for 7 and 8, `buyer-questions.md` for 8,
 `evidence-rules.md` always, `writing-style.md` always because it governs every line of prose here.
 
-## Phase 0: preconditions, inputs, and the agenda
+## The market map
 
-1. Hard-require `company_specification.md` at the repo root. Missing means stop and point at
-   `company-spec`; there is no mock fallback, because a strategy invented without evidence is the
-   failure this repo exists to prevent. **Retire check:**
+`research/<slug>/strategy/market-map.md` places every company the wiki follows. Frontmatter
+`strategy_version`, the `strategy.md` version it was placed against, and `last_reviewed`. Then one
+table:
 
-   ```bash
-   uv run .cline/shared/scripts/gtm.py verify --file company_specification.md
-   ```
+| Column | What it holds |
+| --- | --- |
+| Company | `[Name](../wiki/companies/<slug>.md)`, the link that ties the row to its wiki page |
+| What they sell | one line of fact from the wiki page, tagged where it carries a figure |
+| Claim it touches | the claim of ours it meets: `Pillar N`, `§N` and a few words, or `-` for an ignore row |
+| Relation | `rival`, `benchmark`, `adjacent` or `ignore` |
+| Why | one sentence naming what decides the relation |
+| Benchmark | for a benchmark, its own published figures and the bar we measure against; otherwise `-` |
 
-   A retention failure (stale `last_reviewed`, an overdue `[A#]`, a stale-and-cited `[S#]`, the word
-   budget) means the evidence this session would decide from is out of date. Fix it here, before
-   deciding anything: load `company-spec`'s `SKILL.md` and run its Retire pass over the evidence
-   this session needs, in this session. Tell the user in one line that you are doing so and what
-   it covers; if they would rather defer it, proceed only on their explicit sign-off that the
-   specific evidence still holds.
-2. **Read the spec in full**, then the shared references the session's scope needs (list above). If
-   `research/<slug>/wiki/signal-report.md` exists, read it first and in full: it is the vault's one
-   output, it says what the market is saying, and its `## What this means for us` proposes changes
-   the session either adopts or declines on the record. Then `research/<slug>/wiki/index.md`, and
-   drill into the pages the scope touches. A fact cited from the wiki enters this document through
-   rule 1: `ledger-add` the wiki's source page, then cite the `S#` it prints.
-3. **Read the decision records, then the archive.** `uv run .cline/shared/scripts/gtm.py
-   records --doc strategy` prints each section's words against its cap and its record counts. When
-   an agenda item opens on a section, `records --doc strategy --section N` loads that section's
-   active records and the record each one replaced. That is where the rationale and the concessions live
-   now, so a session that skips it re-argues settled decisions. The interview archive under
-   `research/<slug>/strategy/interviews/` is the cold tier: read the newest file and everything
-   since the last commit to `strategy.md`, and go deeper only when a record points there.
-4. **Ingest console interviews.** Every file under `research/<slug>/strategy/interviews/console/`
-   whose frontmatter says `status: pending-ingest`. Colleagues talked to the read-only strategy
-   console, retired on 2026-11-06; the server wrote each transcript, and the console had no write
-   tool, so nothing in that directory has touched a company file. No new ones arrive (colleagues now
-   talk to the team on the panel's Team page), so once the last are ingested this step finds none. Summarize each into this session's archive entry: who said it, in what role,
-   which section it implicates, and which points are genuinely new against the spec rather than
-   restatements of it. Take nothing on trust: internal opinion is `[Assumption]` until sourced,
-   whoever said it. Offer each `## References offered` URL to
-   `uv run .cline/shared/scripts/gtm.py wiki-inbox --urls <url> ...`, `ledger-add` anything that becomes
-   cited evidence, set each file to `status: ingested` with the date, and carry
-   the list into the handoff.
-5. **Read what the site says.** The shipped pages in `website/` are what this company says in
-   public, and on what is said they win over every document (`.clinerules/02-website.md`). Read them
-   before building the agenda, against the decisions this document holds:
+The four relations, and what each lets the rest of the team do:
 
-   ```bash
-   uv run .cline/shared/scripts/gtm.py site-read --site website      # what the site says, ~3KB
-   uv run .cline/shared/scripts/gtm.py seo-check --site website      # what the site publishes
-   ```
+- **rival**: the buyer weighs us against it for the same budget, and it makes the claim we make. It
+  gets a battlecard (`research/<slug>/battlecards/<slug>.md`), and copy may answer it.
+- **benchmark**: it overlaps a claim of ours, and we measure ourselves against its numbers, but we
+  never message or position against it. Public copy does not name it. A benchmark row may carry the
+  user's own sentence about it, verbatim, in Why.
+- **adjacent**: it sells near us and could move. Watch it; say what move would change its row.
+- **ignore**: it shares words with us, not buyers.
 
-   `site-read` walks the live routes and prints the headings, the copy and the calls to action as
-   one readable block. It is the site's own words, not a document describing them, which is the
-   whole reason it is the input here.
+`uv run .cline/shared/scripts/gtm.py market-map` prints the map by relation, and `market-map --check`
+gates it; `verify --file strategy.md` runs the same check. It fails on a relation outside the four,
+on a duplicate row, and on a row naming a pillar or section `strategy.md` does not hold. It warns on
+a company the wiki follows that the map does not place, on a rival with no battlecard, and on a
+benchmark company named in the website's source, content or `llms.txt`. An ignored company may be
+cited as evidence, since citing a survey is not messaging against its publisher.
 
-   This document holds the story and the buyers, not the site, so **a page that words things
-   differently corrects nothing here.** Wording, emotion, order and which page argues what belong to
-   `website-builder`, and they are meant to vary by buyer and by occasion. The site raises a strategy
-   question only when a page leaves the guardrails: it makes a claim, leads on a pillar or uses a term
-   this document has not decided, or speaks to a buyer section 8 does not hold. That is one agenda
-   line, "strategy change, or page choice?", and the user decides. A strategy session reads the site
-   and writes this document; it never edits the site and never records a page decision.
+The spec's §7 carries evidence about competitors, not their placement; it points at this map. A
+company's wiki page carries facts and none of our judgment about it.
 
-   Anything the site raises that is not this session's to settle (a claim drifting on a page, a
-   link into a 404, a page whose argument no longer lands) is a concern: one line in the report,
-   beside the work, and the user decides. Concerns never become gates, and nothing in this step
-   blocks the session.
-6. **Read the open questions.** `research/<slug>/strategy/open-questions.md`, if it exists. It is
-   what the last session stopped in the middle of, and every item on it is a candidate for this
-   session's agenda. A session that skips it re-derives what the user already argued once.
-7. **Branch, and this is the whole shape of the run.**
-   - **No `strategy.md`: bootstrap.** Walk sections 1 to 10 in order, interviewing as you go.
-   - **`strategy.md` exists: revisit.** Build the agenda, settle the mode, then open the first
-     item.
+## The re-test pass
 
-### The agenda
+Run it when the user changes a claim, position, pillar or play, when the signal report or `intel`
+says a company changed, and on request ("re-test the position"). It is how a placement stays
+derived rather than remembered.
 
-**Not a list of the nine sections.** Two to five live issues, ranked by what it costs to be wrong
-about them, drawn from what this session's inputs actually raise: the user's own framing, the open
-questions carried forward, a contradiction between the site and the document, a competitor move, a
-test whose result landed. A section nothing has disturbed does not appear, because putting it on
-the agenda invites work that has no reason to happen.
+1. For each Position attribute in §4 and each pillar in §6 the change touches: is it still true,
+   still durable, and who on the map now claims it too? Read the map rows and, for any company that
+   moved, its wiki page.
+2. Re-place every company whose row the answer changes: relation, claim, why, benchmark figures.
+3. Show the user one diff: the claims whose verdict moved, and the rows that moved, one line each.
+   A pillar's agreed wording is flagged, never changed.
+4. Apply what the user states, in both files, and commit as Phase W says.
 
-One plain-language line each, no section numbers, then the mode question. Not the whole agenda
-argued in one turn:
+A re-test that moves nothing says so in one line and writes nothing.
 
-```
-Here is what I think is live, most expensive to be wrong about first:
+## Phase 0: what to read
 
-1. <the issue, in a sentence a stranger would follow>
-2. <...>
-3. <...>
+Read only these by default:
 
-Do you want to explore these or decide them? I'll start with the first unless you want a
-different order.
-```
+1. `strategy.md`, in full.
+2. `research/<slug>/strategy/market-map.md`, if it exists.
+3. `research/<slug>/wiki/signal-report.md`, if it exists: what the market is saying now, and its
+   `## What this means for us`, which names companies that changed.
+4. `research/<slug>/strategy/open-questions.md`, if it exists: the live questions, by topic.
 
-Then stop. The user may reorder, add, or delete, and their answer sets the mode (below). If their
-own framing already set it ("let's think through", "we need to settle"), name the mode in the
-agenda's first line instead of asking, and open item 1 in the same turn.
+Pull the rest only when the work needs it: a spec section with `gtm.py spec --sections N`, a wiki
+page for a company being placed, `gtm.py site-read --site website` when a claim's public wording is
+in question, `gtm.py recall <terms>` for a past position, and the framework references above for the section in
+hand.
 
-**If nothing is live, say so and close.** A session with an empty agenda runs the gate, reports, and
-ends. Finding work to justify the session is the failure this rule exists to prevent.
+Hard-require `company_specification.md`; missing means stop and point at `company-spec`. A spec whose
+`verify` fails on retention (stale `last_reviewed`, an overdue `[A#]`, a stale-and-cited `[S#]`) is
+named in one line, and the session goes on unless the user wants it fixed first.
 
-### Two modes: explore and decide
+**What the site raises.** This document holds the story and the buyers, not the site, so a page that
+words things differently corrects nothing here. The site raises a strategy question only when a page
+leaves the guardrails: a claim, pillar or term this document has not decided, or a buyer section 8
+does not hold. Name it in one line, "strategy change, or page choice?", and the user decides. This
+session never edits the site.
 
-A revisit runs in one of two modes, and the user picks it. There is no default, because the cost
-of the wrong one is high either way: a decide session forces a choice the company is not ready to
-make, and an explore session leaves open what the user came to close.
-
-- **Decide.** Each item closes on a recommendation and one question, and the user's answer is a
-  decision.
-- **Explore.** Each item opens up. Lay out the options, more than two where they exist, the
-  trade-off of each, and which way you lean and why. Argue the counter-case as a consideration to
-  weigh, never as a verdict. End on an open question, never a forced choice. An idea the user
-  relays from a colleague is one more option to develop beside the others, not a proposal to rule
-  on. Nothing is settled until the user says it is.
-
-The mode holds for the session. The user switches it with one word ("explore", "decide") at any
-turn, and the next turn takes the new shape. The bootstrap is not moded: it walks the framework to
-a first set of decisions, and a section the user wants left open goes to `open-questions.md`.
-
-### How each turn runs
-
-One issue per turn. The turn has four parts and then it stops:
-
-1. **What is at stake**, in a sentence: what breaks or costs money if we get this wrong.
-2. **What we decided**, stated in full. Never by address. "We decided the category is named for the
-   buyer's problem and not our mechanism, so the mechanism never leads" — never "§5
-   says the mechanism is not the lead". Section numbers are machine vocabulary for `verify` and for
-   the other skills; in conversation they make the point unreadable. Likewise never print `[S#]`
-   or `[A#]` to the user: name the source and link it (`gtm.py render-refs [file] --refs S3 S7`).
-3. **The strongest case against it**, argued properly, with the challenge patterns below. This is
-   the whole value of the session. A turn that agrees with the current decision and stops has
-   wasted the user's time; if the decision genuinely still holds, say what would have to change for
-   it not to.
-4. **The close the mode asks for.** Decide: a recommendation and one question. Explore: the
-   options with their trade-offs, a leaning, and an open question. Then wait.
-
-**No turn opens a second issue.** Each finding belongs to exactly one agenda item and is argued in
-that item's turn, which is what makes restating it impossible rather than discouraged. Where a
-later item genuinely depends on an earlier one, name the dependency in a clause and move on.
-
-**The session ends when the user says it ends**, not when the agenda is exhausted. Anything still
-open goes to `open-questions.md` per Phase H.
-
-## The interview archive: archive first
-
-`research/<slug>/strategy/interviews/YYYY-MM-DD.md` (topic suffix for a second session the same
-day). With no decision log in the document, this archive is the **only** record of why a decision
-changed, which makes the discipline load-bearing rather than tidy:
-
-- **Append before you reply, and keep it short.** The user's verbatim input, then a few lines:
-  which agenda item it belongs to, what it changed, which challenge pattern you applied and how they
-  answered. At each substantive input rather than at the end, so a dead session loses nothing.
-- **An append, never an essay.** One agenda item's exchange is a handful of lines. The archive
-  records what was said and settled; it does not restate the argument the conversation just had, and
-  a finding argued in the session appears here once.
-- **No decision lands without its entry.** A session that cannot write the archive does not change
-  `strategy.md`. A session that decides nothing still writes one line saying so, which is what stops
-  an empty session looking like a lost one.
-- The archive is not `verify`-gated: verbatim input cannot be held to tag discipline, the same
-  reasoning as `geo-audit`'s `citation-report.json`. `strategy.md` is the gated artifact.
-- Company data, so it lives under `research/<slug>/`, never inside `.cline/`.
-
-## The challenge patterns: apply in every stage
-
-This is what makes it an interview rather than a questionnaire.
-
-1. **The contradiction check.** Test every answer against the spec's evidence and say the collision
-   out loud: "You want to lead with X; the spec's win evidence says Y [S#]. Reconcile." Never smooth
-   it over. In explore mode, state both readings and what each would mean, and leave the weighing
-   to the user rather than asking for a reconciliation.
-2. **The devil's-advocate pass.** Once per section, argue the strongest opposing case: the closest
-   competitor's pitch, the DIY build, and doing nothing.
-3. **The concede-first rule.** Every pillar and every frame choice names where the alternative
-   genuinely wins. A strategy that concedes nothing convinces no one.
-4. **The proof-gap audit.** For every claim: what artifact backs it? Gaps are written down as gaps,
-   and shipping a claim without its artifact is the user's decision with eyes open.
-5. **The kill criterion.** Anything that goes into section 9 states the result that would stop it.
-
-A decision's *falsifier* is no longer recorded in the document. Where the user needs to say what
-would change their mind, it goes in the archive entry, and the thing they will come back with is
-the evidence, not the row.
+Then do what the user asked. With no `strategy.md`, bootstrap. With one and no request beyond "let's
+work on strategy", say in a few lines what the signal report and the open questions raise, most
+expensive first, and ask which to take.
 
 ## Bootstrap: sections 1 to 10
 
-Work in order. The order is not optional: category decision, then positioning, then messaging. A
-message house built before positioning is locked produces generic copy, and positioning set before
-the category decision means competing on price inside someone else's frame.
+Interview as you go, one section per turn. The order is not optional: category decision, then
+positioning, then messaging. A message house built before positioning is locked produces generic
+copy, and positioning set before the category decision means competing on price inside someone
+else's frame. Apply the challenge patterns here, because a first draft is where an unexamined claim
+gets in: test each answer against the spec's evidence and say the collision out loud; argue the
+strongest opposing case once per section (the closest competitor, the DIY build, doing nothing);
+name where each alternative genuinely wins; write every proof gap down as a gap; give every test
+in section 9 its kill criterion.
 
 1. **Evidence briefing.** One screen: what the spec's evidence supports, the proof gaps that
    constrain what may be claimed, and the open questions whose answers would change the document.
@@ -370,158 +278,52 @@ the category decision means competing on price inside someone else's frame.
     the measurement loop. Then the cadence: how often this document is reviewed, and which event
     overrides the calendar.
 11. **Section 10, Strategies.** One play per turn, two to five in all, in the template's block. Name
-    the competitors this buyer weighs us against in the play from section 2's alternatives and the
-    harvest, and concede where one of them is better. Each play's stop rule also goes into section 9.
+    the competitors this buyer weighs us against in the play from the market map's rivals, and
+    concede where one of them is better. Name no benchmark or ignored company. Each play's stop rule also goes into section 9.
 
-A `strategy.md` written before section 10 existed gets it as an agenda item in its next revisit,
-ranked like any other; nothing writes it outside that conversation.
+Then build the market map from the wiki's company pages and the spec's §7, one row each, and run
+`gtm.py market-map --check`.
 
-## Revisit: the agenda, one item at a time
+## Phase W: edit, gate, commit
 
-1. Build the agenda, settle the mode, and open item 1 (Phase 0 step 7).
-2. Run each item as its own turn, in the shape "How each turn runs" sets out, pulling that item's
-   framework questions from the bootstrap list above and arguing the strongest case against the
-   standing decision. In decide mode, the user then decides. In explore mode, the item stays open
-   unless the user announces a decision.
-3. Anything not on the agenda is not opened, not read aloud and not edited.
-4. Archive each exchange as it happens.
-5. Continue until the user stops the session. Then Phase W and the handoff below.
+1. **Edit `strategy.md` in place**, section by section, writing each decision as it now stands. Take
+   out what the change made untrue: a superseded line goes, and nothing points back at it. Re-run
+   the re-test pass when the change touches a claim, and edit the map in the same change.
+2. **Run the gate:**
 
-A decision the user reaffirms is a good outcome and costs one turn. Record it as reaffirmed in the
-archive and move to the next item, rather than treating the turn as wasted and looking for a change
-to justify it.
+   ```bash
+   uv run .cline/shared/scripts/gtm.py verify --file strategy.md
+   ```
 
-## Phase W: write, and run the gate
+   It checks every statistic tagged, every `[S#]` resolving against the spec's ledger, slop and style,
+   contiguous numbered sections, the market map, and the advisory 4,150-word prose budget. Over the
+   budget, decide aloud what leaves; never shave a sentence to say the same thing in fewer words.
+   Keep each number and its tag on the same physical line, and no bare `---` in a section body.
+3. **Commit** `strategy.md`, the map and anything Phase H touched, in one commit. The message's
+   body quotes the user's words that decided it, verbatim, and names what moved. That message is the
+   record, so write it for someone reading `git log` in six months.
 
-**Records first, then a fresh render.** The memory is the decision records, one file per
-decision under `research/<slug>/strategy/decisions/<id>.md`, and `strategy.md` is what the active
-records render to. Size follows the number of live decisions, not the number of sessions.
+The frontmatter, preamble and heading tree are in `references/strategy-template.md`. Load it at
+bootstrap and whenever the skeleton needs rebuilding.
 
-1. **Write or supersede a record for every decision the session settled.** A decision is settled
-   when the user states it as theirs; a leaning they did not object to is not one, and an explore
-   session that settled nothing writes no record. Frontmatter: `id`,
-   `section` (the `##` number), `status` (`active`, `background` or `superseded`), `supersedes`
-   (the old id, when it replaces one), `date`, and `anchor`, a short verbatim phrase the rendered
-   decision must contain. Body: the decision as a paragraph `strategy.md` can use nearly verbatim,
-   then `## Rationale`, `## Concessions` and `## What it replaced`. A record is never edited after
-   the session that wrote it. A changed decision is a new record, and the old one flips to
-   `superseded`. Where the new record keeps the old block ("kept as the table", "kept verbatim"),
-   re-anchor the superseded record to the phrase that changed and is now gone, never the heading the
-   two share: an anchor both records contain makes the gate warn for good.
-2. **Render `strategy.md` fresh from the active records, section by section.** Write each section
-   as the decisions it holds and nothing else: no rationale, no price, no concession, no history.
-   Those sit in the record. The document has no room for its own argument, so an argument never
-   goes into the render.
-3. **Stay inside the section caps, and check the render before demoting anything.** A section is
-   usually over cap because prose no active record still owns survived a supersession: step 2 forbids
-   rationale, concessions and history in the render, and those are what a superseded record leaves
-   behind. Trace each paragraph to the active record that owns it and drop what nothing owns. The
-   anchor check will not find this: it tests one phrase per record, so a superseded record's other
-   prose stays with no warning. Only if the section is still over is it a choice about what matters:
-   `records --doc strategy --demote <id>` moves the least load-bearing decision to `background`,
-   which drops it from the render and keeps it on disk, and `--promote <id>` is the inverse. Say
-   aloud which one and why. Never shave words to fit. A reworded sentence that says the same thing
-   is the failure this design retires. `records --new <id> --section <key> --anchor "<phrase>"`
-   writes the record itself, body on stdin, and flips the `--supersedes` target in the same call.
-4. **A decision the user reaffirms** writes no new record. A one-line note in the archive entry
-   is enough.
+## Phase H: settle
 
-Rendering is a required final phase. A session that wrote records and left `strategy.md`
-unrendered has not finished, and `verify` warns on every active record whose anchor is missing
-and every superseded one still present.
-
-Run the gate:
-
-```bash
-uv run .cline/shared/scripts/gtm.py verify --file strategy.md
-```
-
-What it checks here: every statistic tagged, every `[S#]` resolving against the spec's ledger (this
-document carries none of its own), no slop vocabulary, no style violations, contiguous numbered
-sections with no dangling self-reference, and the **advisory** retention gates: the 4,150-word
-prose budget, a cap on each section, and the anchor check between records and render. They warn and
-do not fail, by design, because a gate that blocks a commit over readability pushes a session into
-shaving prose to hide it. Decide aloud which record is demoted instead.
-
-`--links` is deliberately not run here. Link liveness is checked on the spec's own verify run, since
-the shared ledger lives there.
-
-Two gotchas that apply directly (`AGENTS.md`): keep every number and its tag on the
-**same physical line**, because the untagged-statistic check is per line rather than per sentence,
-and avoid bare `---` rules in section bodies because they fragment which heading a failure is
-attributed to.
-
-The document's frontmatter, preamble and heading tree are in `references/strategy-template.md`.
-Load it at bootstrap and whenever a render has to rebuild the skeleton.
-
-## Phase H: settle and hand off
-
-1. **Spec sync, before the pins.** A session that changed a decision or ledgered a source can
-   leave the spec saying something the conversation already settled. Close that here rather than
-   parking it for a `company-spec` session that would only copy it across. Three edits, and only
-   these:
-
-   | Drift in `company_specification.md` | Edit | Spec `version` |
-   |---|---|---|
-   | A strategy decision restated (a date, a bar, a term) | cut it to a one-line pointer to the `strategy.md` section that holds it | unchanged |
-   | A pointer to a strategy section that moved or was renamed | fix the pointer | unchanged |
-   | A figure or fact a source ledgered this session supersedes | swap the figure and its `[S#]`, nothing around it | bump |
-
-   Grep the spec for the decisions and figures this session changed to find them. Move
-   `last_reviewed`, append one row to `research/<slug>/spec/review-history.md` with "strategy
-   sync" in the Investigated column, and run `verify --file company_specification.md`. The test is
-   whether the edit is "replace X with Y" with both already on record. When the new figure changes
-   the argument around it (a verdict, a competitor's tier, a ranking), the swap is still made here
-   and the argument is raised with the user in one line; on their go, load `company-spec`'s
-   `SKILL.md` and make it in this session. Ledger hygiene and the Retire pass follow
-   `company-spec`'s rules wherever they run.
-2. **Version and pins.** Bump `version` if this session changed a decision; a reword or a
-   trim moves `last_reviewed` only. `verify` compares every `strategy_ref` and `derived_from`
-   pin on a downstream document against that version, so a bump is how the brand documents and
-   the operating plan learn the strategy moved, and a reword stales none of them. Re-pin
-   `derived_from` to the spec's current version, which now includes the sync, so this document
-   never leaves the session pinned behind its own edit. A bump stales the brand contract's
-   `strategy_ref` and the operating plan's `derived_from`; this session knows it, so it offers to
-   reconcile each now (step 4 says how) rather than leaving the warning for whoever runs `verify`
-   next. Nothing is blocked.
-
-   **If this session retired a figure,** run `uv run .cline/shared/scripts/gtm.py claims-sweep`
-   (`verify` on `strategy.md` prints the first dozen hits too). A hit in the spec is fixed by the
-   sync above. Fix the rest here too, each under the rules of the skill that owns its file (the
-   brand contract's lexicon under `brand-kit`, a plan under `cmo`, a page under
-   `.clinerules/02-website.md`). Where a fix is more than "replace X with Y", show the user the
-   hits grouped by file and let them say which to make now and which to defer.
-3. **Console report.** For every transcript ingested at Phase 0 step 4: what happened to it, which
-   points were adopted, deferred or declined and why, which URLs went to the wiki or the spec's
-   ledger, and the participant's name. Someone who spent twenty minutes arguing with the console
-   should read one paragraph and see where their argument landed, including when the answer is no.
-4. **Handoff note.** Which skills consume what: `website-builder` reads Positioning, Messaging and
-   the buyer each page serves; `content-radar` and `content-writer` read The Disease, The False
-   Cures, Messaging and Buyers; `geo-audit` measures the queries we must win in Buyers; `cmo` plans
-   against all of it and reports any buyer no execution serves. A session that changed a decision left the operating plan's `derived_from` pin stale, which
-   is an amendment trigger. Whenever one changed, offer to run the amendment now, loading `cmo`'s
-   `SKILL.md` in Plan mode, and the brand contract's re-pin under `brand-kit`'s divergence check.
-   Name either as a next session only if the user chooses to defer it.
-   Name the two review gates: `content-review` gates the `strategy.md` and `research/` changes before
-   any commit, and `website-review` gates site output later. Repeat any stale-spec flag from Phase 0.
-5. **Carry the open questions forward.** Write `research/<slug>/strategy/open-questions.md`: every
-   agenda item the session opened and did not settle, every item it never reached, and anything the
-   conversation raised that needs evidence before it can be argued. An item explored rather than
-   decided carries its options and the leaning, so the next session starts from them. Drift the
-   spec sync closed never lands here. One or two lines each, in the
-   same plain language the conversation used, with the date it was raised and what would settle it.
-   Delete what this session closed. Phase 0 step 6 reads this file first, which is what makes
-   stopping early safe rather than lossy.
+1. **Spec sync.** Where the spec restates a decision this session changed, cut it to a pointer; fix a
+   pointer to a section that moved; swap a figure a source ledgered this session supersedes, with its
+   `[S#]`. Move `last_reviewed` and run `verify --file company_specification.md`. When the new
+   figure changes an argument in the spec, raise it in one line and, on the user's go, make it under
+   `company-spec`'s rules.
+2. **Version and pins.** Bump `version` when a decision changed; a reword moves `last_reviewed` only.
+   A bump stales the brand contract's `strategy_ref` and the operating plan's `derived_from`; offer
+   to reconcile each now under `brand-kit` and `cmo`. If a figure was retired, run
+   `gtm.py claims-sweep` and fix each live copy under the owning skill's rules.
+3. **Open questions.** `research/<slug>/strategy/open-questions.md` is a short live list keyed by
+   topic, at most twelve items: the question, what would settle it, and the date it was raised. Add
+   what the session raised and could not settle; delete what it settled. Git keeps the trail, so
+   nothing answered stays.
 
 ## Reporting back
 
-Short, and mostly already said. The conversation carried the analysis, so the close does not repeat
-it: name what was settled, what stands, and what went to `open-questions.md`, each once. Add only
-the things the conversation had no turn for: whether `verify` passed and whether the advisory word
-budget was exceeded, what the spec sync changed (one line, as done, not as a handoff), any
-analysis or divergence the user chose to defer (and to which skill), what became of each console transcript,
-and which review gate runs next (`content-review` before committing, `website-review` once
-`website-builder` has changed the site).
-
-Never report a decision as settled that the user has not agreed to, and never re-argue in the close
-a point the conversation already settled.
+What changed, in a line or two, whether `verify` passed, what the spec sync touched, which rows of the
+map moved, and the commit. Never report as settled what the user has not stated, and never re-argue
+in the close a point the user already decided.

@@ -111,8 +111,7 @@ later review is measured against.
    right, and a plan executes it rather than re-deciding it. §8 is the buyers: every objective
    names the buyer it serves (or `company`), and the plan reports any buyer no execution serves.
    Its queries we must win reach this plan through the `geo-audit` report in step 4. Read a further section when an objective turns on it,
-   and `gtm.py records --doc strategy --section N` gives the argument behind any decision without
-   re-reading the document. If `strategy.md` does not exist, stop and point the user at the
+   and `git log -p strategy.md` gives the argument behind any decision, in the user's words. If `strategy.md` does not exist, stop and point the user at the
    `strategy` skill: a plan with no committed strategy to execute is a list of activities.
 2. `uv run .cline/shared/scripts/gtm.py spec --sections 4 5 8 "assumption ledger"`: the search
    behaviours, the channels, the growth motion and what is still unproven.

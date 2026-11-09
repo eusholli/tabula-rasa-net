@@ -30,6 +30,26 @@ export interface CardOrigin {
 }
 
 export type Verdict = "approve" | "reject";
+/**
+ * What a question asked from a card revised. Every card that offers Ask rewrites the parts that
+ * describe the change from it, so the card always shows what its Approve does.
+ */
+export interface Revision {
+  agent: string;
+  asked: { by: string; words: string };
+  /** The agent's account of the change as it now stands. */
+  summary: string;
+  /** The change in full against what is approved, for a card that shows changed lines. */
+  diff?: string;
+  /** The check run again on the revision, for a card that shows one. */
+  review?: string;
+  /** Every file the change now touches. */
+  files?: string[];
+  /** Documents the revision made new versions of, offered again in the card's thread. */
+  documents?: DocOffer[];
+}
+/** An answer to a question on a card, and the revision when the agent changed the work. */
+export type AskAnswer = string | { text: string; revision?: Revision };
 /** A verdict and who gave it: a Slack member id, "expiry" when nobody decided in time, or "operator" from the command line. */
 export interface Decision {
   verdict: Verdict;
@@ -117,8 +137,12 @@ export interface DiffRequest {
   requestedBy?: { from: string; id: string; chain: string; task: string };
   /** The changed documents, offered on cards under the card so the user can download one to read before deciding. */
   documents?: DocOffer[];
-  /** Called when the user asks a question about this run. */
-  ask: (question: string) => Promise<string>;
+  /**
+   * Called when someone asks a question in the card's thread. It goes to the agent that made the
+   * change, which answers in the conversation the work came from and may revise; a revision
+   * rewrites the card.
+   */
+  ask: (question: string, from?: Actor) => Promise<AskAnswer>;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }
@@ -139,8 +163,13 @@ export interface SaveRequest {
   diff?: string;
   /** The changed documents, offered in the card's thread. */
   documents?: DocOffer[];
-  /** Answers a question asked in the card's thread, from the held changes. */
-  ask?: (question: string) => Promise<string>;
+  /** A question asked in the card's thread, answered by the agent in the conversation the save came from. */
+  ask?: (question: string, from?: Actor) => Promise<AskAnswer>;
+  /**
+   * The card hands over how to rewrite itself. The runtime calls it whenever the held work moves
+   * while the card waits, from a question on the card or from the conversation itself.
+   */
+  onRevise?: (revise: (r: Revision) => Promise<void>) => void;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

@@ -26,13 +26,14 @@ research/<slug>/authors/<author>/ ← content-interviewer: profile.md, and inter
                                gates.json). Every answers.jsonl under one author is their bank
 research/<slug>/battlecards/ ← company-spec: <competitor>.md, one concede-first dossier per
                                challenger, pinned to the spec with spec_ref and citing its ledger
-research/<slug>/strategy/    ← decisions/<id>.md, one record per decision (rationale, concessions,
-                               status), which strategy.md is rendered from; interviews/<date>.md,
-                               the cold verbatim tier; decision-log-archive.md, frozen
+research/<slug>/strategy/    ← strategy: market-map.md, every company the wiki follows placed
+                               against strategy.md (rival, benchmark, adjacent, ignore);
+                               open-questions.md, a short live list by topic; archive/, the
+                               decision records, interviews and decision log frozen 2026-11-09
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
                                interviews/<date>.md, and the frozen archives;
                                decisions/<id>.md from 2026-09-27, the records §2 and §5 render
-                               from, same contract as strategy/decisions/
+                               from
 research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
 research/<slug>/site-ops/<domain>/  ← site-ops, one per live site: site.json, data/<source>/<date>.json
                                from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md

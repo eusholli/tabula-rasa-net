@@ -30,6 +30,7 @@ const args: Record<string, unknown[]> = {
   askedFromApprovals: ["Geoff", "Record Northwind as a benchmark, not a rival."],
   approverQuestionPrompt: ["Geoff", "Record Northwind as a benchmark, not a rival."],
   answeredInOrigin: ["Strategy"],
+  answeredInOriginOnly: ["Strategy"],
   cardRevised: ["Strategy"],
   decidedCard: [":x: Rejected", "<@U123>", "not now"],
   saveCardAsks: [[{ by: "colleague@example.com", words: "and make it shorter" }]],

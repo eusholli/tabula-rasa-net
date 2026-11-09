@@ -31,7 +31,7 @@ import { pendingChanges, verifyChanged, type VerifyRunner } from "./save.ts";
 import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { audit, trailers } from "./audit.ts";
-import { holdTurn, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
+import { holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
 
 /**
  * One run of one agent on one task.
@@ -868,7 +868,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           diff,
           docs,
           words: first,
-          ask: (question) => answerQuestion(null, owners, credential, question, runId, { branch: wip, agent: t.agent, diff }),
+          wip,
         });
         return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
       }
@@ -1067,29 +1067,68 @@ export function requestSave(
     docs?: SaveDoc[];
     /** The request the card quotes: the first that made the held changes, never the "save it". */
     words?: string;
-    ask?: (question: string) => Promise<string>;
+    /** The conversation's held-work branch. A question on the card can move it, and Approve saves its latest. */
+    wip?: string;
   },
 ): void {
   const origin = { ...originOf(t), ...(o.words ? { words: o.words } : {}) };
   // Before the card is posted, which can land after this turn has ended.
   const where = o.thread ?? t.replyTo;
+  let pinned = o.pinned;
+  let diff = o.diff;
+  let asking: Promise<unknown> = Promise.resolve();
+  // A question on the card is a turn of the conversation the save came from, with its session and
+  // tools, so whoever started it sees the question and the answer there. A revision re-pins the card.
+  const askTurn = async (question: string, from?: Actor): Promise<AskAnswer> => {
+    if (!where || !o.wip) return copy.askFailed;
+    const who = from ? label(from) : "An approver";
+    await deps.approver.reply(where, copy.askedFromApprovals(who, question));
+    const sess = threadOwner(where)?.session;
+    const out = await runTask(
+      {
+        ...t,
+        id: `${t.id}-ask-${Date.now().toString(36)}`,
+        replyTo: where,
+        request: undefined,
+        approvedSave: undefined,
+        requester: from ?? requesterOf(t),
+        task: copy.approverQuestionPrompt(who, question),
+        turn: { key: sess?.key ?? keyOf(where.thread), resume: sess?.id, mode: "co-create", userTurn: true, words: question },
+      },
+      { ...deps, parked: undefined },
+    );
+    if (out.status === "stopped") return copy.askFailed;
+    const now = await G.resolve(REPO_ROOT, `refs/heads/${o.wip}`);
+    if (!now || now === pinned) return copy.answeredInOriginOnly(dn(t.agent));
+    pinned = now;
+    diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${deps.roster.approvedBranch}...${pinned}`]).catch(() => diff ?? "");
+    await deps.approver.log(`:pencil2: *${t.agent}* revised the held save of run ${o.runId} after a question from #approvals, now ${pinned.slice(0, 7)}`);
+    return { text: `${copy.answeredInOriginOnly(dn(t.agent))}\n\n${copy.saveDiffHeading}\n\`\`\`${(diff ?? "").slice(0, 3500)}\`\`\``, cardNote: copy.cardRevised(dn(t.agent)) };
+  };
+  const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
+    const next = asking.then(() => askTurn(question, from));
+    asking = next.catch(() => {});
+    return next.catch((e) => `${copy.askFailed} (${(e as Error).message.slice(0, 200)})`);
+  };
   if (where) deps.approver.saveRequested?.(where);
   if (where) savesWaiting.add(threadKey(where));
   void deps.approver
-    .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.ask, thread: o.thread, origin })
+    .approveSave({ runId: o.runId, agent: t.agent, summary: o.summary, files: o.files, asks: o.asks, diff: o.diff, documents: o.docs?.map((d) => d.offer), ask: o.wip ? ask : undefined, thread: o.thread, origin })
     .then(async (d) => {
+      // A question still being answered finishes first, so Approve saves what the card holds then.
+      await asking.catch(() => {});
       if (where) savesWaiting.delete(threadKey(where));
       if (d.verdict === "approve") {
         if (!deps.enqueue) throw new Error("this runtime cannot queue the approved save");
         deps.enqueue({
           ...t,
-          id: `${t.id}-save-${o.pinned.slice(0, 7)}`,
+          id: `${t.id}-save-${pinned.slice(0, 7)}`,
           replyTo: o.thread ?? t.replyTo,
           // The save is the person's, not a reply to another agent's request.
           request: undefined,
           requester: requesterOf(t),
           task: `Save the changes held in this conversation: ${o.summary}`,
-          approvedSave: { pinned: o.pinned, summary: o.summary, by: d.by, docs: o.docs },
+          approvedSave: { pinned, summary: o.summary, by: d.by, docs: o.docs },
         });
         return;
       }
@@ -1241,43 +1280,4 @@ async function explainDiff(
     onAction: async () => false,
   });
   return { text: r.ok ? r.text : `(review step failed: ${r.error})`, costUsd: r.costUsd };
-}
-
-async function answerQuestion(
-  given: G.Worktree | null,
-  owners: { path: string; agent: string }[],
-  credential: Credential,
-  question: string,
-  runId: string,
-  /** A save card's question: the run's tree is gone, so one is made from the conversation's branch for the answer. */
-  held?: { branch: string; agent: string; diff: string },
-): Promise<string> {
-  const askId = held ? `${runId}-ask-${randomUUID().slice(0, 6)}` : runId;
-  let wt = given;
-  try {
-    if (!wt && held) {
-      markLive(askId);
-      wt = await G.createWorktree(REPO_ROOT, WORKTREES, held.agent, askId, held.branch);
-    }
-    if (!wt) return "I could not answer that: the change is no longer held.";
-    const diff = held ? (held.diff.length > 30_000 ? `${held.diff.slice(0, 30_000)}\n… (truncated)` : held.diff) : await G.diffText(wt.dir, wt.base, 30_000);
-    const r = await runQuery({
-      prompt: `The user is deciding whether to approve this change and asks: ${question}\n\nAnswer briefly from the files and the diff, in plain words for someone deciding: name a document or section by its title, and never mention a file path, a command, a branch, a commit or a line number.\n\n\`\`\`diff\n${diff}\n\`\`\``,
-      wt,
-      ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
-      skills: [],
-      append: "You answer questions about a pending change for the person deciding it. Read only. Your answer is read by a non-technical decision maker.",
-      ...pick(modelFor("quality")),
-      credential,
-      maxTurns: 12,
-      traceFile: path.join(DATA_DIR, "runs", `${askId}.review.jsonl`),
-      onAction: async () => false,
-    });
-    return r.ok ? r.text : `I could not answer that (${r.error}).`;
-  } catch (e) {
-    return `I could not answer that (${(e as Error).message.slice(0, 200)}).`;
-  } finally {
-    if (held && wt) await G.removeWorktree(REPO_ROOT, wt);
-    if (held) clearLive(askId);
-  }
 }

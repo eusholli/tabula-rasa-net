@@ -145,8 +145,8 @@ export interface SaveRequest {
   diff?: string;
   /** The changed documents, offered in the card's thread. */
   documents?: DocOffer[];
-  /** Answers a question asked in the card's thread, from the held changes. */
-  ask?: (question: string) => Promise<string>;
+  /** A question asked in the card's thread, answered by the agent in the conversation the save came from. */
+  ask?: (question: string, from?: Actor) => Promise<AskAnswer>;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

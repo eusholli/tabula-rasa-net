@@ -217,6 +217,7 @@ export const copy = {
     ].join("\n"),
   /** In the card's thread, above the agent's answer, when the answer also went to the originating conversation. */
   answeredInOrigin: (agent: string) => `_${agent} answered in the conversation this came from, so whoever started it sees it too:_`,
+  answeredInOriginOnly: (agent: string) => `_${agent} answered in the conversation this came from, so whoever started it sees the question and the answer there._`,
   askFailed: "The agent could not answer that just now. Ask again, or decide on the card as it stands.",
   /** On the card itself, above the buttons, once the change was revised after a question. */
   cardRevised: (agent: string) => `:pencil2: ${agent} revised this change after a question in its thread. Approve saves the revised version; the latest check is in the thread.`,

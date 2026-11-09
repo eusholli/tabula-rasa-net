@@ -75,7 +75,9 @@ question, attributed, in the conversation the work came from (Slack or the panel
 agent's answer there and in the card's thread. Whoever started the flow, a colleague for example, sees
 it continue where they are. The approver's words are the decision, so a change they ask for is made
 then. The agent commits it, the check runs again, and the card says it holds a revision. Approve
-lands the latest. A run another agent asked for takes over the conversation's thread once it has
+lands the latest. A save card, raised when someone who cannot approve says "save it", works the same
+way: the question becomes a turn of that conversation, with its session and tools, and a revision
+moves the held work, re-pins the card and shows the new lines in its thread. A run another agent asked for takes over the conversation's thread once it has
 changed something, unless the thread's owner holds changes, so a later reply there also reaches the
 agent that made the change. The check beside the card reports verify and lists what changed, by
 document. It never restates the agent's position, so the agent's own summary is the one account of

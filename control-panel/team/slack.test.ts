@@ -294,6 +294,18 @@ for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys())
   assert.doesNotMatch(text, /weak ending/, "the diff card still shows the old check");
   assert.match(text, /Revised after geoff@example\.com asked/);
   assert.match(text, /:pencil2: Content revised this change/);
+  // A revision that made a new version of a document offers it in the card's thread, so the
+  // version an approver opens is the one Approve saves.
+  const before = calls.filter((c) => c.method === "postMessage").length;
+  await priv.revise("111.222", {
+    agent: "Content", asked: { by: "geoff@example.com", words: "Cut the second section" },
+    summary: "I cut it.", review: "Verdict: A shorter draft that I would save.\nDeciding: whether to publish",
+    files: ["research/acme/content/drafts/piece.md"],
+    documents: [{ title: "Weekly website report", ref: { doc: "weekly-report", v: 1 }, files: [{ kind: "docx", label: "Word", size: 48_000 }] }],
+  });
+  const offered = calls.filter((c) => c.method === "postMessage").slice(before);
+  assert.equal(offered.length, 1, "the revised document was not offered again");
+  assert.equal(offered[0].args.thread_ts, "111.222", "the revised document went somewhere other than the card's thread");
   await decideLast();
   await diffed;
 }

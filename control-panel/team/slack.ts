@@ -628,6 +628,8 @@ export class SlackApprover implements Approver {
     const pos = at >= 0 ? at : Math.max(0, kept.findIndex((b) => b.type === "actions") - 1);
     card.blocks = [...kept.slice(0, pos), ...fresh, ...kept.slice(pos)];
     await this.noteOnCard(ts, copy.cardRevised(rev.agent));
+    // The documents as revised, so the version an approver opens is the one Approve saves.
+    for (const d of rev.documents ?? []) await this.offerDocument({ channel: "approvals", thread: ts }, d);
   }
 
   private async noteOnCard(ts: string, note: string): Promise<void> {

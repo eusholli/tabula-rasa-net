@@ -45,6 +45,8 @@ export interface Revision {
   review?: string;
   /** Every file the change now touches. */
   files?: string[];
+  /** Documents the revision made new versions of, offered again in the card's thread. */
+  documents?: DocOffer[];
 }
 /** An answer to a question on a card, and the revision when the agent changed the work. */
 export type AskAnswer = string | { text: string; revision?: Revision };

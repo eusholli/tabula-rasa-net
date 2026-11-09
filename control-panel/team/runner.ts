@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -575,13 +575,23 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const started = Date.now();
   const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}) };
   let report: RunReport | undefined;
-  /** What each document became when it was exported in this run, so it is exported once. */
-  type Exported = { offer: DocOffer; said: string; version?: { id: string; v: number; title: string } };
+  /**
+   * What each document became when it was last exported in this run. It is exported again only when
+   * its text has changed since, so a card revised after a question offers the version it now saves.
+   */
+  type Exported = { offer: DocOffer; said: string; version?: { id: string; v: number; title: string }; hash?: string };
   const exported = new Map<string, Exported>();
   const exportDoc = async (rel: string, o: { title?: string; note?: string } = {}): Promise<Exported> => {
-    const done = exported.get(rel);
-    if (done) return done;
     const dir = (wt as G.Worktree).dir;
+    const hash = (() => {
+      try {
+        return createHash("sha1").update(fs.readFileSync(path.join(dir, rel))).digest("hex");
+      } catch {
+        return undefined;
+      }
+    })();
+    const done = exported.get(rel);
+    if (done && done.hash === hash) return done;
     let out: Exported;
     if (/\.mdx?$/i.test(rel)) {
       // The note is shown in the library beside the document, so it passes the reader gate like any word to the user.
@@ -609,6 +619,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         said: "Offered to the user on a card. They download it if they want it.",
       };
     }
+    out.hash = hash;
     exported.set(rel, out);
     return out;
   };
@@ -845,7 +856,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         let footer = copy.heldNotSaved;
         if (repin) {
           const by = label(requesterOf(t));
-          const got = await repin({ tree: wt, card, owners, credential, runId, asked: turn?.words?.trim() ? { by, words: turn.words.trim() } : undefined });
+          const got = await repin({ tree: wt, card, owners, credential, runId, asked: turn?.words?.trim() ? { by, words: turn.words.trim() } : undefined, exportDoc });
           footer = got.ok ? copy.heldOnCard : copy.revisionNotOnCard(got.why);
         }
         await answer(wipHeld && commit.sha ? `${said}\n\n_${footer}_` : said);
@@ -914,6 +925,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     // continue. A revision commits here and Approve lands the latest. One question at a time.
     let committed = [...commit.committed];
     let extraCost = 0;
+    let shown: SaveDoc[] = [];
     let asking: Promise<unknown> = Promise.resolve();
     const tree2 = wt;
     const askAgent = async (question: string, from?: Actor): Promise<AskAnswer> => {
@@ -941,7 +953,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         const re = await explainDiff(tree2, card, owners, credential, t, runId);
         extraCost += re.costUsd;
         check = `\n\n${copy.diffCheckHeading}\n${re.text}`;
-        revision = { agent: dn(t.agent), asked: { by: who, words: question }, summary: reply, review: re.text, files: committed };
+        const { docs, changed } = await reexport(shown, committed, exportDoc, (d, e) => approver.log(`:warning: could not export ${d} for the revised card of run ${runId}: ${e.message.slice(0, 300)}`));
+        shown = docs;
+        revision = { agent: dn(t.agent), asked: { by: who, words: question }, summary: reply, review: re.text, files: committed, documents: changed };
         await approver.log(`:pencil2: *${t.agent}* revised run ${runId} after a question from #approvals`, stat.slice(0, 2500));
       }
       if (elsewhere) {
@@ -956,15 +970,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       return next.catch((e) => `${copy.askFailed} (${(e as Error).message.slice(0, 200)})`);
     };
     const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
-    const documents: DocOffer[] = [];
-    // The library versions this card shows take the card's outcome: agreed when saved, rejected otherwise.
-    const onCard: { id: string; v: number }[] = [];
-    const settle = (status: "agreed" | "rejected") => onCard.forEach((x) => setStatus(x.id, status, x.v));
+    // The library versions this card shows take the card's outcome: agreed when saved, rejected
+    // otherwise. A revision replaces them with the versions it made.
+    const settle = (status: "agreed" | "rejected") => shown.forEach((x) => x.version && setStatus(x.version.id, status, x.version.v));
     for (const d of forCard) {
       try {
         const e = await exportDoc(d);
-        documents.push(e.offer);
-        if (e.version) onCard.push(e.version);
+        shown.push({ rel: d, offer: e.offer, version: e.version });
       } catch (e) {
         await approver.log(`:warning: could not export ${d} for the card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);
       }
@@ -982,7 +994,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       credential,
       landsOn: roster.approvedBranch,
       requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
-      documents,
+      documents: shown.map((d) => d.offer),
       ask,
       thread: conv.thread,
       origin: originOf(t),
@@ -1074,10 +1086,43 @@ type Repin = (o: {
   credential: Credential;
   runId: string;
   asked?: { by: string; words: string };
+  /** The turn's own export, so the card offers the documents as the revision left them. */
+  exportDoc: (rel: string) => Promise<{ offer: DocOffer; version?: { id: string; v: number } }>;
 }) => Promise<{ ok: true } | { ok: false; why: string }>;
 /** Per thread whose save waits: moves the card to the held work as it now stands, or says why not. */
 const savePins = new Map<string, Repin>();
 const repinWaits = (to?: ReplyTarget): boolean => !!to && savePins.has(threadKey(to));
+
+/**
+ * The documents a card offers, after a revision: every readable document the change now touches, at
+ * most three, exported as it stands, and any the card already offered that the change leaves alone. `changed` holds the offers that are new versions, which the
+ * card posts in its thread; an unchanged document keeps its version.
+ */
+async function reexport(
+  before: SaveDoc[],
+  files: string[],
+  exportDoc: (rel: string) => Promise<{ offer: DocOffer; version?: { id: string; v: number } }>,
+  warn: (rel: string, e: Error) => Promise<unknown>,
+): Promise<{ docs: SaveDoc[]; changed: DocOffer[] }> {
+  const docs: SaveDoc[] = [];
+  const changed: DocOffer[] = [];
+  for (const d of [...new Set([...before.map((x) => x.rel), ...files.filter(isReadableDoc)])].slice(0, 3)) {
+    const kept = before.find((x) => x.rel === d && !files.includes(d));
+    if (kept) {
+      docs.push(kept);
+      continue;
+    }
+    try {
+      const e = await exportDoc(d);
+      const was = before.find((x) => x.rel === d);
+      docs.push({ rel: d, offer: e.offer, version: e.version });
+      if (!was || JSON.stringify(was.offer.ref) !== JSON.stringify(e.offer.ref)) changed.push(e.offer);
+    } catch (e) {
+      await warn(d, e as Error);
+    }
+  }
+  return { docs, changed };
+}
 
 export function requestSave(
   t: Task,
@@ -1102,6 +1147,7 @@ export function requestSave(
   const where = o.thread ?? t.replyTo;
   let pinned = o.pinned;
   let summary = o.summary;
+  let docs = o.docs ?? [];
   let asking: Promise<unknown> = Promise.resolve();
   let onCard: ((r: Revision) => Promise<void>) | undefined;
   let lastRepin: { ok: true } | { ok: false; why: string } | undefined;
@@ -1124,8 +1170,10 @@ export function requestSave(
     pinned = now;
     const { verdict, rest } = splitReview(review.text);
     summary = rest || verdict || summary;
+    const { docs: fresh, changed } = await reexport(docs, files, x.exportDoc, (d, e) => deps.approver.log(`:warning: could not export ${d} for the revised save card of run ${o.runId}: ${e.message.slice(0, 300)}`));
+    docs = fresh;
     await deps.approver.log(`:pencil2: *${t.agent}* revised the held save of run ${o.runId}, now ${pinned.slice(0, 7)}`);
-    await onCard?.({ agent: dn(t.agent), asked: x.asked ?? { by: label(requesterOf(t)), words: "" }, summary, diff, review: review.text, files });
+    await onCard?.({ agent: dn(t.agent), asked: x.asked ?? { by: label(requesterOf(t)), words: "" }, summary, diff, review: review.text, files, documents: changed });
     return (lastRepin = { ok: true });
   };
   // A question on the card is a turn of the conversation the save came from, with its session and
@@ -1184,11 +1232,11 @@ export function requestSave(
           request: undefined,
           requester: requesterOf(t),
           task: `Save the changes held in this conversation: ${summary}`,
-          approvedSave: { pinned, summary, by: d.by, docs: o.docs },
+          approvedSave: { pinned, summary, by: d.by, docs },
         });
         return;
       }
-      for (const x of o.docs ?? []) if (x.version) setStatus(x.version.id, "rejected", x.version.v);
+      for (const x of docs) if (x.version) setStatus(x.version.id, "rejected", x.version.v);
       const by = deciderLabel(d.by);
       const to = o.thread ?? t.replyTo;
       if (!to) return;

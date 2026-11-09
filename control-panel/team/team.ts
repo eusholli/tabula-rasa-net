@@ -22,6 +22,7 @@ import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleE
 import { originOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
 import { label } from "./identity.ts";
 import { paidProvider } from "./auth.ts";
+import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, type SpendFile } from "./credit.ts";
 import { taskWords, writeBoard } from "./status.ts";
 import { apiSpendToday, deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
 
@@ -113,8 +114,23 @@ export class Team {
       `*Waiting on your decision*\n${waiting.map(row).join("\n") || "Nothing."}`,
       `*Next up*\n${this.queue.slice(0, 8).map(row).join("\n") || "Nothing queued."}${this.queue.length > 8 ? `\nand ${this.queue.length - 8} more` : ""}`,
       `Extra spending today: $${apiSpendToday().toFixed(2)} of the $${this.roster.caps.apiDailyUsd} daily limit.`,
+      ...this.periodLine(),
     ];
     return lines.join("\n\n");
+  }
+
+  /** The paid route's period, as the badge on the panel shows it. */
+  private periodLine(): string[] {
+    const s = writeSpend();
+    if (!s.period) return [];
+    return [
+      copy.spendLine({
+        spent: s.period.spent,
+        limit: s.period.limit,
+        resets: whenWords(s.period.resetsAt),
+        backup: s.fallback.active ? { spent: s.fallback.spent, cap: s.fallback.cap } : undefined,
+      }),
+    ];
   }
 
   /** The same state as plain facts, for the Monday plan, which has to see what is already in hand. */
@@ -186,6 +202,7 @@ export class Team {
       case "usage-limit": {
         const where = out.thread ?? t.replyTo;
         this.subscriptionOutUntil = out.resetsAt ? out.resetsAt * 1000 : Date.now() + 60 * 60_000;
+        setPlanBackAt(this.subscriptionOutUntil);
         // One Approve covers the conversation: a thread already approved goes on at extra cost without a new card.
         if (this.spendApproved(where)) {
           this.queue.unshift({ ...t, credential: "api" });
@@ -225,6 +242,22 @@ export class Team {
           setTaskStatus(t.id, "cancelled");
           await this.say(out.thread, copy.cancelledAtLimit);
         }
+        break;
+      }
+      case "credit-out": {
+        // OpenRouter refused for credit partway. The backup runs it again once; with no backup, the user hears why.
+        const route = paidRoute();
+        if (route.provider && !t.creditRetried) {
+          this.queue.unshift({ ...t, credential: "api", creditRetried: true });
+          setTaskStatus(t.id, "queued");
+          await this.approver.log(`:moneybag: *${t.agent}*: the OpenRouter key's credit ran out partway; the run starts again on ${route.provider === "anthropic" ? "the Anthropic key (backup)" : "OpenRouter"}.`);
+          this.pump();
+          return;
+        }
+        setTaskStatus(t.id, "stopped");
+        const s = writeSpend();
+        await this.approver.log(`:no_entry: *${t.agent}* stopped: the OpenRouter key's credit ran out and no backup can pay (${route.provider ? "already retried once" : route.reason}).`);
+        await this.say(out.thread ?? t.replyTo, copy.creditOutStopped(whenWords(s.resumesAt ?? s.period?.resetsAt ?? null)));
         break;
       }
       case "landed":
@@ -416,6 +449,11 @@ export class Team {
   }
 
   start(): void {
+    // The paid route's money: read at start and every five minutes, and a change of route goes to #team-log.
+    configureCredit(this.roster.caps, (from, now) => void this.approver.log(spendChange(from, now)).catch(() => {}));
+    void refreshCredit().catch(() => {});
+    const credit = setInterval(() => void refreshCredit().catch(() => {}), 5 * 60_000);
+    credit.unref();
     const moved = this.migrateTrust();
     if (moved.length) void this.approver.log(`:twisted_rightwards_arrows: Trust moved to the agents now doing the work: ${moved.join(", ")}.`);
     const tick = () => {
@@ -629,4 +667,20 @@ export function nextRun(s: Pick<ScheduleEntry, "when">, now: Date, firedSlot?: s
     return at < now ? now : at;
   }
   return null;
+}
+
+/** A time the user reads, in the runtime's zone, said in full so it is never mistaken for another day. */
+function whenWords(iso: string | null): string {
+  if (!iso) return "soon";
+  const d = new Date(iso);
+  return d.toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
+}
+
+/** The operator's line when the paid route or its state changes. */
+function spendChange(from: SpendFile["route"] | null, now: SpendFile): string {
+  if (now.state === "stopped") return `:no_entry: Paid runs are stopped (${now.stoppedReason}) until ${whenWords(now.resumesAt)}. Subscription runs carry on.`;
+  if (now.route === "fallback" && from !== "fallback") return `:moneybag: The OpenRouter key's credit is used up; paid runs now bill the Anthropic key as backup, up to $${now.fallback.cap} this period.`;
+  if (now.route === "openrouter" && from === "fallback") return `:white_check_mark: OpenRouter has credit again; paid runs bill it, not the backup.`;
+  if (now.state === "low") return `:warning: Paid-route credit is running low: ${now.period ? `$${now.period.spent.toFixed(2)} of $${now.period.limit ?? "?"} this period` : ""}, $${now.today.spent.toFixed(2)} of $${now.today.cap} today.`;
+  return `:moneybag: Paid route: ${now.route}, ${now.state}.`;
 }

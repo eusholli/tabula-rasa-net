@@ -38,6 +38,8 @@ const args: Record<string, unknown[]> = {
   renameTip: ["Strategy"],
   switchedOff: ["web"],
   restarting: [2],
+  creditOutStopped: ["Sunday 15 November at 6 pm"],
+  spendLine: [{ spent: 0.44, limit: 50, resets: "Sunday 15 November at 6 pm" }],
   couldNotStart: [copy.spendCapReached],
   stopped: ["The check failed on two lines."],
   approvedSaved: [copy.notPublishedYet],

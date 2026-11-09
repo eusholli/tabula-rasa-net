@@ -336,6 +336,22 @@ agent. A scheduled run outside a conversation asks each time. On the paid route 
 run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
 reports the week.
 
+With both `OPENROUTER_API_KEY` and `ANTHROPIC_API_KEY` set, the Anthropic key is the backup. When
+the OpenRouter key has under $1 of its credit left, or refuses a run for credit, new paid runs bill
+the Anthropic key until the OpenRouter period resets, up to `caps.fallback_weekly_usd` (default $50)
+in that period. A run refused partway starts again once on the backup. Once both are spent, or the
+day reaches `caps.api_daily_usd`, paid work waits for the reset and subscription work carries on.
+
+Every page's header shows a spending badge to every user. Its first line is this period's spend
+against the key's limit, and its second a bar and when it resets. It turns amber once four fifths is spent ("Running
+low"), says "Weekly credit used up" with the backup's figure while the backup pays, and goes solid
+amber with the time work resumes when extra spending has stopped. "In use" marks paid runs going
+now. Clicking it opens the detail: today against the daily limit, the per-task cap, the backup, and
+what happens when the money runs out. The runtime writes the figures to
+`control-panel/data/team/status/spend.json`; when they are more than 15 minutes old the badge says
+so rather than show a stale number. Operations names the provider serving now. To see the backup
+path without spending the credit, set `TEAM_SIMULATE_CREDIT_OUT=1` in `.env` and restart the runtime.
+
 To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
 start a run, and remove the line afterwards. Every subscription run then reports the limit at once.
 

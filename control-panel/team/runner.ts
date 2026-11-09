@@ -10,7 +10,8 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { isWeb, type Approver, type CardOrigin, type DocOffer, type ReplyTarget } from "./approver.ts";
-import { defaultCredential, runEnv, runModel, type Credential } from "./auth.ts";
+import { defaultCredential, paidProvider, runEnv, runModel, type Credential } from "./auth.ts";
+import { isCreditError, markOpenRouterOut, paidRoute, refreshCredit, routeHeadroom, setPaidActive, type PaidProvider } from "./credit.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
@@ -53,6 +54,8 @@ export interface Task {
   /** What the agent is asked to do, in words. */
   task: string;
   credential?: Credential;
+  /** Set when this task already went again on the backup after OpenRouter refused it for credit. */
+  creditRetried?: boolean;
   /**
    * What a queue row or schedule entry asked for. It can only raise the run to the
    * quality tier, never lower it (tiers.ts).
@@ -122,6 +125,8 @@ export type Outcome = (
   | { status: "rejected" }
   | { status: "busy" }
   | { status: "usage-limit"; resetsAt?: number }
+  /** OpenRouter refused for credit; team.ts runs the task again on the backup, or tells the user. */
+  | { status: "credit-out" }
   | { status: "stopped"; reason: string }
   | { status: "conflict"; detail: string }
 ) & {
@@ -255,6 +260,8 @@ interface QueryResult {
   error?: string;
   /** The SDK session, which a later turn resumes. */
   sessionId?: string;
+  /** OpenRouter refused the run for credit: the key's limit is spent (credit.ts). */
+  creditOut?: boolean;
 }
 
 /** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
@@ -267,6 +274,8 @@ export async function runQuery(opts: {
   model: string;
   effort: string;
   credential: Credential;
+  /** Who bills a paid query, resolved once by the run; resolved here when absent. */
+  provider?: PaidProvider;
   maxTurns: number;
   maxBudgetUsd?: number;
   onAction: (title: string, detail: string) => Promise<boolean>;
@@ -348,7 +357,9 @@ export async function runQuery(opts: {
     };
   };
   const gaps: string[] = [];
-  const env = runEnv(opts.credential);
+  // One provider for the whole query, so its environment and its model names agree.
+  const provider = opts.credential === "api" ? (opts.provider ?? paidProvider()) : undefined;
+  const env = runEnv(opts.credential, undefined, provider);
 
   if (opts.credential === "subscription" && settings().TEAM_SIMULATE_USAGE_LIMIT === "1") {
     // For the smoke test: behave as if the plan's limit was hit at once.
@@ -386,7 +397,7 @@ export async function runQuery(opts: {
               }),
             },
           }),
-      model: runModel(opts.model, opts.credential),
+      model: runModel(opts.model, opts.credential, undefined, provider),
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
       ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
@@ -413,6 +424,11 @@ export async function runQuery(opts: {
         if (msg.parent_tool_use_id === null) {
           for (const block of msg.message.content) if (block.type === "text") texts.push(block.text);
         }
+        // An API refusal can arrive as the reply's text rather than as an error field (parity.ts checks the same).
+        if (provider === "openrouter" && !res.creditOut) {
+          const said = msg.message.content.map((b) => (b.type === "text" ? b.text : "")).join(" ");
+          if ((msg.error === "billing_error" || /^API Error/.test(said.trim())) && isCreditError(`${msg.error ?? ""} ${said.slice(0, 300)}`)) res.creditOut = true;
+        }
       }
       if (msg.type === "result") {
         res.costUsd = msg.total_cost_usd ?? 0;
@@ -434,6 +450,8 @@ export async function runQuery(opts: {
   } catch (err) {
     res.error ??= (err as Error).message;
   }
+  if (provider === "openrouter" && !res.ok && isCreditError(res.error)) res.creditOut = true;
+  if (res.creditOut) res.ok = false;
   if (gaps.length) res.text += `\n\nPolicy gap: the runtime refused ${[...new Set(gaps)].join(", ")} with no rule. Read the run trace and add one.`;
   return res;
 }
@@ -468,11 +486,15 @@ export function skillsIn(dir: string, skills: string[]): string[] {
   return skills.filter((s) => fs.existsSync(path.join(dir, ".cline", "skills", s, "SKILL.md")));
 }
 
-/** What an API run may spend: the per-run cap, cut to what is left of today's, or a refusal. */
-export function apiBudget(caps: { apiDailyUsd: number; apiPerRunUsd: number }, spentToday: number): { maxBudgetUsd: number } | { refuse: string } {
+/**
+ * What an API run may spend: the per-run cap, cut to what is left of today's and of the
+ * route's own (the backup's weekly cap), or a refusal.
+ */
+export function apiBudget(caps: { apiDailyUsd: number; apiPerRunUsd: number }, spentToday: number, routeLeft = Infinity): { maxBudgetUsd: number } | { refuse: string } {
   const left = caps.apiDailyUsd - spentToday;
   if (left <= 0) return { refuse: `today's API cap of $${caps.apiDailyUsd} is spent` };
-  return { maxBudgetUsd: Math.min(caps.apiPerRunUsd, left) };
+  if (routeLeft <= 0) return { refuse: "the backup key's cap for this period is spent" };
+  return { maxBudgetUsd: Math.min(caps.apiPerRunUsd, left, routeLeft) };
 }
 
 export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
@@ -494,8 +516,15 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
   const credential: Credential = t.credential ?? defaultCredential();
   let maxBudgetUsd: number | undefined;
-  if (credential === "api") {
-    const b = apiBudget(roster.caps, apiSpendToday());
+  let provider: PaidProvider | undefined;
+  let backup = false;
+  // An approved save lands what is held and calls no model, so it needs no paid route and spends nothing.
+  if (credential === "api" && !t.approvedSave) {
+    const route = paidRoute();
+    if (!route.provider) return refuse(route.reason === "nokey" ? copy.notSetUp : copy.extraSpendingOut, `no paid route: ${route.reason}`);
+    provider = route.provider;
+    backup = route.backup;
+    const b = apiBudget(roster.caps, apiSpendToday(), routeHeadroom(route));
     if ("refuse" in b) return refuse(copy.spendCapReached, b.refuse);
     maxBudgetUsd = b.maxBudgetUsd;
   }
@@ -517,6 +546,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     locked = true;
   }
   markLive(runId);
+  if (provider) setPaidActive(1);
   recordStart(t.agent, taskWords(t));
   // The panel shows the agent at work in its conversation until the run ends.
   if (t.replyTo) await approver.working?.(t.replyTo, t.agent, true).catch(() => {});
@@ -540,7 +570,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const owners = [...cards.values()].filter((c) => !c.parked).flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
   let wt: G.Worktree | null = null;
   const started = Date.now();
-  const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential };
+  const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}) };
   let report: RunReport | undefined;
   /** What each document became when it was exported in this run, so it is exported once. */
   type Exported = { offer: DocOffer; said: string; version?: { id: string; v: number; title: string } };
@@ -726,6 +756,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       append: systemAppend(card, t, t.class, roster),
       ...pick(modelForRun(t.skill, t.mode, t.model)),
       credential,
+      provider,
       maxTurns: roster.caps.maxTurns,
       maxBudgetUsd,
       traceFile: path.join(DATA_DIR, "runs", `${runId}.jsonl`),
@@ -760,6 +791,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     // A conversation turn ends with a plain reply; only a task is expected to close with the report.
     if (!report && r.ok && !talk) await approver.log(`:memo: *${t.agent}* run ${runId} closed without the report tool; its final text was sent instead.`);
 
+    if (r.creditOut) {
+      outcome = "paused";
+      logRun({ ...base, ...metrics, status: "stopped", detail: "OpenRouter refused for credit" });
+      markOpenRouterOut();
+      return { status: "credit-out", thread: conv.thread };
+    }
     if (r.usageLimit) {
       outcome = "paused";
       logRun({ ...base, ...metrics, status: "usage-limit" });
@@ -916,6 +953,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (locked) releaseLocks(card.owns, runId);
     clearLive(runId);
     if (key !== runId) clearLive(key);
+    if (provider) {
+      setPaidActive(-1);
+      // What the run cost reaches the panel's badge within seconds, not at the next five-minute read.
+      void refreshCredit().catch(() => {});
+    }
     if (turn) releaseTurn(key);
     try {
       // The panel's view of the area: the report when there is one, the run either way, and any held conversation.
@@ -1036,7 +1078,7 @@ async function landAndReport(
   t: Task,
   wt: G.Worktree,
   runId: string,
-  base: { runId: string; agent: string; class: string; task: string; credential: Credential },
+  base: { runId: string; agent: string; class: string; task: string; credential: Credential; provider?: PaidProvider; backup?: boolean },
   metrics: { costUsd: number; turns: number; durationMs: number },
   commit: { committed: string[] },
   summary: string,

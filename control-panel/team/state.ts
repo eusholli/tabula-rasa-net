@@ -115,6 +115,9 @@ export interface RunRecord {
   class: string;
   task: string;
   credential: "subscription" | "api";
+  /** Who billed a paid run, and whether it was the backup (credit.ts). */
+  provider?: "openrouter" | "anthropic";
+  backup?: boolean;
   status: "started" | "finished" | "landed" | "rejected" | "stopped" | "usage-limit" | "error" | "conflict";
   costUsd?: number;
   turns?: number;

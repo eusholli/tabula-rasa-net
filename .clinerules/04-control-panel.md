@@ -79,7 +79,9 @@ Architecture invariants (do not undo):
    (`.cline/shared/references/agent-team.md`): scheduled runs, the Slack gateway, the web surface
    and approval cards. Each run works in its own git worktree, and its commits land with plumbing
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
-   operator merges. The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
+   operator merges. Paid runs bill OpenRouter first and `ANTHROPIC_API_KEY` only as the backup,
+   once the OpenRouter key's credit is spent, within `caps.fallback_weekly_usd` (`team/credit.ts`).
+   The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
    runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
    force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
    `publish`). Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
@@ -125,7 +127,9 @@ Architecture invariants (do not undo):
    the CEO reads this panel with no access to the system behind it. Home, Areas, Scorecard,
    Documents and Team are theirs, and they read only what the runtime already put through the
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
-   written by `team/status.ts`, read by `server/state/team.ts`), the web threads
+   written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
+   only, written by `team/credit.ts` and read by `server/state/spend.ts` for the header's spending
+   badge, whose words are its own fixed copy and never name a provider), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text

@@ -756,7 +756,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       wt: tree,
       ctx,
       skills,
-      append: systemAppend(card, t, t.class, roster),
+      // A save already waiting on a card is a live fact of this conversation: the agent is told, so
+      // it never asks for another "save it" while the card follows its changes.
+      append: `${systemAppend(card, t, t.class, roster)}${talk && repinWaits(conv.thread ?? t.replyTo) ? `\n\n${copy.saveWaitingNote}` : ""}`,
       ...pick(modelForRun(t.skill, t.mode, t.model)),
       credential,
       provider,
@@ -834,7 +836,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // This turn's request made part of what is held; a save request itself is not one.
       if (commit.sha && turn?.userTurn && turn.words?.trim() && !saveAsked) asks = [...asks, { by: label(requesterOf(t)), words: turn.words.trim().slice(0, 400) }].slice(-6);
       if (!saveAsked || !wipHeld) {
-        lastOutcome = wipHeld ? "Your changes are held in this conversation and not saved." : undefined;
+        lastOutcome = wipHeld ? (repinWaits(conv.thread ?? t.replyTo) ? "Your changes are held, and the save card waiting in Slack shows them." : "Your changes are held in this conversation and not saved.") : undefined;
         logRun({ ...base, ...metrics, status: "finished", detail: wipHeld ? `conversation ${key}: ${pending.length} file(s) held` : "conversation turn" });
         // While a save waits on a card, the card is where the change is decided. Any turn that moved
         // the held work, a question from the card or the requester's own edit, re-pins the card to it.
@@ -1075,6 +1077,7 @@ type Repin = (o: {
 }) => Promise<{ ok: true } | { ok: false; why: string }>;
 /** Per thread whose save waits: moves the card to the held work as it now stands, or says why not. */
 const savePins = new Map<string, Repin>();
+const repinWaits = (to?: ReplyTarget): boolean => !!to && savePins.has(threadKey(to));
 
 export function requestSave(
   t: Task,

@@ -83,6 +83,7 @@ check("spend: holds no words", !Object.values(ok).some((v) => typeof v === "stri
 check("credit error: 402", C.isCreditError("API Error: 402 Insufficient credits"));
 check("credit error: billing_error", C.isCreditError("billing_error"));
 check("credit error: not a budget stop", !C.isCreditError("error_max_budget_usd") && !C.isCreditError(undefined));
+check("credit error: the bare word is not enough", !C.isCreditError("tool failed: no credit card field on the form"));
 
 // The provider flip, and a run's provider holding its environment and model names together.
 const both = { CLAUDE_CODE_OAUTH_TOKEN: "oauth", ANTHROPIC_API_KEY: "sk-ant", OPENROUTER_API_KEY: "sk-or" };
@@ -97,10 +98,18 @@ check("flip: backup model is Anthropic's id", runModel("claude-opus-5-5", "api",
 const pinned = runEnv("api", both, "openrouter");
 check("flip: a run pinned to OpenRouter keeps its route", pinned.ANTHROPIC_AUTH_TOKEN === "sk-or" && runModel("claude-opus-5-5", "api", both, "openrouter") === "anthropic/claude-opus-5.5");
 C.setCredit(credit);
-C.markOpenRouterOut(now);
-check("flip: a refusal holds until the reset", paidProvider(both) === "anthropic");
+C.markOpenRouterOut(Date.now());
+check("flip: a refusal with plenty left takes the backup", paidProvider(both) === "anthropic");
 const file = JSON.parse(fs.readFileSync(C.SPEND_FILE(), "utf8"));
 check("spend file written by rename", file.route === "fallback" && typeof file.updatedAt === "string");
+C.resetCredit();
+C.setCredit(credit);
+C.markOpenRouterOut(Date.now() - 2 * 3_600_000);
+check("flip: a refusal with plenty left holds an hour, not to the reset", paidProvider(both) === "openrouter");
+C.resetCredit();
+C.setCredit({ ...low(3), resetsAt: new Date(Date.now() + 86_400_000).toISOString() });
+C.markOpenRouterOut(Date.now() - 2 * 3_600_000);
+check("flip: a refusal near the end holds to the reset", paidProvider(both) === "anthropic");
 C.resetCredit();
 
 fs.rmSync(process.env.TEAM_STATUS_DIR!, { recursive: true, force: true });

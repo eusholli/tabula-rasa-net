@@ -190,12 +190,15 @@ export function routeHeadroom(route: ReturnType<typeof chooseRoute>): number {
 
 /** The error text a paid OpenRouter run ended with means the key is out of credit. */
 export function isCreditError(error: string | undefined): boolean {
-  return !!error && /billing_error|\b402\b|insufficient|credit/i.test(error);
+  return !!error && /billing_error|\b402\b|insufficient/i.test(error);
 }
 
 /** OpenRouter refused a run for credit: hold it out until the period resets (or an hour, without a reset). */
 export function markOpenRouterOut(now = Date.now()): void {
-  st.outUntil = st.credit?.resetsAt ? Date.parse(st.credit.resetsAt) : now + 3_600_000;
+  // A refusal while the last read showed plenty left may be a misread error: hold off for an hour, not
+  // to the reset. Real exhaustion shows in the next read, and the floor then keeps the backup on.
+  const plenty = st.credit?.remaining != null && st.credit.remaining > 5;
+  st.outUntil = !plenty && st.credit?.resetsAt ? Date.parse(st.credit.resetsAt) : now + 3_600_000;
   st.remainingAtOut = st.credit?.remaining ?? 0;
   writeSpend();
 }

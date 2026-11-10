@@ -82,12 +82,12 @@ export interface Roster {
   cardExpiryHours: number;
   enabled: string[];
   caps: {
-    /** Per-run budget when a run is on the paid route (OpenRouter or the API key, auth.ts). */
+    /**
+     * Per-task budget when a run is on the paid route (OpenRouter or the API key, auth.ts). The one
+     * spending limit the runtime holds: each key's limit at its provider holds spending over time
+     * (credit.ts). An old roster's api_daily_usd and fallback_weekly_usd are ignored.
+     */
     apiPerRunUsd: number;
-    /** Daily total across all paid-route runs. */
-    apiDailyUsd: number;
-    /** What the Anthropic key may bill as backup once the OpenRouter credit is used up, per OpenRouter period (credit.ts). */
-    fallbackWeeklyUsd: number;
     maxTurns: number;
   };
   concurrency: number;
@@ -106,7 +106,7 @@ const DEFAULT_ROSTER: Roster = {
   approvers: [],
   cardExpiryHours: 72,
   enabled: [],
-  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, fallbackWeeklyUsd: 50, maxTurns: 80 },
+  caps: { apiPerRunUsd: 2, maxTurns: 80 },
   concurrency: 2,
   schedule: [],
   requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
@@ -241,8 +241,6 @@ export function loadRoster(file = ROSTER_PATH): Roster {
     enabled: asStrings(raw.enabled),
     caps: {
       apiPerRunUsd: Number(caps.api_per_run_usd ?? DEFAULT_ROSTER.caps.apiPerRunUsd),
-      apiDailyUsd: Number(caps.api_daily_usd ?? DEFAULT_ROSTER.caps.apiDailyUsd),
-      fallbackWeeklyUsd: Number(caps.fallback_weekly_usd ?? DEFAULT_ROSTER.caps.fallbackWeeklyUsd),
       maxTurns: Number(caps.max_turns ?? DEFAULT_ROSTER.caps.maxTurns),
     },
     concurrency: Number(raw.concurrency ?? DEFAULT_ROSTER.concurrency),

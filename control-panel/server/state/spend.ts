@@ -5,7 +5,8 @@ import { paths } from "@/server/paths";
 // What paid work has spent, as the team runtime wrote it (control-panel/team/credit.ts). Read-only:
 // the panel holds no key and asks no provider, so this file is the only place the figures come from.
 // The shape is copied, not imported, because the panel does not build the runtime. It holds numbers,
-// an enum and times; every word the badge shows is the badge's own fixed copy.
+// enums and times; every word the badge shows is the badge's own fixed copy, including the name of who
+// pays, which it takes from a fixed list keyed by the `paying` enum.
 
 export type SpendState = "ok" | "low" | "fallback" | "stopped";
 
@@ -13,14 +14,17 @@ export interface SpendFile {
   updatedAt: string;
   checkedAt: string | null;
   route: "openrouter" | "fallback" | "direct" | "none";
+  /** Who pays for new work now. */
+  paying: "subscription" | "openrouter" | "anthropic" | "none";
+  /** A subscription is set up. */
+  subscription: boolean;
   period: { spent: number; limit: number | null; interval: "daily" | "weekly" | "monthly" | null; resetsAt: string } | null;
-  today: { spent: number; cap: number; resetsAt: string };
   perRunCap: number;
-  fallback: { available: boolean; active: boolean; spent: number; cap: number };
+  fallback: { available: boolean; active: boolean };
   inUse: boolean;
   planBackAt: string | null;
   state: SpendState;
-  stoppedReason: "period" | "daily" | "backup" | null;
+  stoppedReason: "period" | "backup" | null;
   resumesAt: string | null;
 }
 
@@ -34,7 +38,7 @@ export interface Spend extends SpendFile {
 /** Five-minute reads, so three missed in a row. */
 const STALE_MS = 15 * 60_000;
 
-/** Null when there is nothing to show: no file yet, or no paid key at all. */
+/** Null when there is nothing to show: no file yet (or one from before `paying`), or nothing set up to pay. */
 export function readSpend(now = Date.now()): Spend | null {
   let s: SpendFile;
   try {
@@ -42,7 +46,7 @@ export function readSpend(now = Date.now()): Spend | null {
   } catch {
     return null;
   }
-  if (!s || typeof s !== "object" || !s.route || s.route === "none" || !s.today) return null;
+  if (!s || typeof s !== "object" || !s.route || !s.paying || (s.route === "none" && !s.subscription)) return null;
   // The week's figure comes from the key's last read, so that read's age is the figure's age.
   const asOf = s.period && s.checkedAt ? s.checkedAt : s.updatedAt;
   const ages = [s.updatedAt, s.period ? (s.checkedAt ?? s.updatedAt) : s.updatedAt].map((t) => now - Date.parse(t));

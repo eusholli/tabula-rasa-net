@@ -73,7 +73,7 @@ const roster = {
   publish: "none",
   approvers: ["UBOSS"],
   enabled: ["strategist"],
-  caps: { apiPerRunUsd: 1, apiDailyUsd: 1, maxTurns: 5 },
+  caps: { apiPerRunUsd: 1, maxTurns: 5 },
   channels: {},
   display: {},
   schedule: [],

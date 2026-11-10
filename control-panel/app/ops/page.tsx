@@ -130,8 +130,8 @@ function PaidRoute({ s }: { s: Spend }) {
       paid runs bill: {BILLER[s.route]} · state {s.state}
       {s.stoppedReason ? ` (${s.stoppedReason} until ${s.resumesAt ? new Date(s.resumesAt).toLocaleString() : "?"})` : ""}
       {p ? ` · OpenRouter ${p.interval ?? "no-reset"} $${p.spent.toFixed(4)} of ${p.limit === null ? "no limit" : `$${p.limit}`}, resets ${new Date(p.resetsAt).toLocaleString()}` : ""}
-      {` · today $${s.today.spent.toFixed(2)} of $${s.today.cap} · per run $${s.perRunCap}`}
-      {s.fallback.available ? ` · backup $${s.fallback.spent.toFixed(2)} of $${s.fallback.cap}${s.fallback.active ? " (active)" : ""}` : ""}
+      {` · paying ${s.paying}${s.subscription ? " (subscription set up)" : ""} · per task $${s.perRunCap}`}
+      {s.fallback.available ? ` · backup ready${s.fallback.active ? " (active)" : ""}` : ""}
       {` · key read ${s.checkedAt ? new Date(s.checkedAt).toLocaleTimeString() : "never"}${s.stale ? " (stale)" : ""}`}
     </div>
   );

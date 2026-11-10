@@ -4,11 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import useSWR from "swr";
 import type { Spend } from "@/server/state/spend";
 
-// The header's spending badge, on every page and for every user. It says what the team has spent
-// past the plan's allowance this period, warns before that money runs out, and says plainly when
-// work that needs it will wait. The runtime writes the figures (control-panel/team/credit.ts);
-// every word here is fixed copy, and no word names who bills. Times are formatted in the
-// viewer's own zone, so a server on UTC never prints the wrong day.
+// The header's spending badge, on every page and for every user. It names who pays for new work
+// (the subscription, OpenRouter or Anthropic), shows OpenRouter's own figure for the key against the
+// limit set there, and says plainly when work that needs extra spending will wait. Each key's limit
+// at its provider holds spending over time; the runtime holds only the per-task cap. The runtime
+// writes enums and figures (control-panel/team/credit.ts); every word here is fixed copy, the names
+// of who pays included (PAYER). Times are formatted in the viewer's own zone, so a server on UTC
+// never prints the wrong day.
 
 const POLL_MS = 60_000;
 
@@ -63,6 +65,20 @@ const PERIOD: Record<string, { name: string; this: string }> = {
   monthly: { name: "Monthly", this: "This month" },
 };
 
+/** Who pays, in the badge's own words: the one place a provider is named (rule 10). */
+const PAYER: Record<Spend["paying"], string> = {
+  subscription: "Subscription",
+  openrouter: "OpenRouter",
+  anthropic: "Anthropic",
+  none: "",
+};
+
+/** The paid key new work past the allowance bills, or null when none can. */
+function paidName(s: Spend): string | null {
+  if (s.route === "none") return null;
+  return s.route === "openrouter" ? PAYER.openrouter : PAYER.anthropic;
+}
+
 type Look = "ok" | "watch" | "alert" | "none";
 
 interface View {
@@ -82,30 +98,28 @@ function view(s: Spend): View {
   if (s.state === "stopped") {
     return { look: "alert", label: "Extra spending stopped", note: `Back ${when(s.resumesAt)} · plan work goes on` };
   }
+  if (s.paying === "subscription") {
+    const paid = paidName(s);
+    return { look: "ok", label: `On ${PAYER.subscription}`, note: paid ? `${paid} on standby` : "plan allowance only" };
+  }
   if (s.state === "fallback") {
     return {
       look: "watch",
-      label: `${periodName} credit used up`,
-      note: `Backup billing on · ${usd(s.fallback.spent)} of ${usd(s.fallback.cap)}`,
+      label: `On ${PAYER.anthropic}`,
+      figure: "(backup)",
+      note: `${periodName} OpenRouter credit used up${p ? ` · resets ${when(p.resetsAt)}` : ""}`,
     };
   }
+  const name = PAYER[s.paying] || "Extra spending";
   if (p && p.limit !== null) {
     const fill = p.limit > 0 ? p.spent / p.limit : 1;
     if (s.state === "low") {
-      return { look: "watch", label: "Running low", figure: `${usd(Math.max(0, p.limit - p.spent))} left of ${usd(p.limit)}`, fill, note: `resets ${when(p.resetsAt)}` };
+      return { look: "watch", label: `On ${name} · running low`, figure: `${usd(Math.max(0, p.limit - p.spent))} left of ${usd(p.limit)}`, fill, note: `resets ${when(p.resetsAt)}` };
     }
-    return { look: "ok", label: "Extra spending", figure: `${usd(p.spent)} of ${usd(p.limit)}`, fill, note: `resets ${when(p.resetsAt)}` };
+    return { look: "ok", label: `On ${name}`, figure: `${usd(p.spent)} of ${usd(p.limit)}`, fill, note: `resets ${when(p.resetsAt)}` };
   }
-  if (p) return { look: "ok", label: "Extra spending", figure: `${usd(p.spent)} ${PERIOD[p.interval ?? "weekly"]?.this.toLowerCase() ?? "so far"}`, note: `today ${usd(s.today.spent)} of ${usd(s.today.cap)}` };
-  // No period to show: today's limit is the one that binds.
-  const fill = s.today.cap > 0 ? s.today.spent / s.today.cap : 1;
-  return {
-    look: s.state === "low" ? "watch" : "ok",
-    label: s.state === "low" ? "Running low today" : "Extra spending today",
-    figure: `${usd(s.today.spent)} of ${usd(s.today.cap)}`,
-    fill,
-    note: `resets ${when(s.today.resetsAt)}`,
-  };
+  if (p) return { look: "ok", label: `On ${name}`, figure: `${usd(p.spent)} ${PERIOD[p.interval ?? "weekly"]?.this.toLowerCase() ?? "so far"}`, note: "no limit set on the key" };
+  return { look: "ok", label: `On ${name}`, note: `each task up to ${usd(s.perRunCap)}` };
 }
 
 function Bar({ fill, look }: { fill: number; look: Look }) {
@@ -130,24 +144,29 @@ function Menu({ s }: { s: Spend }) {
   const p = s.period;
   const periodThis = PERIOD[p?.interval ?? "weekly"]?.this ?? "This period";
   const periodLower = periodThis.toLowerCase();
+  const paid = paidName(s);
   const usingNow = s.inUse;
   let now: string;
   if (s.state === "stopped") {
     const why =
-      s.stoppedReason === "daily"
-        ? "Today's limit is used up."
-        : s.stoppedReason === "backup"
-          ? `${periodThis}'s credit and the backup are both used up.`
-          : `${periodThis}'s credit is used up.`;
-    now = `${why} Work that needs extra spending waits until ${whenLong(s.resumesAt)}. Work within the plan's allowance carries on.`;
+      s.stoppedReason === "backup"
+        ? "OpenRouter's credit and the Anthropic key's limit are both used up."
+        : s.route === "direct"
+          ? "The Anthropic key's limit is used up."
+          : `OpenRouter's credit for ${periodLower} is used up.`;
+    const until = s.stoppedReason === "period" && s.route !== "direct" ? `waits until ${whenLong(s.resumesAt)}` : `tries again ${whenLong(s.resumesAt)}`;
+    now = `${why} Work that needs extra spending ${until}. Work within the plan's allowance carries on.`;
   } else if (usingNow) {
+    const by = paid ? `, billed to ${paid}${s.state === "fallback" ? " as backup" : ""}` : "";
     now = s.planBackAt
-      ? `Using extra spending now. The plan's allowance is back about ${when(s.planBackAt)}.`
-      : "Using extra spending now, for work past the plan's allowance.";
-  } else if (s.planBackAt) {
-    now = `The plan's allowance is used up until about ${when(s.planBackAt)}, so new work uses extra spending.`;
+      ? `Using extra spending now${by}. The plan's allowance is back about ${when(s.planBackAt)}.`
+      : `Using extra spending now${by}, for work past the plan's allowance.`;
+  } else if (s.planBackAt && paid) {
+    now = `The plan's allowance is used up until about ${when(s.planBackAt)}, so new work bills ${paid}.`;
+  } else if (s.subscription) {
+    now = paid ? `Working on the subscription's allowance, so ${paid} is on standby.` : "Working on the subscription's allowance.";
   } else {
-    now = "Working on the plan's allowance, so extra spending is on standby.";
+    now = paid ? `New work bills ${paid}.` : "No key can pay for new work.";
   }
 
   return (
@@ -158,7 +177,7 @@ function Menu({ s }: { s: Spend }) {
       </p>
       <dl className="spend-rows">
         {p ? (
-          <Row term={periodThis}>
+          <Row term={`OpenRouter, ${periodLower}`}>
             {p.limit !== null ? (
               <>
                 <span className="spend-figure">
@@ -172,32 +191,25 @@ function Menu({ s }: { s: Spend }) {
             <span className="spend-sub">Resets {whenLong(p.resetsAt)}</span>
           </Row>
         ) : null}
-        <Row term="Today">
-          <span className="spend-figure">
-            {usd(s.today.spent)} of the {usd(s.today.cap)} daily limit
-          </span>
-        </Row>
-        <Row term="Each task">
-          <span className="spend-figure">up to {usd(s.perRunCap)}</span>
-        </Row>
+        {paid ? (
+          <Row term="Each task">
+            <span className="spend-figure">up to {usd(s.perRunCap)}</span>
+          </Row>
+        ) : null}
         {s.fallback.available ? (
-          <Row term="Backup billing">
+          <Row term="Backup">
             {s.fallback.active ? (
-              <span className="spend-figure">
-                On: {usd(s.fallback.spent)} of {usd(s.fallback.cap)} {periodLower}
-              </span>
+              <span className="spend-figure">On: Anthropic pays until OpenRouter resets</span>
             ) : (
-              <span className="spend-sub">
-                Ready if {periodLower}&apos;s credit runs out, up to {usd(s.fallback.cap)}
-              </span>
+              <span className="spend-sub">Anthropic takes over if OpenRouter&apos;s credit for {periodLower} runs out</span>
             )}
           </Row>
         ) : null}
-        {s.state !== "stopped" ? (
+        {s.state !== "stopped" && paid ? (
           <Row term="If it runs out">
             <span className="spend-sub">
               {s.fallback.available && !s.fallback.active
-                ? "Backup billing takes over. If that runs out too, work that needs extra spending waits for the reset. Work within the plan's allowance carries on."
+                ? "Anthropic takes over. If its limit runs out too, work that needs extra spending waits for the reset. Work within the plan's allowance carries on."
                 : "Work that needs extra spending waits for the reset. Work within the plan's allowance carries on."}
             </span>
           </Row>
@@ -237,7 +249,7 @@ export function SpendBadge() {
     };
   }, [open]);
 
-  // Nothing paid is set up: no badge at all, rather than a figure that means nothing.
+  // Nothing set up to pay: no badge at all, rather than a figure that means nothing.
   if (spend === null) return null;
   if (spend === undefined) {
     return (

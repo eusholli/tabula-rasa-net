@@ -74,13 +74,12 @@ export const copy = {
     `The changes ${dn(agent)} made in this conversation two weeks ago are still not saved. Reply "save" to keep them or "drop" to throw them away.`,
   couldNotStart: (why: string) => `I could not start this: ${why}.`,
   notSetUp: "this part of the team is not set up for that yet",
-  spendCapReached: "today's limit on extra spending is used up",
   extraSpendingOut: "the money set aside for extra work is used up until it resets",
   creditOutStopped: (when: string) =>
     `I stopped before finishing, and nothing was saved: the money set aside for extra work ran out partway. It resets ${when}; ask again then, or ask the person who runs the team to raise the limit.`,
-  spendLine: (o: { spent: number; limit: number | null; resets: string; backup?: { spent: number; cap: number } }) =>
+  spendLine: (o: { spent: number; limit: number | null; resets: string; backup?: boolean }) =>
     o.backup
-      ? `Extra spending: this period's credit is used up, so the backup pays: $${o.backup.spent.toFixed(2)} of $${o.backup.cap}. It resets ${o.resets}.`
+      ? `Extra spending: OpenRouter's credit for this period is used up, so the Anthropic key pays as backup. OpenRouter resets ${o.resets}.`
       : `Extra spending this period: $${o.spent.toFixed(2)}${o.limit !== null ? ` of $${o.limit}` : ""}, resets ${o.resets}.`,
   usageLimit: "The team has used its plan allowance for now, so this paused. A message in #approvals asks whether to wait or to continue at extra cost.",
   stopped: (said: string) => `I stopped before finishing, and nothing was saved.${said ? `\n\n${said}` : ""}`,
@@ -233,8 +232,8 @@ export const copy = {
   diffSummaryHeading: "*Summary*",
 
   fallbackTitle: (agent: string) => `${dn(agent)}: the plan's usage allowance is used up`,
-  fallbackBody: (agent: string, task: string, when: string, runCap: number, dayLeft: number) =>
-    `*The team has used its plan allowance for now*, so work is paused.\n_${dn(agent)}_ was on: ${task}\nThe allowance resets at ${when}.\nContinuing now costs extra: at most $${runCap.toFixed(2)} for this piece, with $${dayLeft.toFixed(2)} of today's limit left.`,
+  fallbackBody: (agent: string, task: string, when: string, runCap: number) =>
+    `*The team has used its plan allowance for now*, so work is paused.\n_${dn(agent)}_ was on: ${task}\nThe allowance resets at ${when}.\nContinuing now costs extra: at most $${runCap.toFixed(2)} for this piece.`,
 
   requestTitle: (from: string, to: string, task: string) => `${dn(from)} suggests work for ${dn(to)}: ${task}`,
   requestBody: (from: string, to: string, task: string) => `*${dn(from)}* suggests that *${dn(to)}* does this:\n${task}`,

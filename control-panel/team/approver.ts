@@ -180,7 +180,6 @@ export interface FallbackRequest {
   task: string;
   resetsAt?: number;
   perRunCapUsd: number;
-  dailyLeftUsd: number;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

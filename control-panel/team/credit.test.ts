@@ -89,6 +89,8 @@ check("spend: holds no words", !Object.values(ok).some((v) => typeof v === "stri
 
 check("credit error: 402", C.isCreditError("API Error: 402 Insufficient credits"));
 check("credit error: billing_error", C.isCreditError("billing_error"));
+check("credit error: Anthropic balance", C.isCreditError('API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}'));
+check("credit error: Anthropic spend limit", C.isCreditError("API Error: 400 You have reached your specified API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."));
 check("credit error: not a budget stop", !C.isCreditError("error_max_budget_usd") && !C.isCreditError(undefined));
 check("credit error: the bare word is not enough", !C.isCreditError("tool failed: no credit card field on the form"));
 

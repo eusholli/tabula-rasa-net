@@ -269,7 +269,11 @@ interface QueryResult {
   session?: SessionTotals;
 }
 
-/** A session's running totals. The SDK reports these, not the turn's own figures, when a session is resumed. */
+/**
+ * A session's running totals. A resumed session's result carries the total its transcript saved plus
+ * this turn (total_cost_usd in the Agent SDK's types), so the turn's own figures are the difference.
+ * maxBudgetUsd is different: the SDK counts only this query's spend against it.
+ */
 export interface SessionTotals {
   costUsd: number;
   tokens?: ReturnType<typeof sumUsage>;
@@ -304,7 +308,7 @@ export async function runQuery(opts: {
   /** Who bills a paid query, resolved once by the run; resolved here when absent. */
   provider?: PaidProvider;
   maxTurns: number;
-  /** This turn's budget. A resumed session is charged its whole total, so the SDK gets prior + this. */
+  /** This turn's budget. The SDK counts only this query's own spend against it, resumed or not. */
   maxBudgetUsd?: number;
   /** The resumed session's totals before this turn; absent for a new session. */
   prior?: SessionTotals;
@@ -430,7 +434,7 @@ export async function runQuery(opts: {
       model: runModel(opts.model, opts.credential, undefined, provider),
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
-      ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: (opts.resume ? (opts.prior?.costUsd ?? 0) : 0) + opts.maxBudgetUsd } : {}),
+      ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
       env: sandboxEnv(env),
       persistSession: opts.persist ?? false,
       ...(opts.resume ? { resume: opts.resume } : {}),

@@ -180,9 +180,14 @@ export function paidRoute(s: Record<string, string> = settings()): ReturnType<ty
   return chooseRoute(inputs(s));
 }
 
-/** The error text a paid run ended with means the key is out of credit. */
+/**
+ * The error text a paid run ended with means the key is out of credit. OpenRouter answers 402
+ * "Insufficient credits". Anthropic answers 402 billing_error, or, more often, a 400 with "Your credit
+ * balance is too low" or, when the workspace's spend limit is reached, "You have reached your specified
+ * API usage limits".
+ */
 export function isCreditError(error: string | undefined): boolean {
-  return !!error && /billing_error|\b402\b|insufficient/i.test(error);
+  return !!error && /billing_error|\b402\b|insufficient credit|credit balance is too low|specified API usage limits|spend limit/i.test(error);
 }
 
 /** OpenRouter refused a run for credit: hold it out until the period resets (or an hour, without a reset). */

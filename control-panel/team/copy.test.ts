@@ -53,6 +53,7 @@ const args: Record<string, unknown[]> = {
   approvedSaved: [copy.notPublishedYet],
   saveCardTitle: ["colleague@example.com", ["the brand contract"]],
   offeredDocument: ["Market strategy", 3, "Word or PDF"],
+  alreadyOffered: ["Market strategy", 3],
   docCard: ["Market strategy", 3],
   docCardFallback: ["Market strategy"],
   docSent: ["Word", "U123"],

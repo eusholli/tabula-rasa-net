@@ -51,6 +51,8 @@ export interface DocVersion {
   sentTo?: string[];
   /** A hash of the source this version was made from, for documents the runtime re-publishes on change. */
   sourceHash?: string;
+  /** A hash of the reader text, so the same words offered again keep their version number. */
+  textHash?: string;
 }
 
 export interface DocEntry {
@@ -121,6 +123,27 @@ export function sentToThread(to: { channel: string; thread?: string }): { id: st
   const out: { id: string; v: number; at: string }[] = [];
   for (const d of Object.values(readRegistry().docs ?? {})) for (const ver of d.versions) if (ver.sentTo?.includes(k)) out.push({ id: d.id, v: ver.v, at: ver.at });
   return out.sort((a, b) => b.at.localeCompare(a.at)).map(({ id, v }) => ({ id, v }));
+}
+
+/** Whether this version of a document was already offered in a thread. */
+export function wasSentTo(id: string, v: number, to: { channel: string; thread?: string }): boolean {
+  if (!to.thread) return false;
+  return !!findDoc(id)?.versions.find((x) => x.v === v)?.sentTo?.includes(threadKey(to));
+}
+
+/**
+ * The source paths of the documents offered in a thread, in the order each was first offered there:
+ * the documents the person has been working on in that conversation.
+ */
+export function sourcesSentTo(to: { channel: string; thread?: string }): string[] {
+  if (!to.thread) return [];
+  const k = threadKey(to);
+  const first: { source: string; at: string }[] = [];
+  for (const d of Object.values(readRegistry().docs ?? {})) {
+    const at = d.versions.filter((x) => x.sentTo?.includes(k)).map((x) => x.at).sort()[0];
+    if (at) first.push({ source: d.source, at });
+  }
+  return first.sort((a, b) => a.at.localeCompare(b.at)).map((x) => x.source);
 }
 
 /**
@@ -222,7 +245,7 @@ export async function publishDocument(opts: {
   note?: string;
   status?: DocStatus;
   sourceHash?: string;
-}): Promise<{ entry: DocEntry; version: DocVersion }> {
+}): Promise<{ entry: DocEntry; version: DocVersion; reused?: boolean }> {
   const abs = path.join(opts.cwd, opts.rel);
   if (!fs.existsSync(abs)) throw new Error(`no such document: ${opts.rel}`);
   const md = await readerMarkdown(abs, opts.cwd, opts.ctx);
@@ -230,7 +253,13 @@ export async function publishDocument(opts: {
   const reg = readRegistry();
   const prior = reg.docs[id];
   const title = opts.title?.trim() || prior?.title || titleOf(md, path.basename(opts.rel, ".md"));
-  const v = (prior?.versions.at(-1)?.v ?? 0) + 1;
+  const textHash = crypto.createHash("sha256").update(md).digest("hex").slice(0, 16);
+  // The same words under the same title are the version the person already has, not a new one.
+  const last = prior?.versions.at(-1);
+  if (prior && last && last.status !== "rejected" && last.textHash === textHash && prior.title === title && last.files.every((f) => fs.existsSync(f.path))) {
+    return { entry: prior, version: last, reused: true };
+  }
+  const v = (last?.v ?? 0) + 1;
   const dir = path.join(DOCS_DIR, id, `v${v}`);
   fs.mkdirSync(dir, { recursive: true });
   // The name the user sees carries the title and version only; the id the return path
@@ -267,7 +296,7 @@ export async function publishDocument(opts: {
   }
   files.push({ kind: "md", name: path.basename(mdPath), path: mdPath });
 
-  const version: DocVersion = { v, at: new Date().toISOString(), status: opts.status ?? "draft", note: opts.note, files, ...(opts.sourceHash ? { sourceHash: opts.sourceHash } : {}) };
+  const version: DocVersion = { v, at: new Date().toISOString(), status: opts.status ?? "draft", note: opts.note, files, textHash, ...(opts.sourceHash ? { sourceHash: opts.sourceHash } : {}) };
   const entry: DocEntry = prior
     ? { ...prior, title, agent: opts.agent, area: opts.area ?? prior.area, versions: [...prior.versions, version] }
     : { id, title, source: opts.rel, agent: opts.agent, area: opts.area, versions: [version] };

@@ -106,7 +106,9 @@ path, command, branch, run id, class, plan code, source tag or agent id.
   format, each showing its size. Only the format the user taps is uploaded, so a reader on a phone
   pays for what they need. The card reads the library when tapped, so it works after a restart; it
   has no expiry and no approver check, and a version the user rejected is never sent. A model
-  never rewords a document.
+  never rewords a document. The same words under the same title keep their version number, and a
+  version already on a card in the conversation is not sent there again; on the Team page an
+  earlier card for a document folds into one line once a newer one arrives.
 - Every message to the user passes the reader gate (`control-panel/team/reader.ts`): fixed rules
   first, then one quality-tier rewrite if a leak survives, then stripping. It never blocks a message.
   The runtime's own sentences live in `control-panel/team/copy.ts`, and `copy.test.ts` fails on any
@@ -140,7 +142,9 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   which only a turn the user's own message started may call, and only on their words in that
   message. `verify` runs on every changed gated document first, and a failure goes back to the
   agent to fix: the user's agreement does not waive the gate. The save takes the locks, lands on
-  `team-approved` like any run, and sends the saved documents as agreed versions. `#team-log`
+  `team-approved` like any run, and sends as agreed versions the documents already offered in that
+  conversation, in the order first offered, plus any its report lists; working files the agent never
+  offered are saved and not sent, and one whose words the user already has gets no new card. `#team-log`
   records the user's words beside the save.
 - "drop" in the thread discards the held changes. A conversation holding changes for 14 days gets
   one message asking whether to save or drop them.

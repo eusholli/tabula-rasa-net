@@ -95,6 +95,7 @@ export const copy = {
   reportHeadingDecisions: "*For you to confirm*",
   reportHeadingNext: "*Recommended next steps*",
   offeredDocument: (title: string, v: number, formats: string) => `Offered to the user on a card as ${formats}: "${title}", version ${v}. They download the format they want.`,
+  alreadyOffered: (title: string, v: number) => `"${title}", version ${v}, is already on a card earlier in this conversation and its text has not changed, so no new card was sent. Point the user to that card if they ask for it.`,
   couldNotSave: "it could not be saved.",
   nothingNew: "Nothing new to report.",
 

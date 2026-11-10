@@ -104,7 +104,9 @@ Architecture invariants (do not undo):
    (class B)`. A run a person asked for answers in that person's thread whatever the outcome, and
    its `publish_document` tool offers a document there with a button per format (Word, PDF, both),
    sending only what the person taps; it reads the library at the tap (`resolveOffer` in
-   `team/slack.ts`) and never sends a rejected version. Every word that reaches the user passes the
+   `team/slack.ts`) and never sends a rejected version. A version goes to a conversation once, an
+   unchanged text keeps its number, and a save sends only the documents already offered in that
+   conversation (plus those the report lists), never every markdown file it lands. Every word that reaches the user passes the
    reader gate (`team/reader.ts`), and the runtime's own sentences live in `team/copy.ts`; the two
    layers are `.cline/shared/references/agent-team.md`, "Two layers". Its hook (`team/policy.ts`)
    decides only what the SDK hands over structured (ownership of Write and Edit paths, reads,

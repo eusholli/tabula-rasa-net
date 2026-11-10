@@ -1,0 +1,71 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+/**
+ * The library's version line: the same words offered again keep their number, new words get the
+ * next one, and a conversation's documents are the ones offered in it, in the order first offered.
+ * npm test.
+ */
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "team-documents-"));
+process.env.TEAM_DOCS_DIR = path.join(tmp, "documents");
+
+let failed = 0;
+function check(name: string, ok: boolean, detail = ""): void {
+  if (!ok) {
+    failed++;
+    console.error(`FAIL ${name} ${detail}`);
+  }
+}
+
+const main = async () => {
+  const D = await import("./documents.ts");
+  const cwd = path.join(tmp, "repo");
+  const dir = path.join(cwd, "research", "acme", "authors", "a", "interviews", "x");
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (name: string, body: string) => fs.writeFileSync(path.join(dir, name), body);
+  const rel = (name: string) => path.relative(cwd, path.join(dir, name));
+  const thread = { channel: "@panel", thread: "w1" };
+  const other = { channel: "@panel", thread: "w2" };
+
+  write("edit.md", "# The piece\n\nFirst words.\n");
+  const a = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {} });
+  check("first version is 1", a.version.v === 1 && !a.reused);
+  const again = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {} });
+  check("the same words keep their number", again.version.v === 1 && again.reused === true, JSON.stringify({ v: again.version.v, reused: again.reused }));
+  write("edit.md", "# The piece\n\nSecond words.\n");
+  const b = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {} });
+  check("new words get the next number", b.version.v === 2 && !b.reused);
+  const renamed = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {}, title: "A new name" });
+  check("a new title is a new version", renamed.version.v === 3);
+
+  D.setStatus(renamed.entry.id, "rejected", 3);
+  const afterReject = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {}, title: "A new name" });
+  check("a rejected version is never handed back", afterReject.version.v === 4 && !afterReject.reused);
+
+  // What was offered where, and in what order.
+  write("dropped.md", "# Dropped points\n\nOne.\n");
+  write("draft.md", "# The piece\n\nA working draft.\n");
+  const dropped = await D.publishDocument({ rel: rel("dropped.md"), cwd, agent: "content", ctx: {} });
+  await D.publishDocument({ rel: rel("draft.md"), cwd, agent: "content", ctx: {} });
+  D.noteSentTo(a.entry.id, 1, thread);
+  await new Promise((r) => setTimeout(r, 5));
+  D.noteSentTo(dropped.entry.id, 1, thread);
+  D.noteSentTo(dropped.entry.id, 1, other);
+  check("sent is known per version and thread", D.wasSentTo(a.entry.id, 1, thread) && !D.wasSentTo(a.entry.id, 2, thread) && !D.wasSentTo(a.entry.id, 1, other));
+  const here = D.sourcesSentTo(thread);
+  check("a conversation's documents, first offered first", JSON.stringify(here) === JSON.stringify([rel("edit.md"), rel("dropped.md")]), JSON.stringify(here));
+  check("a file never offered is not among them", !here.includes(rel("draft.md")));
+  check("another conversation has its own", JSON.stringify(D.sourcesSentTo(other)) === JSON.stringify([rel("dropped.md")]));
+  check("no thread, no documents", D.sourcesSentTo({ channel: "@panel" }).length === 0);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (failed) {
+    console.error(`${failed} documents check(s) failed`);
+    process.exit(1);
+  }
+  console.log("documents: ok");
+};
+
+void main();

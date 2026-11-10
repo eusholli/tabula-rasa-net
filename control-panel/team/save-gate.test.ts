@@ -14,6 +14,7 @@ import path from "node:path";
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), "team-gate-repo-"));
 process.env.MKT_AGENTS_ROOT = repo;
 process.env.TEAM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "team-gate-data-"));
+process.env.TEAM_DOCS_DIR = path.join(process.env.TEAM_DATA_DIR, "documents");
 
 const git = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim();
 git("init", "-q", "-b", "main");
@@ -147,6 +148,58 @@ requestSave(asker as never, cardDeps, { runId: "r2", pinned: "abcdef1234", summa
 await new Promise((r) => setTimeout(r, 20));
 check("reject queues nothing and tells a Slack thread", queued.length === 1 && said.some((s) => /turned down/.test(s)), said.join(" | "));
 check("the reject names who decided and the reason", said.some((s) => /drop the date/.test(s) && /still held/.test(s)), said.join(" | "));
+
+// The documents a save sends: the one offered in this conversation, at its saved version, and not the
+// working files saved beside it. The same words already on a card are not sent again.
+{
+  const D = await import("./documents.ts");
+  const docTo = { channel: "@panel", thread: "wgatedocs" };
+  const cardsSent: { title: string; v?: number }[] = [];
+  const docDeps = { roster, cards, approver: { ...approver, offerDocument: async (_t: unknown, o: { title: string; ref: { v?: number } }) => void cardsSent.push({ title: o.title, v: o.ref.v }) } } as never;
+  const offered = fs.mkdtempSync(path.join(os.tmpdir(), "team-gate-offered-"));
+  fs.mkdirSync(path.join(offered, "docs"));
+  const holdDocs = (key: string, files: Record<string, string>): string => {
+    const wip = wipBranch(key);
+    git("checkout", "-q", "-B", "scratch", "team-approved-gate");
+    for (const [f, body] of Object.entries(files)) fs.writeFileSync(path.join(repo, f), body);
+    git("add", "-A");
+    git("commit", "-qm", `hold ${key}`);
+    const sha = git("rev-parse", "HEAD");
+    git("update-ref", `refs/heads/${wip}`, sha);
+    git("checkout", "-q", "main");
+    return sha;
+  };
+  const docTask = (key: string, pinned: string) => ({ ...task(key, pinned), replyTo: docTo });
+
+  // The person was sent an earlier draft of the plan; the save holds a new one plus two working files.
+  fs.writeFileSync(path.join(offered, "docs/plan.md"), "# The plan\n\nAn earlier draft.\n");
+  const first = await D.publishDocument({ rel: "docs/plan.md", cwd: offered, agent: "strategist", ctx: {} });
+  D.noteSentTo(first.entry.id, first.version.v, docTo);
+  const p1 = holdDocs("kgatedocs1", { "docs/plan.md": "# The plan\n\nThe saved words.\n", "docs/draft.md": "# The plan\n\nA working copy.\n", "docs/notes.md": "# Notes\n\nFor the agent.\n" });
+  const saved = await runTask(docTask("kgatedocs1", p1) as never, docDeps);
+  check("a save with documents lands", saved.status === "landed", JSON.stringify(saved));
+  check("the save sends only the document offered here, at its next version", cardsSent.length === 1 && cardsSent[0].title === "The plan" && cardsSent[0].v === 2, JSON.stringify(cardsSent));
+  check("the saved version is agreed and known as sent", D.findDoc(first.entry.id)?.versions.at(-1)?.status === "agreed" && D.wasSentTo(first.entry.id, 2, docTo));
+
+  // A later save that leaves the plan's words as the person already has them sends no card.
+  cardsSent.length = 0;
+  const p2 = holdDocs("kgatedocs2", { "docs/notes.md": "# Notes\n\nMore for the agent.\n" });
+  const quiet = await runTask(docTask("kgatedocs2", p2) as never, docDeps);
+  check("a save with no offered document changed sends no card", quiet.status === "landed" && cardsSent.length === 0, JSON.stringify(cardsSent));
+
+  // The usual path: a turn offered the plan, then the person said save. The saved words are the ones on
+  // that card, so the version keeps its number, is marked agreed, and no second card goes out.
+  cardsSent.length = 0;
+  fs.writeFileSync(path.join(offered, "docs/plan.md"), "# The plan\n\nThe third words.\n");
+  const third = await D.publishDocument({ rel: "docs/plan.md", cwd: offered, agent: "strategist", ctx: {} });
+  D.noteSentTo(third.entry.id, third.version.v, docTo);
+  const p3 = holdDocs("kgatedocs3", { "docs/plan.md": "# The plan\n\nThe third words.\n" });
+  const same = await runTask(docTask("kgatedocs3", p3) as never, docDeps);
+  const latest = D.findDoc(third.entry.id)?.versions.at(-1);
+  check("a save of the words already on a card sends no second card", same.status === "landed" && cardsSent.length === 0, JSON.stringify(cardsSent));
+  check("that version keeps its number and is agreed", latest?.v === third.version.v && latest?.status === "agreed", JSON.stringify(latest));
+  fs.rmSync(offered, { recursive: true, force: true });
+}
 
 fs.rmSync(repo, { recursive: true, force: true });
 if (failed) {

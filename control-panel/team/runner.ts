@@ -15,7 +15,7 @@ import { isCreditError, markOut, paidRoute, refreshCredit, setPaidActive, type P
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
-import { noteSentTo, publishDocument, setStatus } from "./documents.ts";
+import { noteSentTo, publishDocument, setStatus, sourcesSentTo, wasSentTo } from "./documents.ts";
 import { holdFile } from "./outbox.ts";
 import * as G from "./git.ts";
 import { externalServer, type HandoffHandler, type RunReport, type SaveHandler } from "./external.ts";
@@ -649,11 +649,23 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     exported.set(rel, out);
     return out;
   };
+  /** Files offered in this run that the library does not version, by their held reference. */
+  const offeredFiles = new Set<string>();
+  /**
+   * Offers a document in the conversation, once per version: a version already on a card there is
+   * not sent again, so the person sees one card for each change, in the order the changes were made.
+   */
   const deliver = async (rel: string, o: { title?: string; note?: string } = {}): Promise<string> => {
     const { offer, said, version } = await exportDoc(rel, o);
+    const to = await conv.target();
+    if (version && to && wasSentTo(version.id, version.v, to)) return copy.alreadyOffered(version.title, version.v);
+    if (!version) {
+      const k = JSON.stringify(offer.ref);
+      if (offeredFiles.has(k)) return said;
+      offeredFiles.add(k);
+    }
     await conv.offer(offer);
     // The thread it was offered in, so a copy the user edits and drops back there is known for this version.
-    const to = await conv.target();
     if (version && to) noteSentTo(version.id, version.v, to);
     return said;
   };
@@ -714,7 +726,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (!isApprover(requesterOf(t), roster.approvers, emailOf)) {
         return { ok: true, text: "Accepted. Only approvers may save, and the user who asked is not one, so when you end your turn the changes go to an approver in Slack and stay held here until one decides. The team tells the user this itself. End your turn now, saying nothing more." };
       }
-      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved documents on cards. End your turn now with one short line." };
+      return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved versions of the documents they have been working on here. End your turn now with one short line." };
     };
     /**
      * Saves what the conversation holds: a turn whose author may approve, or an approved save.
@@ -742,20 +754,25 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const head = byCard ? (isWeb(t.replyTo) ? copy.saved : copy.savedApproved(byCard)) : copy.savedAgreed;
       lastOutcome = byCard ? `Your changes were saved: ${byCard} approved them in Slack.` : "Your changes were saved, as the user agreed.";
       await answer(withNote(landed.note && landed.note !== copy.saved ? `${head} ${landed.note}` : head));
-      // The saved documents, as agreed versions; one the agent already sent this turn is not sent twice.
-      for (const d of [...new Set([...pending.filter(isReadableDoc), ...listed])]) {
+      // The saved documents, as agreed versions: the ones the person worked on in this conversation, in
+      // the order they were first offered, then any the report lists. Working files the agent never
+      // offered are saved and stay out of the thread, and a version already on a card is not sent again.
+      const to = await conv.target();
+      const shownRels = (t.approvedSave?.docs ?? []).map((x) => x.rel);
+      for (const d of [...new Set([...(to ? sourcesSentTo(to) : []).filter((p) => pending.includes(p)), ...shownRels, ...listed])]) {
         // A document the card showed was made for it: that version is the one saved, not a new one.
         const shown = t.approvedSave?.docs?.find((x) => x.rel === d);
         if (shown) {
           if (shown.version) setStatus(shown.version.id, "agreed", shown.version.v);
+          if (shown.version && to && wasSentTo(shown.version.id, shown.version.v, to)) continue;
           await conv.offer(shown.offer);
+          if (shown.version && to) noteSentTo(shown.version.id, shown.version.v, to);
           continue;
         }
         try {
-          const sent = exported.has(d);
           const e = await exportDoc(d);
           if (e.version && pending.includes(d)) setStatus(e.version.id, "agreed", e.version.v);
-          if (!sent) await conv.offer(e.offer);
+          await deliver(d);
         } catch (e) {
           await approver.log(`:warning: *${t.agent}* saved ${d} and it could not be sent: ${(e as Error).message.slice(0, 300)}`);
         }
@@ -907,7 +924,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         await deliverAll(listed, deliver, approver, t.agent);
         const diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${roster.approvedBranch}...${pinned}`]).catch(() => "");
         const docs: SaveDoc[] = [];
-        for (const d of pending.filter(isReadableDoc).slice(0, 3)) {
+        // The card shows what the person has been working on here, before any other changed document.
+        const here = await conv.target();
+        const worked = here ? sourcesSentTo(here).filter((p) => pending.includes(p)) : [];
+        for (const d of (worked.length ? worked : pending.filter(isReadableDoc)).slice(0, 3)) {
           try {
             const e = await exportDoc(d);
             docs.push({ rel: d, offer: e.offer, version: e.version });

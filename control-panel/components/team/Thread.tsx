@@ -36,7 +36,7 @@ function time(at: string): string {
   return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-function Said({ e, last, onAnswer, canWrite }: { e: Entry; last: boolean; onAnswer: (o: string) => void; canWrite: boolean }) {
+function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boolean; onAnswer: (o: string) => void; canWrite: boolean; replaced?: boolean }) {
   switch (e.kind) {
     case "user":
       return (
@@ -79,6 +79,14 @@ function Said({ e, last, onAnswer, canWrite }: { e: Entry; last: boolean; onAnsw
         </div>
       );
     case "doc":
+      // A later card offers the same document: this one steps aside, so only the newest offers files.
+      if (replaced)
+        return (
+          <p className="px-4 text-small text-neutral-600">
+            {e.title}
+            {e.v ? `, version ${e.v}` : ""}, replaced by a newer copy below.
+          </p>
+        );
       return (
         <div className="panel space-y-2 p-4">
           <p className="micro-label">{e.from ?? "The team"} sent a document</p>
@@ -260,6 +268,15 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
   const entries = data?.entries ?? [];
   const lastUser = entries.findLastIndex((e) => e.kind === "user");
   const lastAsk = entries.findLastIndex((e) => e.kind === "ask");
+  // A document card is replaced when a later card offers the same document, which its library link names.
+  const replaced = new Set<number>();
+  const newer = new Set<string>();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.kind !== "doc" || !e.libraryUrl) continue;
+    if (newer.has(e.libraryUrl)) replaced.add(e.seq);
+    newer.add(e.libraryUrl);
+  }
   // A message sent is shown until the runtime has written it into the conversation.
   const showSent = sent && !(lastUser >= 0 && entries[lastUser].kind === "user" && (entries[lastUser] as { text: string }).text === sent);
 
@@ -305,7 +322,7 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
       <ol className="space-y-4">
         {entries.map((e, i) => (
           <li key={e.seq}>
-            <Said e={e} last={i === lastAsk && lastAsk > lastUser} canWrite={canWrite} onAnswer={(o) => void send(o, null).catch(() => {})} />
+            <Said e={e} last={i === lastAsk && lastAsk > lastUser} canWrite={canWrite} replaced={replaced.has(e.seq)} onAnswer={(o) => void send(o, null).catch(() => {})} />
           </li>
         ))}
         {showSent ? (

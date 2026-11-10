@@ -179,7 +179,12 @@ uv run $I gates <dir> research/content/<date>/<slug>.md
 uv run $G verify --file research/content/<date>/<slug>.md --links
 ```
 
-Give the author `edit_marked.md` and the flags. Their pass is the last edit: they rework each `[AI]`
+Give the author `edit_marked.md` and the flags. In a team run the one document offered, in every
+phase, is `edit.md`, with `publish_document` under the piece's title each time it changes: it is the
+file an edited copy the author sends back is merged into, and `gates` rebuilds the marked copy from
+it. Name the `[AI]` sentences and the flags in the message instead of offering `edit_marked.md`, and
+offer nothing else from the interview directory (`draft.md`, `dropped.md` unless asked, the archived
+`edit-<run>_marked.md` copies). The library numbers the versions, so never put one in the title. Their pass is the last edit: they rework each `[AI]`
 sentence in their own words or accept it, resolve each flag, and may change anything. If they ask
 for another copy-edit instead, run it as in Phase 5. Re-run both gates on the new version, first
 copying `gates.json` and `edit_marked.md` to `gates-<run>.json` and `edit-<run>_marked.md`:

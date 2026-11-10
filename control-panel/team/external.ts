@@ -189,11 +189,11 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
   if (show) {
     const args = {
       path: z.string().describe("The file's path relative to the repo root, e.g. research/content/2026-11-01/post.md."),
-      title: z.string().optional().describe("The document's name as the user should see it, e.g. 'Market strategy'."),
+      title: z.string().optional().describe("The document's name as the user should see it, e.g. 'Market strategy'. Use the same title each time you offer the document, and never put a version or draft number in it: the library numbers the versions."),
       note: z.string().optional().describe("What changed in this version, in one plain sentence."),
     };
     const desc =
-      "Offer a document from this worktree to the user in the thread where they asked. A markdown document is exported as Word and PDF, cleaned of tags, codes and paths, and kept in the user's document library as a new version; the user gets a card in the thread and downloads the format they want. Any other file is offered as it is. Do not tell the user you have sent them a file: say the document is ready on the card. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.";
+      "Offer a document from this worktree to the user in the thread where they asked. A markdown document is exported as Word and PDF, cleaned of tags, codes and paths, and kept in the user's document library as a new version; the user gets a card in the thread and downloads the format they want. Any other file is offered as it is. Offer the document the user is working on each time it changes, and not your working files: earlier drafts, copies kept for comparison or notes for yourself. A version already offered in this conversation is not sent again. Do not tell the user you have sent them a file: say the document is ready on the card. The user cannot see your files, your tool output or this transcript, so this is how they read a draft, a finding or any document. Never paste a whole document into your answer instead.";
     tools.push(tool("publish_document", desc, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "publish_document")));
     tools.push(tool("show_file", `The old name for publish_document; it does the same. ${desc}`, args, (a) => handleShow({ cwd: deps.cwd, show, trace: deps.trace }, a, "show_file")));
   }

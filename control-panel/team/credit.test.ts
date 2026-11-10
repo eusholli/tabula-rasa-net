@@ -105,6 +105,9 @@ check("flip: backup model is Anthropic's id", runModel("claude-opus-5-5", "api",
 const pinned = runEnv("api", both, "openrouter");
 check("flip: a run pinned to OpenRouter keeps its route", pinned.ANTHROPIC_AUTH_TOKEN === "sk-or" && runModel("claude-opus-5-5", "api", both, "openrouter") === "anthropic/claude-opus-5.5");
 C.setCredit(credit);
+// writeSpend reads the keys from settings(); set them here so the check never depends on this machine's .env.
+process.env.OPENROUTER_API_KEY = both.OPENROUTER_API_KEY;
+process.env.ANTHROPIC_API_KEY = both.ANTHROPIC_API_KEY;
 C.markOpenRouterOut(Date.now());
 check("flip: a refusal with plenty left takes the backup", paidProvider(both) === "anthropic");
 const file = JSON.parse(fs.readFileSync(C.SPEND_FILE(), "utf8"));

@@ -21,7 +21,7 @@ import { modelFor, type Tier } from "./tiers.ts";
  *
  * While OPENROUTER_API_KEY is set and its key has credit, ANTHROPIC_API_KEY never
  * bills a run. Once the key's credit is used up (credit.ts), the Anthropic key bills
- * as backup, up to the roster's fallback_weekly_usd. A run resolves its provider once,
+ * as backup, within the limit set on that key at Anthropic. A run resolves its provider once,
  * at its start, and passes it to runEnv and runModel, so its environment and its model
  * names never disagree if the credit runs out while it works. Only
  * Anthropic's own models run through OpenRouter, pinned rather than "~…-latest",

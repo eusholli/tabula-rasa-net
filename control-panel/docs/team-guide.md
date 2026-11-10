@@ -319,8 +319,9 @@ Three things change once the team runs there:
 A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and the company's
 paid route when it is not. The paid route is OpenRouter when `OPENROUTER_API_KEY` is set and
 `ANTHROPIC_API_KEY` otherwise. Both run the same Claude models. With no token every run is on the
-paid route, so every run counts against `caps.api_per_run_usd` and `caps.api_daily_usd`: set them
-for each company. On OpenRouter, set a credit limit on the key. OpenRouter picks the provider from
+paid route, and each task stops at `caps.api_per_run_usd`. The runtime holds no limit over time:
+each key's own limit does. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
+monthly spend limit on its workspace in the Anthropic Console. OpenRouter picks the provider from
 the account's data policy: with zero data retention (ZDR) on, it excludes Anthropic's own endpoint
 and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anthropic, so check the
 paid route with `npm run parity` (see "When something goes wrong") whenever the Agent SDK version
@@ -332,22 +333,23 @@ covers the rest of that conversation: later replies in the same thread go on the
 new card, and each
 one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another
 agent. A scheduled run outside a conversation asks each time. On the paid route a run stops at
-`caps.api_per_run_usd`, and no new paid run starts once the day reaches `caps.api_daily_usd`. Every
-run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
+`caps.api_per_run_usd`. A reply in a thread resumes the session, and the cap and the log count only
+what that reply added, never the session's running total. Every run's cost, turns and tokens go to `control-panel/data/team/team-runs.jsonl`, and the Friday review
 reports the week.
 
 With both `OPENROUTER_API_KEY` and `ANTHROPIC_API_KEY` set, the Anthropic key is the backup. When
 the OpenRouter key has under $1 of its credit left, or refuses a run for credit, new paid runs bill
-the Anthropic key until the OpenRouter period resets, up to `caps.fallback_weekly_usd` (default $50)
-in that period. A run refused partway starts again once on the backup. Once both are spent, or the
-day reaches `caps.api_daily_usd`, paid work waits for the reset and subscription work carries on.
+the Anthropic key until the OpenRouter period resets, within the workspace's limit at Anthropic. A
+run refused partway starts again once on the backup. When Anthropic refuses for credit too, the
+runtime holds that key out for an hour, paid work waits, and subscription work carries on.
 
-Every page's header shows a spending badge to every user. Its first line is this period's spend
-against the key's limit, and its second a bar and when it resets. It turns amber once four fifths is spent ("Running
-low"), says "Weekly credit used up" with the backup's figure while the backup pays, and goes solid
-amber with the time work resumes when extra spending has stopped. "In use" marks paid runs going
-now. Clicking it opens the detail: today against the daily limit, the per-task cap, the backup, and
-what happens when the money runs out. The runtime writes the figures to
+Every page's header shows a spending badge to every user. Its first line names who pays for new
+work: "On Subscription" while the plan's allowance lasts, "On OpenRouter" with this period's spend
+against the key's limit, or "On Anthropic (backup)". Its second line is a bar and when the period
+resets. It turns amber once four fifths is spent ("running low") and while the backup pays, and goes
+solid amber with the time work resumes when extra spending has stopped. "In use" marks paid runs
+going now. Clicking it opens the detail: OpenRouter's period figure, the per-task cap, the backup,
+and what happens when the money runs out. The runtime writes the figures to
 `control-panel/data/team/status/spend.json`; when they are more than 15 minutes old the badge says
 so rather than show a stale number. Operations names the provider serving now. To see the backup
 path without spending the credit, set `TEAM_SIMULATE_CREDIT_OUT=1` in `.env` and restart the runtime.

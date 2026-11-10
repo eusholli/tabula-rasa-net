@@ -43,6 +43,12 @@ export interface Session {
   idleAsked?: boolean;
   /** The requests that made the unsaved changes, oldest first, quoted on a save card. Cleared when nothing is held. */
   asks?: { by: string; words: string }[];
+  /**
+   * The SDK session's running cost and tokens after the last turn. The SDK reports a resumed
+   * session's whole total, so the next turn subtracts this to log only its own share.
+   */
+  costUsd?: number;
+  tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
 }
 
 /** A turn of a thread's conversation, carried on the Task. */

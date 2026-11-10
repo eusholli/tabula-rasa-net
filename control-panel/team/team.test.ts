@@ -26,7 +26,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 async function main(): Promise<void> {
   const { Team, dueSlot, weekStats } = await import("./team.ts");
   const { copy } = await import("./copy.ts");
-  const { apiBudget } = await import("./runner.ts");
+  const { turnShare } = await import("./runner.ts");
   const { interruptStale, setTaskStatus, taskStatus } = await import("./state.ts");
   const { activeAgent } = await import("./roster.ts");
   const { agentIdFor } = await import("./reader-context.ts");
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   const cards = new Map([["intel", card("intel")], ["comms", card("comms")], ["social", card("social")]]);
   const roster = {
     approvedBranch: "team-approved-test", baseBranch: "main", channels: {}, approvers: [], cardExpiryHours: 72,
-    enabled: ["intel", "comms"], caps: { apiPerRunUsd: 2, apiDailyUsd: 10, maxTurns: 80 }, concurrency: 2,
+    enabled: ["intel", "comms"], caps: { apiPerRunUsd: 2, maxTurns: 80 }, concurrency: 2,
     schedule: [{ id: "radar", agent: "intel", when: "weekdays 07:00", class: "B" as const, task: "radar {week_stats}" }],
   };
   let fallback: "wait" | "api" | "cancel" = "api";
@@ -130,8 +130,8 @@ async function main(): Promise<void> {
   await settle();
   check("the limit asks the user", fallbacks.length === 1);
   check("on api the run goes again on the API key", ran.length === 2 && ran[1].credential === "api", JSON.stringify(ran));
-  const req = fallbacks[0] as { perRunCapUsd: number; dailyLeftUsd: number };
-  check("the card states the caps", req.perRunCapUsd === 2 && req.dailyLeftUsd === 10, JSON.stringify(req));
+  const req = fallbacks[0] as { perRunCapUsd: number };
+  check("the card states the per-task cap", req.perRunCapUsd === 2, JSON.stringify(req));
 
   ran.length = 0;
   outcomes = [{ status: "usage-limit" }];
@@ -203,16 +203,14 @@ async function main(): Promise<void> {
   check("on wait the queue holds", ran.length === 1 && /paused/.test(team.status()), `${ran.length} ${team.status()}`);
   check("the waiting run keeps its place", /Next up\*\n• \*Market Intel\*/.test(team.status()), team.status());
 
-  // ---- API caps -------------------------------------------------------------------
-  const caps = { apiDailyUsd: 10, apiPerRunUsd: 2 };
-  const b0 = apiBudget(caps, 0);
-  check("fresh day: the per-run cap", "maxBudgetUsd" in b0 && b0.maxBudgetUsd === 2, JSON.stringify(b0));
-  const b1 = apiBudget(caps, 9.25);
-  check("near the daily cap: what is left", "maxBudgetUsd" in b1 && Math.abs(b1.maxBudgetUsd - 0.75) < 1e-9, JSON.stringify(b1));
-  check("daily cap spent: refused", "refuse" in apiBudget(caps, 10));
-  const b2 = apiBudget(caps, 0, 0.5);
-  check("on the backup: what is left of its cap", "maxBudgetUsd" in b2 && b2.maxBudgetUsd === 0.5, JSON.stringify(b2));
-  check("backup cap spent: refused", "refuse" in apiBudget(caps, 0, 0));
+  // ---- a turn's own cost --------------------------------------------------------------
+  // A resumed session reports its whole total; a turn logs only what it added (2026-11-10: a thread's
+  // replies each logged the running total, and the day's sum reached $100 against $30 billed).
+  const tok = (input: number, cacheRead: number) => ({ input, output: input, cacheRead, cacheWrite: 0 });
+  const own = turnShare({ costUsd: 5.4, tokens: tok(1010, 9000) }, { costUsd: 5, tokens: tok(1000, 8000) });
+  check("resumed turn: only its own cost", Math.abs(own.costUsd - 0.4) < 1e-9 && own.tokens?.input === 10 && own.tokens.cacheRead === 1000, JSON.stringify(own));
+  check("new session: the total is the turn's", turnShare({ costUsd: 0.3, tokens: tok(5, 5) }, undefined).costUsd === 0.3);
+  check("a total below the prior is the turn's own", turnShare({ costUsd: 0.2, tokens: tok(5, 5) }, { costUsd: 5, tokens: tok(1000, 8000) }).costUsd === 0.2);
 
   team.stop();
 

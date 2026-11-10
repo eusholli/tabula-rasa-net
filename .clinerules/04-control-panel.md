@@ -80,7 +80,9 @@ Architecture invariants (do not undo):
    and approval cards. Each run works in its own git worktree, and its commits land with plumbing
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
    operator merges. Paid runs bill OpenRouter first and `ANTHROPIC_API_KEY` only as the backup,
-   once the OpenRouter key's credit is spent, within `caps.fallback_weekly_usd` (`team/credit.ts`).
+   once the OpenRouter key's credit is spent or OpenRouter refuses for credit (`team/credit.ts`).
+   Each key's limit at its provider holds spending over time; the runtime holds only the per-task
+   cap, `caps.api_per_run_usd`, measured on each turn's own cost and never a resumed session's total.
    The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
    runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
    force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
@@ -129,7 +131,9 @@ Architecture invariants (do not undo):
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
    written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
    only, written by `team/credit.ts` and read by `server/state/spend.ts` for the header's spending
-   badge, whose words are its own fixed copy and never name a provider), the web threads
+   badge, whose words are its own fixed copy; it may name who pays, Subscription, OpenRouter or
+   Anthropic, from its own fixed list keyed by the file's `paying` enum, never from a string the
+   runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { settings } from "./config.ts";
-import { apiSpendToday, readRuns } from "./state.ts";
 import { STATUS_DIR, writeJson } from "./status.ts";
 
 /**
@@ -11,17 +10,21 @@ import { STATUS_DIR, writeJson } from "./status.ts";
  *
  * Order of payment (agent-team.md, "Cost and credentials"): the subscription first;
  * past the plan's limit, OpenRouter while its key has at least FLOOR_USD of credit
- * left; then ANTHROPIC_API_KEY as backup, up to caps.fallback_weekly_usd in the same
- * period as the OpenRouter key's reset. With only one paid key, that key is the route
- * and there is no backup. The roster's per-run and daily caps bind every paid run on
- * either route.
+ * left; then ANTHROPIC_API_KEY as backup. With only one paid key, that key is the
+ * route and there is no backup.
+ *
+ * Each key's own limit, set at its provider, holds spending over time: OpenRouter's
+ * key limit and reset, and the Anthropic workspace's spend limit. The runtime holds
+ * no period budget of its own and adds up no log; it learns a key is spent when the
+ * provider refuses (markOut). The one cap it holds is the roster's per-task cap,
+ * which the SDK enforces inside a run.
  *
  * The key read (GET /api/v1/key) is free. It runs at start, every five minutes, after
  * each paid run, and at once when OpenRouter refuses a run for credit.
  *
- * data/team/status/spend.json holds numbers, an enum and timestamps, never a sentence:
- * the panel's own fixed copy turns them into words, so nothing it shows comes from a
- * provider's name (invariant 10).
+ * data/team/status/spend.json holds numbers, enums and timestamps, never a sentence:
+ * the panel's own fixed copy turns them into words, including the name of who pays,
+ * from a fixed list (invariant 10).
  */
 
 export type PaidProvider = "openrouter" | "anthropic";
@@ -46,8 +49,6 @@ export interface KeyCredit {
 
 export interface Caps {
   apiPerRunUsd: number;
-  apiDailyUsd: number;
-  fallbackWeeklyUsd: number;
 }
 
 /** OpenRouter's /api/v1/key body, read defensively: effective_budget first, the older flat fields after. */
@@ -103,9 +104,13 @@ export interface RouteInputs {
   credit: KeyCredit | null;
   /** Set when OpenRouter refused a run for credit; holds until this time. */
   outUntil: number | null;
+  /** Set when the Anthropic key refused a run for credit (its limit at Anthropic); holds until this time. */
+  anthropicOutUntil?: number | null;
   now: number;
-  backupSpent: number;
-  backupCap: number;
+}
+
+function anthropicOut(i: RouteInputs): boolean {
+  return i.anthropicOutUntil != null && i.now < i.anthropicOutUntil;
 }
 
 export function openRouterOutFor(i: RouteInputs): boolean {
@@ -117,10 +122,10 @@ export function openRouterOutFor(i: RouteInputs): boolean {
 /** Which provider a paid run starting now bills, or why none can. */
 export function chooseRoute(i: RouteInputs): { provider: PaidProvider; backup: boolean } | { provider: null; reason: "nokey" | "period" | "backup" } {
   if (!i.hasOpenRouter && !i.hasAnthropic) return { provider: null, reason: "nokey" };
-  if (!i.hasOpenRouter) return { provider: "anthropic", backup: false };
+  if (!i.hasOpenRouter) return anthropicOut(i) ? { provider: null, reason: "period" } : { provider: "anthropic", backup: false };
   if (!openRouterOutFor(i)) return { provider: "openrouter", backup: false };
   if (!i.hasAnthropic) return { provider: null, reason: "period" };
-  if (i.backupSpent >= i.backupCap) return { provider: null, reason: "backup" };
+  if (anthropicOut(i)) return { provider: null, reason: "backup" };
   return { provider: "anthropic", backup: true };
 }
 
@@ -132,9 +137,10 @@ const st = {
   outUntil: null as number | null,
   /** What the key had left when OpenRouter refused; a later read well above it means the limit was raised or reset. */
   remainingAtOut: null as number | null,
+  anthropicOutUntil: null as number | null,
   paidActive: 0,
   planBackAt: null as number | null,
-  caps: { apiPerRunUsd: 2, apiDailyUsd: 10, fallbackWeeklyUsd: 50 } as Caps,
+  caps: { apiPerRunUsd: 2 } as Caps,
   lastRoute: null as string | null,
   onChange: null as ((from: SpendFile["route"] | null, now: SpendFile) => void) | null,
 };
@@ -146,20 +152,13 @@ export function configureCredit(caps: Caps, onChange?: (from: SpendFile["route"]
 
 /** For tests: put the module back as it starts. */
 export function resetCredit(): void {
-  Object.assign(st, { credit: null, checkedAt: null, outUntil: null, remainingAtOut: null, paidActive: 0, planBackAt: null, lastRoute: null, onChange: null });
+  Object.assign(st, { credit: null, checkedAt: null, outUntil: null, remainingAtOut: null, anthropicOutUntil: null, paidActive: 0, planBackAt: null, lastRoute: null, onChange: null });
 }
 
 /** For tests and the rehearsal switch: set what the last key read said. */
 export function setCredit(credit: KeyCredit | null): void {
   st.credit = credit;
   st.checkedAt = Date.now();
-}
-
-/** Spent on the backup in this period, from the run log. */
-export function backupSpent(now = Date.now()): number {
-  return readRuns(periodStart(st.credit, now))
-    .filter((r) => r.credential === "api" && r.provider === "anthropic" && r.backup === true && typeof r.costUsd === "number" && r.status !== "started")
-    .reduce((s, r) => s + (r.costUsd ?? 0), 0);
 }
 
 function inputs(s: Record<string, string>, now = Date.now()): RouteInputs {
@@ -171,9 +170,8 @@ function inputs(s: Record<string, string>, now = Date.now()): RouteInputs {
     hasAnthropic: Boolean(s.ANTHROPIC_API_KEY),
     credit: st.credit,
     outUntil: simulated ? now + 3_600_000 : st.outUntil,
+    anthropicOutUntil: st.anthropicOutUntil,
     now,
-    backupSpent: hasOpenRouter && s.ANTHROPIC_API_KEY ? backupSpent(now) : 0,
-    backupCap: st.caps.fallbackWeeklyUsd,
   };
 }
 
@@ -182,15 +180,14 @@ export function paidRoute(s: Record<string, string> = settings()): ReturnType<ty
   return chooseRoute(inputs(s));
 }
 
-/** What a run on this route may spend before the route itself runs dry. Infinity when only the roster caps bind. */
-export function routeHeadroom(route: ReturnType<typeof chooseRoute>): number {
-  if (route.provider === "anthropic" && route.backup) return Math.max(0, st.caps.fallbackWeeklyUsd - backupSpent());
-  return Infinity;
-}
-
-/** The error text a paid OpenRouter run ended with means the key is out of credit. */
+/**
+ * The error text a paid run ended with means the key is out of credit. OpenRouter answers 402
+ * "Insufficient credits". Anthropic answers 402 billing_error, or, more often, a 400 with "Your credit
+ * balance is too low" or, when the workspace's spend limit is reached, "You have reached your specified
+ * API usage limits".
+ */
 export function isCreditError(error: string | undefined): boolean {
-  return !!error && /billing_error|\b402\b|insufficient/i.test(error);
+  return !!error && /billing_error|\b402\b|insufficient credit|credit balance is too low|specified API usage limits|spend limit/i.test(error);
 }
 
 /** OpenRouter refused a run for credit: hold it out until the period resets (or an hour, without a reset). */
@@ -201,6 +198,21 @@ export function markOpenRouterOut(now = Date.now()): void {
   st.outUntil = !plenty && st.credit?.resetsAt ? Date.parse(st.credit.resetsAt) : now + 3_600_000;
   st.remainingAtOut = st.credit?.remaining ?? 0;
   writeSpend();
+}
+
+/**
+ * The Anthropic key refused a run for credit: its limit at Anthropic is spent. Held for an hour,
+ * since the runtime cannot read when that limit resets; the next paid run after it tries again.
+ */
+export function markAnthropicOut(now = Date.now()): void {
+  st.anthropicOutUntil = now + 3_600_000;
+  writeSpend();
+}
+
+/** A paid run's provider refused it for credit. */
+export function markOut(provider: PaidProvider, now = Date.now()): void {
+  if (provider === "openrouter") markOpenRouterOut(now);
+  else markAnthropicOut(now);
 }
 
 export function setPaidActive(delta: 1 | -1): void {
@@ -240,6 +252,7 @@ export async function refreshCredit(fetchImpl: typeof fetch = fetch): Promise<Sp
     st.outUntil = null;
     st.remainingAtOut = null;
   }
+  if (st.anthropicOutUntil !== null && Date.now() >= st.anthropicOutUntil) st.anthropicOutUntil = null;
   return writeSpend();
 }
 
@@ -251,33 +264,30 @@ export interface SpendFile {
   checkedAt: string | null;
   /** openrouter: its key pays. fallback: the Anthropic key pays as backup. direct: the Anthropic key is the only paid key. none: no paid key. */
   route: "openrouter" | "fallback" | "direct" | "none";
+  /** Who pays for new work now: the subscription while its allowance lasts, else the paid route's key. */
+  paying: "subscription" | "openrouter" | "anthropic" | "none";
+  /** A subscription token is set. */
+  subscription: boolean;
   /** The OpenRouter key's period; null without an OpenRouter key or a read. */
   period: { spent: number; limit: number | null; interval: Interval; resetsAt: string } | null;
-  today: { spent: number; cap: number; resetsAt: string };
   perRunCap: number;
-  fallback: { available: boolean; active: boolean; spent: number; cap: number };
+  fallback: { available: boolean; active: boolean };
   /** Paid runs going right now. */
   inUse: boolean;
   /** When the plan's allowance returns, while it is used up. */
   planBackAt: string | null;
   state: "ok" | "low" | "fallback" | "stopped";
-  stoppedReason: "period" | "daily" | "backup" | null;
+  /** period: the only paid key is spent. backup: OpenRouter's credit and the Anthropic key are both spent. */
+  stoppedReason: "period" | "backup" | null;
   resumesAt: string | null;
 }
 
 export interface SpendInputs extends RouteInputs {
   checkedAt: number | null;
-  todaySpent: number;
+  hasSubscription: boolean;
   caps: Caps;
   paidActive: number;
   planBackAt: number | null;
-}
-
-/** Next local midnight, which is when apiSpendToday's day ends. */
-function nextLocalMidnight(now: number): number {
-  const d = new Date(now);
-  d.setHours(24, 0, 0, 0);
-  return d.getTime();
 }
 
 export function buildSpend(i: SpendInputs): SpendFile {
@@ -285,11 +295,9 @@ export function buildSpend(i: SpendInputs): SpendFile {
   const end = periodEnd(i.credit, i.now);
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
   let kind: SpendFile["route"];
-  if (route.provider === null) kind = route.reason === "nokey" ? "none" : i.hasAnthropic ? "fallback" : "openrouter";
+  if (route.provider === null) kind = route.reason === "nokey" ? "none" : !i.hasOpenRouter ? "direct" : i.hasAnthropic ? "fallback" : "openrouter";
   else if (route.provider === "openrouter") kind = "openrouter";
   else kind = route.backup ? "fallback" : "direct";
-  const dailyResets = nextLocalMidnight(i.now);
-  const dailyOut = i.todaySpent >= i.caps.apiDailyUsd;
 
   let state: SpendFile["state"] = "ok";
   let stoppedReason: SpendFile["stoppedReason"] = null;
@@ -297,37 +305,37 @@ export function buildSpend(i: SpendInputs): SpendFile {
   if (route.provider === null && route.reason !== "nokey") {
     state = "stopped";
     stoppedReason = route.reason;
-    resumesAt = i.outUntil !== null && route.reason === "period" ? Math.min(i.outUntil, end) : end;
-  } else if (dailyOut) {
-    state = "stopped";
-    stoppedReason = "daily";
-    resumesAt = dailyResets;
+    // The OpenRouter key comes back at its reset (or when its refusal lapses); the Anthropic key when its
+    // hour's hold lapses and the next paid run tries it again. With both out, whichever comes first.
+    if (!i.hasOpenRouter) resumesAt = i.anthropicOutUntil ?? null;
+    else if (route.reason === "backup") resumesAt = Math.min(end, i.anthropicOutUntil ?? end);
+    else resumesAt = i.outUntil !== null ? Math.min(i.outUntil, end) : end;
   } else if (kind === "fallback") {
     state = "fallback";
   } else {
     const periodLow = kind === "openrouter" && i.credit?.limit ? i.credit.spent >= 0.8 * i.credit.limit : false;
-    const dailyLow = i.todaySpent >= 0.8 * i.caps.apiDailyUsd;
-    if (periodLow || dailyLow) state = "low";
+    if (periodLow) state = "low";
   }
+  const planBack = i.planBackAt !== null && i.planBackAt > i.now ? i.planBackAt : null;
+  const paying: SpendFile["paying"] = i.hasSubscription && planBack === null ? "subscription" : (route.provider ?? "none");
 
   return {
     updatedAt: new Date(i.now).toISOString(),
     checkedAt: iso(i.checkedAt),
     route: kind,
+    paying,
+    subscription: i.hasSubscription,
     period:
       i.hasOpenRouter && i.credit
         ? { spent: round(i.credit.spent), limit: i.credit.limit, interval: i.credit.interval, resetsAt: new Date(end).toISOString() }
         : null,
-    today: { spent: round(i.todaySpent), cap: i.caps.apiDailyUsd, resetsAt: new Date(dailyResets).toISOString() },
     perRunCap: i.caps.apiPerRunUsd,
     fallback: {
       available: i.hasOpenRouter && i.hasAnthropic,
       active: kind === "fallback" && route.provider === "anthropic",
-      spent: round(i.backupSpent),
-      cap: i.caps.fallbackWeeklyUsd,
     },
     inUse: i.paidActive > 0,
-    planBackAt: iso(i.planBackAt !== null && i.planBackAt > i.now ? i.planBackAt : null),
+    planBackAt: iso(planBack),
     state,
     stoppedReason,
     resumesAt: iso(resumesAt),
@@ -344,7 +352,7 @@ export function writeSpend(): SpendFile {
   const spend = buildSpend({
     ...inputs(s),
     checkedAt: st.checkedAt,
-    todaySpent: apiSpendToday(),
+    hasSubscription: Boolean(s.CLAUDE_CODE_OAUTH_TOKEN),
     caps: st.caps,
     paidActive: st.paidActive,
     planBackAt: st.planBackAt,

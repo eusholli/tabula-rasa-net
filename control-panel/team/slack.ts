@@ -941,13 +941,13 @@ export class SlackApprover implements Approver {
     const id = randomUUID();
     const when = req.resetsAt ? `<!date^${Math.floor(req.resetsAt)}^{date_short_pretty} {time}|${new Date(req.resetsAt * 1000).toISOString()}>` : "an unknown time";
     const { decided } = await this.card(id, copy.fallbackTitle(req.agent), [
-      section(copy.fallbackBody(req.agent, req.task.slice(0, 200), when, req.perRunCapUsd, req.dailyLeftUsd)),
+      section(copy.fallbackBody(req.agent, req.task.slice(0, 200), when, req.perRunCapUsd)),
       buttons(id, [
         { label: "Wait for the reset", value: "wait", style: "primary" },
         { label: "Continue at extra cost", value: "api" },
         { label: "Cancel this", value: "cancel", style: "danger" },
       ]),
-    ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run, $${req.dailyLeftUsd.toFixed(2)} left today`, req.origin);
+    ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run`, req.origin);
     const { value } = await decided;
     return value as FallbackChoice;
   }

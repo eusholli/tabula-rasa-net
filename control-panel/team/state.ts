@@ -142,15 +142,6 @@ export function readRuns(sinceMs: number): RunRecord[] {
     .filter((r) => Date.parse(r.at) >= sinceMs);
 }
 
-/** API spend today (local day), from the run log. Subscription runs cost the user nothing extra. */
-export function apiSpendToday(): number {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  return readRuns(start.getTime())
-    .filter((r) => r.credential === "api" && typeof r.costUsd === "number" && r.status !== "started")
-    .reduce((s, r) => s + (r.costUsd ?? 0), 0);
-}
-
 // ---- agent requests ------------------------------------------------------------
 
 export const REQUEST_LOG = path.join(DATA_DIR, "requests.jsonl");

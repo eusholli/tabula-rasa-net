@@ -24,7 +24,7 @@ import { label } from "./identity.ts";
 import { paidProvider } from "./auth.ts";
 import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, type SpendFile } from "./credit.ts";
 import { taskWords, writeBoard } from "./status.ts";
-import { apiSpendToday, deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
+import { deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
 
 /** The trusted-route record. control-panel/data/team/trusted-routes.json in production; an in-memory list in the tests. */
 export interface TrustStore {
@@ -113,7 +113,6 @@ export class Team {
       `*Working now*\n${working.map(row).join("\n") || "Nobody."}`,
       `*Waiting on your decision*\n${waiting.map(row).join("\n") || "Nothing."}`,
       `*Next up*\n${this.queue.slice(0, 8).map(row).join("\n") || "Nothing queued."}${this.queue.length > 8 ? `\nand ${this.queue.length - 8} more` : ""}`,
-      `Extra spending today: $${apiSpendToday().toFixed(2)} of the $${this.roster.caps.apiDailyUsd} daily limit.`,
       ...this.periodLine(),
     ];
     return lines.join("\n\n");
@@ -128,7 +127,7 @@ export class Team {
         spent: s.period.spent,
         limit: s.period.limit,
         resets: whenWords(s.period.resetsAt),
-        backup: s.fallback.active ? { spent: s.fallback.spent, cap: s.fallback.cap } : undefined,
+        backup: s.fallback.active,
       }),
     ];
   }
@@ -211,14 +210,12 @@ export class Team {
         }
         this.paused = true;
         setTaskStatus(t.id, "paused");
-        const left = Math.max(0, this.roster.caps.apiDailyUsd - apiSpendToday());
         const choice = await this.approver.chooseFallback({
           runId: t.id,
           agent: t.agent,
           task: t.task,
           resetsAt: out.resetsAt,
-          perRunCapUsd: Math.min(this.roster.caps.apiPerRunUsd, left),
-          dailyLeftUsd: left,
+          perRunCapUsd: this.roster.caps.apiPerRunUsd,
           thread: out.thread,
           origin: originOf(t),
         });
@@ -245,18 +242,19 @@ export class Team {
         break;
       }
       case "credit-out": {
-        // OpenRouter refused for credit partway. The backup runs it again once; with no backup, the user hears why.
+        // A paid key refused for credit partway. Another route runs it again once; with none, the user hears why.
+        const keyName = (p: string) => (p === "anthropic" ? "the Anthropic key" : "the OpenRouter key");
         const route = paidRoute();
-        if (route.provider && !t.creditRetried) {
+        if (route.provider && route.provider !== out.provider && !t.creditRetried) {
           this.queue.unshift({ ...t, credential: "api", creditRetried: true });
           setTaskStatus(t.id, "queued");
-          await this.approver.log(`:moneybag: *${t.agent}*: the OpenRouter key's credit ran out partway; the run starts again on ${route.provider === "anthropic" ? "the Anthropic key (backup)" : "OpenRouter"}.`);
+          await this.approver.log(`:moneybag: *${t.agent}*: ${keyName(out.provider)} ran out of credit partway; the run starts again on ${keyName(route.provider)}${route.provider === "anthropic" ? " (backup)" : ""}.`);
           this.pump();
           return;
         }
         setTaskStatus(t.id, "stopped");
         const s = writeSpend();
-        await this.approver.log(`:no_entry: *${t.agent}* stopped: the OpenRouter key's credit ran out and no backup can pay (${route.provider ? "already retried once" : route.reason}).`);
+        await this.approver.log(`:no_entry: *${t.agent}* stopped: ${keyName(out.provider)} ran out of credit and no other key can pay (${route.provider ? "already retried once" : route.reason}).`);
         await this.say(out.thread ?? t.replyTo, copy.creditOutStopped(whenWords(s.resumesAt ?? s.period?.resetsAt ?? null)));
         break;
       }
@@ -679,8 +677,8 @@ function whenWords(iso: string | null): string {
 /** The operator's line when the paid route or its state changes. */
 function spendChange(from: SpendFile["route"] | null, now: SpendFile): string {
   if (now.state === "stopped") return `:no_entry: Paid runs are stopped (${now.stoppedReason}) until ${whenWords(now.resumesAt)}. Subscription runs carry on.`;
-  if (now.route === "fallback" && from !== "fallback") return `:moneybag: The OpenRouter key's credit is used up; paid runs now bill the Anthropic key as backup, up to $${now.fallback.cap} this period.`;
+  if (now.route === "fallback" && from !== "fallback") return `:moneybag: The OpenRouter key's credit is used up; paid runs now bill the Anthropic key as backup, within its limit at Anthropic.`;
   if (now.route === "openrouter" && from === "fallback") return `:white_check_mark: OpenRouter has credit again; paid runs bill it, not the backup.`;
-  if (now.state === "low") return `:warning: Paid-route credit is running low: ${now.period ? `$${now.period.spent.toFixed(2)} of $${now.period.limit ?? "?"} this period` : ""}, $${now.today.spent.toFixed(2)} of $${now.today.cap} today.`;
+  if (now.state === "low") return `:warning: OpenRouter credit is running low: ${now.period ? `$${now.period.spent.toFixed(2)} of $${now.period.limit ?? "?"} this period` : "under the floor"}.`;
   return `:moneybag: Paid route: ${now.route}, ${now.state}.`;
 }

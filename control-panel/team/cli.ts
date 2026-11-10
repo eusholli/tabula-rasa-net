@@ -7,7 +7,7 @@ import { forReader } from "./reader-context.ts";
 import path from "node:path";
 import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { reconcile } from "./git.ts";
-import { apiSpendToday, liveRunIds } from "./state.ts";
+import { liveRunIds } from "./state.ts";
 
 /**
  * Run one task from the terminal, with the terminal standing in for Slack.
@@ -103,14 +103,12 @@ async function main(): Promise<void> {
   const deps = { roster, cards: loadCards(undefined, roster.approvedBranch), approver: terminal };
   let out = await runTask(task, deps);
   if (out.status === "usage-limit") {
-    const left = Math.max(0, roster.caps.apiDailyUsd - apiSpendToday());
     const choice = await terminal.chooseFallback({
       runId: task.id,
       agent,
       task: task.task,
       resetsAt: out.resetsAt,
-      perRunCapUsd: Math.min(roster.caps.apiPerRunUsd, left),
-      dailyLeftUsd: left,
+      perRunCapUsd: roster.caps.apiPerRunUsd,
     });
     if (choice === "api") out = await runTask({ ...task, credential: "api" }, deps);
   }

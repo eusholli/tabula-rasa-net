@@ -153,7 +153,7 @@ const reportSchema = {
         action: z.string().describe("What it should do, in one sentence the user can read."),
         why: z.string().describe("Why, in one short clause."),
         skill: z.string().optional().describe("The receiver's skill, when you know it."),
-        source: z.string().optional().describe("Repo path of the file that prompts it; the receiver reads it first. Every step becomes a suggestion the user can start with Do it or put off with Not now."),
+        source: z.string().optional().describe("Repo path of the file that prompts it; the receiver reads it first. A step on a route waits in the receiving agent's inbox until the user starts or deletes it."),
       }),
     )
     .optional(),
@@ -202,7 +202,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
     tools.push(
       tool(
         "report",
-        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, offers the documents you list on cards, and turns every next step for another agent into a suggestion the user can start with Do it or put off with Not now. Write every field for someone who has never seen this system.",
+        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, offers the documents you list on cards, and puts a next step for another agent in that agent's inbox, where the user starts or deletes it when ready. Write every field for someone who has never seen this system.",
         reportSchema,
         async (a) => {
           report(a as RunReport);

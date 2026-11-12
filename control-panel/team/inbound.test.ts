@@ -50,7 +50,7 @@ const main = async () => {
     },
     team: {
       status: () => "STATUS",
-      trustCommand: async () => null,
+      routesCommand: () => null,
       runCommand: async () => null,
       enqueue: (t: Task) => {
         queued.push(t);
@@ -114,7 +114,6 @@ const main = async () => {
   check("panel: an unnamed message is routed like #hq", queued[0]?.agent === "intel" && queued[0]?.replyTo?.channel === "@panel", JSON.stringify(queued[0]?.replyTo));
   check("panel: status works", (await handle(fromPanel("status"))) === "STATUS");
   check("panel: restart is Slack's", (await handle(fromPanel("restart"))) === copy.slackOnlyCommand);
-  check("panel: trusting a route is Slack's", (await handle(fromPanel("trust intel->content"))) === copy.slackOnlyCommand);
   check("panel: run a job is Slack's", (await handle(fromPanel("run daily-radar"))) === copy.slackOnlyCommand);
 
   if (!(await R.hasPandoc())) {
@@ -162,7 +161,7 @@ const main = async () => {
     roster,
     cards,
     classify: async () => '{"agent": "strategist", "skill": "", "mode": "co-create", "why": "x"}',
-    team: { status: () => "", trustCommand: async () => null, runCommand: async () => null, enqueue: (t: Task) => (handed.push(t), null) },
+    team: { status: () => "", routesCommand: () => null, runCommand: async () => null, enqueue: (t: Task) => (handed.push(t), null) },
     slack: () => ({ log: async () => {} }),
     shutdown: async () => {},
   });

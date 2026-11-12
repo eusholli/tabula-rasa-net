@@ -153,19 +153,19 @@ function runtimeContract(): string {
 }
 
 /**
- * Which next steps become suggestions the user can approve. A next step to an
- * agent with no route from this one is still shown to the user, as text.
+ * Which next steps become suggestions in the receiver's inbox. A run the user started from a
+ * suggestion suggests nothing more (runLead says so, and the team queues none of its steps).
  */
 function requestHelp(roster: Roster, agent: string): string {
   const routes = routesFrom(roster.requests.routes, agent);
   if (routes.length === 0) {
-    return "## Next steps\nNone of your next steps can start another agent's work directly, so leave out `source`; the user sees them as recommendations.";
+    return "## Next steps\nNone of your next steps can queue work for another agent from this run, so leave out `source`; the user reads them as recommendations.";
   }
   return [
     "## Next steps",
-    `A next step with a \`source\` becomes a suggestion the user can approve, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills).`,
-    "The receiver reads the source file itself, so write what it needs into that file and keep the action short. Add `skill` when you know it.",
-    "Suggest only work that cannot wait for the weekly plan, at most two per run. Never suggest work to the agent that asked you.",
+    `A next step with a \`source\` waits in the receiving agent's inbox until the user starts or deletes it, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills). Any other next step is shown as text.`,
+    "The receiver reads the source file itself, so write what it needs into that file and keep the action short. Add `skill` when you know it, and say in `why` what the user gains.",
+    "Suggest only work worth the user's attention, at most one per run. Never suggest work to the agent that asked you.",
   ].join("\n");
 }
 
@@ -179,7 +179,7 @@ export function runLead(t: Task, note?: string, resumed = false): string {
   const asker = requesterOf(t);
   const named = asker && asker.surface !== "schedule" ? ` The person asking is ${label(asker)}.` : "";
   const who = t.request
-    ? `${dn(t.request.from)} suggested this run and the user approved it; your report goes to the user in the thread where that started.`
+    ? `${dn(t.request.from)} suggested this run and the user started it; your report goes to the user in the thread where that started. Next steps from this run are read as text only, so suggest none for another agent.`
     : t.replyTo
       ? `The user asked for this ${where}, and your report goes to them in that thread.${named}`
       : `Nobody asked for this run: it is the regular job "${t.label ?? t.id}". Your report is posted in #${t.postTo ?? "hq"}, where the user reads it as if they had asked.`;
@@ -235,15 +235,14 @@ export function renderReport(r: RunReport): string {
 }
 
 /**
- * Every next step for another agent becomes a request the user can take with
- * Do it or put off with Not now. One that names no file is prompted by the
- * report's first document, or by nothing but the report.
+ * Every next step for another agent, as a request the team checks against the routes. One that
+ * names no file is prompted by the report's first document, or by nothing but the report.
  */
 export function requestsFromReport(r: RunReport | undefined): RawRequest[] {
   const fallback = r?.documents?.find((d) => d.trim())?.trim() ?? "";
   return (r?.next_steps ?? [])
     .filter((n) => n.to?.trim() && n.action?.trim())
-    .map((n) => ({ to: n.to.trim(), task: n.action.trim(), source: n.source?.trim() || fallback, skill: n.skill?.trim() || undefined, class: "C" }));
+    .map((n) => ({ to: n.to.trim(), task: n.action.trim(), why: n.why?.trim() || undefined, source: n.source?.trim() || fallback, skill: n.skill?.trim() || undefined, class: "C" }));
 }
 
 /** A markdown file the user would read as a document, rather than a working file. */

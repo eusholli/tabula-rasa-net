@@ -34,7 +34,7 @@ here never appears in `#hq`, and a thread from `#hq` never appears here. The tea
 still go to Slack.
 
 Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.
-`restart`, `run`, `trust` and `untrust` work only in Slack, where the operator is.
+`restart` and `run` work only in Slack, where the operator is.
 
 ## Archiving a conversation
 

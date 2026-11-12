@@ -28,6 +28,8 @@ export interface RawRequest {
   class?: string;
   /** The file that prompted it, which the receiver reads first. Empty when nothing prompted it but the report. */
   source: string;
+  /** Why the sender suggests it, for the user reading the inbox. */
+  why?: string;
 }
 
 /** Where a request sits in a cascade. The first request a scheduled or asked-for run raises is hop 1. */
@@ -45,6 +47,7 @@ export interface AgentRequest {
   skill?: string;
   mode?: string;
   task: string;
+  why?: string;
   class: RunClass;
   source: string;
   /** The route it matched, as written in roster.yaml, e.g. "intel->content:content-writer". */
@@ -54,7 +57,7 @@ export interface AgentRequest {
   fromTask: string;
   /** The thread the chain's first run spoke in; the receiver answers there too. */
   replyTo?: ReplyTarget;
-  /** No roster route allows it, so only the user's own press can start it, and it is never trusted. */
+  /** No roster route allows it, so it stays text in the report and never reaches an inbox. */
   offRoute?: boolean;
   /** The person at the head of the chain, whose request the agents are working on. Absent for a schedule. */
   requester?: Actor;
@@ -151,10 +154,9 @@ export interface CheckContext {
 export type CheckResult = { ok: true; route: string; class: RunClass; offRoute?: boolean } | { ok: false; reason: string; route?: string };
 
 /**
- * Every guard a request must pass before it reaches a card or a trusted route.
- * A request on no roster route is still a recommendation the user may take: it
- * reaches a card marked off-route, which only the user's press starts and which
- * can never be trusted. The routes decide what may start without asking.
+ * Every guard a request must pass before it waits in the receiver's inbox. A
+ * request on no roster route comes back marked off-route: the team leaves it as
+ * a recommendation in the report's text and queues nothing.
  */
 export function checkRequest(from: string, r: RawRequest, chain: Chain, c: CheckContext): CheckResult {
   const to = r.to.toLowerCase();

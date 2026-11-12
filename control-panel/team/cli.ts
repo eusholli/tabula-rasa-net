@@ -1,5 +1,5 @@
 import readline from "node:readline/promises";
-import type { ActionRequest, Approver, Decision, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, SaveRequest, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, Decision, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, SaveRequest, Verdict } from "./approver.ts";
 import { defaultCredential, paidProvider } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
@@ -70,11 +70,6 @@ const terminal: Approver = {
   async approveSave(req: SaveRequest): Promise<Decision> {
     console.log(`\n=== ${req.agent} was asked to save: ${req.summary}\n${req.files.join("\n")}\n`);
     return (await yes("Approve the save?")) ? { verdict: "approve", by: "operator" } : { verdict: "reject", by: "operator" };
-  },
-  async approveRequest(req: RequestCard): Promise<RequestChoice> {
-    // run-once runs one task, so a request is shown and never started from here.
-    console.log(`\n=== ${req.from} asks ${req.to} (${req.route}, Class ${req.class}): ${req.task}\nprompted by ${req.source}\n(run-once does not start requested runs; the team runtime does)\n`);
-    return { choice: "reject", by: "terminal" };
   },
 };
 

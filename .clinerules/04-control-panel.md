@@ -41,7 +41,8 @@ Architecture invariants (do not undo):
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
-   document and `data/team/web/inbox/` for a Team page message, each written by rename and read
+   document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
+   one too), each written by rename and read
    only by the runtime. The panel's own setting, `PANEL_USER_EMAIL`, lives in
    `control-panel/.env.local`, and on a server the console reads its proof secret from the file `PANEL_PROOF_FILE` names
    (`/etc/mkt-agents/<slug>.proof`), never from the environment.
@@ -50,8 +51,9 @@ Architecture invariants (do not undo):
    document offers, through `team/web.ts` (the runtime's web surface) and `team/surfaces.ts`, which
    sends each reply to the surface that owns the thread. Web conversations stay on the web and
    Slack conversations stay in Slack; scheduled posts stay in Slack. Every web conversation is
-   visible to everyone with panel access. From the web only `status` and `routes` work; `restart`,
-   `run`, `trust` and `untrust` stay in Slack. Who is speaking comes only from `server/identity.ts`:
+   visible to everyone with panel access. From the web only `status` and `routes` work; `restart`
+   and `run` stay in Slack. Agent suggestions never reach Slack: they wait in each agent's inbox
+   (`data/team/status/suggestions.json`, the runtime's), and only an approver's Start runs one. Who is speaking comes only from `server/identity.ts`:
    on a server, Caddy's basic-auth login (an email) arrives as `X-Panel-User` beside
    `X-Panel-Proof`, a secret team runs cannot read (`deploy/write-site.sh`), and the panel trusts the
    login only beside that proof, because a team run can reach loopback ports. With

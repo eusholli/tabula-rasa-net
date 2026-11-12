@@ -20,10 +20,3 @@ export function diffLanding(files: string[], mode: PublishMode): string {
   if (touchesSite(files) && mode.publishWebsite === "branch") return copy.landingReview;
   return copy.landingLive(touchesSite(files));
 }
-
-/** The request card's line about what happens to a findings-only run's changes. */
-export function requestLanding(cls: string, mode: PublishMode): string {
-  if (cls === "C") return "";
-  if (mode.publish !== "main") return copy.requestLandsHeld;
-  return copy.requestLandsLive(mode.publishWebsite === "branch");
-}

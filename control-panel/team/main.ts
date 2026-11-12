@@ -62,7 +62,7 @@ async function main(): Promise<void> {
     process.exit(0);
   };
   const classify = modelClassifier(creds.subscription ? "subscription" : "api");
-  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), trustCommand: (...a: Parameters<Team["trustCommand"]>) => ref.team.trustCommand(...a), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
+  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), routesCommand: (text: string) => ref.team.routesCommand(text), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
   const onMessage = inboundHandler(inbound);
 
   // An upload from the panel's document library opens a conversation on the panel's Team page,
@@ -123,6 +123,12 @@ async function main(): Promise<void> {
   // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
   const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
     const email = msg.email.toLowerCase();
+    // Start or Delete on a suggestion: a Start runs in this new conversation, a Delete has none to answer in.
+    if (msg.suggestion) {
+      const said = await ref.team.actOnSuggestion(msg.suggestion.id, msg.suggestion.do, email, msg.suggestion.do === "start" ? to : undefined);
+      if (said && msg.suggestion.do === "start") await web.note(to, said);
+      return;
+    }
     if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {

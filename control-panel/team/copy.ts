@@ -104,27 +104,15 @@ export const copy = {
   cancelledAtLimit: "Cancelled. Nothing was saved.",
 
   // ---- hand-offs between agents ----
-  handoffRefused: (from: string, to: string, task: string) =>
-    `:no_entry: *${dn(from)}* suggested work for *${dn(to)}*: ${clause(task)}. It was not started: the team's limits on hand-offs stopped it.`,
-  handoffStarted: (from: string, to: string, task: string) =>
-    `:incoming_envelope: *${dn(from)}* passed work to *${dn(to)}*: ${clause(task)}. You have let ${dn(to)} take these without asking, so it has started. The answer comes here.`,
-  handoffRejected: (from: string, to: string, expired: boolean) =>
-    expired
-      ? `:x: *${dn(from)}*'s suggestion for *${dn(to)}* was dropped: nobody decided within the time allowed. Nothing runs.`
-      : `:hourglass: *${dn(from)}*'s suggestion for *${dn(to)}* is put off. Nothing runs now; the Head of Marketing raises it again in Monday's plan.`,
   handoffCouldNotStart: (from: string, to: string) => `:warning: *${dn(from)}*'s suggestion for *${dn(to)}* could not start. The details are in the team's log.`,
 
-  // ---- trust, in words ----
-  trustNotAllowed: "Only the people allowed to approve work can change this.",
-  trustClearedAll: "Done. Every hand-off between agents asks you first again.",
-  trustBadName: "I did not recognise that hand-off. Ask for the list with `routes`.",
-  trustNotTrusted: (route: string) => `${routeWords(route)} already asks you first.`,
-  trustRemoved: (route: string) => `Done. ${routeWords(route)} asks you first again.`,
-  trustUnknown: (route: string) => `The team has no hand-off for ${routeWords(route)}, so there is nothing to change.`,
-  trustAdded: (route: string) => `Done. ${routeWords(route)} now starts without asking you. Anything that publishes, sends or spends still comes to you.`,
+  // ---- the routes between agents, and the suggestions inbox ----
   routesNone: "There are no hand-offs between agents set up.",
-  routeRow: (route: string, trusted: boolean, today: number, cap: number) =>
-    `${routeWords(route)}: ${trusted ? "starts without asking" : "asks you each time"}, ${today} of ${cap} today`,
+  routeRow: (route: string, today: number, cap: number) => `${routeWords(route)}: ${today} of ${cap} suggested today`,
+  suggestionGone: "That suggestion is no longer waiting: someone started or deleted it, or it aged out.",
+  suggestionNotAllowed: "Only the people allowed to approve work can start or delete a suggestion.",
+  suggestionStarted: (from: string, to: string, task: string) =>
+    `:arrow_forward: *${dn(to)}* is starting work *${dn(from)}* suggested: ${clause(task)}. The answer comes here.`,
 
   // ---- firing a scheduled job by hand ----
   jobUnknown: (name: string) => `There is no regular job called "${name}".`,
@@ -154,7 +142,7 @@ export const copy = {
   decidedOnPanel: (value: string, by: string, o: { reason?: string; hours?: number; held?: boolean } = {}) => {
     const held = o.held ? " The changes are still held here." : "";
     if (value === "expired") return `:hourglass: Nobody decided within ${o.hours ?? 72} hours, so it was turned down.${held}`;
-    if (value === "approve" || value === "trust") return `:white_check_mark: Approved in Slack by ${by}.`;
+    if (value === "approve") return `:white_check_mark: Approved in Slack by ${by}.`;
     if (value === "wait") return `:hourglass: ${by} chose in Slack to wait for the allowance to reset.`;
     if (value === "api") return `:credit_card: ${by} chose in Slack to continue at extra cost.`;
     if (value === "cancel") return `:x: Cancelled in Slack by ${by}.`;
@@ -237,23 +225,10 @@ export const copy = {
   fallbackBody: (agent: string, task: string, when: string, runCap: number) =>
     `*The team has used its plan allowance for now*, so work is paused.\n_${dn(agent)}_ was on: ${task}\nThe allowance resets at ${when}.\nContinuing now costs extra: at most $${runCap.toFixed(2)} for this piece.`,
 
-  requestTitle: (from: string, to: string, task: string) => `${dn(from)} suggests work for ${dn(to)}: ${task}`,
-  requestBody: (from: string, to: string, task: string) => `*${dn(from)}* suggests that *${dn(to)}* does this:\n${task}`,
-  requestPrompted: (doc: string) => `*Prompted by:* ${doc}`,
-  requestButtons: (from: string, to: string, needsCard: boolean, landing: string, trustable = true) =>
-    `*Do it* starts it. ${needsCard ? "Anything it changes comes back to you before it is saved." : landing} ` +
-    (trustable
-      ? `*Do it, and stop asking* also lets ${dn(to)} take ${dn(from)}'s suggestions without asking you from now on; anything that publishes, sends or spends still comes to you. `
-      : "") +
-    `*Not now* keeps it for the Head of Marketing to raise again in Monday's plan.`,
-
   // ---- what Approve does, by publish mode ----
   landingHeld: "*Approve* saves these changes. Nothing is published, posted or sent. *Reject* throws them away.",
   landingReview: "*Approve* sends these website changes for a second look before they go live. Nothing is posted or sent. *Reject* throws them away.",
   landingLive: (site: boolean) => `*Approve* saves these changes${site ? ", and the website changes go live" : ""}. Nothing is posted or sent. *Reject* throws them away.`,
-  requestLandsHeld: "Its findings are saved without asking you again; nothing is published or sent.",
-  requestLandsLive: (review: boolean) =>
-    `Its findings are saved without asking you again${review ? "; a website change goes for a second look first" : "; a website change goes live"}. Nothing is posted or sent.`,
 
   // ---- files ----
   docCard: (title: string, v?: number) => `:page_facing_up: *${title}*${v ? `, version ${v}` : ""}`,

@@ -184,6 +184,12 @@ export function mayDelete(id: string, who: string | null): boolean {
   const m = readMeta(id);
   if (!m) return false;
   if (m.startedBy.toLowerCase() === who.toLowerCase()) return true;
+  return isApprover(who);
+}
+
+/** Whether this person is an approver, as the runtime last wrote them. The runtime checks again. */
+export function isApprover(who: string | null): boolean {
+  if (!who) return false;
   try {
     const a = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ APPROVERS, "utf8")) as { everyone?: boolean; emails?: string[] };
     return !!a.everyone || (a.emails ?? []).includes(who.toLowerCase());
@@ -269,6 +275,25 @@ export function dropAction(m: { thread: string; email: string; action: "archive"
   fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
   fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
   return { id };
+}
+
+/** A suggestion's id, as the runtime makes it. */
+export const SUGGESTION_ID = /^r-[a-f0-9]{8}$/;
+
+/**
+ * Start or Delete on a suggestion, dropped in the inbox like a message. A Start is the first message
+ * of a new conversation, which the panel names so the browser can open it at once; the run answers
+ * there. A Delete carries a conversation id the runtime never opens.
+ */
+export function dropSuggestion(m: { id: string; do: "start" | "delete"; email: string; text: string }): { id: string; thread: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const thread = newId("w");
+  const msg = { id, thread, ...(m.do === "start" ? { new: true } : {}), text: m.text, email: m.email, at: new Date().toISOString(), suggestion: { id: m.id, do: m.do } };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id, thread };
 }
 
 /** Is there a conversation with this id for a reply to go to? */

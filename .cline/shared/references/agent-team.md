@@ -258,18 +258,17 @@ one. Agents hand off three ways:
   still parses, for skill text written before 2026-11-03. The runtime
   (`control-panel/team/requests.ts`) records it in `control-panel/data/team/requests.jsonl`, so the
   single-writer rule holds and `queue.json` stays `head-of-marketing`'s. A request on a route in
-  `roster.yaml` `requests.routes` that is not trusted, or on no route at all, raises a card in
-  `#approvals`, linked from the thread it came from: Do it, Do it and stop asking, or Not now. A step off the routes never offers
-  the second button and is never trusted, because a route is what the user reviewed. A trusted route
-  starts the run at once. Not now is not a refusal: the step is logged as put off, and the Monday
-  plan lists it (`{open_steps}`) for `head-of-marketing` to queue or say why it waits, for four
-  weeks. A card nobody answers expires as before.
-  Trust only skips that card: Class C work inside the requested run still raises its own, so a
-  trusted route can never publish, send, spend or change a decision of record. `untrust <route>` or
-  `untrust all` in `#hq` takes trust away at once; trust is runtime state in
-  `control-panel/data/team/trusted-routes.json`, never company data. Guards: `max_hops` (2) hand-offs per chain, no
+  `roster.yaml` `requests.routes` waits in the receiving agent's inbox, which the panel shows as a
+  count on that agent's home tile and a list on its area page. Nothing posts to `#approvals` and
+  nothing starts on its own: an approver presses Start, which opens a Team-page conversation the run
+  answers in, or Delete. The same step suggested again adds to the open item's count. An inbox holds
+  10 at most, the oldest going first, and an item nobody acts on goes after 14 days without a word.
+  A run suggests one step at most, and a run started from a suggestion suggests none, so nothing
+  chains. A step on no route stays as text in the report's "Recommended next". The inbox is runtime
+  state folded from `requests.jsonl`, projected to `control-panel/data/team/status/suggestions.json`
+  for the panel, never company data. Guards: `max_hops` (2) hand-offs per chain, no
   request to an agent already in the chain, `route_daily_cap` (3) per route per day, and every
-  requested run counts against the API caps. Each request, decision, start and finish is a line in
+  started run counts against the API caps. Each suggestion, start, delete and finish is a line in
   `#team-log`, tagged with its chain id so a cascade reads in order.
 
 ## Cadence
@@ -277,7 +276,7 @@ one. Agents hand off three ways:
 | When | Who | What |
 |---|---|---|
 | Daily | `intel`, `search`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's queue and a `gtm.py diff` (Class A and B) |
-| Monday | `head-of-marketing` | plan of the week in `#hq`: what the queue holds, which cards to expect, and the put-off suggestions weighed |
+| Monday | `head-of-marketing` | plan of the week in `#hq`: what the queue holds and which cards to expect |
 | Thursday | `intel` | the weekly market-signals report from the wiki |
 | Friday | `head-of-marketing`, `ops` | weekly review in `#hq`: what shipped, what is waiting on the user, run cost, card counts |
 | Monthly | `search`, then `head-of-marketing` | site-audit and the geo-audit spine, then `cmo` Review mode and a fresh queue |
@@ -349,7 +348,7 @@ weeks: the user approves more than a third of cards without opening the diff, as
 show; two agents edit the same artifact in a week despite the locks; or the weekly API spend exceeds
 the cap twice in a month. Each is a sign the design is costing more attention or money than it saves.
 
-One for agent requests, checked weekly from the Friday review's request counts: a trusted route
-whose requested runs end in two rejected Class C cards in a week is untrusted, and a route that is
-refused at its daily cap three days in a week has its sender's card narrowed before the cap is
-raised.
+One for agent suggestions, checked weekly from the Friday review's counts: a route whose
+suggestions the user deletes or lets age out more than half the time over four weeks comes off
+`requests.routes`, and a route refused at its daily cap three days in a week has its sender's card
+narrowed before the cap is raised.

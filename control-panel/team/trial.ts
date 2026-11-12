@@ -193,10 +193,6 @@ async function main(): Promise<void> {
     async approveSave() {
       return { verdict: "reject", by: "trial" };
     },
-    async approveRequest(req) {
-      say("refused", `request to ${req.to}: ${req.task.slice(0, 200)}`);
-      return { choice: "reject", by: "trial" };
-    },
   };
 
   const roster = loadRoster();

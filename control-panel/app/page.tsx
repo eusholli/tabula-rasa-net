@@ -6,6 +6,7 @@ import { scorecard } from "@/server/state/scorecard";
 import {
   areas,
   plain,
+  suggestions,
   waiting,
   words,
   type WaitingItem,
@@ -25,6 +26,7 @@ const KIND: Record<WaitingItem["kind"], string> = {
 export default function Home() {
   const wait = waiting();
   const team = areas();
+  const inbox = suggestions();
   const card = scorecard();
 
   return (
@@ -120,13 +122,17 @@ export default function Home() {
               const s = a.status;
               const next = a.jobs[0];
               return (
-                <Link
+                <div
                   key={a.slug}
-                  href={`/areas/${a.slug}`}
-                  className="panel block space-y-2 p-5 transition-colors hover:border-primary"
+                  className="panel relative space-y-2 p-5 transition-colors hover:border-primary"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-h4">{a.name}</h3>
+                    <h3 className="text-h4">
+                      {/* The heading's link covers the tile; the count's link sits above it. */}
+                      <Link href={`/areas/${a.slug}`} className="after:absolute after:inset-0">
+                        {a.name}
+                      </Link>
+                    </h3>
                     {s?.running && (
                       <span className="flag flag-met">Working now</span>
                     )}
@@ -151,7 +157,15 @@ export default function Home() {
                       Next: {next.title}, {whenLabel(next.next)}
                     </p>
                   )}
-                </Link>
+                  {(inbox[a.agent]?.length ?? 0) > 0 && (
+                    <Link
+                      href={`/areas/${a.slug}#suggested`}
+                      className="relative z-10 inline-block text-small underline hover:text-primary"
+                    >
+                      {inbox[a.agent].length} suggested
+                    </Link>
+                  )}
+                </div>
               );
             })}
           </div>

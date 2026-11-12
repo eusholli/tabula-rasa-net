@@ -80,17 +80,14 @@ caps:
 
 concurrency: 2
 
-# Agent-to-agent requests (agent-team.md, "Hand-offs"). Every next step a run's
-# report recommends to another agent reaches the user as a card with Do it and
-# Not now. Not now keeps it for the Monday plan ({open_steps}). The routes below,
-# "from->to" (any of the receiver's skills) or "from->to:skill", are the steps
-# that may start on their own once the user presses "Do it, and stop asking";
-# a step on no route still reaches a card, without that button. A route naming a
-# parked agent reaches its successor (comms -> campaigns). Trust lives in
-# control-panel/data/team/trusted-routes.json; in #hq, "routes" lists them,
-# "trust <route>", "untrust <route>" and "untrust all" change it. Every request
-# and decision is a line in #team-log. Class C work inside a requested run still
-# raises its own card, trusted or not.
+# Agent-to-agent suggestions (agent-team.md, "Hand-offs"). A next step a run's
+# report recommends on one of the routes below, "from->to" (any of the
+# receiver's skills) or "from->to:skill", waits in the receiver's inbox on the
+# panel until someone presses Start or Delete, and goes after 14 days. Nothing
+# starts on its own. A step on no route stays text in the report. A route
+# naming a parked agent reaches its successor (comms -> campaigns). In #hq,
+# "routes" lists them. Every suggestion and what became of it is a line in
+# #team-log, and Class C work inside a started run still raises its own card.
 requests:
   # Each route's receiver must be enabled. The first is on because content is;
   # uncomment the others as you enable search, web, campaigns and strategist.
@@ -134,7 +131,7 @@ schedule:
     class: B
     skill: cmo
     mode: Week
-    task: "Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week. Suggestions the user put off with Not now, to weigh again and queue or say why they wait: {open_steps}"
+    task: "Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week."
 
   - id: friday-review
     agent: head-of-marketing

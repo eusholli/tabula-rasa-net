@@ -7,30 +7,18 @@ import { copy, dn } from "./copy.ts";
 import { registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { agentIdFor } from "./reader-context.ts";
 import * as G from "./git.ts";
-import {
-  checkRequest,
-  nextChain,
-  normaliseRoute,
-  receiverChain,
-  receiverTask,
-  tag,
-  validRoute,
-  type AgentRequest,
-  type RawRequest,
-} from "./requests.ts";
+import { checkRequest, nextChain, receiverChain, receiverTask, tag, type AgentRequest, type RawRequest } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleEntry } from "./roster.ts";
 import { originOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
-import { label } from "./identity.ts";
+import { isApprover, label } from "./identity.ts";
+import { emailOf } from "./people.ts";
 import { paidProvider } from "./auth.ts";
 import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, type SpendFile } from "./credit.ts";
-import { taskWords, writeBoard } from "./status.ts";
-import { deferredRequests, loadTrusted, logRequest, readRequests, readRuns, routeRaisedToday, setTaskStatus, setTrusted, taskStatus } from "./state.ts";
+import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
+import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
 
-/** The trusted-route record. control-panel/data/team/trusted-routes.json in production; an in-memory list in the tests. */
-export interface TrustStore {
-  list(): string[];
-  set(change: { add?: string; remove?: string; clear?: boolean }): string[];
-}
+/** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
+export const INBOX_CAP = 10;
 
 /**
  * The dispatcher: one queue of tasks, a concurrency limit from the roster, and
@@ -39,7 +27,7 @@ export interface TrustStore {
  *   the schedule in roster.yaml          (when a time comes round)
  *   cmo/queue.json on the approved branch (rows whose dependencies are done)
  *   Slack messages in #hq and agent channels
- *   requests one agent's finished run raises for another (requests.ts)
+ *   suggestions one agent's finished run makes for another, once the user presses Start
  *
  * A usage-limit result pauses the whole queue, because every other run would
  * hit the same limit, and asks the user what to do.
@@ -64,17 +52,17 @@ export class Team {
 
   private run: typeof runTask;
   private readQueue: () => Promise<string | null>;
-  private trust: TrustStore;
+  /** What the panel's inbox file last showed, so an unchanged inbox is not gated and written again. */
+  private shownInbox = "";
 
   constructor(
     private roster: Roster,
     private cards: Map<string, AgentCard>,
     private approver: Approver,
     /** Stand-ins for the tests: the runner, and the queue file on the approved branch. */
-    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null>; trust?: TrustStore } = {},
+    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null> } = {},
   ) {
     this.run = deps.run ?? runTask;
-    this.trust = deps.trust ?? { list: () => loadTrusted(), set: (c) => setTrusted(c) };
     this.readQueue = deps.readQueue ?? (() => G.showFile(REPO_ROOT, this.roster.approvedBranch, QUEUE_PATH));
   }
 
@@ -85,12 +73,6 @@ export class Team {
   /** Who does this agent's work now: itself, or the successor of a parked card. */
   resolve(agent: string): string {
     return activeAgent(agent, this.cards, this.roster.enabled);
-  }
-
-  /** A route with each end moved to whoever does that agent's work now, so trust survives a parked card. */
-  private resolveRoute(route: string): string {
-    const m = normaliseRoute(route).match(/^([a-z0-9-]+)->([a-z0-9-]+)(:.*)?$/);
-    return m ? `${this.resolve(m[1])}->${this.resolve(m[2])}${m[3] ?? ""}` : route;
   }
 
   enqueue(t: Task): string | null {
@@ -276,7 +258,8 @@ export class Team {
       }
     }
     if (t.request && out.status !== "busy" && out.status !== "usage-limit") await this.requestFinished(t.request, out);
-    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length) await this.submitRequests(t, out.requests, out.thread ?? t.replyTo);
+    // A run the user started from a suggestion suggests nothing more: its next steps stay text in its report.
+    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length && !t.request) await this.submitRequests(t, out.requests);
     this.pump();
   }
 
@@ -290,12 +273,15 @@ export class Team {
   }
 
   /**
-   * Requests a finished run raised. Each passes the guards or is refused, then
-   * starts at once on a trusted route or waits on a card. Every step is one line
-   * in requests.jsonl and one in #team-log, in that order.
+   * The suggestions a finished run made. Each passes the guards or is refused; one on no roster route
+   * stays text in the report. The first that passes waits in the receiver's inbox, or counts against
+   * the same suggestion already waiting there, and the rest of the run's are dropped: one per run.
+   * Nothing reaches the user but the count on the panel. Every step is a line in requests.jsonl and
+   * in #team-log, in that order.
    */
-  async submitRequests(from: Task, raws: RawRequest[], thread?: ReplyTarget): Promise<void> {
+  async submitRequests(from: Task, raws: RawRequest[]): Promise<void> {
     const chain = nextChain(from.agent, from.id, from.chain);
+    let queued = false;
     for (const given of raws) {
       const raw = { ...given, to: this.resolve(agentIdFor(given.to)) };
       const id = `r-${randomUUID().slice(0, 8)}`;
@@ -308,49 +294,87 @@ export class Team {
       });
       if (!res.ok) {
         logRequest({ ...base, event: "refused", route: res.route, class: raw.class, detail: res.reason });
-        await this.approver.log(`:no_entry: [${chain.id} · ${id}] *${from.agent}* asked *${raw.to}*, refused: ${res.reason}.`);
-        await this.say(thread, copy.handoffRefused(from.agent, raw.to, raw.task.slice(0, 200)));
+        await this.approver.log(`:no_entry: [${chain.id} · ${id}] *${from.agent}* suggested work for *${raw.to}*, refused: ${res.reason}.`);
         continue;
       }
-      const req: AgentRequest = { ...base, task: raw.task, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, replyTo: thread, offRoute: res.offRoute, requester: requesterOf(from) };
-      logRequest({ ...base, event: "raised", route: req.route, class: req.class, requester: label(req.requester) });
-      await this.approver.log(`:incoming_envelope: ${tag(req)} *${req.from}* asks *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)} (prompted by \`${req.source}\`)`);
-      if (!req.offRoute && this.trust.list().map((r) => this.resolveRoute(r)).includes(req.route)) {
-        logRequest({ ...base, event: "auto-approved", route: req.route, class: req.class, by: "trust" });
-        await this.approver.log(`:white_check_mark: ${tag(req)} auto-approved: the route is trusted.`);
-        await this.say(thread, copy.handoffStarted(req.from, req.to, req.task.slice(0, 200)));
-        await this.startRequest(req);
-      } else {
-        // The card can wait days; the dispatcher must not.
-        void this.decideRequest(req);
+      if (res.offRoute) continue;
+      if (queued) {
+        logRequest({ ...base, event: "refused", route: res.route, class: res.class, detail: "one suggestion per run" });
+        continue;
+      }
+      queued = true;
+      const open = openSuggestions().filter((o) => this.resolve(o.to) === raw.to);
+      const same = open.find((o) => (o.skill ?? "") === (raw.skill ?? "") && ((!!raw.source && o.source === raw.source) || sameTask(o.task ?? "", raw.task)));
+      if (same) {
+        logRequest({ ...base, id: same.id, event: "merged", route: res.route, why: raw.why?.slice(0, 500), detail: `again from ${from.id}` });
+        await this.approver.log(`:heavy_plus_sign: [${same.chain} · ${same.id}] *${from.agent}* suggested it again for *${raw.to}*; it waits in the inbox as before.`);
+        continue;
+      }
+      const req: AgentRequest = { ...base, task: raw.task, why: raw.why, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, requester: requesterOf(from) };
+      logRequest({ ...base, event: "raised", route: req.route, class: req.class, mode: req.mode, why: raw.why?.slice(0, 500), requester: label(req.requester) });
+      await this.approver.log(`:inbox_tray: ${tag(req)} *${req.from}* suggests work for *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)}${req.source ? ` (prompted by \`${req.source}\`)` : ""}`);
+      // Past the cap, the oldest goes, so the inbox never grows into a backlog.
+      for (const old of open.slice(0, Math.max(0, open.length + 1 - INBOX_CAP))) {
+        logRequest({ event: "expired", id: old.id, chain: old.chain, hop: old.hop, from: old.from, to: old.to, route: old.route, by: "expiry", detail: `past the inbox cap of ${INBOX_CAP}` });
       }
     }
+    await this.refreshInbox();
   }
 
-  private async decideRequest(req: AgentRequest): Promise<void> {
-    const base = { id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route, class: req.class };
-    const { choice, by } = await this.approver.approveRequest({
-      id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route,
-      skill: req.skill, class: req.class, task: req.task, source: req.source, thread: req.replyTo, trustable: !req.offRoute,
-      origin: { requester: req.requester },
-    });
-    if (choice === "reject") {
-      // Not now keeps the step for the Monday plan; a card nobody answered is dropped.
-      const expired = by === "expiry";
-      logRequest({ ...base, event: expired ? "rejected" : "deferred", by, task: req.task.slice(0, 500), source: req.source });
-      await this.approver.log(`:${expired ? "x" : "hourglass"}: ${tag(req)} ${expired ? "rejected: no decision in time" : `put off by <@${by}>; it goes into the Monday plan`}.`);
-      await this.say(req.replyTo, copy.handoffRejected(req.from, req.to, expired));
-      return;
+  /**
+   * Start or Delete, pressed on the panel by `email`. Start opens the conversation `thread` the panel
+   * chose and runs the suggestion there, as a request the user approved. Returns the words to show.
+   */
+  async actOnSuggestion(id: string, act: "start" | "delete", email: string, thread?: ReplyTarget): Promise<string> {
+    if (!isApprover({ surface: "web", email }, this.roster.approvers, emailOf)) return copy.suggestionNotAllowed;
+    const s = openSuggestions().find((o) => o.id === id);
+    if (!s) return copy.suggestionGone;
+    const base = { id: s.id, chain: s.chain, hop: s.hop, from: s.from, to: s.to, route: s.route, by: email };
+    if (act === "delete") {
+      logRequest({ ...base, event: "deleted" });
+      await this.approver.log(`:wastebasket: [${s.chain} · ${s.id}] ${email} deleted *${s.from}*'s suggestion for *${s.to}*.`);
+      await this.refreshInbox();
+      return "";
     }
-    if (choice === "trust") {
-      this.trust.set({ add: req.route });
-      logRequest({ ...base, event: "approved-and-trusted", by });
-      await this.approver.log(`:white_check_mark: ${tag(req)} approved by <@${by}>, and \`${req.route}\` is now trusted. Undo with \`untrust ${req.route}\` in #hq.`);
-    } else {
-      logRequest({ ...base, event: "approved", by });
-      await this.approver.log(`:white_check_mark: ${tag(req)} approved by <@${by}>.`);
-    }
+    const req = this.requestOf(s, email, thread);
+    logRequest({ ...base, event: "started" });
+    await this.approver.log(`:arrow_forward: ${tag(req)} ${email} started *${req.from}*'s suggestion for *${req.to}*.`);
+    if (thread) registerThread(thread, { agent: req.to, task: req.task });
     await this.startRequest(req);
+    await this.refreshInbox();
+    return copy.suggestionStarted(req.from, req.to, req.task.slice(0, 200));
+  }
+
+  /** The request a waiting suggestion stands for, rebuilt from its raised record. */
+  private requestOf(s: Suggestion, email: string, thread?: ReplyTarget): AgentRequest {
+    return {
+      id: s.id,
+      from: s.from,
+      to: this.resolve(s.to),
+      skill: s.skill,
+      mode: s.mode,
+      task: s.task ?? "",
+      why: s.why,
+      class: (s.class ?? "C") as RunClass,
+      source: s.source ?? "",
+      route: s.route ?? `${s.from}->${s.to}`,
+      chain: { id: s.chain, hop: s.hop, members: [s.from] },
+      fromTask: "",
+      replyTo: thread,
+      // The person who pressed Start is the one the run works for.
+      requester: { surface: "web", email },
+    };
+  }
+
+  /** Writes the panel's inbox file when what is waiting has changed, so an age-out shows within a tick. */
+  async refreshInbox(now = Date.now()): Promise<void> {
+    const open = openSuggestions(now);
+    const key = JSON.stringify(open.map((o) => [o.id, this.resolve(o.to), o.count, o.last]));
+    if (key === this.shownInbox) return;
+    const by: Record<string, Suggestion[]> = {};
+    for (const o of open) (by[this.resolve(o.to)] ??= []).push(o);
+    await writeSuggestions(by);
+    this.shownInbox = key;
   }
 
   private async startRequest(req: AgentRequest): Promise<void> {
@@ -378,42 +402,11 @@ export class Team {
     await this.approver.reply(thread, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
   }
 
-  /**
-   * The #hq commands over trust: routes, trust <route>, untrust <route>, untrust all.
-   * Null when the text is not one of them. Only the roster's approvers may change trust.
-   */
-  async trustCommand(text: string, user: string): Promise<string | null> {
-    // Only "routes", "untrust all", or trust/untrust with a route: a goal that starts
-    // "Trust signals are weak" must still reach head-of-marketing.
-    const m = text.trim().match(/^(routes|trust|untrust)\b\s*(.*)$/i);
-    if (!m) return null;
-    const isAll = /^untrust\s+all$/i.test(text.trim());
-    if (m[1].toLowerCase() === "routes" ? m[2].trim() !== "" : !isAll && !m[2].includes("->")) return null;
-    const verb = m[1].toLowerCase();
-    const arg = normaliseRoute(m[2] ?? "");
-    const trusted = this.trust.list();
-    if (verb === "routes") {
-      // The route id stays in the row: `trust` and `untrust` take it, and the rest of the row says it in words.
-      const rows = this.roster.requests.routes.map((r) => `• ${copy.routeRow(r, trusted.includes(r), routeRaisedToday(r), this.roster.requests.routeDailyCap)} (\`${r}\`)`);
-      return rows.length ? `*Hand-offs between agents*\n${rows.join("\n")}` : copy.routesNone;
-    }
-    if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return copy.trustNotAllowed;
-    if (verb === "untrust" && arg === "all") {
-      this.trust.set({ clear: true });
-      await this.approver.log(`:lock: <@${user}> removed trust from every route (${trusted.join(", ") || "none were trusted"}). Every request raises a card again.`);
-      return copy.trustClearedAll;
-    }
-    if (!validRoute(arg)) return copy.trustBadName;
-    if (verb === "untrust") {
-      if (!trusted.includes(arg)) return copy.trustNotTrusted(arg);
-      this.trust.set({ remove: arg });
-      await this.approver.log(`:lock: <@${user}> removed trust from \`${arg}\`. Its requests raise a card again.`);
-      return copy.trustRemoved(arg);
-    }
-    if (!this.roster.requests.routes.includes(arg)) return copy.trustUnknown(arg);
-    this.trust.set({ add: arg });
-    await this.approver.log(`:unlock: <@${user}> trusted \`${arg}\`. Its requests start without a card; Class C work still raises its own.`);
-    return copy.trustAdded(arg);
+  /** "routes" in #hq: the hand-offs between agents and how many each carried today. Null for any other text. */
+  routesCommand(text: string): string | null {
+    if (!/^routes$/i.test(text.trim())) return null;
+    const rows = this.roster.requests.routes.map((r) => `• ${copy.routeRow(r, routeRaisedToday(r), this.roster.requests.routeDailyCap)} (\`${r}\`)`);
+    return rows.length ? `*Hand-offs between agents*\n${rows.join("\n")}` : copy.routesNone;
   }
 
   // ---- schedule ------------------------------------------------------------
@@ -428,35 +421,17 @@ export class Team {
     }
   }
 
-  /** Check the schedule and the task board every 30 seconds. */
-  /**
-   * Trust given to a route whose agent is now parked moves to the successor's
-   * route, so "search->comms" becomes "search->campaigns" and the user is not
-   * asked again for a hand-off they already let start on its own.
-   */
-  migrateTrust(): string[] {
-    const moved: string[] = [];
-    for (const r of this.trust.list()) {
-      const now = this.resolveRoute(r);
-      if (now === r) continue;
-      this.trust.set({ remove: r });
-      this.trust.set({ add: now });
-      moved.push(`${r} -> ${now}`);
-    }
-    return moved;
-  }
-
+  /** Check the schedule, the task board and the inbox's age-outs every 30 seconds. */
   start(): void {
     // The paid route's money: read at start and every five minutes, and a change of route goes to #team-log.
     configureCredit(this.roster.caps, (from, now) => void this.approver.log(spendChange(from, now)).catch(() => {}));
     void refreshCredit().catch(() => {});
     const credit = setInterval(() => void refreshCredit().catch(() => {}), 5 * 60_000);
     credit.unref();
-    const moved = this.migrateTrust();
-    if (moved.length) void this.approver.log(`:twisted_rightwards_arrows: Trust moved to the agents now doing the work: ${moved.join(", ")}.`);
     const tick = () => {
       this.tickSchedule(new Date());
       void this.tickQueue();
+      void this.refreshInbox().catch((e) => console.error(`[team] inbox: ${(e as Error).message}`));
     };
     tick();
     this.timer = setInterval(tick, 30_000);
@@ -521,15 +496,9 @@ export class Team {
   private fill(task: string): string {
     let out = task;
     if (out.includes("{week_stats}")) out = out.replaceAll("{week_stats}", `${weekStats()}\nThe team right now:\n${this.liveState()}`);
-    if (out.includes("{open_steps}")) out = out.replaceAll("{open_steps}", this.openSteps());
+    // Suggestions wait in each agent's inbox for the user and are never re-asked; an older roster's placeholder reads as none.
+    if (out.includes("{open_steps}")) out = out.replaceAll("{open_steps}", "none");
     return out;
-  }
-
-  /** Recommended next steps the user put off in the last four weeks, for the Monday plan to weigh again. */
-  openSteps(sinceMs = Date.now() - 28 * 86_400_000): string {
-    const rows = deferredRequests(sinceMs).slice(0, 12);
-    if (!rows.length) return "none";
-    return rows.map((r) => `${this.resolve(r.to)} (suggested by ${r.from}, put off ${r.at.slice(0, 10)}): ${(r.task ?? "").slice(0, 300)}${r.source ? ` [prompted by ${r.source}]` : ""}`).join("\n");
   }
 
   /** Rows of cmo/queue.json, read from the approved branch, whose dependencies are done. */
@@ -632,7 +601,7 @@ export function weekStats(): string {
   ].join("\n");
 }
 
-/** This week's requests per route: how many were raised, and how each was decided. */
+/** This week's suggestions per route: raised, merged, refused, started, deleted, expired. */
 function requestStats(): string {
   const recs = readRequests(Date.now() - 7 * 86_400_000);
   const by: Record<string, Record<string, number>> = {};

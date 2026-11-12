@@ -59,15 +59,9 @@ const args: Record<string, unknown[]> = {
   docSent: ["Word", "U123"],
   approvedNotSaved: [copy.clash],
   pausedUntil: ["3 Nov, 14:00"],
-  handoffRefused: ["intel", "content", task],
-  handoffStarted: ["intel", "content", task],
-  handoffRejected: ["intel", "content", true],
   handoffCouldNotStart: ["intel", "content"],
-  trustNotTrusted: ["intel->content:content-writer"],
-  trustRemoved: ["intel->content"],
-  trustUnknown: ["intel->web"],
-  trustAdded: ["intel->content:content-writer"],
-  routeRow: ["search->head-of-marketing", false, 1, 3],
+  routeRow: ["search->head-of-marketing", 1, 3],
+  suggestionStarted: ["intel", "content", task],
   jobUnknown: ["weekly report"],
   jobStarted: ["search", true],
   waitingOnYou: ["in #approvals", "Strategy has changes ready for you: the strategy"],
@@ -80,11 +74,6 @@ const args: Record<string, unknown[]> = {
   diffDocs: [["the strategy", "the company specification"]],
   fallbackTitle: ["content"],
   fallbackBody: ["content", task, "14:00", 5, 18],
-  requestTitle: ["intel", "content", task],
-  requestBody: ["intel", "content", task],
-  requestPrompted: ["the radar findings"],
-  requestButtons: ["intel", "content", true, copy.requestLandsHeld],
-  requestLandsLive: [true],
   landingLive: [true],
   uploadFailed: ["Market Strategy.docx"],
   returnedOnIt: ["strategist", "Market strategy", 3],
@@ -102,7 +91,6 @@ for (const [k, v] of Object.entries(fn)) {
   }
   samples[k] = v(...args[k]);
 }
-samples["requestButtons off-route"] = copy.requestButtons("web", "intel", true, copy.requestLandsHeld, false);
 for (const [k, text] of Object.entries(samples)) {
   const leaks = findLeaks(text, ctx);
   if (leaks.length) {

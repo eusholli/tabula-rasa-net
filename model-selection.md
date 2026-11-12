@@ -16,6 +16,13 @@ mechanical tier covers routing a message to an agent, `update-check` and `wiki` 
 could be either is quality. The tiers live in `control-panel/team/tiers.ts`, and `.env` can move a
 tier to another model id. The table below still advises local sessions run by hand.
 
+The user added two terms on 2026-11-12. A skill may move from Opus 5.5 to Sonnet 5.5 once its
+Sonnet output passes `gtm.py eval` against the Opus output on every trial case: `verify` clean,
+every quote and cited figure on its page. Strategy, `company-spec`, brand-kit `init` and
+`reference`, `content-interviewer` and `video` stay on Opus. Non-Anthropic models are trialled only
+on public-web work (intel, harvest digests, wiki ingest, site and geo audits, `wiki-judge`), per
+deviation rule 4.
+
 ## Recommendation
 
 Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;

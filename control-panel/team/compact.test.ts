@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
-import { cancelIdleCompact, idleCompactConfig, idleCompactPending, IDLE_COMPACT_MS, IDLE_COMPACT_TOKENS, scheduleIdleCompact } from "./compact.ts";
+import { cancelIdleCompact, compactsWhenIdle, idleCompactConfig, idleCompactPending, IDLE_COMPACT_MS, IDLE_COMPACT_TOKENS, scheduleIdleCompact } from "./compact.ts";
 
 const cfg = { enabled: true, minTokens: 100_000, delayMs: 20 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// The switch and the threshold.
-assert.equal(idleCompactConfig({}).enabled, false);
+// Only API-key runs compact: a subscription keeps its cache for an hour.
+assert.equal(compactsWhenIdle("subscription", undefined), false);
+assert.equal(compactsWhenIdle("subscription", "anthropic"), false);
+assert.equal(compactsWhenIdle("api", "anthropic"), true);
+assert.equal(compactsWhenIdle("api", "openrouter"), true);
+assert.equal(compactsWhenIdle("api", undefined), false);
+
+// The switch and the threshold: on unless TEAM_IDLE_COMPACT=0.
+assert.equal(idleCompactConfig({}).enabled, true);
 assert.equal(idleCompactConfig({ TEAM_IDLE_COMPACT: "1" }).enabled, true);
 assert.equal(idleCompactConfig({}).minTokens, IDLE_COMPACT_TOKENS);
 assert.equal(idleCompactConfig({ TEAM_IDLE_COMPACT: "0" }).enabled, false);

@@ -1,20 +1,28 @@
 /**
  * Idle compaction: a thread's session is compacted while its prompt cache is still warm.
  *
- * A reply that comes after the provider's five-minute cache has expired makes the next call write
- * the whole history again, at 1.25x the input price; on the VPS that was 54K to 190K tokens a reply.
- * Compacting at the reply is too late, since the compaction call would send that same cold history.
- * So when a turn ends with a large context, a timer fires just inside the cache's lifetime and runs
- * `/compact` on the session. A reply before then cancels it, and resumes on the warm cache as before.
+ * A reply that comes after the cache has expired makes the next call write the whole history again,
+ * at 1.25x the input price; on the VPS that was 54K to 190K tokens a reply. Compacting at the reply
+ * is too late, since the compaction call would send that same cold history. So when a turn ends
+ * with a large context, a timer fires just inside the cache's lifetime and runs `/compact` on the
+ * session. A reply before then cancels it, and resumes on the warm cache as before.
+ *
+ * Only API-key runs compact, on Anthropic or OpenRouter. The SDK caches a subscription run's
+ * conversation for one hour (its `promptCacheTtl` default) and an API-key run's for five minutes,
+ * and this timer fires at four. On a subscription it would throw away a cache that stays warm for
+ * the rest of the hour, so it never runs there.
  *
  * Timers live in memory: a restart drops them, and the next large turn sets one again.
  *
- * Off unless TEAM_IDLE_COMPACT=1. Measured on 11 Nov 2026 (Agent SDK 0.3.316), the compaction call
- * read only the system prompt and tools from cache and sent the conversation as uncached input, so
- * it costs about the input price of the whole history. Replayed over the VPS's first three days it
- * lost about $1 to $3 net: a thread that ends without a reply pays for a compaction it never uses.
- * Turn it on, and judge it with spend-report.ts, if a later SDK reads the history from cache.
+ * On by default for those runs; TEAM_IDLE_COMPACT=0 turns it off. Measured on 11 Nov 2026 (Agent
+ * SDK 0.3.316), the compaction call read only the system prompt and tools from cache and sent the
+ * conversation as uncached input, so it cost about the input price of the whole history. Measured
+ * again on 12 Nov 2026 (SDK 0.3.322, Haiku), both routes read 95% of the history from cache:
+ * OpenRouter 113,582 of 118,970 tokens (5,385 written, 1,998 sent uncached), the Anthropic key
+ * 113,725 of 119,106 (5,378 written, 1,998 uncached). `npm run compact-probe [-- --provider openrouter]`
+ * measures it again on the installed SDK; judge the effect with spend-report.ts.
  */
+import type { Credential, PaidProvider } from "./auth.ts";
 import { settings } from "./config.ts";
 
 /** Inside the provider's five-minute cache lifetime, with time left for the compaction call itself. */
@@ -31,12 +39,17 @@ export interface IdleCompactConfig {
 }
 
 /**
- * TEAM_IDLE_COMPACT=1 turns it on; TEAM_IDLE_COMPACT_TOKENS moves the threshold. TEAM_IDLE_COMPACT_MS
+ * TEAM_IDLE_COMPACT=0 turns it off; TEAM_IDLE_COMPACT_TOKENS moves the threshold. TEAM_IDLE_COMPACT_MS
  * shortens the wait, for a local test only: past five minutes the cache has expired and it saves nothing.
  */
 export function idleCompactConfig(s: Record<string, string> = settings()): IdleCompactConfig {
   const num = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
-  return { enabled: s.TEAM_IDLE_COMPACT === "1", minTokens: num(s.TEAM_IDLE_COMPACT_TOKENS, IDLE_COMPACT_TOKENS), delayMs: Math.min(num(s.TEAM_IDLE_COMPACT_MS, IDLE_COMPACT_MS), IDLE_COMPACT_MS) };
+  return { enabled: s.TEAM_IDLE_COMPACT !== "0", minTokens: num(s.TEAM_IDLE_COMPACT_TOKENS, IDLE_COMPACT_TOKENS), delayMs: Math.min(num(s.TEAM_IDLE_COMPACT_MS, IDLE_COMPACT_MS), IDLE_COMPACT_MS) };
+}
+
+/** Whether a run on this credential and provider compacts at all (the header says why only these). */
+export function compactsWhenIdle(credential: Credential, provider: PaidProvider | undefined): boolean {
+  return credential === "api" && (provider === "anthropic" || provider === "openrouter");
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

@@ -336,15 +336,17 @@ own endpoint is excluded and Bedrock serves the runs. OpenRouter supports Claude
 Anthropic, so run `npm run parity` in `control-panel/team/` before shipping a new Agent SDK
 version (`team-guide.md`, "When something goes wrong").
 
-**Idle compaction, off by default.** Most of the paid route's cost is cache writes, and the
-provider's prompt cache lasts five minutes. A reply that comes later makes the next call write the
-whole conversation again, which on the first box ran to 190K tokens a reply. With
-`TEAM_IDLE_COMPACT=1` in `/srv/<slug>/.env`, when a turn ends with more than 100K tokens of context
-(`TEAM_IDLE_COMPACT_TOKENS`), the runtime waits four minutes and, if nobody has replied, compacts the
-session. The thread gets one line saying so, and the run log a `compact conversation` row with the
-sizes before and after. It is off because the Agent SDK's compaction sends the conversation as
-uncached input: measured against the box's first three days it cost more than it saved. Run
-`npm run spend-report` in `control-panel/team/` to see the cold-reply rewrites it would target.
+**Idle compaction, API-key runs only.** A run on an Anthropic or OpenRouter API key gets
+a five-minute prompt cache. A reply that comes later makes the next call write the whole conversation
+again, which on the first box ran to 190K tokens a reply. So when such a turn ends with more than
+100K tokens of context (`TEAM_IDLE_COMPACT_TOKENS`), the runtime waits four minutes and, if nobody
+has replied, compacts the session. The thread gets one line saying so, and the run log a
+`compact conversation` row with the sizes before and after. Subscription runs never compact: the
+Agent SDK caches their conversation for an hour, and a compaction at four minutes would throw that
+cache away. `TEAM_IDLE_COMPACT=0` in `/srv/<slug>/.env` turns it off. Before a new Agent SDK
+version ships, `npm run compact-probe` in `control-panel/team/` (add `-- --provider openrouter`
+for that key) measures whether the compaction reads the history from cache (`compact.ts` records the last
+result), and `npm run spend-report` shows the cold-reply rewrites it targets.
 
 **Clock.** Schedules read local time. `/etc/mkt-agents/<slug>.env` sets `TZ`, which `remote.sh add`
 fills with the Mac's own time zone, so "weekdays 07:00" fires at the hour it fired on the Mac.

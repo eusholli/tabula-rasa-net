@@ -32,7 +32,7 @@ import { splitReview } from "./review-text.ts";
 import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { audit, trailers } from "./audit.ts";
-import { cancelIdleCompact, scheduleIdleCompact } from "./compact.ts";
+import { cancelIdleCompact, compactsWhenIdle, scheduleIdleCompact } from "./compact.ts";
 import { holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
 
 /**
@@ -1154,7 +1154,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           ...(totals ? { costUsd: totals.costUsd, tokens: totals.tokens } : {}),
         };
         updateThread(to, t.agent, (o) => ({ ...o, ...(takeOver ? { agent: t.agent } : {}), task: o.task || t.task.slice(0, 1500), session }));
-        if (turn && outcome === "finished") {
+        if (turn && outcome === "finished" && compactsWhenIdle(credential, provider)) {
           const id = sessionId;
           scheduleIdleCompact(key, lastContext, lastCallAt, () => compactIdle({ key, to, sessionId: id, t, card, deps, credential, talk, handoff: offeredHandoff }));
         }

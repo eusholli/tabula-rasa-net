@@ -15171,6 +15171,23 @@ def _eval_fig_on_page(num: str, text: str) -> bool:
     return re.search(rf"(?<![\d.]){re.escape(num)}(?![\d])", t) is not None
 
 
+def _eval_root(fp: Path, default: Path) -> Path:
+    """The tree a file belongs to: a trial scores a run's output inside a worktree of that run,
+    whose ledger holds the rows the run added. A loose copy belongs to the repo it sits in."""
+    for d in fp.resolve().parents:
+        if (d / "company_specification.md").exists():
+            return d
+    return default
+
+
+def _eval_ledger(root: Path) -> dict[str, str]:
+    spec = root / "company_specification.md"
+    if not spec.exists():
+        return {}
+    sf = parse_spec_md(spec)
+    return {s["id"]: s["url"] for s in extract_ledger(spec.read_text() + "\n" + (sf.tail or ""))}
+
+
 def _eval_verify(fp: Path, root: Path) -> dict:
     """Run the real gate in a child process, so eval scores exactly what verify enforces."""
     r = subprocess.run(
@@ -15197,27 +15214,64 @@ def _eval_cached_text(url: str, paths: Paths) -> str | None:
 
 
 def _eval_claims(doc: str) -> list[dict]:
-    """Every prose line carrying a figure, a quote or an evidence tag, with its section."""
+    """Every prose sentence carrying a figure, a quote or an evidence tag, with its section.
+
+    Sentences, not physical lines: a wrapped quote or a tag on the next line belongs to the
+    sentence it closes. (verify's own untagged-statistic rule stays per line; this is the
+    truth check.) A claim's "line" is the line its sentence starts on.
+    """
     out: list[dict] = []
     head = "?"
+    paras: list[tuple[str, list[tuple[int, int]]]] = []  # joined text, (offset, line) starts
+    buf: list[str] = []
+    starts: list[tuple[int, int]] = []
+
+    def flush() -> None:
+        if buf:
+            paras.append((head, " ".join(buf), list(starts)))  # type: ignore[arg-type]
+        buf.clear()
+        starts.clear()
+
     for n, ln in enumerate(doc.splitlines(), 1):
-        s = ln.strip()
-        m = re.match(r"^## (.+)$", s)
+        st = ln.strip()
+        m = re.match(r"^## (.+)$", st)
         if m:
+            flush()
             head = m.group(1).strip()
             continue
-        if not s or s.startswith(("|", ">", "#", "```")) or head in EVAL_SKIP_HEADS:
+        if not st or st.startswith(("|", ">", "#", "```")) or head in EVAL_SKIP_HEADS:
+            flush()
             continue
-        stats = _eval_figures(s)
-        # Prose punctuates inside the closing mark ("...takes time,") where the page has a
-        # period or more words, so trailing punctuation is a convention, not a misquote.
-        quotes = [q.strip().rstrip(",.;:!?").strip() for q in EVAL_QUOTE_RE.findall(s)]
-        quotes = [q for q in quotes if len(q) >= 12]
-        srcs = re.findall(r"\[(S\d+)\]", s) + [f"R{n}" for n in re.findall(r"\[(\d+)\]", s)]
-        soft = bool(re.search(r"\[Inferred\]|\[Assumption\]|\[A\d+\]", s))
-        if stats or quotes or srcs:
-            out.append({"line": n, "section": head, "text": s, "stats": stats,
-                        "quotes": quotes, "sources": srcs, "soft": soft})
+        if re.match(r"^(?:[-*+]|\d+[.)])\s", st):
+            flush()  # a list item is its own paragraph
+        starts.append((sum(len(b) + 1 for b in buf), n))
+        buf.append(st)
+    flush()
+
+    for sec, text, lines in paras:  # type: ignore[misc]
+        # Pair quote marks across the whole paragraph, short ones too, so a short quote never
+        # leaves its closing mark to open a false one.
+        spans = [(m.start(), m.end(), m.group(1)) for m in re.finditer(r"[\"“]([^\"”]+)[\"”]", text)]
+        cuts = [0]
+        for m in re.finditer(r"[.!?][\"”)\]]*\s+(?=[A-Z“\"(\[])", text):
+            if not any(a < m.start() < b for a, b, _ in spans):
+                cuts.append(m.end())
+        cuts.append(len(text))
+        for a, b in zip(cuts, cuts[1:]):
+            sent = text[a:b].strip()
+            if not sent:
+                continue
+            line = max((ln for off, ln in lines if off <= a), default=lines[0][1])
+            stats = _eval_figures(sent)
+            # Prose punctuates inside the closing mark ("...takes time,") where the page has a
+            # period or more words, so trailing punctuation is a convention, not a misquote.
+            quotes = [q.strip().rstrip(",.;:!?").strip() for qa, qb, q in spans if a <= qa < b]
+            quotes = [q for q in quotes if len(q) >= 12]
+            srcs = re.findall(r"\[(S\d+)\]", sent) + [f"R{x}" for x in re.findall(r"\[(\d+)\]", sent)]
+            soft = bool(re.search(r"\[Inferred\]|\[Assumption\]|\[A\d+\]", sent))
+            if stats or quotes or srcs:
+                out.append({"line": line, "section": sec, "text": sent, "stats": stats,
+                            "quotes": quotes, "sources": srcs, "soft": soft})
     return out
 
 
@@ -15239,7 +15293,7 @@ def _eval_runs(run_ids: list[str], root: Path) -> dict:
     return out
 
 
-def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str]) -> dict:
+def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | None = None) -> dict:
     doc = fp.read_text(encoding="utf-8")
     own = {s["id"]: s["url"] for s in extract_ledger(doc)}
     # An external document cites numbered references ([7]) that resolve in its own table.
@@ -15288,7 +15342,7 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str]) -> dict:
     return {
         "figures_checked": figs_checked,
         "file": str(fp),
-        "verify": _eval_verify(fp, paths.root),
+        "verify": _eval_verify(fp, root or paths.root),
         "claims": claims,
         "dangling": sorted(dangling),
         "quotes": quotes,
@@ -15323,18 +15377,17 @@ def cmd_eval(args, paths: Paths) -> None:
     labels = args.labels or [f.stem for f in files]
     if len(labels) != len(files):
         die("--labels needs one label per file")
-    ledger: dict[str, str] = {}
     if paths.spec_md.exists():
-        sf = parse_spec_md(paths.spec_md)
-        paths.slug = sf.slug
-        ledger = {s["id"]: s["url"] for s in extract_ledger(paths.spec_md.read_text() + "\n" + (sf.tail or ""))}
+        paths.slug = parse_spec_md(paths.spec_md).slug
+    roots = [_eval_root(f, paths.root) for f in files]
+    ledgers = {r: _eval_ledger(r) for r in set(roots)}
     if not args.offline:
         # Quotes whose page was never cached can't be checked; fetch those pages into the
         # shared cache first (httpx + trafilatura, no model tokens), then score.
         want: list[str] = []
-        for f in files:
+        for f, root in zip(files, roots):
             doc = f.read_text(encoding="utf-8")
-            led = {**({s["id"]: s["url"] for s in extract_ledger(doc)} or ledger),
+            led = {**({s["id"]: s["url"] for s in extract_ledger(doc)} or ledgers[root]),
                    **{f"R{r['id']}": r["url"] for r in extract_references(doc)}}
             for c in _eval_claims(doc):
                 if c["quotes"] or c["stats"]:
@@ -15343,7 +15396,7 @@ def cmd_eval(args, paths: Paths) -> None:
             paths.ensure()
             got = fetch_many(want, paths)
             print(f"eval: fetched {sum(1 for p in got if p.ok)} of {len(set(want))} uncached source page(s)")
-    results = [_eval_score(f, paths, ledger) for f in files]
+    results = [_eval_score(f, paths, ledgers[root], root) for f, root in zip(files, roots)]
     runs = _eval_runs(args.runs or [], paths.root)
 
     for r, lab in zip(results, labels):

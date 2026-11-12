@@ -12,6 +12,12 @@ a document, not just that `verify` runs.
 
 - an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` on
   the line
+  (`AGENTS.md` gotcha 1). The check runs per physical line, not per sentence: a wrapped paragraph
+  whose number lands on one line and whose tag lands on the next fails, so keep each number and its
+  tag on the same line. Lines starting with `|`, `>`, `#` or a code fence are skipped. Section
+  labels in the output split at a YAML frontmatter boundary and again at any bare `---` line in the
+  body (`AGENTS.md` gotcha 5): harmless for tagging, but a bare `---` rule in a section body makes
+  `verify` attribute a problem to the wrong `##` heading, so leave them out
 - a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
   to no Assumption Ledger row
 - a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a

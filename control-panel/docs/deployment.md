@@ -336,6 +336,16 @@ own endpoint is excluded and Bedrock serves the runs. OpenRouter supports Claude
 Anthropic, so run `npm run parity` in `control-panel/team/` before shipping a new Agent SDK
 version (`team-guide.md`, "When something goes wrong").
 
+**Idle compaction, off by default.** Most of the paid route's cost is cache writes, and the
+provider's prompt cache lasts five minutes. A reply that comes later makes the next call write the
+whole conversation again, which on the first box ran to 190K tokens a reply. With
+`TEAM_IDLE_COMPACT=1` in `/srv/<slug>/.env`, when a turn ends with more than 100K tokens of context
+(`TEAM_IDLE_COMPACT_TOKENS`), the runtime waits four minutes and, if nobody has replied, compacts the
+session. The thread gets one line saying so, and the run log a `compact conversation` row with the
+sizes before and after. It is off because the Agent SDK's compaction sends the conversation as
+uncached input: measured against the box's first three days it cost more than it saved. Run
+`npm run spend-report` in `control-panel/team/` to see the cold-reply rewrites it would target.
+
 **Clock.** Schedules read local time. `/etc/mkt-agents/<slug>.env` sets `TZ`, which `remote.sh add`
 fills with the Mac's own time zone, so "weekdays 07:00" fires at the hour it fired on the Mac.
 

@@ -192,6 +192,7 @@ export const copy = {
   heldOnCard: "These changes wait on the save card in #approvals, which now shows them. Nothing more is needed here.",
   revisionNotOnCard: (why: string) =>
     `This change did not pass its checks (${why}), so the save card in #approvals still holds the earlier version. Fix it here and the card follows.`,
+  compacted: "This conversation had grown long, so I condensed what came before into a summary. Earlier detail may need repeating if you refer back to it.",
   saveWaitingNote:
     "A save of this conversation's changes already waits on an approver's card in Slack. Any change you make now updates that card, so never ask the user to say save again; say the card shows the change.",
   revisionNoBranch: "the conversation holds no changes",

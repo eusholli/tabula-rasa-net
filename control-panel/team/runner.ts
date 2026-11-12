@@ -32,6 +32,7 @@ import { splitReview } from "./review-text.ts";
 import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { audit, trailers } from "./audit.ts";
+import { cancelIdleCompact, scheduleIdleCompact } from "./compact.ts";
 import { holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
 
 /**
@@ -168,7 +169,12 @@ function requestHelp(roster: Roster, agent: string): string {
   ].join("\n");
 }
 
-function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): string {
+/**
+ * What is particular to this run: who asked, where the report goes, the skill to load. It heads the
+ * run's first prompt rather than the system prompt, so the system prompt is the same for every run
+ * of an agent in a mode and its prompt cache is shared across runs.
+ */
+export function runLead(t: Task, note?: string): string {
   const where = isWeb(t.replyTo) ? "on the control panel's Team page" : "in Slack";
   const asker = requesterOf(t);
   const named = asker && asker.surface !== "schedule" ? ` The person asking is ${label(asker)}.` : "";
@@ -177,6 +183,12 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): 
     : t.replyTo
       ? `The user asked for this ${where}, and your report goes to them in that thread.${named}`
       : `Nobody asked for this run: it is the regular job "${t.label ?? t.id}". Your report is posted in #${t.postTo ?? "hq"}, where the user reads it as if they had asked.`;
+  const skill = t.skill ? `Load the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "";
+  return [who, skill, note ?? ""].filter(Boolean).join("\n\n");
+}
+
+function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): string {
+  const where = isWeb(t.replyTo) ? "on the control panel's Team page" : "in Slack";
   const talk = t.turn && t.turn.mode !== "task";
   return [
     talk
@@ -187,7 +199,7 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): 
       : cls === "C"
         ? "Do the work in full. Your changes are saved only if the user approves them when you finish."
         : "Your changes are saved when you finish, without the user approving them first, so keep to findings and drafts.",
-    who,
+    "What this run is for, who asked and where your report goes are at the head of the user's first message.",
     "",
     runtimeContract(),
     "",
@@ -195,7 +207,6 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): 
     card.body,
     "",
     requestHelp(roster, card.name),
-    t.skill ? `\nLoad the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "",
   ].join("\n");
 }
 
@@ -267,6 +278,12 @@ interface QueryResult {
   creditOut?: boolean;
   /** The session's totals after this turn. costUsd and tokens above are this turn's share of them. */
   session?: SessionTotals;
+  /** Tokens the last main-thread call sent (uncached, cache read and cache write): the context a resume starts from. */
+  lastContext?: number;
+  /** When that call came back, which is when its cache entry's lifetime started. */
+  lastCallAt?: number;
+  /** The session was compacted in this query, from this many tokens to about postTokens. */
+  compacted?: { preTokens: number; postTokens?: number };
 }
 
 /**
@@ -406,7 +423,9 @@ export async function runQuery(opts: {
       cwd: opts.wt.dir,
       settingSources: ["project"],
       skills: opts.skills,
-      systemPrompt: { type: "preset", preset: "claude_code", append: opts.append },
+      // The worktree path and git status differ on every run, so they go in the first user message,
+      // not the system prompt, and the system prompt's cache is shared across runs.
+      systemPrompt: { type: "preset", preset: "claude_code", append: opts.append, excludeDynamicSections: true },
       // Never bypassPermissions (invariant 7). The hook settles every call, so
       // the mode is only a backstop, and "default" sends anything unsettled to
       // canUseTool rather than to a classifier.
@@ -457,12 +476,21 @@ export async function runQuery(opts: {
         if (msg.error === "billing_error" || msg.error === "authentication_failed") res.error = msg.error;
         if (msg.parent_tool_use_id === null) {
           for (const block of msg.message.content) if (block.type === "text") texts.push(block.text);
+          const u = msg.message.usage;
+          const sent = u ? (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) : 0;
+          if (sent > 0) {
+            res.lastContext = sent;
+            res.lastCallAt = Date.now();
+          }
         }
         // An API refusal can arrive as the reply's text rather than as an error field (parity.ts checks the same).
         if (provider && !res.creditOut) {
           const said = msg.message.content.map((b) => (b.type === "text" ? b.text : "")).join(" ");
           if ((msg.error === "billing_error" || /^API Error/.test(said.trim())) && isCreditError(`${msg.error ?? ""} ${said.slice(0, 300)}`)) res.creditOut = true;
         }
+      }
+      if (msg.type === "system" && msg.subtype === "compact_boundary") {
+        res.compacted = { preTokens: msg.compact_metadata.pre_tokens, postTokens: msg.compact_metadata.post_tokens };
       }
       if (msg.type === "result") {
         res.session = { costUsd: msg.total_cost_usd ?? 0, tokens: sumUsage(msg.modelUsage) };
@@ -560,6 +588,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const key = turn?.key ?? runId;
   // One turn at a time per thread: they share a session and a worktree directory.
   if (turn && !holdTurn(key)) return { status: "busy" };
+  // The reply is here, so the cache is about to be read: a compaction set by the last turn is not wanted.
+  if (turn) cancelIdleCompact(key);
   // A conversation holds no locks while it talks, which can go on for days; it takes them to save.
   let locked = false;
   if (!talk) {
@@ -580,6 +610,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   if (key !== runId) markLive(key);
   const wip = wipBranch(key);
   let sessionId: string | undefined = turn?.resume;
+  /** What the turn's last call sent, so a large conversation can be compacted while its cache is warm. */
+  let lastContext: number | undefined;
+  let lastCallAt: number | undefined;
+  /** Whether the turn offered hand_off, so a compaction of it offers the same tools and reads its cache. */
+  let offeredHandoff = false;
   /** The session's running totals, so each query logs only its own share (turnShare). */
   let totals: SessionTotals | undefined = (() => {
     const s = t.replyTo ? threadOwner(t.replyTo)?.session : undefined;
@@ -795,9 +830,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       handoffAsked = { to, why: why.trim() };
       return { ok: true, text: `Accepted. The thread goes to ${dn(to)} when you end your turn, with the user's message. End your turn now, saying nothing more.` };
     };
+    offeredHandoff = !!(turn?.userTurn && t.replyTo?.thread && !t.handedFrom && !t.request);
     const go = async (prompt: string, resume: string | undefined) => {
+      // A save already waiting on a card is a live fact of this conversation: the agent is told, so
+      // it never asks for another "save it" while the card follows its changes.
+      const note = talk && repinWaits(conv.thread ?? t.replyTo) ? copy.saveWaitingNote : undefined;
       const q = await runQuery({
-      prompt,
+      prompt: `${runLead(t, note)}\n\n${prompt}`,
       resume,
       prior: resume ? totals : undefined,
       persist: true,
@@ -808,13 +847,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           }
         : undefined,
       save: talk ? save : undefined,
-      handoff: turn?.userTurn && t.replyTo?.thread && !t.handedFrom && !t.request ? handoff : undefined,
+      handoff: offeredHandoff ? handoff : undefined,
       wt: tree,
       ctx,
       skills,
-      // A save already waiting on a card is a live fact of this conversation: the agent is told, so
-      // it never asks for another "save it" while the card follows its changes.
-      append: `${systemAppend(card, t, t.class, roster)}${talk && repinWaits(conv.thread ?? t.replyTo) ? `\n\n${copy.saveWaitingNote}` : ""}`,
+      append: systemAppend(card, t, t.class, roster),
       ...pick(modelForRun(t.skill, t.mode, t.model)),
       credential,
       provider,
@@ -843,6 +880,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       r = await go(said ? `Earlier in this thread:\n${said}\n\n${t.task}` : t.task, undefined);
     }
     sessionId = r.sessionId ?? sessionId;
+    lastContext = r.lastContext;
+    lastCallAt = r.lastCallAt;
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
     // The report is the close; free text is the fallback for a run that did not call it.
@@ -1114,11 +1153,109 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           ...(totals ? { costUsd: totals.costUsd, tokens: totals.tokens } : {}),
         };
         updateThread(to, t.agent, (o) => ({ ...o, ...(takeOver ? { agent: t.agent } : {}), task: o.task || t.task.slice(0, 1500), session }));
+        if (turn && outcome === "finished") {
+          const id = sessionId;
+          scheduleIdleCompact(key, lastContext, lastCallAt, () => compactIdle({ key, to, sessionId: id, t, card, deps, credential, talk, handoff: offeredHandoff }));
+        }
       }
     } finally {
       // Last, so the panel reads the session this turn just wrote when it records what is held.
       if (t.replyTo) await approver.working?.(t.replyTo, t.agent, false).catch(() => {});
     }
+  }
+}
+
+/**
+ * Compacts a thread's session while its prompt cache is still warm (compact.ts says why). It runs
+ * as a turn of the thread, so a reply that arrives meanwhile waits for it, and it changes nothing
+ * the conversation holds: it reads the session and writes the summary the next turn resumes from.
+ */
+async function compactIdle(o: {
+  key: string;
+  to: ReplyTarget;
+  sessionId: string;
+  t: Task;
+  card: AgentCard;
+  deps: RunnerDeps;
+  credential: Credential;
+  talk: boolean;
+  handoff: boolean;
+}): Promise<void> {
+  const { key, to, sessionId, t, card, deps, credential } = o;
+  const { roster, cards, approver } = deps;
+  const held = threadOwner(to)?.session;
+  // The thread moved on (another turn, another agent, a new session): this compaction is stale.
+  if (held?.id !== sessionId || held.agent !== t.agent) return;
+  if (!holdTurn(key)) return;
+  let provider: PaidProvider | undefined;
+  if (credential === "api") {
+    const route = paidRoute();
+    if (!route.provider) {
+      releaseTurn(key);
+      return;
+    }
+    provider = route.provider;
+    setPaidActive(1);
+  }
+  const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
+  const base = { runId, agent: t.agent, class: t.class, task: `compact conversation ${key}`, credential, ...(provider ? { provider } : {}) };
+  let wt: G.Worktree | null = null;
+  markLive(key);
+  try {
+    // The session is stored under its working directory, which is named by the thread's key.
+    const wip = wipBranch(key);
+    const branch = held.wip && (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) !== null ? wip : roster.approvedBranch;
+    wt = await G.createWorktree(REPO_ROOT, WORKTREES, t.agent, runId, branch, key);
+    const owners = [...cards.values()].filter((c) => !c.parked).flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
+    const totals = typeof held.costUsd === "number" ? { costUsd: held.costUsd, tokens: held.tokens } : undefined;
+    // The compaction reads the turn's cache only if it sends the same tools and system prompt, so it
+    // offers the turn's tools with the turn's context. It calls none: /compact only summarises.
+    const refused = async () => ({ ok: false, text: "This is a compaction. Do nothing." });
+    const q = await runQuery({
+      prompt: "/compact",
+      resume: sessionId,
+      prior: totals,
+      persist: true,
+      wt,
+      ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: card.owns, owners, shared: SHARED_REGISTERS, siteRepo: SITE_REPO },
+      show: async () => "This is a compaction. Do nothing.",
+      report: () => {},
+      save: o.talk ? refused : undefined,
+      handoff: o.handoff ? refused : undefined,
+      skills: skillsIn(wt.dir, card.availableSkills),
+      append: systemAppend(card, t, t.class, roster),
+      ...pick(modelForRun(t.skill, t.mode, t.model)),
+      credential,
+      provider,
+      maxTurns: 1,
+      maxBudgetUsd: credential === "api" ? roster.caps.apiPerRunUsd : undefined,
+      traceFile: path.join(DATA_DIR, "runs", `${runId}.jsonl`),
+      onAction: async () => false,
+    });
+    if (q.creditOut && provider) markOut(provider);
+    const metrics = { costUsd: q.costUsd, turns: q.turns, tokens: q.tokens };
+    if (!q.compacted) {
+      logRun({ ...base, ...metrics, status: "stopped", detail: `compaction did not run: ${q.error ?? "no compact boundary"}` });
+      return;
+    }
+    const { preTokens, postTokens } = q.compacted;
+    logRun({ ...base, ...metrics, status: "finished", detail: `compacted from ${preTokens} tokens${postTokens ? ` to ${postTokens}` : ""}` });
+    updateThread(to, t.agent, (th) =>
+      th.session?.id === sessionId
+        ? { ...th, session: { ...th.session, id: q.sessionId ?? sessionId, ...(q.session ? { costUsd: q.session.costUsd, tokens: q.session.tokens } : {}) } }
+        : th,
+    );
+    await approver.reply(to, copy.compacted).catch(() => {});
+  } catch (err) {
+    logRun({ ...base, status: "error", detail: `compaction failed: ${(err as Error).message}` });
+  } finally {
+    if (wt) await G.removeWorktree(REPO_ROOT, wt);
+    clearLive(key);
+    if (provider) {
+      setPaidActive(-1);
+      void refreshCredit().catch(() => {});
+    }
+    releaseTurn(key);
   }
 }
 

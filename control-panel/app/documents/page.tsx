@@ -53,8 +53,7 @@ function SendBack({ doc }: { doc?: LibraryDoc }) {
 
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
   const { sent, error } = await searchParams;
-  const docs = library();
-  const areas = [...new Set(docs.map((d) => d.area))].sort();
+  const docs = library(); // newest first, one list: a new document always lands at the top
 
   return (
     <div className="space-y-section-sm">
@@ -83,48 +82,45 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      {areas.map((area) => (
-        <section key={area} className="space-y-3">
-          <h2 className="micro-label">{area}</h2>
-          {docs
-            .filter((d) => d.area === area)
-            .map((d) => (
-              <article key={d.id} id={d.id} className="panel space-y-3 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-h4">{d.title}</h3>
-                  <span className={`flag ${STATUS[d.latest.status].cls}`}>{STATUS[d.latest.status].label}</span>
+      {docs.length > 0 && (
+        <section className="space-y-3">
+          {docs.map((d) => (
+            <article key={d.id} id={d.id} className="panel space-y-3 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-h4">{d.title}</h3>
+                <span className={`flag ${STATUS[d.latest.status].cls}`}>{STATUS[d.latest.status].label}</span>
+              </div>
+              <div className="font-mono-data text-micro text-neutral-600">
+                {d.area} · Version {d.latest.v} · {when(d.latest.at)}
+              </div>
+              {d.latest.note && <p className="text-small">{d.latest.note}</p>}
+              <Downloads id={d.id} ver={d.latest} />
+              <details>
+                <summary className="cursor-pointer text-small text-neutral-600">Send back an edited copy</summary>
+                <div className="mt-3">
+                  <SendBack doc={d} />
                 </div>
-                <div className="font-mono-data text-micro text-neutral-600">
-                  Version {d.latest.v} · {when(d.latest.at)}
-                </div>
-                {d.latest.note && <p className="text-small">{d.latest.note}</p>}
-                <Downloads id={d.id} ver={d.latest} />
+              </details>
+              {d.earlier.length > 0 && (
                 <details>
-                  <summary className="cursor-pointer text-small text-neutral-600">Send back an edited copy</summary>
-                  <div className="mt-3">
-                    <SendBack doc={d} />
-                  </div>
+                  <summary className="cursor-pointer text-small text-neutral-600">Earlier versions ({d.earlier.length})</summary>
+                  <ul className="mt-3 space-y-3">
+                    {d.earlier.map((ver) => (
+                      <li key={ver.v} className="space-y-2">
+                        <div className="font-mono-data text-micro text-neutral-600">
+                          Version {ver.v} · {when(ver.at)} · {STATUS[ver.status].label}
+                        </div>
+                        {ver.note && <p className="text-small">{ver.note}</p>}
+                        <Downloads id={d.id} ver={ver} />
+                      </li>
+                    ))}
+                  </ul>
                 </details>
-                {d.earlier.length > 0 && (
-                  <details>
-                    <summary className="cursor-pointer text-small text-neutral-600">Earlier versions ({d.earlier.length})</summary>
-                    <ul className="mt-3 space-y-3">
-                      {d.earlier.map((ver) => (
-                        <li key={ver.v} className="space-y-2">
-                          <div className="font-mono-data text-micro text-neutral-600">
-                            Version {ver.v} · {when(ver.at)} · {STATUS[ver.status].label}
-                          </div>
-                          {ver.note && <p className="text-small">{ver.note}</p>}
-                          <Downloads id={d.id} ver={ver} />
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </article>
-            ))}
+              )}
+            </article>
+          ))}
         </section>
-      ))}
+      )}
 
       <section className="panel space-y-3 p-5">
         <h2 className="text-h4">Send the team a file</h2>

@@ -325,11 +325,18 @@ failure stops the run. `ops` explains each diff on its card before the user deci
 scripts carry offline tests beside them (`test_lifecycle.py`, `test_paid_media.py`,
 `test_social_ops.py`), and the runtime's own are `npm test` in `control-panel/team/`.
 
-Evals are not built. The plan was 5 to 10 fixed cases per skill in `.cline/skills/<name>/evals/`,
-scored by a `gtm.py eval` that the runtime would run after any change to that skill's `SKILL.md`,
-pausing a skill that fails. Scoring a skill rather than its gate means running the model on each
-case, which spends, so it waits for the user's word after the local smoke test. Until then a change
-to a `SKILL.md` reaches agent runs unchecked except by `verify` and the card.
+The scorer exists; the fixed cases do not yet. `gtm.py eval <baseline> <candidate> --labels opus
+sonnet` scores two outputs of one task without a model call. It runs `verify` on each, resolves every
+`[S#]` and numbered reference, and checks every quoted span and every cited figure against the
+page it cites, fetching uncached pages into the shared cache first (`--offline` skips that). It
+then lists the figures one output asserts and the other does not. An output passes the truth bar
+when `verify` passes, no citation dangles, and every quote and cited figure is on its page; a page
+that could not be fetched leaves the result UNCHECKED, never PASS. The user reads only the failures
+and the figure diff. Model trials use it to decide which skills may leave the quality tier
+(`model-selection.md`). The planned 5 to 10 fixed cases per skill in `.cline/skills/<name>/evals/` would let the
+runtime score a skill after any change to its `SKILL.md`. Running them spends, so they wait for the
+user's word. Until then a change to a `SKILL.md` reaches agent runs unchecked except by `verify`
+and the card.
 
 ## Kill criteria
 

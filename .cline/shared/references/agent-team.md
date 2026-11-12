@@ -332,8 +332,8 @@ page it cites, fetching uncached pages into the shared cache first (`--offline` 
 then lists the figures one output asserts and the other does not. An output passes the truth bar
 when `verify` passes, no citation dangles, and every quote and cited figure is on its page; a page
 that could not be fetched leaves the result UNCHECKED, never PASS. The user reads only the failures
-and the figure diff. Model trials use it to decide which skills may leave the quality tier
-(`model-selection.md`). `npm run trial -- <agent> "<task>" --model <id> --name <task>` in
+and the figure diff. The 2026-11-12 model trial used it and kept
+every quality step on Opus (`model-selection.md`). `npm run trial -- <agent> "<task>" --model <id> --name <task>` in
 `control-panel/team/` produces those outputs. It runs the production run as Class C, copies what
 the run committed into `research/<slug>/work/eval/<task>/<label>/`, then rejects, so nothing lands.
 It records in `trials.jsonl` which model each run id used, and runs `eval` once a second label wrote

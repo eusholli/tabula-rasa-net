@@ -411,8 +411,9 @@ while it is open.
 
 A run sees `main`, not the branch you have checked out, and so does the router: it offers an agent
 only the skills on `team-approved`. A skill added on a branch is refused by name ("not on main
-yet") until that branch is merged into `main`. When the checked-out tree's skills or agent cards
-differ from `team-approved`, the start line in `#team-log` is followed by one naming them.
+yet") until that branch is merged into `main`. When the checked-out tree holds skills or agent cards
+that are not on `main`, a branch or an uncommitted edit, the start line in `#team-log` is followed by
+one naming them. A deploy alone never raises it: the runtime brings `main` into `team-approved` first.
 
 To try a branch before merging it, set two lines in the roster and restart the runtime:
 

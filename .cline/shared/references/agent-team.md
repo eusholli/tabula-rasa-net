@@ -313,8 +313,9 @@ badge shows them to every user in fixed words, naming who pays (Subscription, Op
 Anthropic) from its own list.
 
 The router and the roster read skills from the approved branch, as runs do, so the router never
-offers a skill a run cannot load. When the checked-out tree's `.cline/skills/` or `.cline/agents/`
-differ from it, the runtime says so in `#team-log` at start-up. Every run's cost and tokens are written to the run log
+offers a skill a run cannot load. At start-up the runtime brings `main` into the approved branch, as
+each run does, and names in `#team-log` any `.cline/skills/` or `.cline/agents/` file the checked-out
+tree changes that is not on `main` yet. Every run's cost and tokens are written to the run log
 and summed in the Friday review.
 
 ## Drift and evals

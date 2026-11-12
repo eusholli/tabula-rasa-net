@@ -404,6 +404,36 @@ kit write down the words it bans. Absence is never checked: no warning is ever r
 because a document did not use a term. A company with no `voice.lexicon` marked
 `specified` sees none of this.
 
+## Carve-outs
+
+Three bounded exceptions to the house rules, each argued in `AGENTS.md`, which keeps a one-line entry
+for each and is where a new exception has to be argued first. The full terms are here.
+
+One carve-out, deliberate and bounded. The `client-update` skill writes in Axios Smart
+Brevity, whose signpost lead-ins (`Why it matters:`, `What's next:`, `Bottom line:`) are
+exactly the bolded-lead bullets rule 8 bans. That format is the point of the skill: it is
+what makes a client report skimmable in fifteen seconds. So bolded signposts are permitted
+in `research/<slug>/client-update/` output and nowhere else, and only for the fixed set of
+signposts `.cline/skills/client-update/references/smart-brevity.md` names. Every other rule
+still applies there, `verify` still gates the file, and decorative bold mid-sentence stays
+banned. If another skill wants the exception, it gets argued in `AGENTS.md` first.
+
+A second, argued in `AGENTS.md` 2026-10-14. A `content-interviewer` piece (`voice: author`) is built from
+its author's spoken words, and a model rewording them to pass a rule raises the model-written
+share readers and AI detectors notice. So in those pieces a rule that would change the author's
+wording becomes a flag the author resolves: say it again, cut it, or keep it. Kept terms are
+listed in `author_exceptions:` and logged in Appendix A (`verify-rules.md`), and the Smart
+Brevity labels are allowed where the author's profile uses them. Every other rule still applies.
+One narrowing, argued there 2026-10-20: person and tense (`writing-style.md` rule 12) is applied as
+an edit, because a pronoun swap moves few words, and it falls back to a flag whenever `mark` shows
+the swap cost the sentence its own-words standing.
+
+A third, argued in `AGENTS.md` 2026-10-20. A blog post on screen is one long column, and readers skim it. So
+the post file under `website/content/blog/` carries bold on the statements a skimmer must not miss
+and one pull quote, chosen from the piece's own sentences and never reworded. The budget is in
+`website-builder/references/blog.md`, "Emphasis"; `seo-check` warns past it, and the gated source
+stays plain.
+
 ## The four that get skipped
 
 These are not prose rules, they are document rules, and an eager writer skips all four because

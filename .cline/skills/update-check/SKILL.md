@@ -93,7 +93,9 @@ first place rather than shuffling it between files once it is in.
 This skill also owns the always-on instruction-file budget `AGENTS.md` states under
 "The always-on budget": run `wc -c AGENTS.md` and report the count against its
 28,000-byte budget in the digest. That ceiling is Codex's `project_doc_max_bytes`, 32 KiB
-by default, which truncates in silence, so an overage is a rule quietly going missing. Report-only, same as every other
+by default, which truncates in silence, so an overage is a rule quietly going missing. Raising
+`project_doc_max_bytes` in `~/.codex/config.toml` is per-machine and does not travel with a clone, so
+it is the fallback, not the fix. Report-only, same as every other
 line item here — an overage is a proposal for a later session to extract the offending
 section to a `.cline/shared/references/<name>.md` file, never an automatic edit by this
 skill.

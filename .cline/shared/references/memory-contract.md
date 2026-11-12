@@ -83,6 +83,13 @@ Write the file, then add exactly one line to `MEMORY.md`:
 start, and the files load on demand. Before adding, check whether a file already covers the fact and
 update that one instead of creating a near-duplicate. Delete a memory that turns out to be wrong.
 
+The Cline memory bank stood in this place until 2026-09-27 and is frozen in `memory-archive/`,
+unread. It was retired because it was wrong rather than because it was large: two of its files
+disagreed with each other and with git about the branch state and the last upstream PR, and one entry
+appeared twice verbatim. Six size fixes had each dropped its byte count once and it regrew every
+time. Do not start reading `memory-archive/` again: put a fact from it through the admission test
+and write it forward if it still earns a place.
+
 There are no byte budgets. One fact per file, an index that stays an index, and a test that keeps
 derivable state out are what hold the size down; a budget only ever moved text around.
 

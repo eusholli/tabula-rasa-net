@@ -4,7 +4,7 @@ import { available, paidProvider } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
 import { audit } from "./audit.ts";
 import { forgetThread, threadOwner } from "./delivery.ts";
-import { git, reconcile } from "./git.ts";
+import { ensureApprovedBranch, git, reconcile, syncFrom } from "./git.ts";
 import { isApprover } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { definitionDrift, loadCards, loadRoster } from "./roster.ts";
@@ -34,6 +34,11 @@ import type { Task } from "./runner.ts";
 async function main(): Promise<void> {
   const s = settings();
   const roster = loadRoster();
+  // Bring the base branch in now, as every run does first, so the cards, the router and the drift line
+  // below read what the next run will see rather than what the last one saw. A clash waits for that run.
+  await ensureApprovedBranch(REPO_ROOT, roster.approvedBranch, roster.baseBranch);
+  const caughtUp = await syncFrom(REPO_ROOT, roster.approvedBranch, roster.baseBranch).catch((e: Error) => ({ ok: false as const, reason: "error", detail: e.message }));
+  if (caughtUp && !caughtUp.ok) console.error(`[team] could not bring ${roster.baseBranch} into ${roster.approvedBranch} (${caughtUp.reason}); the next run will say so`);
   // A card offers only the skills a run can load, which are the approved branch's.
   const cards = loadCards(undefined, roster.approvedBranch);
   // Every word to the user names agents as they see them (reader-context.ts).
@@ -189,11 +194,11 @@ async function main(): Promise<void> {
   const asked = await web.afterRestart();
   if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
   ref.stopWebInbox = web.watch(fromPanel);
-  // A test run on a branch: say up front which definitions the team cannot see yet.
+  // After the catch-up above, only what is not on the base branch is left: a branch checked out, or an edit not committed.
   const drift = definitionDrift(roster.approvedBranch);
   if (drift.length) {
     const named = `${drift.slice(0, 5).join(", ")}${drift.length > 5 ? ", …" : ""}`;
-    await slack.log(`:information_source: ${drift.length} skill or agent file(s) differ from \`${roster.approvedBranch}\` (${named}). Runs see only \`${roster.approvedBranch}\`, so the team cannot use those changes until they are merged there.`).catch(() => {});
+    await slack.log(`:information_source: ${drift.length} skill or agent file(s) here are not on \`${roster.baseBranch}\` (${named}). Runs start from \`${roster.baseBranch}\`, so the team cannot use those changes until they are committed there.`).catch(() => {});
   }
   void standing().catch((e) => console.error(`[team] library: ${(e as Error).message}`));
 

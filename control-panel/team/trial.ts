@@ -1,0 +1,223 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import type { Approver } from "./approver.ts";
+import { defaultCredential } from "./auth.ts";
+import { DATA_DIR, REPO_ROOT, SLUG } from "./config.ts";
+import { reconcile } from "./git.ts";
+import { loadCards, loadRoster } from "./roster.ts";
+import { runTask } from "./runner.ts";
+import { liveRunIds } from "./state.ts";
+
+/**
+ * Run one task on a chosen model for a model trial, and keep what it wrote without landing it.
+ *
+ *   npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--api]
+ *
+ * The run is the production run: same card, skill, sandbox and prompt, as Class C so it stops at
+ * the diff card. There the trial copies every file the run committed from its branch into
+ * research/<slug>/work/eval/<name>/<label>/, then rejects, so nothing lands and no card reaches
+ * Slack. External actions and requests to other agents are refused. trials.jsonl beside the
+ * outputs records which model each run id used, which the run log does not.
+ *
+ * When another label in the same <name> holds a markdown file at the same path, it runs
+ * `gtm.py eval` on them (model-selection.md has the terms a skill must meet to move tier).
+ *
+ * Anthropic models only: the tiers and the OpenRouter route speak Claude Code's tool format.
+ * Non-Anthropic candidates are trialled through OpenCode, on public-web work only.
+ */
+
+export interface TrialArgs {
+  agent: string;
+  task: string;
+  model: string;
+  name: string;
+  label: string;
+  skill?: string;
+  effort?: string;
+  api: boolean;
+}
+
+export function parseArgs(argv: string[]): TrialArgs {
+  const args = [...argv];
+  const flag = (n: string): string | undefined => {
+    const i = args.indexOf(n);
+    if (i < 0) return undefined;
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith("--")) throw new Error(`${n} needs a value`);
+    args.splice(i, 2);
+    return v;
+  };
+  const model = flag("--model");
+  const name = flag("--name");
+  const label = flag("--label");
+  const skill = flag("--skill");
+  const effort = flag("--effort");
+  const api = args.includes("--api");
+  const [agent, ...rest] = args.filter((a) => a !== "--api");
+  if (!agent || rest.length === 0 || !model || !name) {
+    throw new Error('usage: npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--api]');
+  }
+  if (!/^claude-/.test(model)) throw new Error(`${model} is not an Anthropic model id; trial non-Anthropic models through OpenCode`);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("--name takes lowercase letters, digits and hyphens");
+  return { agent, task: rest.join(" "), model, name, label: label ?? labelFor(model), skill, effort, api };
+}
+
+/** claude-sonnet-5-5 -> sonnet. */
+export function labelFor(model: string): string {
+  return model.replace(/^claude-/, "").replace(/-\d.*$/, "") || model;
+}
+
+export function evalDir(name: string, root = REPO_ROOT, slug = SLUG): string {
+  return path.join(root, "research", slug, "work", "eval", name);
+}
+
+/**
+ * Markdown files this label wrote that another label in the same trial also wrote, with every
+ * label's copy. Only the newest run per label sits in the folder, so a rerun replaces it.
+ */
+export function pairs(dir: string, label: string, files: string[]): { rel: string; labels: string[]; paths: string[] }[] {
+  if (!fs.existsSync(dir)) return [];
+  const labels = fs.readdirSync(dir).filter((l) => fs.statSync(path.join(dir, l)).isDirectory()).sort();
+  const out: { rel: string; labels: string[]; paths: string[] }[] = [];
+  for (const rel of files.filter((f) => f.endsWith(".md"))) {
+    const have = [label, ...labels.filter((l) => l !== label && fs.existsSync(path.join(dir, l, rel)))];
+    if (have.length > 1) out.push({ rel, labels: have, paths: have.map((l) => path.join(dir, l, rel)) });
+  }
+  return out;
+}
+
+/** The newest run id each label recorded, for eval's cost and turns columns. */
+export function lastRuns(dir: string): Record<string, string> {
+  const f = path.join(dir, "trials.jsonl");
+  const out: Record<string, string> = {};
+  if (!fs.existsSync(f)) return out;
+  for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    const r = JSON.parse(line) as { label: string; runId?: string };
+    if (r.runId) out[r.label] = r.runId;
+  }
+  return out;
+}
+
+function show(branch: string, rel: string): Buffer {
+  return execFileSync("git", ["-C", REPO_ROOT, "show", `${branch}:${rel}`], { maxBuffer: 64 * 1024 * 1024 });
+}
+
+async function main(): Promise<void> {
+  let a: TrialArgs;
+  try {
+    a = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(2);
+  }
+  // settings() lets the process environment win over .env, so this run alone moves the quality
+  // tier. The OpenRouter override is emptied, or a .env value would replace the model on that route.
+  process.env.TEAM_MODEL_QUALITY = a.model;
+  process.env.TEAM_OPENROUTER_MODEL_QUALITY = "";
+  if (a.effort) process.env.TEAM_EFFORT_QUALITY = a.effort;
+
+  const dir = evalDir(a.name);
+  const out = path.join(dir, a.label);
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+
+  const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
+  if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);
+
+  let runId: string | undefined;
+  let files: string[] = [];
+  const replies: string[] = [];
+  const say = (where: string, text: string) => console.log(`\n[${where}] ${text.slice(0, 600)}`);
+  const trial: Approver = {
+    async reply(_to, text) {
+      replies.push(text);
+      say("reply", text);
+    },
+    async post(channel, text) {
+      say(`#${channel}`, text);
+      return { channel, thread: "trial" };
+    },
+    async shareFile(_to, f) {
+      say("file", f.name);
+    },
+    async offerDocument(_to, o) {
+      say("document", o.title);
+    },
+    async log(text) {
+      say("ops-log", text);
+    },
+    async announce(text) {
+      say("hq", text);
+    },
+    async approveAction(req) {
+      say("refused", `${req.title} (a trial runs nothing outside the sandbox)`);
+      return "reject";
+    },
+    async approveDiff(req) {
+      runId = req.runId;
+      const branch = `team/${req.agent}/${req.runId}`;
+      for (const rel of req.committed) {
+        try {
+          const dst = path.join(out, rel);
+          fs.mkdirSync(path.dirname(dst), { recursive: true });
+          fs.writeFileSync(dst, show(branch, rel));
+          files.push(rel);
+        } catch {
+          // A deleted file has nothing to show; the stat below still names it.
+        }
+      }
+      fs.writeFileSync(path.join(out, "diffstat.txt"), `${req.stat}\n`);
+      return { verdict: "reject", by: "trial" };
+    },
+    async chooseFallback() {
+      return "cancel";
+    },
+    async ask(_to, question, options) {
+      say("question", `${question}\n${options.map((o, i) => `  ${i + 1}. ${o}`).join("\n")}`);
+    },
+    async approveSave() {
+      return { verdict: "reject", by: "trial" };
+    },
+    async approveRequest(req) {
+      say("refused", `request to ${req.to}: ${req.task.slice(0, 200)}`);
+      return { choice: "reject", by: "trial" };
+    },
+  };
+
+  const roster = loadRoster();
+  const credential = a.api ? ("api" as const) : defaultCredential();
+  const task = { id: `trial-${Date.now()}`, agent: a.agent, class: "C" as const, skill: a.skill, task: a.task, replyTo: { channel: "terminal", thread: "" }, credential };
+  const result = await runTask(task, { roster, cards: loadCards(undefined, roster.approvedBranch), approver: trial });
+
+  fs.writeFileSync(path.join(out, "reply.md"), `${replies.join("\n\n")}\n`);
+  files = files.sort();
+  const rec = { label: a.label, model: a.model, effort: a.effort ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? null, status: result.status, costUsd: "costUsd" in result ? result.costUsd : null, files, at: new Date().toISOString() };
+  fs.appendFileSync(path.join(dir, "trials.jsonl"), `${JSON.stringify(rec)}\n`);
+  console.log(`\n${a.label} on ${a.model}: ${result.status}${rec.costUsd != null ? `, $${Number(rec.costUsd).toFixed(2)}` : ""}, ${files.length} file(s) in ${path.relative(REPO_ROOT, out)}`);
+  if (!runId) console.log("The run committed nothing, so there is only its reply to compare.");
+
+  const runs = lastRuns(dir);
+  for (const p of pairs(dir, a.label, files)) {
+    console.log(`\n=== eval ${p.rel}: ${p.labels.join(" vs ")}`);
+    const ids = p.labels.map((l) => runs[l]).filter(Boolean);
+    const args = ["run", path.join(REPO_ROOT, ".cline/shared/scripts/gtm.py"), "--root", REPO_ROOT, "eval", ...p.paths, "--labels", ...p.labels];
+    if (ids.length === p.labels.length) args.push("--runs", ...ids);
+    try {
+      console.log(execFileSync("uv", args, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
+    } catch (e) {
+      // eval exits 1 unless every file passes; its report is the point.
+      const err = e as { stdout?: string; stderr?: string };
+      console.log(err.stdout ?? "");
+      if (err.stderr) console.error(err.stderr);
+    }
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  main().catch((err) => {
+    console.error((err as Error).message);
+    process.exit(1);
+  });
+}

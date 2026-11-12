@@ -333,7 +333,11 @@ then lists the figures one output asserts and the other does not. An output pass
 when `verify` passes, no citation dangles, and every quote and cited figure is on its page; a page
 that could not be fetched leaves the result UNCHECKED, never PASS. The user reads only the failures
 and the figure diff. Model trials use it to decide which skills may leave the quality tier
-(`model-selection.md`). The planned 5 to 10 fixed cases per skill in `.cline/skills/<name>/evals/` would let the
+(`model-selection.md`). `npm run trial -- <agent> "<task>" --model <id> --name <task>` in
+`control-panel/team/` produces those outputs. It runs the production run as Class C, copies what
+the run committed into `research/<slug>/work/eval/<task>/<label>/`, then rejects, so nothing lands.
+It records in `trials.jsonl` which model each run id used, and runs `eval` once a second label wrote
+the same file. It takes Anthropic ids only; non-Anthropic models are trialled through OpenCode. The planned 5 to 10 fixed cases per skill in `.cline/skills/<name>/evals/` would let the
 runtime score a skill after any change to its `SKILL.md`. Running them spends, so they wait for the
 user's word. Until then a change to a `SKILL.md` reaches agent runs unchecked except by `verify`
 and the card.

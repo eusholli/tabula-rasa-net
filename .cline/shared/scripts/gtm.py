@@ -15138,6 +15138,11 @@ EVAL_SKIP_HEADS = ("Contents", "Source Ledger", "Assumption Ledger", "References
 # Wider than verify's statistic pattern: plain counts ("806 projects", "37,623 pull requests")
 # are where an invented number hides, so eval reads them too. Years, dates and single digits
 # are left out by _eval_figures.
+_EVAL_MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|"
+               r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)")
+# A date names a day, not a figure: "30 September 2025", "September 30", "2025-09-30".
+EVAL_DATE_RE = re.compile(rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_EVAL_MONTH}\b|\b{_EVAL_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b"
+                          r"|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b")
 EVAL_FIG_RE = re.compile(
     r"(?<![\w.\-/])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(\s?(?:%|percent\b|x\b|million\b|billion\b|k\b|M\b|B\b))?(?![\w\-/])"
@@ -15148,6 +15153,7 @@ def _eval_figures(s: str) -> list[str]:
     """The numbers a line asserts, as bare digit strings ("1,100" -> "1100")."""
     out: list[str] = []
     s = re.sub(r"\[(?:S|A)?\d+\]", " ", s)  # citation tags are not figures
+    s = EVAL_DATE_RE.sub(" ", s)
     for m in EVAL_FIG_RE.finditer(s):
         num, unit = m.group(1).replace(",", ""), (m.group(2) or "").strip()
         try:
@@ -15240,7 +15246,10 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str]) -> dict:
     refs = {f"R{r['id']}": r["url"] for r in extract_references(doc)}
     led = {**(own or ledger), **refs}
     claims = _eval_claims(doc)
-    quotes = {"found": [], "absent": [], "uncached": []}
+    # "elsewhere": the quote is on a page the document cites, but not one cited on its own line.
+    # True, loosely placed: a warning, not a failure.
+    quotes = {"found": [], "absent": [], "uncached": [], "elsewhere": []}
+    all_texts: list[str] | None = None
     dangling: set[str] = set()
     for c in claims:
         for sid in c["sources"]:
@@ -15256,7 +15265,13 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str]) -> dict:
             elif any(quote_found(q, t) for t in texts):
                 quotes["found"].append((c["line"], q))
             else:
-                quotes["absent"].append((c["line"], q))
+                if all_texts is None:
+                    cited = {x for cc in claims for x in cc["sources"] if x in led}
+                    all_texts = [t for t in (_eval_cached_text(led[x], paths) for x in sorted(cited)) if t]
+                if any(quote_found(q, t) for t in all_texts):
+                    quotes["elsewhere"].append((c["line"], q))
+                else:
+                    quotes["absent"].append((c["line"], q))
     figs_checked = {"on_page": 0, "not_on_page": [], "uncached": 0}
     for c in claims:
         if not (c["stats"] and c["sources"]):
@@ -15356,6 +15371,7 @@ def cmd_eval(args, paths: Paths) -> None:
         ("quotes on page", lambda r: str(len(r["quotes"]["found"]))),
         ("quotes NOT on page", lambda r: str(len(r["quotes"]["absent"]))),
         ("quotes unchecked", lambda r: str(len(r["quotes"]["uncached"]))),
+        ("quotes cited elsewhere", lambda r: str(len(r["quotes"]["elsewhere"]))),
         ("cited figs on page", lambda r: str(r["figures_checked"]["on_page"])),
         ("cited figs NOT on page", lambda r: str(len(r["figures_checked"]["not_on_page"]))),
         ("cited figs unchecked", lambda r: str(r["figures_checked"]["uncached"])),
@@ -15383,6 +15399,10 @@ def cmd_eval(args, paths: Paths) -> None:
             print(f"\n  {r['label']}: what breaks the truth bar")
             for b in bad[:15]:
                 print(f"    ✗ {b}")
+        if r["quotes"]["elsewhere"]:
+            print(f"\n  {r['label']}: quotes on a page the document cites, but not one cited on their line")
+            for n, q in r["quotes"]["elsewhere"][:15]:
+                print(f"    ~ line {n}: \"{q[:70]}\"")
 
     base, base_figs = results[0], _eval_figset(results[0])
     for r in results[1:]:

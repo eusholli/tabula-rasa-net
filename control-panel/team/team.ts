@@ -294,7 +294,11 @@ export class Team {
       });
       if (!res.ok) {
         logRequest({ ...base, event: "refused", route: res.route, class: raw.class, detail: res.reason });
-        await this.approver.log(`:no_entry: [${chain.id} · ${id}] *${from.agent}* suggested work for *${raw.to}*, refused: ${res.reason}.`);
+        await this.approver.log(
+          res.off
+            ? `:information_source: [${chain.id} · ${id}] ${copy.suggestedForOff(from.agent, raw.to)}`
+            : `:no_entry: [${chain.id} · ${id}] *${from.agent}* suggested work for *${raw.to}*, refused: ${res.reason}.`,
+        );
         continue;
       }
       if (res.offRoute) continue;
@@ -489,6 +493,8 @@ export class Team {
     writeBoard(
       this.roster.enabled,
       this.roster.schedule.filter((e) => this.enabled(this.resolve(e.agent))).map((e) => ({ agent: this.resolve(e.agent), title: jobTitle(e), next: nextRun(e, now, fired[e.id]) })),
+      // Agents switched off here with no successor: their recommended work runs on the Mac.
+      [...this.cards.keys()].filter((a) => !this.enabled(a) && this.resolve(a) === a),
     );
   }
 

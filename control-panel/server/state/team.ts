@@ -12,7 +12,7 @@ export interface StatusReport {
   headline: string;
   summary: string;
   decisions: string[];
-  next: { to: string; action: string; why: string }[];
+  next: { to: string; agent?: string; action: string; why: string }[];
   documents: { id: string; title: string }[];
 }
 
@@ -75,6 +75,39 @@ export function areas(): Area[] {
         ),
       ) ?? undefined,
   }));
+}
+
+/** Agents switched off on this machine (team.json `off`), by id and display name. */
+export function offAgents(): { agent: string; name: string }[] {
+  return (
+    readJson<{ off?: { agent: string; name: string }[] }>(
+      path.join(/*turbopackIgnore: true*/ paths.teamStatus, "team.json"),
+    )?.off ?? []
+  );
+}
+
+/** The skill to run on the Mac for an agent that is off here. */
+const MAC_SKILL: Record<string, string> = {
+  web: "website-builder",
+  search: "site-audit",
+  social: "social-ops",
+  demand: "outbound",
+  enablement: "enablement",
+  comms: "comms",
+};
+
+/**
+ * The note under a recommendation whose agent is off here, or undefined when it is on.
+ * Matches on the agent id, or on the display name for a report written before ids were kept.
+ */
+export function offNote(
+  n: { to: string; agent?: string },
+  off: { agent: string; name: string }[],
+): string | undefined {
+  const hit = off.find((o) => (n.agent ? o.agent === n.agent : o.name === n.to));
+  if (!hit) return undefined;
+  const skill = MAC_SKILL[hit.agent];
+  return `${hit.name} is off on this server, so nothing was queued. Run it on your Mac${skill ? ` with \`/${skill}\`` : ""}.`;
 }
 
 export function areaBySlug(slug: string): Area | undefined {

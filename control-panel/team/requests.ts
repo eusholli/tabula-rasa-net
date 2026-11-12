@@ -151,7 +151,8 @@ export interface CheckContext {
   raisedToday: (route: string) => number;
 }
 
-export type CheckResult = { ok: true; route: string; class: RunClass; offRoute?: boolean } | { ok: false; reason: string; route?: string };
+/** `off` marks a refusal because the receiver is switched off here: a setting, not a fault. */
+export type CheckResult = { ok: true; route: string; class: RunClass; offRoute?: boolean } | { ok: false; reason: string; route?: string; off?: true };
 
 /**
  * Every guard a request must pass before it waits in the receiver's inbox. A
@@ -163,7 +164,7 @@ export function checkRequest(from: string, r: RawRequest, chain: Chain, c: Check
   if (to === from) return { ok: false, reason: "an agent cannot send a request to itself" };
   const matched = matchRoute(c.settings.routes, from, to, r.skill);
   const route = matched ?? normaliseRoute(`${from}->${to}${r.skill ? `:${r.skill}` : ""}`);
-  if (!c.enabled(to)) return { ok: false, route, reason: `${to} is not enabled` };
+  if (!c.enabled(to)) return { ok: false, route, reason: `${to} is not enabled`, off: true };
   if (r.skill && !c.skillsOf(to).includes(r.skill)) return { ok: false, route, reason: `${to} cannot run ${r.skill}` };
   if (chain.hop > c.settings.maxHops) return { ok: false, route, reason: `chain ${chain.id} is at hop ${chain.hop}, past max_hops ${c.settings.maxHops}` };
   if (chain.members.includes(to)) return { ok: false, route, reason: `${to} is already in chain ${chain.id}` };

@@ -120,7 +120,9 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    `--approver <your id>` after emptying the list. Enable another agent later by uncommenting it under
    `enabled` and running the command again; it changes nothing that is already right. The example turns
    on one hand-off route, `intel->content:content-writer`; when you enable `strategist` or `web`,
-   uncomment its route under `requests.routes` too. The roster is
+   uncomment its route under `requests.routes` too. An agent you leave off still gets recommended
+   work: the report keeps the step, the panel notes under it that the agent is off and names the skill
+   to run on the Mac, and `#team-log` logs it as information, not as a refusal. The roster is
    company data: commit it in the company repo, where it gets history and reaches every machine
    that runs the team, and never send it upstream. It holds Slack IDs and no credentials.
 

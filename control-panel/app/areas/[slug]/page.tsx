@@ -10,6 +10,8 @@ import { library } from "@/server/state/documents";
 import { isApprover } from "@/server/state/web";
 import {
   areaBySlug,
+  offAgents,
+  offNote,
   plain,
   suggestions,
   words,
@@ -57,6 +59,7 @@ export default async function AreaPage({
   const r = s?.report;
   const docs = library().filter((d) => d.agent === area.agent);
   const inbox = suggestions()[area.agent] ?? [];
+  const off = offAgents();
   const approver = isApprover(panelUser(await headers()));
 
   return (
@@ -148,18 +151,26 @@ export default async function AreaPage({
         <section className="panel space-y-3 p-5">
           <h2 className="micro-label">Recommended next</h2>
           <ul className="space-y-3">
-            {r.next.map((n, i) => (
-              <li key={i} className="text-small">
-                <span className="font-medium">{n.to}:</span>{" "}
-                <InlineMd text={plain(n.action)} />
-                {n.why && (
-                  <span className="text-neutral-600">
-                    {" "}
-                    (<InlineMd text={plain(n.why)} />)
-                  </span>
-                )}
-              </li>
-            ))}
+            {r.next.map((n, i) => {
+              const note = offNote(n, off);
+              return (
+                <li key={i} className="text-small">
+                  <span className="font-medium">{n.to}:</span>{" "}
+                  <InlineMd text={plain(n.action)} />
+                  {n.why && (
+                    <span className="text-neutral-600">
+                      {" "}
+                      (<InlineMd text={plain(n.why)} />)
+                    </span>
+                  )}
+                  {note && (
+                    <div className="mt-1 text-micro text-neutral-600">
+                      <InlineMd text={note} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

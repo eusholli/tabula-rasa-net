@@ -94,6 +94,8 @@ export const copy = {
   clashOnPublish: "Saved, but it clashes with other recent changes, so it needs combining by hand before it goes live. The team carries on meanwhile.",
   reportHeadingDecisions: "*For you to confirm*",
   reportHeadingNext: "*Recommended next steps*",
+  suggestedForOff: (from: string, to: string) =>
+    `*${dn(from)}* suggested work for *${dn(to)}*, which is off on this server. It stays in the report as a recommendation to run on the Mac; nothing was queued.`,
   offeredDocument: (title: string, v: number, formats: string) => `Offered to the user on a card as ${formats}: "${title}", version ${v}. They download the format they want.`,
   alreadyOffered: (title: string, v: number) => `"${title}", version ${v}, is already on a card earlier in this conversation and its text has not changed, so no new card was sent. Point the user to that card if they ask for it.`,
   couldNotSave: "it could not be saved.",

@@ -76,6 +76,10 @@ check("a block with no source parses", parseRequests('```team-request\n{"to":"we
 check("the receiver of a sourceless step is told so", !receiverTask({ ...r1base, source: "" }).includes("Read `"));
 deny("to itself", checkRequest("intel", req({ to: "intel" }), root, ctx), /itself/);
 deny("a disabled receiver", checkRequest("intel", req({ to: "strategist", skill: "" }), root, ctx), /not enabled/);
+const offRes = checkRequest("intel", req({ to: "strategist", skill: "" }), root, ctx);
+check("a disabled receiver is marked off, a setting not a fault", !offRes.ok && offRes.off === true, JSON.stringify(offRes));
+const lacks = checkRequest("intel", req({ to: "web", skill: "website-builder" }), root, ctx);
+check("other refusals are not marked off", !lacks.ok && !lacks.off, JSON.stringify(lacks));
 deny("a skill the receiver lacks", checkRequest("intel", req({ to: "web", skill: "website-builder" }), root, ctx), /cannot run/);
 deny("an absolute source", checkRequest("intel", req({ source: "/etc/passwd" }), root, ctx), /repo path/);
 deny("a source that climbs out", checkRequest("intel", req({ source: "research/../../x" }), root, ctx), /repo path/);

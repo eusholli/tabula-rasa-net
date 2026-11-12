@@ -46,6 +46,7 @@ const main = async () => {
   const said = [s.report?.headline, s.report?.summary, ...(s.report?.decisions ?? []), ...(s.report?.next ?? []).flatMap((n) => [n.action, n.why])].join("\n");
   check("every stored sentence passes the reader gate", findLeaks(said).length === 0, JSON.stringify(findLeaks(said)));
   check("a next step names the area, not the id", s.report?.next[0]?.to === "Market Intel", s.report?.next[0]?.to);
+  check("a next step keeps the receiver's id", s.report?.next[0]?.agent === "intel", s.report?.next[0]?.agent);
   check("the documents are kept", s.report?.documents[0]?.title === "Strategy");
 
   // A conversation turn with no report updates the last run and nothing else.
@@ -100,6 +101,11 @@ const main = async () => {
   const board = JSON.parse(fs.readFileSync(path.join(S.STATUS_DIR, "team.json"), "utf8")) as import("./status.ts").TeamBoard;
   check("the board lists areas, not plumbing", board.areas.map((a) => a.slug).join() === "head-of-marketing,strategy", board.areas.map((a) => a.slug).join());
   check("with each job's next run", board.areas[1].jobs[0]?.title === "Weekly check");
+  check("a board written with nothing off lists none", (board.off ?? []).length === 0, JSON.stringify(board.off));
+  S.writeBoard(["head-of-marketing", "strategist", "ops"], [{ agent: "strategist", title: "Weekly check", next: weekdays }], ["web"]);
+  const withOff = JSON.parse(fs.readFileSync(path.join(S.STATUS_DIR, "team.json"), "utf8")) as import("./status.ts").TeamBoard;
+  check("the board names agents switched off here", withOff.off?.[0]?.agent === "web" && withOff.off[0].name === "Website", JSON.stringify(withOff.off));
+  S.writeBoard(["head-of-marketing", "strategist", "ops"], [{ agent: "strategist", title: "Weekly check", next: weekdays }]);
   const at = fs.statSync(path.join(S.STATUS_DIR, "team.json")).mtimeMs;
   await new Promise((r) => setTimeout(r, 20));
   S.writeBoard(["head-of-marketing", "strategist", "ops"], [{ agent: "strategist", title: "Weekly check", next: weekdays }]);

@@ -3,7 +3,7 @@ import path from "node:path";
 import { DATA_DIR } from "./config.ts";
 import type { RunReport } from "./external.ts";
 import type { Task } from "./runner.ts";
-import { displayName, forReader } from "./reader-context.ts";
+import { agentIdFor, displayName, forReader } from "./reader-context.ts";
 
 /**
  * The status store: what the panel shows the user about each area, written by the
@@ -52,7 +52,8 @@ export interface StatusReport {
   headline: string;
   summary: string;
   decisions: string[];
-  next: { to: string; action: string; why: string }[];
+  /** `agent` is the receiver's id, so the panel can tell when that agent is off. */
+  next: { to: string; agent?: string; action: string; why: string }[];
   documents: { id: string; title: string }[];
 }
 
@@ -84,6 +85,8 @@ export interface WaitingItem {
 export interface TeamBoard {
   updatedAt: string;
   areas: { agent: string; name: string; slug: string; about: string; jobs: { title: string; next: string }[] }[];
+  /** Agents switched off on this machine, so a recommendation for one says to run it on the Mac. */
+  off?: { agent: string; name: string }[];
 }
 
 export function writeJson(file: string, value: unknown): void {
@@ -171,7 +174,10 @@ export async function recordEnd(
         decisions: (await Promise.all((r.decisions_needed ?? []).map(plain))).filter(Boolean),
         next: (
           await Promise.all(
-            (r.next_steps ?? []).map(async (n) => ({ to: displayName(n.to?.trim() ?? ""), action: await plain(n.action), why: await plain(n.why) })),
+            (r.next_steps ?? []).map(async (n) => {
+              const to = n.to?.trim() ?? "";
+              return { to: displayName(to), agent: to ? agentIdFor(to) : undefined, action: await plain(n.action), why: await plain(n.why) };
+            }),
           )
         ).filter((n) => n.action),
         documents: run.documents ?? [],
@@ -302,7 +308,7 @@ export async function writeSuggestions(byAgent: Record<string, { id: string; fro
 // ---- the areas and their schedule --------------------------------------------
 
 /** The areas the user sees and the next run of each job. Written only when it changes. */
-export function writeBoard(enabled: string[], jobs: { agent: string; title: string; next: Date | null }[]): void {
+export function writeBoard(enabled: string[], jobs: { agent: string; title: string; next: Date | null }[], offAgents: string[] = []): void {
   const areas = enabled
     .filter((a) => !HIDDEN.has(a))
     .map((agent) => {
@@ -318,11 +324,12 @@ export function writeBoard(enabled: string[], jobs: { agent: string; title: stri
           .sort((a, b) => a.next.localeCompare(b.next)),
       };
     });
+  const off = offAgents.filter((a) => !HIDDEN.has(a)).map((agent) => ({ agent, name: displayName(agent) }));
   const file = path.join(STATUS_DIR, "team.json");
   const prior = readJson<TeamBoard | null>(file, null);
-  if (prior && JSON.stringify(prior.areas) === JSON.stringify(areas)) return;
+  if (prior && JSON.stringify(prior.areas) === JSON.stringify(areas) && JSON.stringify(prior.off ?? []) === JSON.stringify(off)) return;
   try {
-    writeJson(file, { updatedAt: new Date().toISOString(), areas } satisfies TeamBoard);
+    writeJson(file, { updatedAt: new Date().toISOString(), areas, off } satisfies TeamBoard);
   } catch (e) {
     console.error(`[status] board: ${(e as Error).message}`);
   }

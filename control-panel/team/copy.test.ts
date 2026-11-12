@@ -42,6 +42,7 @@ const args: Record<string, unknown[]> = {
   saveCardButtons: ["colleague@example.com"],
   followUp: ["intel"],
   handedTo: ["head-of-marketing", "strategist", "it owns the strategy"],
+  suggestedForOff: ["strategist", "web"],
   idleAsk: ["strategist"],
   renameTip: ["Strategy"],
   switchedOff: ["web"],

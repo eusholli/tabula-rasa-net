@@ -11,6 +11,8 @@ assert.equal(a.task, "Draft a post");
 assert.equal(a.label, "sonnet");
 assert.equal(a.skill, "content-writer");
 assert.equal(a.api, false);
+assert.equal(a.base, undefined);
+assert.equal(parseArgs(["content", "x", "--model", "claude-opus-5-5", "--name", "n", "--base", "9c6a097^"]).base, "9c6a097^");
 assert.equal(parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--label", "opus-high", "--api"]).label, "opus-high");
 assert.equal(parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--api"]).api, true);
 

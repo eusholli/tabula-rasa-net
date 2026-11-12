@@ -12,12 +12,14 @@ import { liveRunIds } from "./state.ts";
 /**
  * Run one task on a chosen model for a model trial, and keep what it wrote without landing it.
  *
- *   npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--api]
+ *   npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--base <ref>] [--api]
  *
  * The run is the production run: same card, skill, sandbox and prompt, as Class C so it stops at
  * the diff card. There the trial copies every file the run committed from its branch into
  * research/<slug>/work/eval/<name>/<label>/, then rejects, so nothing lands and no card reaches
- * Slack. External actions and requests to other agents are refused. trials.jsonl beside the
+ * Slack. External actions and requests to other agents are refused. --base starts the run from an
+ * older commit instead of team-approved, so a task whose output has since landed can be replayed
+ * from the tree its first run saw; a temporary trial/base-<name> branch holds it and is deleted after. trials.jsonl beside the
  * outputs records which model each run id used, which the run log does not.
  *
  * When another label in the same <name> holds a markdown file at the same path, it runs
@@ -35,6 +37,7 @@ export interface TrialArgs {
   label: string;
   skill?: string;
   effort?: string;
+  base?: string;
   api: boolean;
 }
 
@@ -53,14 +56,15 @@ export function parseArgs(argv: string[]): TrialArgs {
   const label = flag("--label");
   const skill = flag("--skill");
   const effort = flag("--effort");
+  const base = flag("--base");
   const api = args.includes("--api");
   const [agent, ...rest] = args.filter((a) => a !== "--api");
   if (!agent || rest.length === 0 || !model || !name) {
-    throw new Error('usage: npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--api]');
+    throw new Error('usage: npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--base <ref>] [--api]');
   }
   if (!/^claude-/.test(model)) throw new Error(`${model} is not an Anthropic model id; trial non-Anthropic models through OpenCode`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("--name takes lowercase letters, digits and hyphens");
-  return { agent, task: rest.join(" "), model, name, label: label ?? labelFor(model), skill, effort, api };
+  return { agent, task: rest.join(" "), model, name, label: label ?? labelFor(model), skill, effort, base, api };
 }
 
 /** claude-sonnet-5-5 -> sonnet. */
@@ -187,13 +191,27 @@ async function main(): Promise<void> {
   };
 
   const roster = loadRoster();
+  // The runtime syncs its base into the approved branch, so pointing both at one temporary branch
+  // makes that sync a no-op and the worktree starts at --base.
+  const baseBranch = a.base ? `trial/base-${a.name}` : undefined;
+  if (baseBranch) {
+    const sha = execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "--verify", `${a.base}^{commit}`], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", REPO_ROOT, "update-ref", `refs/heads/${baseBranch}`, sha]);
+    roster.approvedBranch = baseBranch;
+    roster.baseBranch = baseBranch;
+  }
   const credential = a.api ? ("api" as const) : defaultCredential();
   const task = { id: `trial-${Date.now()}`, agent: a.agent, class: "C" as const, skill: a.skill, task: a.task, replyTo: { channel: "terminal", thread: "" }, credential };
-  const result = await runTask(task, { roster, cards: loadCards(undefined, roster.approvedBranch), approver: trial });
+  let result: Awaited<ReturnType<typeof runTask>>;
+  try {
+    result = await runTask(task, { roster, cards: loadCards(undefined, roster.approvedBranch), approver: trial });
+  } finally {
+    if (baseBranch) execFileSync("git", ["-C", REPO_ROOT, "update-ref", "-d", `refs/heads/${baseBranch}`]);
+  }
 
   fs.writeFileSync(path.join(out, "reply.md"), `${replies.join("\n\n")}\n`);
   files = files.sort();
-  const rec = { label: a.label, model: a.model, effort: a.effort ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? null, status: result.status, costUsd: "costUsd" in result ? result.costUsd : null, files, at: new Date().toISOString() };
+  const rec = { label: a.label, model: a.model, effort: a.effort ?? null, base: a.base ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? null, status: result.status, costUsd: "costUsd" in result ? result.costUsd : null, files, at: new Date().toISOString() };
   fs.appendFileSync(path.join(dir, "trials.jsonl"), `${JSON.stringify(rec)}\n`);
   console.log(`\n${a.label} on ${a.model}: ${result.status}${rec.costUsd != null ? `, $${Number(rec.costUsd).toFixed(2)}` : ""}, ${files.length} file(s) in ${path.relative(REPO_ROOT, out)}`);
   if (!runId) console.log("The run committed nothing, so there is only its reply to compare.");

@@ -174,7 +174,7 @@ function requestHelp(roster: Roster, agent: string): string {
  * run's first prompt rather than the system prompt, so the system prompt is the same for every run
  * of an agent in a mode and its prompt cache is shared across runs.
  */
-export function runLead(t: Task, note?: string): string {
+export function runLead(t: Task, note?: string, resumed = false): string {
   const where = isWeb(t.replyTo) ? "on the control panel's Team page" : "in Slack";
   const asker = requesterOf(t);
   const named = asker && asker.surface !== "schedule" ? ` The person asking is ${label(asker)}.` : "";
@@ -183,7 +183,8 @@ export function runLead(t: Task, note?: string): string {
     : t.replyTo
       ? `The user asked for this ${where}, and your report goes to them in that thread.${named}`
       : `Nobody asked for this run: it is the regular job "${t.label ?? t.id}". Your report is posted in #${t.postTo ?? "hq"}, where the user reads it as if they had asked.`;
-  const skill = t.skill ? `Load the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "";
+  // A resumed session loaded its skill on its first turn; asking again would load it again.
+  const skill = t.skill && !resumed ? `Load the \`${t.skill}\` skill first${t.mode ? ` in ${t.mode} mode` : ""}.` : "";
   return [who, skill, note ?? ""].filter(Boolean).join("\n\n");
 }
 
@@ -836,7 +837,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // it never asks for another "save it" while the card follows its changes.
       const note = talk && repinWaits(conv.thread ?? t.replyTo) ? copy.saveWaitingNote : undefined;
       const q = await runQuery({
-      prompt: `${runLead(t, note)}\n\n${prompt}`,
+      prompt: `${runLead(t, note, !!resume)}\n\n${prompt}`,
       resume,
       prior: resume ? totals : undefined,
       persist: true,

@@ -16,6 +16,8 @@ greps the cache when it genuinely needs a detail.
   harvest   fetch + extract + content-hash + cache pages; print compact digest
   voices    mine HN (no key) and Reddit for real buyer language
   verify    citation gate: fail on unsourced claims, dead refs
+  eval      score two outputs of one task on truth (model trials): verify, quotes vs cache,
+            figures one model asserts and the other does not; no model call
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
   changes   list uncommitted changes as a bounded digest (content-review / website-review)
@@ -15128,6 +15130,355 @@ def cmd_keys_check(args, paths: Paths) -> None:
         sys.exit(1)
 
 
+# ---------------------------------------------------------------- eval
+
+
+EVAL_QUOTE_RE = re.compile(r"[\"“]([^\"”]{12,})[\"”]")
+EVAL_SKIP_HEADS = ("Contents", "Source Ledger", "Assumption Ledger", "References")
+# Wider than verify's statistic pattern: plain counts ("806 projects", "37,623 pull requests")
+# are where an invented number hides, so eval reads them too. Years, dates and single digits
+# are left out by _eval_figures.
+_EVAL_MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|"
+               r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)")
+# A date names a day, not a figure: "30 September 2025", "September 30", "2025-09-30".
+EVAL_DATE_RE = re.compile(rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_EVAL_MONTH}\b|\b{_EVAL_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b"
+                          r"|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b")
+EVAL_FIG_RE = re.compile(
+    r"(?<![\w.\-/])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"(\s?(?:%|percent\b|x\b|million\b|billion\b|k\b|M\b|B\b))?(?![\w\-/])"
+)
+
+
+def _eval_figures(s: str) -> list[str]:
+    """The numbers a line asserts, as bare digit strings ("1,100" -> "1100")."""
+    out: list[str] = []
+    s = re.sub(r"\[(?:S|A)?\d+\]", " ", s)  # citation tags are not figures
+    s = EVAL_DATE_RE.sub(" ", s)
+    for m in EVAL_FIG_RE.finditer(s):
+        num, unit = m.group(1).replace(",", ""), (m.group(2) or "").strip()
+        try:
+            v = float(num)
+        except ValueError:
+            continue
+        if not unit and (v < 10 or (1900 <= v <= 2099 and "." not in num)):
+            continue
+        out.append(num)
+    return out
+
+
+def _eval_fig_on_page(num: str, text: str) -> bool:
+    t = re.sub(r"(?<=\d),(?=\d{3})", "", text)
+    return re.search(rf"(?<![\d.]){re.escape(num)}(?![\d])", t) is not None
+
+
+def _eval_root(fp: Path, default: Path) -> Path:
+    """The tree a file belongs to: a trial scores a run's output inside a worktree of that run,
+    whose ledger holds the rows the run added. A loose copy belongs to the repo it sits in."""
+    for d in fp.resolve().parents:
+        if (d / "company_specification.md").exists():
+            return d
+    return default
+
+
+def _eval_ledger(root: Path) -> dict[str, str]:
+    spec = root / "company_specification.md"
+    if not spec.exists():
+        return {}
+    sf = parse_spec_md(spec)
+    return {s["id"]: s["url"] for s in extract_ledger(spec.read_text() + "\n" + (sf.tail or ""))}
+
+
+def _eval_verify(fp: Path, root: Path) -> dict:
+    """Run the real gate in a child process, so eval scores exactly what verify enforces."""
+    r = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "verify", "--file", str(fp)],
+        capture_output=True, text=True,
+    )
+    out = r.stdout + r.stderr
+    return {
+        "passed": r.returncode == 0,
+        "problems": [l.strip()[2:] for l in out.splitlines() if l.strip().startswith("✗")],
+        "warnings": [l.strip()[2:] for l in out.splitlines() if l.strip().startswith("~")],
+    }
+
+
+def _eval_cached_text(url: str, paths: Paths) -> str | None:
+    fp = paths.pages / f"{cache_key(url)}.json"
+    if not fp.exists():
+        return None
+    try:
+        d = json.loads(fp.read_text())
+    except Exception:
+        return None
+    return f"{d.get('title', '')}\n{d.get('description', '')}\n{d.get('text', '')}"
+
+
+def _eval_claims(doc: str) -> list[dict]:
+    """Every prose sentence carrying a figure, a quote or an evidence tag, with its section.
+
+    Sentences, not physical lines: a wrapped quote or a tag on the next line belongs to the
+    sentence it closes. (verify's own untagged-statistic rule stays per line; this is the
+    truth check.) A claim's "line" is the line its sentence starts on.
+    """
+    out: list[dict] = []
+    head = "?"
+    paras: list[tuple[str, list[tuple[int, int]]]] = []  # joined text, (offset, line) starts
+    buf: list[str] = []
+    starts: list[tuple[int, int]] = []
+
+    def flush() -> None:
+        if buf:
+            paras.append((head, " ".join(buf), list(starts)))  # type: ignore[arg-type]
+        buf.clear()
+        starts.clear()
+
+    for n, ln in enumerate(doc.splitlines(), 1):
+        st = ln.strip()
+        m = re.match(r"^## (.+)$", st)
+        if m:
+            flush()
+            head = m.group(1).strip()
+            continue
+        if not st or st.startswith(("|", ">", "#", "```")) or head in EVAL_SKIP_HEADS:
+            flush()
+            continue
+        if re.match(r"^(?:[-*+]|\d+[.)])\s", st):
+            flush()  # a list item is its own paragraph
+        starts.append((sum(len(b) + 1 for b in buf), n))
+        buf.append(st)
+    flush()
+
+    for sec, text, lines in paras:  # type: ignore[misc]
+        # Pair quote marks across the whole paragraph, short ones too, so a short quote never
+        # leaves its closing mark to open a false one.
+        spans = [(m.start(), m.end(), m.group(1)) for m in re.finditer(r"[\"“]([^\"”]+)[\"”]", text)]
+        cuts = [0]
+        for m in re.finditer(r"[.!?][\"”)\]]*\s+(?=[A-Z“\"(\[])", text):
+            if not any(a < m.start() < b for a, b, _ in spans):
+                cuts.append(m.end())
+        cuts.append(len(text))
+        for a, b in zip(cuts, cuts[1:]):
+            sent = text[a:b].strip()
+            if not sent:
+                continue
+            line = max((ln for off, ln in lines if off <= a), default=lines[0][1])
+            stats = _eval_figures(sent)
+            # Prose punctuates inside the closing mark ("...takes time,") where the page has a
+            # period or more words, so trailing punctuation is a convention, not a misquote.
+            quotes = [q.strip().rstrip(",.;:!?").strip() for qa, qb, q in spans if a <= qa < b]
+            quotes = [q for q in quotes if len(q) >= 12]
+            srcs = re.findall(r"\[(S\d+)\]", sent) + [f"R{x}" for x in re.findall(r"\[(\d+)\]", sent)]
+            soft = bool(re.search(r"\[Inferred\]|\[Assumption\]|\[A\d+\]", sent))
+            if stats or quotes or srcs:
+                out.append({"line": line, "section": sec, "text": sent, "stats": stats,
+                            "quotes": quotes, "sources": srcs, "soft": soft})
+    return out
+
+
+def _eval_runs(run_ids: list[str], root: Path) -> dict:
+    """Cost and turns per run id, from the team's run log (latest record carrying a cost)."""
+    data = Path(os.environ.get("TEAM_DATA_DIR") or root / "control-panel" / "data" / "team")
+    log = data / "team-runs.jsonl"
+    out: dict = {}
+    if not run_ids or not log.exists():
+        return out
+    for line in log.read_text().splitlines():
+        try:
+            r = json.loads(line)
+        except Exception:
+            continue
+        if r.get("runId") in run_ids and r.get("costUsd") is not None:
+            out[r["runId"]] = {"cost": r.get("costUsd"), "turns": r.get("turns"),
+                               "model": r.get("model", "")}
+    return out
+
+
+def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | None = None) -> dict:
+    doc = fp.read_text(encoding="utf-8")
+    own = {s["id"]: s["url"] for s in extract_ledger(doc)}
+    # An external document cites numbered references ([7]) that resolve in its own table.
+    refs = {f"R{r['id']}": r["url"] for r in extract_references(doc)}
+    led = {**(own or ledger), **refs}
+    claims = _eval_claims(doc)
+    # "elsewhere": the quote is on a page the document cites, but not one cited on its own line.
+    # True, loosely placed: a warning, not a failure.
+    quotes = {"found": [], "absent": [], "uncached": [], "elsewhere": []}
+    all_texts: list[str] | None = None
+    dangling: set[str] = set()
+    for c in claims:
+        for sid in c["sources"]:
+            if sid not in led and not (sid.startswith("R") and not refs):
+                dangling.add(sid)
+        for q in c["quotes"]:
+            texts = [_eval_cached_text(led[s], paths) for s in c["sources"] if s in led]
+            texts = [t for t in texts if t]
+            if not c["sources"]:
+                continue  # an untagged quote is verify's business, not a source check
+            if not texts:
+                quotes["uncached"].append((c["line"], q))
+            elif any(quote_found(q, t) for t in texts):
+                quotes["found"].append((c["line"], q))
+            else:
+                if all_texts is None:
+                    cited = {x for cc in claims for x in cc["sources"] if x in led}
+                    all_texts = [t for t in (_eval_cached_text(led[x], paths) for x in sorted(cited)) if t]
+                if any(quote_found(q, t) for t in all_texts):
+                    quotes["elsewhere"].append((c["line"], q))
+                else:
+                    quotes["absent"].append((c["line"], q))
+    figs_checked = {"on_page": 0, "not_on_page": [], "uncached": 0}
+    for c in claims:
+        if not (c["stats"] and c["sources"]):
+            continue
+        texts = [t for t in (_eval_cached_text(led[x], paths) for x in c["sources"] if x in led) if t]
+        for num in c["stats"]:
+            if not texts:
+                figs_checked["uncached"] += 1
+            elif any(_eval_fig_on_page(num, t) for t in texts):
+                figs_checked["on_page"] += 1
+            else:
+                figs_checked["not_on_page"].append((c["line"], num, c["text"]))
+    fig = [c for c in claims if c["stats"]]
+    return {
+        "figures_checked": figs_checked,
+        "file": str(fp),
+        "verify": _eval_verify(fp, root or paths.root),
+        "claims": claims,
+        "dangling": sorted(dangling),
+        "quotes": quotes,
+        "figures_sourced": sum(1 for c in fig if c["sources"]),
+        "figures_soft": [c for c in fig if not c["sources"] and c["soft"]],
+        "figures_untagged": [c for c in fig if not c["sources"] and not c["soft"]],
+        "sources_cited": sorted({s for c in claims for s in c["sources"]
+                                 if s in led}, key=lambda x: (x[0], int(x[1:]))),
+    }
+
+
+def _eval_figset(r: dict) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for c in r["claims"]:
+        for st in c["stats"]:
+            out.setdefault(re.sub(r"\s+", "", st.lower()), c)
+    return out
+
+
+def cmd_eval(args, paths: Paths) -> None:
+    """Score two or more outputs of the same task on truth, not taste.
+
+    Built for the model trial: run the same task on two models, hand both files here,
+    and read a table of numbers plus the short list of figures one model asserted and
+    the other did not. Nothing calls a model. A file passes the truth bar when verify
+    passes, no citation dangles and no quoted span is missing from the cached page.
+    """
+    files = [Path(f) for f in args.files]
+    for f in files:
+        if not f.exists():
+            die(f"{f} not found")
+    labels = args.labels or [f.stem for f in files]
+    if len(labels) != len(files):
+        die("--labels needs one label per file")
+    if paths.spec_md.exists():
+        paths.slug = parse_spec_md(paths.spec_md).slug
+    roots = [_eval_root(f, paths.root) for f in files]
+    ledgers = {r: _eval_ledger(r) for r in set(roots)}
+    if not args.offline:
+        # Quotes whose page was never cached can't be checked; fetch those pages into the
+        # shared cache first (httpx + trafilatura, no model tokens), then score.
+        want: list[str] = []
+        for f, root in zip(files, roots):
+            doc = f.read_text(encoding="utf-8")
+            led = {**({s["id"]: s["url"] for s in extract_ledger(doc)} or ledgers[root]),
+                   **{f"R{r['id']}": r["url"] for r in extract_references(doc)}}
+            for c in _eval_claims(doc):
+                if c["quotes"] or c["stats"]:
+                    want += [led[x] for x in c["sources"] if x in led and _eval_cached_text(led[x], paths) is None]
+        if want:
+            paths.ensure()
+            got = fetch_many(want, paths)
+            print(f"eval: fetched {sum(1 for p in got if p.ok)} of {len(set(want))} uncached source page(s)")
+    results = [_eval_score(f, paths, ledgers[root], root) for f, root in zip(files, roots)]
+    runs = _eval_runs(args.runs or [], paths.root)
+
+    for r, lab in zip(results, labels):
+        q = r["quotes"]
+        fc = r["figures_checked"]
+        failed = not r["verify"]["passed"] or r["dangling"] or q["absent"] or fc["not_on_page"]
+        unchecked = q["uncached"] or fc["uncached"]
+        r["truth"] = "FAIL" if failed else ("UNCHECKED" if unchecked else "PASS")
+        r["truth_pass"] = r["truth"] == "PASS"
+        r["label"] = lab
+
+    if args.json:
+        slim = []
+        for r in results:
+            slim.append({k: v for k, v in r.items() if k != "claims"})
+        print(json.dumps({"results": slim, "runs": runs}, indent=2, default=str))
+        sys.exit(0 if all(r["truth_pass"] for r in results) else 1)
+
+    w = max(len(l) for l in labels) + 2
+    rows = [
+        ("truth bar", lambda r: r["truth"]),
+        ("verify", lambda r: "pass" if r["verify"]["passed"] else f"fail ({len(r['verify']['problems'])})"),
+        ("verify warnings", lambda r: str(len(r["verify"]["warnings"]))),
+        ("dangling [S#]", lambda r: str(len(r["dangling"]))),
+        ("quotes on page", lambda r: str(len(r["quotes"]["found"]))),
+        ("quotes NOT on page", lambda r: str(len(r["quotes"]["absent"]))),
+        ("quotes unchecked", lambda r: str(len(r["quotes"]["uncached"]))),
+        ("quotes cited elsewhere", lambda r: str(len(r["quotes"]["elsewhere"]))),
+        ("cited figs on page", lambda r: str(r["figures_checked"]["on_page"])),
+        ("cited figs NOT on page", lambda r: str(len(r["figures_checked"]["not_on_page"]))),
+        ("cited figs unchecked", lambda r: str(r["figures_checked"]["uncached"])),
+        ("figures sourced", lambda r: str(r["figures_sourced"])),
+        ("figures Inferred/A#", lambda r: str(len(r["figures_soft"]))),
+        ("figures untagged", lambda r: str(len(r["figures_untagged"]))),
+        ("sources cited", lambda r: str(len(r["sources_cited"]))),
+        ("words", lambda r: str(len(Path(r["file"]).read_text().split()))),
+    ]
+    print("eval: " + "  vs  ".join(f"{l} ({Path(r['file']).name})" for r, l in zip(results, labels)))
+    print("  " + "".ljust(22) + "".join(l.rjust(w) for l in labels))
+    for name, fn in rows:
+        print("  " + name.ljust(22) + "".join(fn(r).rjust(w) for r in results))
+    if runs:
+        for rid in args.runs:
+            x = runs.get(rid)
+            if x:
+                print(f"  run {rid}: ${x['cost']:.2f}, {x['turns']} turns {x['model']}")
+
+    for r in results:
+        bad = r["verify"]["problems"] + [f"dangling citation [{d}]" for d in r["dangling"]] + [
+            f"line {n}: quote not on the cited page: \"{q[:70]}\"" for n, q in r["quotes"]["absent"]] + [
+            f"line {n}: figure {num} not on the cited page: {t[:80]}" for n, num, t in r["figures_checked"]["not_on_page"]]
+        if bad:
+            print(f"\n  {r['label']}: what breaks the truth bar")
+            for b in bad[:15]:
+                print(f"    ✗ {b}")
+        if r["quotes"]["elsewhere"]:
+            print(f"\n  {r['label']}: quotes on a page the document cites, but not one cited on their line")
+            for n, q in r["quotes"]["elsewhere"][:15]:
+                print(f"    ~ line {n}: \"{q[:70]}\"")
+
+    base, base_figs = results[0], _eval_figset(results[0])
+    for r in results[1:]:
+        figs = _eval_figset(r)
+        for a, fa, b, fb in ((r, figs, base, base_figs), (base, base_figs, r, figs)):
+            only = [c for k, c in fa.items() if k not in fb]
+            seen: set[int] = set()
+            uniq = [c for c in only if not (c["line"] in seen or seen.add(c["line"]))]
+            if not uniq:
+                continue
+            print(f"\n  figures only {a['label']} asserts ({len(uniq)}); check these by hand:")
+            for c in uniq[:12]:
+                tag = ",".join(c["sources"]) or ("Inferred/A#" if c["soft"] else "UNTAGGED")
+                print(f"    L{c['line']} [{tag}] {c['text'][:110]}")
+        so = sorted(set(r["sources_cited"]) - set(base["sources_cited"]), key=lambda x: (x[0], int(x[1:])))
+        bo = sorted(set(base["sources_cited"]) - set(r["sources_cited"]), key=lambda x: (x[0], int(x[1:])))
+        if so or bo:
+            print(f"\n  sources only {r['label']} cites: {' '.join(so) or '-'}")
+            print(f"  sources only {base['label']} cites: {' '.join(bo) or '-'}")
+
+    sys.exit(0 if all(r["truth_pass"] for r in results) else 1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         prog="gtm.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -15225,6 +15576,17 @@ def main() -> None:
     p.add_argument("--file", help="file to check (default: company_specification.md)")
     p.add_argument("--links", action="store_true", help="also check every source URL is live")
     p.set_defaults(fn=cmd_verify)
+
+    p = sub.add_parser("eval", help="score two or more outputs of one task on truth: verify, "
+                                    "citations, quotes against the cache, figures one asserts "
+                                    "and the other does not; exits 1 if any fails the truth bar")
+    p.add_argument("files", nargs="+", help="output files; the first is the baseline")
+    p.add_argument("--labels", nargs="+", help="one label per file, e.g. opus sonnet")
+    p.add_argument("--runs", nargs="*", help="run ids from the team run log, for cost and turns")
+    p.add_argument("--offline", action="store_true",
+                   help="skip fetching uncached cited pages; their quotes and figures stay UNCHECKED")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_eval)
 
     p = sub.add_parser("migrate", help="idempotent housekeeping for a pre-day-1000 spec")
     p.add_argument("--apply", action="store_true", help="write changes (default: dry-run, prints only)")

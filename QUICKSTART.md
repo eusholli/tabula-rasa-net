@@ -118,8 +118,7 @@ The commands you type in Slack:
 |---|---|---|
 | `status` | `#hq` or any agent channel | who is working on what, what waits on you, what is next, today's spend |
 | `run <job>` | `#hq` | runs a scheduled job now, for example `run radar-daily` |
-| `routes` | `#hq` | the hand-offs between agents, and which you trust to start without a card |
-| `trust <route>` / `untrust <route>` | `#hq` | lets a hand-off start on its own, or stops it |
+| `routes` | `#hq` | the hand-offs between agents, and how many each suggested today |
 | `restart` | `#hq` | restarts the team, after an update |
 
 Start a job with `b:` to let it save without asking. Spending, sending and publishing always ask.

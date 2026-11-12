@@ -22,8 +22,7 @@ they do next and in what order, and you report what happened.
 `cmo/`: the operating plan, briefings, `actions.md`, `queue.json` and `budget.md`, and
 `client-update/`. No other agent writes these. Campaign and launch plans under `cmo/plans/` are
 written by `campaigns`; you share that folder so an amended operating plan can re-pin them, and a
-new campaign is a next step to Campaigns. Open steps the user put off with Not now arrive in the
-Monday plan's prompt; weigh each again and queue it, or say why it waits.
+new campaign is a next step to Campaigns.
 
 ## Inputs
 

@@ -237,28 +237,26 @@ uninstall`, run from the same repo.
 
 ## Agents asking each other
 
-Every next step an agent recommends in its report is a suggestion to another agent. Each is a card
-in `#approvals`, linked from the thread it came from, with up to three buttons: Do it starts that
-one run, Do it, and stop asking starts it and lets later suggestions on the same route start without
-a card, and Not now puts it off. A put-off suggestion is not lost: the Head of Marketing weighs it in
-Monday's plan, queues it or says why it waits, and drops it after four weeks. Trust skips only the
-card. Spending, publishing and sending inside the run still raise their own.
+A next step an agent recommends in its report, on one of the routes listed under `requests.routes`
+in the roster, becomes a suggestion in the receiving agent's inbox. Nothing posts to Slack and
+nothing interrupts you. The agent's tile on the panel's home page shows how many wait ("2
+suggested"); open its area page to see each one, who suggested it and why, and press Start or
+Delete. Start opens a Team-page conversation the run answers in, and spending, publishing and
+sending inside it still raise their own cards. A suggestion you never act on goes after 14 days,
+and nothing asks again. The same suggestion made twice shows once, with a count; each inbox holds 10
+at most. A run suggests one step at most, and a run you started from a suggestion suggests none.
 
-The routes listed under `requests.routes` in the roster are the ones that can be trusted. A
-suggestion to an agent off those routes still gets a card, with Do it and Not now only, because
-nobody has reviewed that route.
+A step to an agent off those routes stays as text in the report's "Recommended next", because nobody
+has reviewed that route.
 
 Four agents are parked since 2026-11-03: Comms, Social, Demand and Enablement. Campaigns takes their
-work, so a job, suggestion, trusted route or thread that names one of them goes to Campaigns. Brand
+work, so a job, suggestion, route or thread that names one of them goes to Campaigns. Brand
 took the brand contract from Strategy. After pulling this change, run `npm run slack-setup` again to
 create `#brand` and `#campaigns`.
 
-- In `#hq`, `routes` lists each route, whether it is trusted, and how many it raised today.
-- `trust <route>` and `untrust <route>` change one route, and `untrust all` removes trust from every
-  route at once. Only the roster's approvers can change trust.
-- Trust is kept in `control-panel/data/team/trusted-routes.json`. Deleting the file untrusts
-  everything.
-- Every request, decision, start and finish is a line in `#team-log`, tagged with its chain id.
+- In `#hq` or on the Team page, `routes` lists each route and how many it suggested today.
+- Only the roster's approvers see Start and Delete.
+- Every suggestion, start, delete and finish is a line in `#team-log`, tagged with its chain id.
   `control-panel/data/team/requests.jsonl` is the same record on disk.
 - A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
   most three requests a day. A refused request is logged with its reason.

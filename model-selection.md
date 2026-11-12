@@ -16,6 +16,15 @@ mechanical tier covers routing a message to an agent, `update-check` and `wiki` 
 could be either is quality. The tiers live in `control-panel/team/tiers.ts`, and `.env` can move a
 tier to another model id. The table below still advises local sessions run by hand.
 
+On 2026-11-12 the user trialled Sonnet 5.5 against Opus 5.5 on two content tasks (the ownership gap
+register and a content radar run) and kept every quality step on Opus. Sonnet passed `gtm.py eval`
+on both, at about a quarter of the cost, but covered less: fewer sources, no new ledger rows, and
+evidence Opus found left out. The user counts depth as quality, so the scorer's pass is not enough to
+move a skill. `npm run trial` and `gtm.py eval` stay for a later model; the trial terms then were:
+`verify` clean and every quote and cited figure on its page, on every trial case, with strategy,
+`company-spec`, brand-kit `init` and `reference`, `content-interviewer` and `video` held on Opus,
+and non-Anthropic models trialled only on public-web work, per deviation rule 4.
+
 ## Recommendation
 
 Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;

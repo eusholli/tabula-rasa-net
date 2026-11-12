@@ -186,27 +186,6 @@ export interface FallbackRequest {
 
 export type FallbackChoice = "wait" | "api" | "cancel";
 
-/** One agent asking another to run, on a route the user has not trusted yet. */
-export interface RequestCard {
-  id: string;
-  chain: string;
-  hop: number;
-  from: string;
-  to: string;
-  route: string;
-  skill?: string;
-  class: string;
-  task: string;
-  source: string;
-  thread?: ReplyTarget;
-  /** False on a request no roster route allows: the card then offers no "stop asking". */
-  trustable?: boolean;
-  origin?: CardOrigin;
-}
-
-/** "trust" approves this request and trusts its route from now on. "reject" is the user's Not now, or expiry. */
-export type RequestChoice = { choice: "approve" | "trust" | "reject"; by: string };
-
 /**
  * A conversation in Slack: a channel name and the ts of the message that starts
  * the thread, or the terminal. Each card type takes one as `thread`, and is
@@ -236,8 +215,6 @@ export interface Approver {
   approveDiff(req: DiffRequest): Promise<Decision>;
   /** The subscription's usage limit was hit. */
   chooseFallback(req: FallbackRequest): Promise<FallbackChoice>;
-  /** An agent asks another to run: start it, start it and trust the route, or refuse. */
-  approveRequest(req: RequestCard): Promise<RequestChoice>;
   /** A save someone who may not approve asked for in a conversation. Nothing waits on it in the run. */
   approveSave(req: SaveRequest): Promise<Decision>;
   /**

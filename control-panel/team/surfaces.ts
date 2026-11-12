@@ -1,4 +1,4 @@
-import { isWeb, type ActionRequest, type Approver, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type RequestCard, type RequestChoice, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
+import { isWeb, type ActionRequest, type Approver, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
 import { audit } from "./audit.ts";
 import { deciderLabel } from "./runner.ts";
 import type { CardEvent, SlackApprover } from "./slack.ts";
@@ -80,10 +80,6 @@ export class Surfaces implements Approver {
 
   chooseFallback(req: FallbackRequest): Promise<FallbackChoice> {
     return this.slack.chooseFallback(req);
-  }
-
-  approveRequest(req: RequestCard): Promise<RequestChoice> {
-    return this.slack.approveRequest(req);
   }
 
   approveSave(req: SaveRequest): Promise<Decision> {

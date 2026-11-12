@@ -38,9 +38,10 @@ is a second model pass and can lose nuance. Write it right the first time.
   - `headline`: one sentence, the thing the user most needs to know or act on.
   - `summary`: a short plain account of what you found or did and what it means.
   - `decisions_needed`: each choice you made that the user should confirm.
-  - `next_steps`: work another agent should do, each with `to`, `action` and `why`. Every step
-    becomes a suggestion the user answers with Do it or Not now, and Not now keeps it for Monday's
-    plan. Add `source`, the repo path of a file you own that says what is needed, whenever one
+  - `next_steps`: work another agent should do, each with `to`, `action` and `why`. A step on a
+    roster route waits in the receiver's inbox on the panel until the user presses Start or Delete,
+    and goes unread after 14 days; nothing asks again. Suggest one at most per run, and none from a
+    run the user started from a suggestion. Add `source`, the repo path of a file you own that says what is needed, whenever one
     exists, so the receiver starts from it. Name the agent that does the work today: Campaigns, not
     a parked card.
   - `documents`: repo paths to offer the user on a card, if you have not already offered them.

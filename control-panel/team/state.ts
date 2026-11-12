@@ -147,16 +147,24 @@ export function readRuns(sinceMs: number): RunRecord[] {
 export const REQUEST_LOG = path.join(DATA_DIR, "requests.jsonl");
 
 export type RequestEvent =
-  /** Passed every guard; waits on a card or goes straight to a trusted route. */
+  /** Passed every guard and waits in the receiver's inbox for the user's Start or Delete. */
   | "raised"
+  /** The same suggestion again: counted against the open one rather than opening another. */
+  | "merged"
   | "refused"
+  /** The user pressed Start on the panel. */
+  | "started"
+  /** The user pressed Delete. */
+  | "deleted"
+  /** Retired unread: past the per-agent cap, or older than SUGGESTION_DAYS. */
+  | "expired"
+  | "finished"
+  /** Written before the inbox (Slack cards, trusted routes, the Monday re-ask); read, never written now. */
   | "approved"
   | "approved-and-trusted"
   | "auto-approved"
   | "rejected"
-  /** The user pressed Not now: kept, and offered again in the Monday plan. */
-  | "deferred"
-  | "finished";
+  | "deferred";
 
 export interface RequestRecord {
   event: RequestEvent;
@@ -167,10 +175,13 @@ export interface RequestRecord {
   to: string;
   route?: string;
   skill?: string;
+  mode?: string;
   class?: string;
   task?: string;
+  /** Why the sender suggested it, from the report's next step. */
+  why?: string;
   source?: string;
-  /** Who decided (a Slack user id), "trust" for an auto-approval, or "expiry". */
+  /** Who decided: an approver's email, or "expiry". */
   by?: string;
   detail?: string;
   /** The person at the head of the chain, as identity.ts labels them: an email, a Slack member, or schedule. */
@@ -183,21 +194,45 @@ export function logRequest(rec: Omit<RequestRecord, "at">): void {
   fs.appendFileSync(REQUEST_LOG, `${JSON.stringify({ ...rec, at: new Date().toISOString() })}\n`);
 }
 
+/** How long a suggestion nobody acts on stays in the inbox. It then goes, without a word. */
+export const SUGGESTION_DAYS = 14;
+
+/** A suggestion still waiting for the user, as its raised record plus what merged into it. */
+export interface Suggestion extends RequestRecord {
+  /** How many times it was suggested, the first time included. */
+  count: number;
+  /** When it was last suggested. */
+  last: string;
+}
+
+/** Events that close a suggestion. Everything after a raise but a merge does. */
+const OPEN_EVENTS = new Set<RequestEvent>(["raised", "merged", "deferred"]);
+
 /**
- * Recommendations the user put off with Not now, not since taken up, newest first.
- * The Monday plan reads them, so a step put off comes back once a week rather than vanishing.
+ * The suggestions waiting in every inbox, oldest first, folded from requests.jsonl. One is open from
+ * its raise until a Start, Delete, expiry, refusal or finish, and for SUGGESTION_DAYS at most. A step
+ * put off with the old Not now card counts as open, so nothing a user put off is lost in the change.
  */
-export function deferredRequests(sinceMs: number, records = readRequests(sinceMs)): RequestRecord[] {
-  const last = new Map<string, RequestRecord>();
-  const raised = new Map<string, RequestRecord>();
+export function openSuggestions(nowMs = Date.now(), records = readRequests(nowMs - SUGGESTION_DAYS * 86_400_000)): Suggestion[] {
+  const open = new Map<string, Suggestion>();
   for (const r of records) {
-    if (r.event === "raised") raised.set(r.id, r);
-    last.set(r.id, r);
+    if (r.event === "raised") {
+      open.set(r.id, { ...r, count: 1, last: r.at });
+      continue;
+    }
+    const s = open.get(r.id);
+    if (!s) continue;
+    if (r.event === "merged") open.set(r.id, { ...s, count: s.count + 1, last: r.at, why: r.why ?? s.why });
+    else if (!OPEN_EVENTS.has(r.event)) open.delete(r.id);
   }
-  return [...last.values()]
-    .filter((r) => r.event === "deferred")
-    .map((r) => ({ ...raised.get(r.id), ...r, task: r.task ?? raised.get(r.id)?.task }))
-    .reverse();
+  const cutoff = nowMs - SUGGESTION_DAYS * 86_400_000;
+  return [...open.values()].filter((s) => Date.parse(s.at) >= cutoff);
+}
+
+/** One line of words, for matching the same suggestion made twice. */
+export function sameTask(a: string, b: string): boolean {
+  const n = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return n(a) === n(b);
 }
 
 export function readRequests(sinceMs: number): RequestRecord[] {
@@ -215,32 +250,6 @@ export function routeRaisedToday(route: string): number {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   return readRequests(start.getTime()).filter((r) => r.event === "raised" && r.route === route).length;
-}
-
-/**
- * Trusted routes: a request on one starts without a card. Runtime state, so it
- * lives here rather than in roster.yaml, which stays as the user wrote it. Read
- * on every request, so a card's trust button, an untrust command in #hq or a
- * hand edit of this file takes effect at once. Every change is a #team-log line.
- */
-export const TRUST_FILE = path.join(DATA_DIR, "trusted-routes.json");
-
-export function loadTrusted(): string[] {
-  try {
-    const v = JSON.parse(fs.readFileSync(TRUST_FILE, "utf8")) as unknown;
-    return Array.isArray(v) ? v.map((r) => String(r).replace(/\s+/g, "").toLowerCase()) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function setTrusted(change: { add?: string; remove?: string; clear?: boolean }): string[] {
-  let list = loadTrusted();
-  if (change.clear) list = [];
-  if (change.remove) list = list.filter((r) => r !== change.remove);
-  if (change.add && !list.includes(change.add)) list.push(change.add);
-  fs.writeFileSync(TRUST_FILE, `${JSON.stringify(list, null, 2)}\n`);
-  return list;
 }
 
 // ---- task status -------------------------------------------------------------

@@ -107,7 +107,15 @@ export interface WebInboxMessage {
   /** Not words for the team: archive or reopen the conversation. Archive says what to do with held changes. */
   action?: "archive" | "unarchive" | "delete";
   choice?: "save" | "drop" | "keep";
+  /**
+   * Start or Delete on a suggestion in an agent's inbox. A Start is also the first message of the
+   * conversation the work runs in (`new` and `text` set); a Delete names no conversation that exists.
+   */
+  suggestion?: { id: string; do: "start" | "delete" };
 }
+
+/** A suggestion's id, as team.ts makes it. */
+export const SUGGESTION_ID = /^r-[a-f0-9]{8}$/;
 
 /** Sends words into the conversation as its person would, and gives back the runtime's own reply, if any. */
 export type Say = (text: string) => Promise<string | null | undefined>;
@@ -543,13 +551,21 @@ export class WebSurface {
         if (!MSG_ID.test(msg.id) || !THREAD_ID.test(msg.thread) || typeof msg.text !== "string" || typeof msg.email !== "string" || !msg.email.includes("@")) throw new Error("malformed");
         if (msg.action !== undefined && !["archive", "unarchive", "delete"].includes(msg.action)) throw new Error("malformed");
         if (msg.choice !== undefined && !["save", "drop", "keep"].includes(msg.choice)) throw new Error("malformed");
+        if (msg.suggestion !== undefined && (msg.action !== undefined || !SUGGESTION_ID.test(String(msg.suggestion?.id)) || !["start", "delete"].includes(msg.suggestion?.do))) throw new Error("malformed");
+        if (msg.suggestion?.do === "start" && !msg.new) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
         continue;
       }
       fs.rmSync(claimed, { force: true });
-      const files = msg.action ? [] : this.takeFiles(msg);
+      // A Delete has no conversation: it goes straight to the handler, outside any lane.
+      if (msg.suggestion?.do === "delete") {
+        n++;
+        started.push(Promise.resolve(handle({ to: { channel: WEB, thread: msg.thread }, msg, files: [] })).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`)));
+        continue;
+      }
+      const files = msg.action || msg.suggestion ? [] : this.takeFiles(msg);
       if (msg.new && !msg.action) this.createThread(msg.thread, msg.email.toLowerCase(), msg.text, files);
       if (!readMeta(msg.thread)) {
         console.error(`[web] inbox ${name}: no conversation ${msg.thread}`);

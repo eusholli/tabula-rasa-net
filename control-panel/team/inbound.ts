@@ -25,7 +25,7 @@ export interface InboundDeps {
   roster: Roster;
   cards: Map<string, AgentCard>;
   classify: Classify;
-  team: Pick<Team, "status" | "trustCommand" | "runCommand" | "enqueue">;
+  team: Pick<Team, "status" | "routesCommand" | "runCommand" | "enqueue">;
   /** Slack, once it is up; the ops log and nothing else is used here. */
   slack: () => Pick<SlackApprover, "log"> | undefined;
   shutdown: () => Promise<void>;
@@ -91,11 +91,10 @@ export function handOverHandler(d: InboundDeps): (from: Task, to: string, why: s
   };
 }
 
-/** A command that works only in #hq: restart, trust or untrust a route, or run a scheduled job now. */
+/** A command that works only in #hq: restart, or run a scheduled job now. */
 export function slackOnly(text: string, roster: Pick<Roster, "schedule">): boolean {
   const t = text.trim();
-  if (/^restart$/i.test(t) || /^untrust\s+all$/i.test(t)) return true;
-  if (/^(trust|untrust)\b/i.test(t) && t.includes("->")) return true;
+  if (/^restart$/i.test(t)) return true;
   const run = t.match(/^run\s+(?:the\s+)?(.+?)[.!]?$/i);
   if (!run) return false;
   const want = run[1].toLowerCase().trim();
@@ -113,7 +112,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     // The panel takes two commands. The rest change how the team runs, and stay in Slack's #hq.
     const web = isWeb({ channel: m.channelName, thread: "" });
     if (commands && web) {
-      if (/^routes$/i.test(text)) return d.team.trustCommand(text, m.user);
+      if (/^routes$/i.test(text)) return d.team.routesCommand(text);
       if (slackOnly(text, d.roster)) return copy.slackOnlyCommand;
     }
     // The server defers an engine update while runs are live (deploy/sync-company.sh).
@@ -126,8 +125,8 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       return copy.restarting(live.size);
     }
     if (commands && m.channelName === "hq") {
-      const trust = (await d.team.trustCommand(text, m.user)) ?? (await d.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
-      if (trust) return trust;
+      const said = d.team.routesCommand(text) ?? (await d.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
+      if (said) return said;
     }
     // `b:` saves without a card, so only an approver's counts; anyone else's runs with a card, as any task does.
     const b = /^b:\s*/i.test(text) && isApprover(who, d.roster.approvers, emailOf);

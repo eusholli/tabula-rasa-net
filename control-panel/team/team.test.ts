@@ -226,133 +226,146 @@ async function main(): Promise<void> {
     schedule: [{ id: "radar-test", agent: "intel", when: "monthly 31 23:59", class: "B", skill: "content-radar", postTo: "intel", task: "radar" }],
     requests: { routes: ["intel->content:content-writer", "intel->web", "web->content"], maxHops: 2, routeDailyCap: 3 },
   };
-  let trusted: string[] = [];
-  const trust = {
-    list: () => trusted,
-    set: (c: { add?: string; remove?: string; clear?: boolean }) => {
-      if (c.clear) trusted = [];
-      if (c.remove) trusted = trusted.filter((r) => r !== c.remove);
-      if (c.add && !trusted.includes(c.add)) trusted.push(c.add);
-      return trusted;
-    },
-  };
   const logs: string[] = [];
-  const cardsShown: { id: string; route: string }[] = [];
-  let answer: "approve" | "trust" | "reject" = "approve";
   const rapprover = {
     ...approver,
     log: async (t: string) => { logs.push(t); },
-    approveRequest: async (c: { id: string; route: string }) => { cardsShown.push(c); return { choice: answer, by: "U1" }; },
   };
   const rran: Task[] = [];
   let next: Outcome[] = [];
   const rrun = async (t: Task): Promise<Outcome> => { rran.push(t); return next.shift() ?? { status: "nothing-to-land" }; };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rteam = new Team(rroster as any, rcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null, trust });
-  const ask = (o: Record<string, string> = {}) => ({ to: "content", skill: "content-writer", class: "C", task: "Draft brief 1.", source: "research/content/2026-11-02/findings.md", ...o });
+  const rteam = new Team(rroster as any, rcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null });
+  const ask = (o: Record<string, string> = {}) => ({ to: "content", skill: "content-writer", class: "C", task: "Draft brief 1.", why: "The brief is ready.", source: "research/content/2026-11-02/findings.md", ...o });
+  const { openSuggestions, logRequest } = await import("./state.ts");
+  const { STATUS_DIR } = await import("./status.ts");
+  type InboxFile = { agents: Record<string, { id: string; count: number; why?: string }[]> };
+  const readInbox = (): InboxFile | null => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(STATUS_DIR, "suggestions.json"), "utf8")) as InboxFile;
+    } catch {
+      return null;
+    }
+  };
+  // The write goes through the reader gate, so it lands a little after the run settles.
+  const inboxWhen = async (ok: (f: InboxFile) => boolean): Promise<InboxFile | null> => {
+    for (let i = 0; i < 200; i++) {
+      const f = readInbox();
+      if (f && ok(f)) return f;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return readInbox();
+  };
 
-  // An untrusted route: a card, then the receiver runs with the chain on its task.
+  // A suggestion waits in the receiver's inbox: no card, nothing runs.
   next = [{ status: "landed", sha: "a", requests: [ask()] }];
   rteam.enqueue({ id: "radar-2026-11-02", agent: "intel", class: "B", task: "radar" });
   await settle();
-  check("an untrusted route raises a card", cardsShown.length === 1 && cardsShown[0].route === "intel->content:content-writer", JSON.stringify(cardsShown));
-  const recv = rran.find((t) => t.agent === "content");
-  check("approved: the receiver runs", !!recv && recv.id.startsWith("req-r-") && recv.class === "C" && recv.skill === "content-writer", JSON.stringify(rran));
-  check("the receiver is told which file to read", !!recv && recv.task.includes("research/content/2026-11-02/findings.md"), recv?.task);
-  check("the receiver carries the chain", recv?.chain?.id === "ch-radar-2026-11-02" && recv.chain.members.join() === "intel,content", JSON.stringify(recv?.chain));
-  const ev = readRequests(0).map((r) => r.event);
-  check("the log is in order", ev.join() === "raised,approved,finished", ev.join());
-  check("#team-log has a line for each step", ["incoming_envelope", "approved by", "started", "finished"].every((k) => logs.some((l) => l.includes(k))), logs.join("\n"));
+  check("a suggestion starts nothing", !rran.some((t) => t.agent === "content"), rran.map((t) => t.id).join());
+  const first = openSuggestions();
+  check("a suggestion waits in the receiver's inbox", first.length === 1 && first[0].to === "content" && first[0].why === "The brief is ready.", JSON.stringify(first));
+  const shown = await inboxWhen((f) => !!f.agents.content?.length);
+  check("the panel's inbox file lists it", shown?.agents.content?.[0]?.id === first[0].id, JSON.stringify(shown));
+  check("#team-log has the line", logs.some((l) => l.includes("inbox_tray")), logs.join("\n"));
 
-  // Approve and trust: the next request on the route needs no card.
-  answer = "trust";
-  cardsShown.length = 0;
-  rran.length = 0;
-  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  // The same suggestion again counts against the open one.
+  next = [{ status: "nothing-to-land", requests: [ask({ task: "Draft brief one, please.", why: "Still ready." })] }];
   rteam.enqueue({ id: "radar-2026-11-03", agent: "intel", class: "B", task: "radar" });
   await settle();
-  check("the trust button trusts the route", trusted.includes("intel->content:content-writer"), JSON.stringify(trusted));
-  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  const merged = openSuggestions();
+  check("a repeat merges into the open one", merged.length === 1 && merged[0].count === 2 && merged[0].why === "Still ready.", JSON.stringify(merged));
+  check("the inbox file shows the count", (await inboxWhen((f) => f.agents.content?.[0]?.count === 2))?.agents.content?.[0]?.count === 2);
+
+  // One per run: the second suggestion a run makes is dropped.
+  next = [{ status: "nothing-to-land", requests: [ask({ source: "b.md", task: "Draft brief 2." }), ask({ source: "c.md", task: "Draft brief 3." })] }];
   rteam.enqueue({ id: "radar-2026-11-04", agent: "intel", class: "B", task: "radar" });
   await settle();
-  check("a trusted route starts without a card", cardsShown.length === 1 && rran.filter((t) => t.agent === "content").length === 2, `${cardsShown.length} ${rran.map((t) => t.id).join()}`);
-  check("an auto-approval is logged as one", readRequests(0).some((r) => r.event === "auto-approved" && r.by === "trust"));
+  check("one suggestion per run", openSuggestions().length === 2 && readRequests(0).at(-1)?.detail === "one suggestion per run", JSON.stringify(readRequests(0).at(-1)));
 
   // The daily cap: three raised on this route today, so the fourth is refused.
-  next = [{ status: "nothing-to-land", requests: [ask()] }];
+  next = [{ status: "nothing-to-land", requests: [ask({ source: "d.md", task: "Draft brief 4." })] }];
   rteam.enqueue({ id: "radar-2026-11-05", agent: "intel", class: "B", task: "radar" });
+  await settle();
+  next = [{ status: "nothing-to-land", requests: [ask({ source: "e.md", task: "Draft brief 5." })] }];
+  rteam.enqueue({ id: "radar-2026-11-06", agent: "intel", class: "B", task: "radar" });
   await settle();
   check("the fourth today is refused", readRequests(0).at(-1)?.event === "refused" && /daily cap/.test(readRequests(0).at(-1)?.detail ?? ""), JSON.stringify(readRequests(0).at(-1)));
 
-  // Untrust: approvers only, and the next request on the route raises a card again.
-  check("a non-approver cannot untrust", /Only the people allowed/.test((await rteam.trustCommand("untrust intel->content:content-writer", "U2")) ?? ""));
-  check("untrust removes it", /asks you first again/.test((await rteam.trustCommand("untrust intel -> content:content-writer", "U1")) ?? "") && trusted.length === 0, JSON.stringify(trusted));
-  check("trust needs a route that exists", /no hand-off for/.test((await rteam.trustCommand("trust intel->comms", "U1")) ?? ""));
-  await rteam.trustCommand("trust web->content", "U1");
-  await rteam.trustCommand("untrust all", "U1");
-  check("untrust all clears every route", trusted.length === 0);
-  check("routes lists them", /intel->web/.test((await rteam.trustCommand("routes", "U2")) ?? ""));
-  check("other text is not a command", (await rteam.trustCommand("trusting the process", "U1")) === null);
-  check("a goal that starts with Trust is not a command", (await rteam.trustCommand("Trust signals on the site are weak, fix that", "U1")) === null);
-  check("routes with more words is not a command", (await rteam.trustCommand("routes to market need a rethink", "U1")) === null);
+  // Delete: approvers only, then it is gone and says so if pressed again.
+  const del = openSuggestions().find((o) => o.source === "b.md")!;
+  check("a non-approver cannot delete", /Only the people allowed/.test(await rteam.actOnSuggestion(del.id, "delete", "nobody@example.com")));
+  // An approver on the panel is matched by email; with no Slack directory here, an empty approvers list lets anyone.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const oteam = new Team({ ...rroster, approvers: [] } as any, rcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null });
+  check("delete removes it", (await oteam.actOnSuggestion(del.id, "delete", "approver@example.com")) === "" && !openSuggestions().some((o) => o.id === del.id));
+  check("a deleted suggestion is gone", /no longer waiting/.test(await oteam.actOnSuggestion(del.id, "delete", "approver@example.com")));
 
-  // A rejected run's requests are dropped; a rejected card starts nothing.
+  // Start: the receiver runs once, in the conversation the panel opened, and raises nothing more.
+  const go = openSuggestions().find((o) => o.count === 2)!;
   rran.length = 0;
-  cardsShown.length = 0;
-  next = [{ status: "rejected" }];
-  rteam.enqueue({ id: "w-1", agent: "web", class: "C", task: "site change" });
+  next = [{ status: "nothing-to-land", requests: [{ to: "web", class: "C", task: "Fix the page.", source: "x.md" }] }];
+  const started = await oteam.actOnSuggestion(go.id, "start", "approver@example.com", { channel: "web", thread: "wabcdef12" });
   await settle();
-  check("a rejected run raises nothing", cardsShown.length === 0);
-  answer = "reject";
-  next = [{ status: "nothing-to-land", requests: [{ to: "content", class: "C", task: "Write a page for the gap.", source: "research/acme/geo-audit/citation-report.json" }] }];
-  rteam.enqueue({ id: "w-2", agent: "web", class: "B", task: "geo summary" });
-  await settle();
-  check("Not now starts nothing", cardsShown.length === 1 && !rran.some((t) => t.agent === "content"), rran.map((t) => t.id).join());
-  check("Not now is logged as put off, not rejected", readRequests(0).at(-1)?.event === "deferred");
-  const open = rteam.openSteps(0);
-  check("a step put off goes into Monday's plan", /Write a page for the gap/.test(open) && /citation-report/.test(open), open);
+  const recv = rran.find((t) => t.agent === "content");
+  check("Start says it started", /is starting work/.test(started), started);
+  check("Start runs the receiver", !!recv && recv.id === `req-${go.id}` && recv.class === "C" && recv.skill === "content-writer", JSON.stringify(rran));
+  check("the receiver is told which file to read", !!recv && recv.task.includes("research/content/2026-11-02/findings.md"), recv?.task);
+  check("the receiver answers in the panel conversation", recv?.replyTo?.thread === "wabcdef12");
+  check("the receiver works for the person who pressed Start", recv?.requester?.surface === "web" && (recv.requester as { email: string }).email === "approver@example.com");
+  check("a suggestion-started run suggests nothing more", !openSuggestions().some((o) => o.to === "web"), JSON.stringify(openSuggestions()));
+  check("a second Start is refused", /no longer waiting/.test(await oteam.actOnSuggestion(go.id, "start", "approver@example.com", { channel: "web", thread: "wabcdef13" })));
+  check("started then finished, in the log", ["started", "finished"].every((e) => readRequests(0).some((r) => r.id === go.id && r.event === e)));
+  oteam.stop();
 
-  // A step on no route still reaches the user, without the trust button, and trust never starts it.
-  cardsShown.length = 0;
-  trusted = ["web->intel"];
-  answer = "approve";
+  // A step on no route stays text in the report and reaches no inbox.
+  const before = openSuggestions().length;
   next = [{ status: "nothing-to-land", requests: [{ to: "intel", class: "C", task: "Check what buyers say about the gap.", source: "" }] }];
   rteam.enqueue({ id: "w-3", agent: "web", class: "B", task: "geo summary" });
   await settle();
-  const offCard = cardsShown.at(-1) as { route?: string; trustable?: boolean } | undefined;
-  check("an off-route step raises a card", offCard?.route === "web->intel" && offCard?.trustable === false, JSON.stringify(cardsShown));
-  check("Do it on an off-route step runs it", rran.some((t) => t.agent === "intel" && t.id.startsWith("req-")), rran.map((t) => t.id).join());
-  check("a sourceless step's receiver is not sent to a file", !rran.find((t) => t.agent === "intel" && t.id.startsWith("req-"))?.task.includes("Read `"));
-  trusted = [];
+  check("an off-route step queues nothing", openSuggestions().length === before && !rran.some((t) => t.agent === "intel" && t.id.startsWith("req-")));
 
-  // A parked agent's work goes to its successor: queue rows, requests and trusted routes.
+  // A rejected run's suggestions are dropped.
+  next = [{ status: "rejected", requests: [ask({ source: "f.md", task: "Draft brief 6." })] } as Outcome];
+  rteam.enqueue({ id: "w-1", agent: "intel", class: "C", task: "site change" });
+  await settle();
+  check("a rejected run suggests nothing", openSuggestions().length === before);
+
+  // The cap and the age-out, on a log built by hand.
+  const fake = (id: string, at: string, to = "web") => ({ event: "raised" as const, id, chain: "ch-x", hop: 1, from: "intel", to, task: `task ${id}`, at });
+  const now = Date.parse("2026-11-20T12:00:00Z");
+  const aged = openSuggestions(now, [fake("r-old", "2026-11-05T11:00:00Z"), fake("r-new", "2026-11-19T12:00:00Z")]);
+  check("a suggestion older than 14 days ages out", aged.map((o) => o.id).join() === "r-new", JSON.stringify(aged));
+  const legacy = openSuggestions(now, [fake("r-def", "2026-11-18T12:00:00Z"), { ...fake("r-def", "2026-11-18T13:00:00Z"), event: "deferred" as const }]);
+  check("a step put off with the old Not now is still waiting", legacy.length === 1);
+  const old = openSuggestions(now, [fake("r-ok", "2026-11-18T12:00:00Z"), { ...fake("r-ok", "2026-11-18T13:00:00Z"), event: "approved" as const }]);
+  check("an old approval closes it", old.length === 0);
+  for (let i = 0; i < 10; i++) logRequest({ event: "raised", id: `r-cap${i}`, chain: "ch-cap", hop: 1, from: "web", to: "content", task: `Capped task ${i}.`, source: `cap${i}.md` });
+  next = [{ status: "nothing-to-land", requests: [{ to: "content", class: "C", task: "One past the cap.", source: "cap-new.md" }] }];
+  rteam.enqueue({ id: "w-cap", agent: "web", class: "B", task: "geo summary" });
+  await settle();
+  const capped = openSuggestions().filter((o) => o.to === "content");
+  check("an inbox holds ten at most", capped.length === 10 && capped.some((o) => o.task === "One past the cap."), `${capped.length}`);
+  check("past the cap, the oldest goes", readRequests(0).some((r) => r.event === "expired" && r.detail?.includes("cap")));
+
+  // A parked agent's work goes to its successor: queue rows and suggestions.
   rran.length = 0;
-  cardsShown.length = 0;
   const pcards = new Map<string, unknown>([...rcards, ["comms", { ...card("comms"), parked: true, successor: "web" }]]);
-  const ptrusted = ["intel->comms"];
-  const ptrust = { list: () => ptrusted, set: (c: { add?: string; remove?: string }) => {
-    if (c.remove) ptrusted.splice(ptrusted.indexOf(c.remove), 1);
-    if (c.add) ptrusted.push(c.add);
-    return ptrusted;
-  } };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pteam = new Team({ ...rroster, requests: { ...rroster.requests, routes: [...rroster.requests.routes, "intel->comms"] } } as any, pcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null, trust: ptrust });
+  const pteam = new Team({ ...rroster, requests: { ...rroster.requests, routes: [...rroster.requests.routes, "intel->comms"] } } as any, pcards as any, rapprover as any, { run: rrun as any, readQueue: async () => null });
   check("a parked agent resolves to its successor", pteam.resolve("comms") === "web" && pteam.resolve("intel") === "intel");
-  check("trust on a parked agent's route moves to the successor", pteam.migrateTrust().join() === "intel->comms -> intel->web" && ptrusted.join() === "intel->web", ptrusted.join());
   check("a queue row for a parked agent runs as its successor", pteam.enqueue({ id: "q-p", agent: "comms", class: "C", task: "pitch" }) === null);
   await settle();
   check("the successor ran it", rran.some((t) => t.id === "q-p" && t.agent === "web"), JSON.stringify(rran.map((t) => [t.id, t.agent])));
   next = [{ status: "nothing-to-land", requests: [{ to: "comms", class: "C", task: "Pitch the finding.", source: "a.md" }] }];
   pteam.enqueue({ id: "radar-p", agent: "intel", class: "B", task: "radar" });
   await settle();
-  check("a request to a parked agent reaches its successor on a trusted route", cardsShown.length === 0 && rran.some((t) => t.agent === "web" && t.id.startsWith("req-")), `${cardsShown.length} ${rran.map((t) => t.id).join()}`);
+  check("a suggestion for a parked agent waits in its successor's inbox", openSuggestions().some((o) => o.to === "web" && o.task === "Pitch the finding."), JSON.stringify(openSuggestions().map((o) => o.to)));
   // A report's next steps are reader text, so a run may name the receiver as the user sees it.
   check("display names resolve to agent ids", ["Market Intel", "Head of Marketing", "Strategy", "Website", "the Head of Marketing", "intel", "@search"].map(agentIdFor).join() === "intel,head-of-marketing,strategist,web,head-of-marketing,intel,search");
-  rran.length = 0;
-  next = [{ status: "nothing-to-land", requests: [{ to: "Website", class: "C", task: "Fix the page.", source: "a.md" }] }];
+  next = [{ status: "nothing-to-land", requests: [{ to: "Website", class: "C", task: "Fix the page.", source: "dn.md" }] }];
   pteam.enqueue({ id: "radar-dn", agent: "intel", class: "B", task: "radar" });
   await settle();
-  check("a step addressed to a display name reaches that agent", rran.some((t) => t.agent === "web" && t.id.startsWith("req-")), rran.map((t) => `${t.id}:${t.agent}`).join());
+  check("a step addressed to a display name reaches that agent's inbox", openSuggestions().some((o) => o.to === "web" && o.source === "dn.md"), JSON.stringify(openSuggestions().map((o) => o.to)));
   // A parked card left in `enabled` by an older roster still hands its work on.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   check("a parked card left enabled resolves to its successor", activeAgent("comms", pcards as any, ["comms", "web"]) === "web");
@@ -367,7 +380,7 @@ async function main(): Promise<void> {
   const fired = rran.find((t) => t.id.startsWith("radar-test-now-"));
   check("run fires the entry now", !!fired && fired.skill === "content-radar" && fired.postTo === "intel" && fired.class === "B", JSON.stringify(rran));
   check("run answers in the thread it was fired from", fired?.replyTo?.thread === "123.456" && /in this thread/.test(firedMsg ?? ""), JSON.stringify(fired?.replyTo));
-  check("the week's stats count requests", /intel->content:content-writer/.test(weekStats()), weekStats());
+  check("the week's stats count suggestions", /intel->content:content-writer/.test(weekStats()) && /started/.test(weekStats()), weekStats());
   rteam.stop();
 
   // ---- every way a run starts is answered where the user reads ------------------------
@@ -384,7 +397,6 @@ async function main(): Promise<void> {
       said.push({ where: `${channel}:${to.thread} (new post)`, text });
       return to;
     },
-    approveRequest: async (c: { thread?: { thread: string } }) => { said.push({ where: `card for ${c.thread?.thread ?? "nowhere"}`, text: "" }); return { choice: "approve" as const, by: "U1" }; },
   };
   let dnext: Outcome[] = [];
   const drun = async (t: Task): Promise<Outcome> => {
@@ -398,7 +410,7 @@ async function main(): Promise<void> {
   };
   let dqueue: string | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dteam = new Team(droster as any, rcards as any, dapprover as any, { run: drun as any, readQueue: async () => dqueue, trust });
+  const dteam = new Team(droster as any, rcards as any, dapprover as any, { run: drun as any, readQueue: async () => dqueue });
   const where = (id: string) => said.find((s) => s.text.includes(`result of ${id}`));
 
   dteam.enqueue({ id: "adhoc-1", agent: "intel", class: "C", task: "a question", replyTo: { channel: "hq", thread: "m.1" } });
@@ -423,19 +435,12 @@ async function main(): Promise<void> {
   const qrow = where("q-9");
   check("a queue row opens a post in #hq", !!qrow && /\(new post\)/.test(qrow.where) && qrow.text.includes("from this week's plan"), JSON.stringify(qrow));
 
-  // A scheduled run's request: the card points from the run's post, and the
-  // receiver answers in that same thread, labelled as the requester's.
+  // A scheduled run's suggestion says nothing in its post: it waits in the inbox.
   said.length = 0;
-  trusted = [];
-  dnext = [{ status: "nothing-to-land", requests: [{ to: "web", class: "B", task: "Check the gap.", source: "research/content/2026-11-02/findings.md" }, { to: "comms", class: "B", task: "Pitch it.", source: "x.md" }] }];
+  dnext = [{ status: "nothing-to-land", requests: [{ to: "web", class: "B", task: "Check the gap.", source: "research/content/2026-11-02/findings-x.md" }] }];
   dteam.enqueue({ id: "radar-x", agent: "intel", class: "B", label: "radar-x", task: "radar" });
   await settle();
-  const post = said.find((s) => s.text.includes("result of radar-x"));
-  const thread = post?.where.split(":")[1].split(" ")[0];
-  check("the request's card is pointed to from the run's post", said.some((s) => s.where === `card for ${thread}`), JSON.stringify(said));
-  const recvd = said.find((s) => s.text.includes("result of req-r-"));
-  check("the receiver answers in the requester's thread, labelled", recvd?.where === `hq:${thread}` && recvd.text.startsWith("*Website*, at *Market Intel*'s suggestion"), JSON.stringify(recvd));
-  check("a refused request is said in the thread too", said.some((s) => s.where === `hq:${thread}` && /not started/.test(s.text) && s.text.includes("*PR*")), JSON.stringify(said));
+  check("a suggestion posts nothing in the thread", said.every((s) => s.text.includes("result of radar-x")), JSON.stringify(said));
   dteam.stop();
 
   const { splitReview, slackText, clip, emoji } = await import("./slack.ts");
@@ -443,7 +448,7 @@ async function main(): Promise<void> {
   check("a clipped line ends on a word", c.endsWith("…") && !/accountabil…/.test(c) && c.length <= 81, c);
   check("a short line is not clipped", clip("short", 80) === "short");
   check("shortcodes become characters", emoji(":raised_hand: wait :x: no :nope:") === "✋ wait ❌ no :nope:");
-  check("Slack's escaped arrow is read as a route", slackText("untrust intel-&gt;strategist") === "untrust intel->strategist");
+  check("Slack's escaped arrow is read as a route", slackText("routes intel-&gt;strategist") === "routes intel->strategist");
   check("an escaped ampersand is read back", slackText("Q&amp;A &lt;draft&gt;") === "Q&A <draft>");
   const sr = splitReview("**Verdict: a new unpublished draft, land it.**\nDeciding: whether this spine is good enough for the interview.\n\n- detail one");
   check("the review's verdict and decision are split out", sr.verdict === "a new unpublished draft, land it." && sr.deciding.startsWith("whether") && sr.rest === "- detail one", JSON.stringify(sr));

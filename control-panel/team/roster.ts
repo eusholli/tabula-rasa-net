@@ -92,7 +92,7 @@ export interface Roster {
   };
   concurrency: number;
   schedule: ScheduleEntry[];
-  /** Agent-to-agent requests (requests.ts). Which routes are trusted is runtime state, see state.ts. */
+  /** Agent-to-agent suggestions (requests.ts): the routes they may travel, and the guards on them. */
   requests: RequestSettings;
 }
 

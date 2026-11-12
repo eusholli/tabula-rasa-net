@@ -6,9 +6,9 @@ import { isWeb, type CardOrigin } from "./approver.ts";
 import { splitReview } from "./review-text.ts";
 export { splitReview };
 import { label } from "./identity.ts";
-import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, RequestCard, RequestChoice, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
-import { diffLanding, requestLanding, type PublishMode } from "./landing-text.ts";
+import { diffLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
 import { findDoc } from "./documents.ts";
 import { heldFile } from "./outbox.ts";
@@ -527,7 +527,6 @@ export class SlackApprover implements Approver {
     const kept = (blocks ?? []).filter((b) => b.type !== "actions");
     const labels: Record<string, string> = {
       approve: ":white_check_mark: Approved",
-      trust: ":white_check_mark: Approved and route trusted",
       reject: ":x: Rejected",
       wait: ":hourglass: Waiting for the reset",
       api: ":credit_card: Continuing at extra cost",
@@ -950,22 +949,5 @@ export class SlackApprover implements Approver {
     ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run`, req.origin);
     const { value } = await decided;
     return value as FallbackChoice;
-  }
-
-  async approveRequest(req: RequestCard): Promise<RequestChoice> {
-    const id = randomUUID();
-    const trustable = req.trustable !== false;
-    const { decided } = await this.card(id, copy.requestTitle(req.from, req.to, clip(req.task, 100)), [
-      section(copy.requestBody(req.from, req.to, req.task.slice(0, 1500))),
-      ...(req.source ? [section(copy.requestPrompted(docName(req.source) ?? "a working file"))] : []),
-      section(copy.requestButtons(req.from, req.to, req.class === "C", requestLanding(req.class, this.mode), trustable)),
-      buttons(id, [
-        { label: "Do it", value: "approve", style: "primary" },
-        ...(trustable ? [{ label: "Do it, and stop asking", value: "trust" }] : []),
-        { label: "Not now", value: "reject" },
-      ]),
-    ], "reject", req.thread, `route ${req.route} · request ${req.id} · chain ${req.chain} hop ${req.hop} · class ${req.class}${req.skill ? ` · skill ${req.skill}` : ""} · source ${req.source}. Undo trust with \`untrust ${req.route}\` in #hq.`, req.origin);
-    const { value, user } = await decided;
-    return { choice: value === "approve" || value === "trust" ? value : "reject", by: user || "expiry" };
   }
 }

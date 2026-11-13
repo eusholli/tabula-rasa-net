@@ -34,6 +34,7 @@ interface RawMeta {
   lastAt: string;
   agent?: string;
   working?: string;
+  answeredAt?: string;
   pending: { card: string; what: string; since: string }[];
   seq: number;
   held?: boolean;
@@ -51,6 +52,8 @@ export interface ThreadSummary {
   with?: string;
   /** The area at work on it now, by its name. */
   working?: string;
+  /** When an agent last finished a turn here. */
+  answeredAt?: string;
   /** How many decisions it waits on in Slack. */
   waiting: number;
   seq: number;
@@ -111,6 +114,7 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
     lastAt: m.lastAt,
     with: name(m.agent),
     working: name(m.working),
+    answeredAt: m.answeredAt,
     waiting: m.pending?.length ?? 0,
     seq: m.seq,
     held: !!m.held,

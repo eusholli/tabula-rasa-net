@@ -35,9 +35,26 @@ export function onNotifyChange(fn: () => void): () => void {
   window.addEventListener(NOTIFY_EVENT, fn);
   window.addEventListener("storage", storage);
   window.addEventListener("focus", fn);
+  window.addEventListener("pageshow", fn);
+  document.addEventListener("visibilitychange", fn);
+  // Permission granted or revoked in the browser's own site settings fires none of the events above.
+  let status: PermissionStatus | null = null;
+  let gone = false;
+  navigator.permissions
+    ?.query({ name: "notifications" })
+    .then((s) => {
+      if (gone) return;
+      status = s;
+      s.addEventListener("change", fn);
+    })
+    .catch(() => {});
   return () => {
+    gone = true;
+    status?.removeEventListener("change", fn);
     window.removeEventListener(NOTIFY_EVENT, fn);
     window.removeEventListener("storage", storage);
     window.removeEventListener("focus", fn);
+    window.removeEventListener("pageshow", fn);
+    document.removeEventListener("visibilitychange", fn);
   };
 }

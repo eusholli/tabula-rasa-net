@@ -10748,6 +10748,9 @@ SR_COND_RE = re.compile(r"(?:&&|\?)\s*\(?\s*$")
 SR_HREF_RE = re.compile(r"""href=["'](/[^"'\s]*|mailto:[^"'\s]*|https?://[^"'\s]*)["']""")
 SR_STR_RE = re.compile(
     r"""(\w+)\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`)""")
+SR_STR_ARRAY_RE = re.compile(
+    r"""=\s*\[((?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`$]*`)\s*,?)+\s*)\]""")
+SR_STR_LIT_RE = re.compile(r""""((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`""")
 SR_FN_RE = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s", re.M)
 SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
 
@@ -10855,6 +10858,20 @@ def _sr_data_items(text: str) -> list[str]:
         for extra in parts[1:]:
             joined += (" " if joined.endswith((".", "!", "?", ":")) else ". ") + extra
         items.append(joined)
+    # A plain list of sentences (`const asks = ["Rename a local variable", ...]`) is copy too,
+    # read as one entry. Only an array of nothing but string literals counts, and only when
+    # every element starts with a capital and holds a space, so a list of class names, keys or
+    # hrefs, which start lowercase or with a slash, is never mistaken for it.
+    for arr in SR_STR_ARRAY_RE.finditer(head):
+        vals = [(f.group(1) or f.group(2) or f.group(3) or "").strip()
+                for f in SR_STR_LIT_RE.finditer(arr.group(1))]
+        vals = [" ".join(v.replace('\\"', '"').replace("\\'", "'").split()) for v in vals]
+        if len(vals) < 2 or not all(v[:1].isupper() and " " in v for v in vals):
+            continue
+        joined = " ".join(vals) if all(v.endswith((".", "!", "?")) for v in vals) \
+            else "; ".join(vals) + "."
+        if len(joined) >= SR_MIN_BODY:
+            items.append(joined)
     return items
 
 

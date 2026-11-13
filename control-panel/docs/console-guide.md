@@ -40,16 +40,15 @@ It comes while any panel tab is open, in front or behind other tabs, and not onc
 is closed, and while you look at that conversation in a window you are using. Phones do not show
 it. If you refused the browser's question, the header reads Notifications blocked: allow
 notifications for the panel in the browser's site settings. On a Mac, System Settings >
-Notifications must allow the browser too, and a Focus mode hides them. The browser cannot tell the
-panel when the computer hides one, so while notifications are on the header shows Test beside the
-switch: click it, and if nothing appears, fix the System Settings entry for your browser. Sending a
+Notifications must allow the browser too, and a Focus mode hides them. Sending a
 message and staying on that conversation shows the answer there and notifies nothing, so to try it,
 switch to another tab or app while the team works. Clicking Notifications on stops them.
 
 You can install the panel as an app: in Chrome, click Install at the right of the address bar (or
 the Chrome menu, Cast, save and share, Install page as app). It then opens in its own window with its
 own Dock icon, and that icon shows a red number: how many conversations you started have an answer
-you have not opened yet. Opening the conversation clears it. The number counts from the day you
+you have not opened yet. An answer that arrives while you are in another app counts, even when its
+conversation is open in the panel's window. Opening the conversation clears it. The number counts from the day you
 install, and it works with notifications on or off.
 
 Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.

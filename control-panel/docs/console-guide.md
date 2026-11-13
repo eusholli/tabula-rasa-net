@@ -33,6 +33,13 @@ Web conversations stay on the web and Slack conversations stay in Slack. A conve
 here never appears in `#hq`, and a thread from `#hq` never appears here. The team's scheduled posts
 still go to Slack.
 
+Tell me when an answer is ready, under the page's opening lines, asks the browser to notify you
+when the team finishes work in a conversation you started. The notification names the area and the
+conversation, and says so when the work waits for an approver; click it to open the conversation.
+It comes while any panel tab is open, in front or behind other tabs, and not once every panel tab
+is closed. Phones do not show it. If you refused the browser's question, allow notifications for
+the panel in the browser's site settings. Turn off, in the same place, stops them.
+
 Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.
 `restart` and `run` work only in Slack, where the operator is.
 

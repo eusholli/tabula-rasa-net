@@ -67,7 +67,8 @@ Architecture invariants (do not undo):
    The panel lists conversations from the runtime's `web/index.json` and never writes it.
    The result notifier on every page (`components/team/ResultNotifier.tsx`) reads only
    `/api/team/threads` and `/api/team/me`, notifies from the open page with the browser's
-   Notification API, and writes nothing: no service worker, no push key.
+   Notification API, and writes nothing: no service worker, no push key. Its on/off switch is
+   the header's `components/team/NotifyToggle.tsx`, on every page.
 6. **Never `git checkout` in the panel's or the runtime's cwd.** It is one working tree shared by
    the dashboard sync, the operator's own session and every team run's landing. The runtime builds
    commits with plumbing against a private `GIT_INDEX_FILE` (`hash-object` → `read-tree` →

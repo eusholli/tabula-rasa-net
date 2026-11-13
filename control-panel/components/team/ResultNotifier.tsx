@@ -38,6 +38,8 @@ export function ResultNotifier() {
   const who = me?.email ?? null;
   const { data } = useSWR<{ threads: ThreadSummary[] }>(on && who ? "/api/team/threads" : null, json, {
     refreshInterval: 5000,
+    // A background tab must keep looking, or the answer is seen only on return, when it is no news.
+    refreshWhenHidden: true,
     revalidateOnFocus: true,
   });
 
@@ -59,8 +61,9 @@ export function ResultNotifier() {
     for (const t of data.threads) {
       if (!before.get(t.id) || t.working) continue;
       if (t.startedBy.toLowerCase() !== who.toLowerCase()) continue;
-      // Already looking at it: the page shows the answer as it lands.
-      if (document.visibilityState === "visible" && path.current === `/team/${t.id}`) continue;
+      // Already looking at it: the page shows the answer as it lands. A tab behind another app's
+      // window still reads "visible", so focus decides whether the person is looking.
+      if (document.visibilityState === "visible" && document.hasFocus() && path.current === `/team/${t.id}`) continue;
       const area = t.with ?? "The team";
       try {
         const n = new Notification(t.waiting > 0 ? `${area} is waiting for an approver` : `${area} has an answer`, { body: t.title, tag: t.id });

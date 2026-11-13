@@ -4,6 +4,7 @@ import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { COMPANY_NAME } from "@/server/paths";
 import { SpendBadge } from "@/components/SpendBadge";
 import { ResultNotifier } from "@/components/team/ResultNotifier";
+import { NotifyToggle } from "@/components/team/NotifyToggle";
 import "./globals.css";
 
 // The three brand faces, self-hosted by next/font and exposed as CSS
@@ -57,7 +58,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="wordmark text-h4">Tabula Rasa</span>
               <span className="tag-lockup text-micro text-neutral-600">{COMPANY_NAME}</span>
             </div>
-            <SpendBadge />
+            <div className="flex flex-wrap items-center gap-3">
+              <SpendBadge />
+              <NotifyToggle />
+            </div>
             <nav className="flex flex-wrap gap-x-5 gap-y-1 text-small">
               {[...NAV, OPS].map((n) => (
                 <Link

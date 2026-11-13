@@ -87,6 +87,17 @@ export function ResultNotifier() {
   useEffect(() => {
     if (!on) last.current = null;
   }, [on]);
+  // Coming back to the window reads the conversation on screen, so the badge recounts then too.
+  const [back, setBack] = useState(0);
+  useEffect(() => {
+    const bump = () => setBack((n) => n + 1);
+    window.addEventListener("focus", bump);
+    document.addEventListener("visibilitychange", bump);
+    return () => {
+      window.removeEventListener("focus", bump);
+      document.removeEventListener("visibilitychange", bump);
+    };
+  }, []);
 
   // The Dock badge: conversations you started whose latest answer you have not opened here.
   useEffect(() => {
@@ -97,14 +108,16 @@ export function ResultNotifier() {
     const first = !seen;
     const next: Seen = { ...(seen ?? {}) };
     for (const t of mine) {
-      const looking = document.visibilityState === "visible" && path.current === `/team/${t.id}`;
+      // Read only when the person is in that conversation: a window behind another app still reads
+      // "visible", and sending a message lands on the conversation, so focus decides.
+      const looking = document.visibilityState === "visible" && document.hasFocus() && path.current === `/team/${t.id}`;
       if (first || looking) next[t.id] = t.answeredAt!;
     }
     writeSeen(next);
     const unread = mine.filter((t) => t.answeredAt! > (next[t.id] ?? "")).length;
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     (unread ? nav.setAppBadge?.(unread) : nav.clearAppBadge?.())?.catch(() => {});
-  }, [app, data, who, pathname]);
+  }, [app, data, who, pathname, back]);
 
   useEffect(() => {
     if (!data || !who || !on) return;

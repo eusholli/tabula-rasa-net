@@ -67,7 +67,11 @@ Architecture invariants (do not undo):
    The panel lists conversations from the runtime's `web/index.json` and never writes it.
    The result notifier on every page (`components/team/ResultNotifier.tsx`) reads only
    `/api/team/threads` and `/api/team/me`, notifies from the open page with the browser's
-   Notification API, and writes nothing: no service worker, no push key. Its on/off switch is
+   Notification API when a conversation's `answeredAt` moves (the runtime stamps it as a run ends,
+   so a slow poll in a hidden tab still catches it), and writes nothing: no service worker, no push key.
+   The panel is installable (`app/app.webmanifest/route.ts`, linked with `use-credentials` because
+   Caddy's login covers every path), and in the installed window the notifier sets the Dock badge to
+   the viewer's unread answers, tracked per browser in localStorage. Its on/off switch is
    the header's `components/team/NotifyToggle.tsx`, on every page.
 6. **Never `git checkout` in the panel's or the runtime's cwd.** It is one working tree shared by
    the dashboard sync, the operator's own session and every team run's landing. The runtime builds

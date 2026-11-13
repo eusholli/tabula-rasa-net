@@ -48,6 +48,11 @@ const OPS = { href: "/ops", label: "Operations" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* With credentials: on a server Caddy's login covers the manifest too, and without them
+            Chrome gets a 401 and never offers Install. */}
+        <link rel="manifest" href="/app.webmanifest" crossOrigin="use-credentials" />
+      </head>
       <body
         className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
       >

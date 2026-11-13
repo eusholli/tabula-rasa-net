@@ -56,7 +56,7 @@ export function NotifyToggle() {
       </button>
     );
   const on = state === "on";
-  return (
+  const toggle = (
     <button
       type="button"
       aria-pressed={on}
@@ -67,4 +67,26 @@ export function NotifyToggle() {
       {on ? "Notifications on" : "Notifications off"}
     </button>
   );
+  if (!on) return toggle;
+  return (
+    <span className="flex items-center gap-2">
+      {toggle}
+      <button type="button" title={TEST_TITLE} onClick={sendTest} className={`${base} border-neutral-300 text-neutral-600 hover:border-primary hover:text-primary`}>
+        Test
+      </button>
+    </span>
+  );
+}
+
+// The browser reports a notification as shown even when the computer hides it, so the page cannot
+// tell; the title says where to look when the test shows nothing.
+const TEST_TITLE =
+  "Shows a notification now. If none appears, your computer is hiding the browser's notifications: on a Mac, allow Google Chrome in System Settings > Notifications, and turn off Focus.";
+
+function sendTest() {
+  try {
+    new Notification("Notifications work", { body: "You will see one like this when the team answers.", tag: "team-notify-test", renotify: true } as NotificationOptions);
+  } catch (e) {
+    console.warn("Test notification failed", e);
+  }
 }

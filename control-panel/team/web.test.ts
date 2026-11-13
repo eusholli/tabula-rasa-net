@@ -11,7 +11,7 @@ import path from "node:path";
  */
 
 process.env.TEAM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "team-web-"));
-const { WebSurface, WEB_INBOX, listThreads, newThreadId, readEntries, readMeta, THREAD_ID } = await import("./web.ts");
+const { WebSurface, WEB_INBOX, WEB_INDEX, listThreads, newThreadId, readEntries, readMeta, THREAD_ID } = await import("./web.ts");
 const { Surfaces } = await import("./surfaces.ts");
 const { WEB, isWeb } = await import("./approver.ts");
 const { readAudit } = await import("./audit.ts");
@@ -115,6 +115,7 @@ check("reply: attributed to the agent at work", last.kind === "agent" && last.ag
 check("reply: shortcodes are characters", last.text.includes("✅"), last.text);
 await web.working(to, "content", false);
 check("working: cleared when the run ends", readMeta(id)?.working === undefined && readMeta(id)?.agent === "content");
+check("answeredAt: set when the run ends, in the file and the index", !!readMeta(id)?.answeredAt && (JSON.parse(fs.readFileSync(WEB_INDEX, "utf8")) as { threads: { id: string; answeredAt?: string }[] }).threads.find((x) => x.id === id)?.answeredAt === readMeta(id)?.answeredAt);
 
 await web.ask(to, "Which tone?", ["Plain", "Bold"]);
 const asked = readEntries(id).at(-1) as { kind: string; options: string[] };

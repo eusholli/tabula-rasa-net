@@ -56,6 +56,8 @@ export interface WebMeta {
   agent?: string;
   /** Set while an agent works on a turn: its id, which the panel shows as the area's name. */
   working?: string;
+  /** When an agent last finished a turn here; the panel notifies the starter when it moves. */
+  answeredAt?: string;
   /** Cards in #approvals waiting on this conversation. */
   pending: { card: string; what: string; since: string }[];
   /** The last entry's number; the panel asks for what came after the one it has. */
@@ -417,7 +419,7 @@ export class WebSurface {
   }
 
   async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
-    this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent }));
+    this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent, ...(busy ? {} : { answeredAt: new Date().toISOString() }) }));
     if (!busy) await this.settle(to);
   }
 

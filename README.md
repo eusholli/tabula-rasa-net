@@ -345,32 +345,39 @@ Rule zero: **never `git merge` an instance branch into the template, and never p
 refs to the template remote.** Instance history contains company data; merging or pushing it in
 destroys the clean-template property permanently — for every clone made afterwards.
 
-Cherry-pick the generic commits instead, driven from the template side:
+Cherry-pick the generic commits onto an `engine/*` branch, driven from the template side, and land
+them through a pull request. The template's `main` only ever moves by merging a PR; never push to it
+directly.
 
 ```bash
 cd /path/to/tabula-rasa
+git switch main && git pull --ff-only
+git switch -c engine/<short-name>               # one branch per improvement
 git remote add <company-slug> <instance-path-or-url>
 git fetch <company-slug>
 git log --oneline main..<company-slug>/main     # find the generic-improvement commits
 git show <sha> --stat                           # VERIFY: generic paths only, zero company data
 git cherry-pick -x <sha>                        # one per commit, oldest first
 git remote remove <company-slug>                # drops the fetched refs; objects get gc'd
-git push
+git push -u origin engine/<short-name>
+gh pr create --fill                             # review and merge there
 ```
 
 The fetch pulls instance objects into the local object store temporarily, but cherry-pick creates
-fresh commits containing only the generic changes — only those are ever pushed.
+fresh commits containing only the generic changes, and only those are ever pushed.
 
-Zero-footprint alternative (nothing is fetched at all) — patches:
+Zero-footprint alternative (nothing is fetched at all), with patches:
 
 ```bash
 # in the instance:
 git format-patch -1 <sha>          # one .patch file per generic commit
-# in the template:
+# in the template, on a fresh engine/<short-name> branch cut from an up-to-date main:
 git am 0001-*.patch
+git push -u origin engine/<short-name>
+gh pr create --fill
 ```
 
-Other clones then receive the improvement via their normal `git fetch upstream && git merge
+Once the PR merges, other clones receive the improvement via their normal `git fetch upstream && git merge
 upstream/main`.
 
 ## Guardrails: keeping company data out of the template

@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { NewConversation } from "@/components/team/NewConversation";
+import { NotifyToggle } from "@/components/team/NotifyToggle";
 import { agoLabel } from "@/lib/when";
 import { panelUser } from "@/server/identity";
 import { ARCHIVED_PAGE, archivedCount as countArchived, listThreads } from "@/server/state/web";
@@ -30,6 +31,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
           Ask the marketing team for anything, as you would in Slack. The right person takes it and answers in the
           conversation. When the work needs an approval, an approver decides in Slack, and the answer comes back here.
         </p>
+        {who ? <NotifyToggle /> : null}
         {who ? (
           <NewConversation />
         ) : (

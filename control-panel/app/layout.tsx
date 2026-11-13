@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { COMPANY_NAME } from "@/server/paths";
 import { SpendBadge } from "@/components/SpendBadge";
+import { ResultNotifier } from "@/components/team/ResultNotifier";
 import "./globals.css";
 
 // The three brand faces, self-hosted by next/font and exposed as CSS
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body
         className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
       >
+        <ResultNotifier />
         <header className="border-b-2 border-neutral-300 bg-panel">
           <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-3 px-gutter py-4">
             <div className="flex items-baseline gap-3">

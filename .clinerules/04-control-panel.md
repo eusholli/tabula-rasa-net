@@ -65,6 +65,9 @@ Architecture invariants (do not undo):
    "save it" or "drop", never by the panel. Delete is one too: the runtime deletes only an archived
    conversation, for its starter or an approver, and keeps the audit log and the commit trailers.
    The panel lists conversations from the runtime's `web/index.json` and never writes it.
+   The result notifier on every page (`components/team/ResultNotifier.tsx`) reads only
+   `/api/team/threads` and `/api/team/me`, notifies from the open page with the browser's
+   Notification API, and writes nothing: no service worker, no push key.
 6. **Never `git checkout` in the panel's or the runtime's cwd.** It is one working tree shared by
    the dashboard sync, the operator's own session and every team run's landing. The runtime builds
    commits with plumbing against a private `GIT_INDEX_FILE` (`hash-object` → `read-tree` →

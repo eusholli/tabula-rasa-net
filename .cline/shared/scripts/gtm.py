@@ -675,6 +675,25 @@ def extract_assumption_ledger(body: str) -> list[dict]:
     return out
 
 
+def extract_bets(body: str) -> list[dict]:
+    """Parse a document's own bets table into [{id,bet,signal,by,change}].
+
+    A bet is a deliberate claim about a world that does not exist yet, so it is judged
+    by a signal we watch for rather than by proof. It lives in the decision document
+    that makes it (strategy.md keeps its table in Validation & Measurement), never in
+    the spec, which holds evidence: | ID | Bet | Signal to watch | By | If it never appears |"""
+    out: list[dict] = []
+    for m in re.finditer(r"^\|\s*(B\d+)\s*\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|", body, re.M):
+        out.append({
+            "id": m.group(1),
+            "bet": m.group(2).strip(),
+            "signal": m.group(3).strip(),
+            "by": m.group(4).strip(),
+            "change": m.group(5).strip(),
+        })
+    return out
+
+
 def slugify(s: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
     return s or "company"
@@ -1338,7 +1357,7 @@ def parse_iso_date(s: str) -> "date | None":
 STALE_LEDGER_DAYS = 365  # a cited row retrieved longer ago than this warns in the health report
 STALE_ASSUMPTION_DAYS = 180  # an assumption not renewed in this long is due for a revisit
 SPEC_WORD_BUDGET = 6000  # day-1000 plan step 6: past this many PROSE words (tables, fenced
-                          # code, URLs and [S#]/[A#]/[Inferred]/[Assumption] tags excluded --
+                          # code, URLs and [S#]/[A#]/[B#]/[Inferred]/[Assumption] tags excluded --
                           # see prose_words), `verify` fails the living spec: a size of
                           # argument a human can no longer debate with the user in one
                           # sitting. Ledgers and logs are managed by row windows and
@@ -1606,7 +1625,7 @@ def prose_word_text(doc: str) -> str:
     kept = [ln for ln in doc.splitlines() if not ln.strip().startswith("|")]
     text = "\n".join(kept)
     text = re.sub(r"https?://\S+", " ", text)
-    text = re.sub(r"\[(?:S\d+|A\d+|Inferred|Assumption)\]", " ", text)
+    text = re.sub(r"\[(?:S\d+|A\d+|B\d+|Inferred|Assumption)\]", " ", text)
     return text
 
 
@@ -3264,6 +3283,29 @@ def cmd_verify(args, paths: Paths) -> None:
     for d in sorted(dangling_a):
         problems.append(f"citation [{d}] does not resolve to any Assumption Ledger entry")
 
+    # 1-bet. Every [B#] resolves to a row of this document's own bets table, and every
+    #     row carries its three parts: the signal we watch for, the date by which it
+    #     should appear, and what we change if it never does. A bet with all three is a
+    #     stated wager, not a proof gap; a bet whose date has passed is due a decision.
+    bets = extract_bets(doc)
+    bet_ids = {b["id"] for b in bets}
+    for d in sorted(set(re.findall(r"\[(B\d+)\]", doc)) - bet_ids):
+        problems.append(f"citation [{d}] does not resolve to any row of this document's bets table")
+    for b in bets:
+        missing_parts = [name for key, name in (("bet", "the bet"), ("signal", "the signal to watch"),
+                                                ("change", "what changes if it never appears"))
+                         if b[key] in ("", "-")]
+        if missing_parts:
+            problems.append(f"bet {b['id']} is missing {' and '.join(missing_parts)}")
+        try:
+            due = date.fromisoformat(b["by"])
+        except ValueError:
+            problems.append(f"bet {b['id']}: By is not a YYYY-MM-DD date ({b['by'] or 'blank'})")
+            continue
+        if due < date.today():
+            warnings.append(f"bet {b['id']} passed its date ({b['by']}): did the signal appear? "
+                            "Settle it: tag the claim [S#] if it did, apply the change if it did not")
+
     # 1a. Reader legibility of the tags (internal documents; an external one keeps its
     #     numbered References). Three tags stacked in a row render as three links crammed
     #     into one place, and a ledger that has a Short column but leaves a cited row's cell
@@ -3274,7 +3316,7 @@ def cmd_verify(args, paths: Paths) -> None:
         for ln in doc.splitlines():
             if ln.lstrip().startswith(("|", ">", "#", "```")):
                 continue  # tables and headings are not prose; the ledger itself is a table
-            stacked += len(re.findall(r"(?:\[[SA]\d+\]){3,}", ln))
+            stacked += len(re.findall(r"(?:\[[SAB]\d+\]){3,}", ln))
         if stacked:
             warnings.append(
                 f"{stacked} run(s) of three or more stacked tags, e.g. [S1][S2][S3]: a reader "
@@ -3308,7 +3350,7 @@ def cmd_verify(args, paths: Paths) -> None:
         for o in sorted(ref_ids - cited_refs, key=int):
             warnings.append(f"reference [{o}] is listed but never cited")
 
-        leaked = sorted(set(re.findall(r"\[(S\d+|A\d+|Inferred|Assumption)\]", published_body)))
+        leaked = sorted(set(re.findall(r"\[(S\d+|A\d+|B\d+|Inferred|Assumption)\]", published_body)))
         if leaked:
             problems.append(
                 "internal evidence tags in the published body: "
@@ -3427,7 +3469,7 @@ def cmd_verify(args, paths: Paths) -> None:
             if not s or s.startswith(("|", ">", "#", "```")):
                 continue
             has_stat = re.search(r"\b\d+(\.\d+)?\s?(%|x\b|million|billion|k\b|M\b|B\b)", s)
-            tagged = re.search(r"\[S\d+\]|\[A\d+\]|\[Inferred\]|\[Assumption\]", s)
+            tagged = re.search(r"\[S\d+\]|\[A\d+\]|\[B\d+\]|\[Inferred\]|\[Assumption\]", s)
             if external and not tagged:
                 tagged = re.search(r"\[\d+\]", s)  # numbered reference, checked above
             if has_stat and not tagged:
@@ -12075,13 +12117,15 @@ def short_name(row: dict) -> str:
     return " ".join(words[:5]) + ("..." if len(words) > 5 else "")
 
 
-def render_reader_refs(doc: str, sources: list[dict], assumptions: list[dict]) -> tuple[str, list[str]]:
+def render_reader_refs(doc: str, sources: list[dict], assumptions: list[dict],
+                       bets: list[dict] | None = None) -> tuple[str, list[str]]:
     """Return (text with [S#]/[A#] turned into reader forms, ids that resolve to nothing).
 
     [S1][S2] becomes ([Name1](url1), [Name2](url2)); a lone [S1] becomes [Name](url).
     [A#] becomes an explicit "unvalidated assumption" marker, never bare claim text, so an
-    assumption cannot read as a fact. [Inferred] and [Assumption] describe themselves and
-    pass through untouched."""
+    assumption cannot read as a fact. [B#] becomes "our bet, watched for by <date>: <signal>",
+    read from the document's own bets table unless `bets` is given. [Inferred] and
+    [Assumption] describe themselves and pass through untouched."""
     by_s = {r["id"]: r for r in sources}
     by_a = {r["id"]: r for r in assumptions}
     missing: list[str] = []
@@ -12107,8 +12151,18 @@ def render_reader_refs(doc: str, sources: list[dict], assumptions: list[dict]) -
         claim = " ".join(words[:14]) + ("..." if len(words) > 14 else "")
         return f"(unvalidated assumption: {claim})"
 
+    by_b = {r["id"]: r for r in (bets if bets is not None else extract_bets(doc))}
+
+    def wager(m: re.Match) -> str:
+        row = by_b.get(m.group(1))
+        if not row:
+            missing.append(m.group(1))
+            return m.group(0)
+        return f"(our bet, watched for by {row['by']}: {_assumption_clause(row['signal'])})"
+
     out = re.sub(r"(?:\[S\d+\]){1,}", run, doc)
     out = re.sub(r"\[(A\d+)\]", assume, out)
+    out = re.sub(r"\[(B\d+)\]", wager, out)
     return out, sorted(set(missing))
 
 
@@ -12142,7 +12196,7 @@ def reader_export_body(doc: str, sources: list[dict], assumptions: list[dict]) -
             out.append(line)
     # A lone tag becomes a bracketed link, so the source's name does not run into the sentence.
     joined = re.sub(r"(?<!\])\[(S\d+)\](?!\[S\d)", r"([\1])", "\n".join(out))
-    text, missing = render_reader_refs(joined, sources, assumptions)
+    text, missing = render_reader_refs(joined, sources, assumptions, extract_bets(doc))
     for sid in missing:
         text = text.replace(f"([{sid}])", "")
         text = text.replace(f"[{sid}]", "")
@@ -15285,7 +15339,7 @@ def _eval_claims(doc: str) -> list[dict]:
             quotes = [q.strip().rstrip(",.;:!?").strip() for qa, qb, q in spans if a <= qa < b]
             quotes = [q for q in quotes if len(q) >= 12]
             srcs = re.findall(r"\[(S\d+)\]", sent) + [f"R{x}" for x in re.findall(r"\[(\d+)\]", sent)]
-            soft = bool(re.search(r"\[Inferred\]|\[Assumption\]|\[A\d+\]", sent))
+            soft = bool(re.search(r"\[Inferred\]|\[Assumption\]|\[A\d+\]|\[B\d+\]", sent))
             if stats or quotes or srcs:
                 out.append({"line": line, "section": sec, "text": sent, "stats": stats,
                             "quotes": quotes, "sources": srcs, "soft": soft})

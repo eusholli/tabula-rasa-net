@@ -61,8 +61,9 @@ stale cross-document pin, and (with `--links`) a dead source URL. A document dec
 
 ## Evidence rules (non-negotiable)
 
-Three tags (`[S#]` sourced, `[Inferred]` reasoned, `[Assumption]` unvalidated), four source tiers
-A-D (never cite Tier D), bottom-up TAM only, and the "silence is data" rule for an empty channel.
+Four tags (`[S#]` sourced, `[Inferred]` reasoned, `[Assumption]` unvalidated, `[B#]` a bet judged
+by a dated signal), four source tiers A-D (never cite Tier D), bottom-up TAM only, and the
+"silence is data" rule for an empty channel.
 The full rules are `.cline/shared/references/evidence-rules.md`. An external research agent (the
 `deep-research` skill) proposes findings and never writes a Source Ledger row itself: `gtm.py`
 re-fetches and quote-checks everything first (`.cline/shared/references/deep-research.md`).
@@ -121,7 +122,7 @@ House rules:
     "we read the data and concluded", "the market rewards" becomes "buyers pay". Preserve
     signs of real writing: odd specific detail, mixed feelings, varied sentence length,
     genuine asides. Over-editing is the same failure as slop.
-11. **A reader never sees a bare `[S#]` or `[A#]`.** Those tags are the machine form that
+11. **A reader never sees a bare `[S#]`, `[A#]` or `[B#]`.** Those tags are the machine form that
     `verify` resolves. In chat, and in any report or document a person reads (a bespoke
     report included), name the source and link it, as `[HN post](url)`, two or three links
     to a claim at most. Get names and links with `gtm.py render-refs [file] --refs S1 S2`.

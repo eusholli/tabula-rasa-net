@@ -4,13 +4,14 @@ This is the file that decides whether the output is a strategy document or an
 expensive-looking hallucination. `gtm.py verify` enforces much of it mechanically
 and **exits non-zero** on failure. Do not route around the gate.
 
-## The three tags. Every claim carries exactly one.
+## The four tags. Every claim carries exactly one.
 
 | Tag | Means | Requirement |
 |---|---|---|
 | `[S#]` | **Sourced.** Taken from a page or thread we actually fetched. | Must resolve to a Source Ledger row with a live URL and a retrieval date. Quote or closely paraphrase; never embellish. |
 | `[Inferred]` | **Reasoned** from sourced facts. | Must state the chain: *"X [S3] and Y [S7], therefore Z."* If you cannot show the chain, it is not an inference — it is an assumption. |
 | `[Assumption]` | **No evidence.** | Must be followed by **how to validate it cheaply** — the specific call, query, or test that would settle it. |
+| `[B#]` | **A bet.** A deliberate claim about a world that does not exist yet. | Must resolve to a row of the document's own bets table: the signal we watch for, the date by which it should appear, and what we change if it never does. |
 
 An untagged sentence containing a statistic **fails the build**. That is deliberate:
 unsourced numbers are the single most common way these reports mislead.
@@ -24,6 +25,23 @@ tracking; use `[A#]` for anything you expect to check again later — an ICP hyp
 a market-growth guess, a buyer-language claim. Renew a row's `Renewed` date when you
 re-confirm it still holds instead of adding a duplicate row for the same claim.
 
+## A bet is judged by a signal, not by proof
+
+Some claims cannot be proven because the world they describe has not arrived: "the cost of
+AI-written change surfaces across the industry in 2027". Writing one as `[Assumption]` asks for a
+test nobody can run yet, and reads as a gap in the evidence when it is a choice we made. Write it
+as a bet instead. A bet lives in the decision document that makes it, never in the spec, which
+holds evidence; `strategy.md` keeps its table in Validation & Measurement:
+
+| ID | Bet | Signal to watch | By | If it never appears |
+| --- | --- | --- | --- | --- |
+| B1 | the claim, in a line | what we would see if it is coming true | YYYY-MM-DD | the decision that changes if it does not |
+
+`verify` fails a `[B#]` with no row, a row missing its signal or its change, and a `By` that is not
+a date. It warns once the date passes: the bet is then due a decision, either a source that shows
+the signal (the claim becomes `[S#]`) or the change the row named. A bet whose signal is already
+visible was never a bet; cite the source.
+
 ## Tags are the machine form; readers get named links
 
 `[S#]` and `[A#]` exist so `verify` can resolve a claim to a ledger row. The reader cannot see
@@ -35,7 +53,8 @@ falls back to a trimmed title, which reads badly, so write it when you append th
 
 `gtm.py render-refs <file>` writes `<name>.reader.md` with each `[S#]` as `[Short](url)`, a run
 like `[S1][S2]` as `([Short1](u1), [Short2](u2))`, and each `[A#]` as "unvalidated assumption:
-<claim>". `[Inferred]` and `[Assumption]` describe themselves and pass through. The copy is
+<claim>", and each `[B#]` as "our bet, watched for by <date>: <signal>". `[Inferred]` and
+`[Assumption]` describe themselves and pass through. The copy is
 generated, untracked (`*.reader.md` is gitignored) and skipped by `verify`; the source file stays
 canonical. Because the copy never travels through git, a pull that brings a newer source (a remote
 team run, say) leaves it behind: `render-refs --stale` re-renders every copy whose source is newer,

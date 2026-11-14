@@ -10,7 +10,7 @@ a document, not just that `verify` runs.
 
 `verify` fails the build on:
 
-- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` on
+- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[B#]`, `[Inferred]` or `[Assumption]` on
   the line
   (`AGENTS.md` gotcha 1). The check runs per physical line, not per sentence: a wrapped paragraph
   whose number lands on one line and whose tag lands on the next fails, so keep each number and its
@@ -19,7 +19,10 @@ a document, not just that `verify` runs.
   body (`AGENTS.md` gotcha 5): harmless for tagging, but a bare `---` rule in a section body makes
   `verify` attribute a problem to the wrong `##` heading, so leave them out
 - a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
-  to no Assumption Ledger row
+  to no Assumption Ledger row, or `[B#]` that resolves to no row of the document's own bets table
+- an **incomplete bet** — a bets-table row missing its signal to watch or what changes if it never
+  appears, or whose `By` is not a `YYYY-MM-DD` date. A bet past its date warns rather than fails:
+  it is due a decision, not wrong (`evidence-rules.md`, "A bet is judged by a signal")
 - a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
   heading the document does not have. Fires only on a document with numbered `##` headings, which
   is the spec, `strategy.md` and most external pieces. Cutting a section is the healthiest edit

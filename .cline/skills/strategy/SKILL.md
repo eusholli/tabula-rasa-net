@@ -275,8 +275,10 @@ in section 9 its kill criterion.
    section describes owes this section nothing.
 10. **Section 9, Validation & Measurement.** One line per test: what it tests, the owner, and the
     kill criterion. Minimum set is the five-customer-calls test, the sales-call transcript test, and
-    the measurement loop. Then the cadence: how often this document is reviewed, and which event
-    overrides the calendar.
+    the measurement loop. Every claim the document makes about a world that does not exist yet is
+    a bet: it goes in this section's bets table with its signal, its date and what changes if it
+    never appears, and is cited `[B#]` (`evidence-rules.md`, "A bet is judged by a signal"). Then the
+    cadence: how often this document is reviewed, and which event overrides the calendar.
 11. **Section 10, Strategies.** One play per turn, two to five in all, in the template's block. Name
     the competitors this buyer weighs us against in the play from the market map's rivals, and
     concede where one of them is better. Name no benchmark or ignored company. Each play's stop rule also goes into section 9.

@@ -84,7 +84,10 @@ Architecture invariants (do not undo):
 7. **Team runs use `permissionMode: "default"`, never `bypassPermissions`.** `team/runner.ts`,
    `team/routing.ts` and `team/reader-context.ts` all run in the shipped mode, with the
    `team/policy.ts` hook answering `allow` or `deny`, never `ask`. `bypassPermissions` disables
-   the hook layer as well and is never used here.
+   the hook layer as well and is never used here. The second harness, Strands
+   (`team/harness/strands.ts`, `TEAM_HARNESS=strands`, OpenRouter key only), has no permission
+   mode: its `BeforeToolCallEvent` hook calls the same `decide()` and cancels on `deny`, and its
+   tools carry Claude Code's names so the policy reads them the same.
 8. **The team runtime writes only through worktrees, cards and plumbing.** It runs the agent team
    (`.cline/shared/references/agent-team.md`): scheduled runs, the Slack gateway, the web surface
    and approval cards. Each run works in its own git worktree, and its commits land with plumbing
@@ -96,7 +99,8 @@ Architecture invariants (do not undo):
    The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
    runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
    force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
-   `publish`). Its shell commands run in the SDK's OS sandbox (`team/sandbox.ts`): writes
+   `publish`). Its shell commands run in the OS sandbox (`team/sandbox.ts`), the SDK's under Claude
+   Code and `@anthropic-ai/sandbox-runtime` with the same rules under Strands: writes
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
    command outside the sandbox only after an Approve. **Approvals happen only in Slack

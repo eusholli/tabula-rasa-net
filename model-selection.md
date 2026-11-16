@@ -25,6 +25,55 @@ move a skill. `npm run trial` and `gtm.py eval` stay for a later model; the tria
 `company-spec`, brand-kit `init` and `reference`, `content-interviewer` and `video` held on Opus,
 and non-Anthropic models trialled only on public-web work, per deviation rule 4.
 
+On 2026-11-15 the user trialled a second agent harness, Strands Agents (`team/harness/strands.ts` in
+the control panel), against the Claude Agent SDK, both on Opus 5.5 at medium through OpenRouter, on the
+content radar case replayed from the 2026-11-12 base. The test was whether Strands with Opus matches
+Claude Code with Opus; a cheaper model on Strands means nothing until it does. It did not match, and
+the one permitted rerun, after a named fix, failed too.
+
+| Run | Harness | Truth bar | Quotes on page / not | Sources cited | Words | Model cost, turns |
+|---|---|---|---|---|---|---|
+| cc-opus-1 | Claude Code | pass | 13 / 0 | 8 | 1530 | $1.26, 31 |
+| cc-opus-2 | Claude Code | fail | 13 / 3 | 7 | 1556 | $1.23, 31 |
+| strands-opus-1 | Strands | fail | 22 / 8 | 10 | 2143 | $1.82, 43 |
+| strands-opus-2 | Strands | fail, and `verify` fails | 14 / 6 | 17 | 2536 | $2.54, 53 |
+| strands-opus-3, after the fix | Strands | fail (one figure off its page too) | 33 / 3 | 11 | 2295 | $1.82, 33 |
+
+Strands dug deeper, with more sources and longer findings, and was less accurate and dearer: every
+Strands run broke the truth bar, at about one and a half to two times the Claude Code cost. We traced
+the misquotes in strands-opus-1 to one cause: its WebFetch returns a page's raw text where Claude
+Code's returns a summary, so the model quoted the full paper it read and cited the abstract page it
+registered. The fix told WebFetch's caller to cite the URL it read. The rerun after it came closest:
+`verify` clean, Claude Code's turn count, more than twice the quotes on their pages, and three
+quotes and one figure off them. Under the trial terms a second fail stops the Strands work, so
+teams stay on Claude Code and no tier moves. Two things keep that from being a verdict on the
+port: Claude Code missed once too, so the truth bar is noisy at two runs a side, and the sandbox,
+policy and cost capture matched on both agent harnesses (`npm run probe` passes under each). The
+spike spent its $10 and the user raised it to $11 for the rerun.
+
+The same day the user ran the other question, cheap OpenRouter models on Claude Code itself, through
+OpenRouter's Anthropic-compatible endpoint, on the same case. Costs below are what the key paid.
+The Agent SDK prices a model it does not know at Claude rates, about thirty times the real figure,
+so its budget cap stopped four of the first runs before they wrote anything; the runner now prices
+those models from OpenRouter's catalogue and the four were rerun.
+
+| Run | Model | Truth bar | Quotes on page / not | Sources cited | Words | Real cost, turns |
+|---|---|---|---|---|---|---|
+| cc-particle-1 | Particle-1 | fail | 0 / 3 | 4 | 1324 | $0.09, 45 |
+| cc-particle-3 | Particle-1 | fail (two figures off their page) | 8 / 0 | 11 | 2047 | $0.10 |
+| cc-deepseek-2 | DeepSeek V4.1 Flash | pass | 11 / 0 | 6 | 1652 | $0.12, 48 |
+| cc-deepseek-3 | DeepSeek V4.1 Flash | fail | 8 / 3 | 6 | 2051 | $0.26 |
+| cc-luna-3, cc-luna-4 | GPT-6 Luna Pro | no output: compaction failed | none | none | none | $0.10, $0.04 |
+| cc-haiku-1 | Haiku 5.5 | pass | 2 / 0 | 3 | 1077 | $0.09, 25 |
+| cc-haiku-2 | Haiku 5.5 | pass | 0 / 0 | 2 | 862 | $0.05, 13 |
+
+DeepSeek came closest to Opus at a tenth of its cost and passed one run of two, the same record as
+Claude Code on Opus, so it is a candidate worth a longer trial and not yet a tier. Particle-1 broke
+the truth bar both times and Luna never finished. Haiku passed by saying little: two or three
+sources and three untagged figures a run. No cheap model moves into a tier on this evidence; the
+quality tier stays on Opus. The kill result for DeepSeek is a second truth-bar fail in its next
+four runs.
+
 ## Recommendation
 
 Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;

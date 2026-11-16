@@ -90,15 +90,6 @@ uses fewer defines fewer, and the check reads how many exist rather than assumin
 Where a company's measurement palette is legible on only one surface, it says so in the brand kit
 and defines the on-contrast variants: `--color-data-1-on-contrast` and siblings.
 
-**The data palette goes in `@theme static`, together with the brand values it aliases.** Plain
-`@theme` emits only the properties some utility class uses, and `Bar` reads
-`--color-data-${series}` from an inline style, which Tailwind never sees. In a plain block the
-palette is dropped from the built CSS and every bar draws with no fill, with nothing failing.
-`static` emits every property in the block whether a class uses it or not. Measured on Tailwind
-4.3.3: in a plain `@theme` the bar's computed background was `rgba(0, 0, 0, 0)`; in
-`@theme static` it was the palette colour. Any token a primitive reads only through `var()` in an
-inline style needs the same treatment.
-
 ## 1.6 Containers (`--container-*`)
 
 | Token | Means |
@@ -245,13 +236,6 @@ The alias map, and then the contract layer it produces:
   --color-ink-on-contrast: var(--color-on-deep);
   --color-ink-on-contrast-muted: var(--color-on-deep-muted);
   /* ... */
-}
-
-/* The data palette, emitted whether or not a class uses it (§1.5). */
-@theme static {
-  --color-data-1: #1f4fd1;
-  --color-data-2: #0e9f8a;
-  --color-data-3: #b26b00;
 }
 
 @theme {

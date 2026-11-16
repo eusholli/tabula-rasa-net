@@ -208,9 +208,7 @@ Rare, and the only path that reads more than this file. Build it the way v0 buil
   included, and **not** in `@theme inline` — with `inline`, Tailwind writes the alias target into
   each utility and never emits the contract property, so `Section tone="contrast"` has nothing to
   re-point. Keep `@theme inline` for shadcn's own `--background`/`--foreground` layer, where that
-  behaviour is wanted. The data palette (`--color-data-*`, and the brand values it aliases) goes in
-  `@theme static` instead, because `Bar` reads it from an inline style that plain `@theme` cannot
-  see, and a plain block ships charts with empty bars (design-system.md §1.5). The contract, with what each name means and its contrast floors, is
+  behaviour is wanted. The contract, with what each name means and its contrast floors, is
   `.cline/shared/references/design-system.md` §1, and §2.1 is a worked example in real CSS. A row
   the brand contract left blank is a brand decision: take it to `brand-kit`, do not invent it here.
 - **Then copy the primitives** from `.cline/skills/website-builder/primitives/*.tsx` into

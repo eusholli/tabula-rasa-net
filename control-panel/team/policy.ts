@@ -71,7 +71,7 @@ function secretPaths(ctx: PolicyContext): string[] {
   ];
 }
 
-function resolveIn(ctx: PolicyContext, p: string): string {
+export function resolveIn(ctx: PolicyContext, p: string): string {
   const expanded = p.startsWith("~") ? path.join(HOME, p.slice(1)) : p;
   return path.resolve(ctx.worktree, expanded);
 }

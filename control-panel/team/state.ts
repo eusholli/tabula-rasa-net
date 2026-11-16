@@ -118,6 +118,9 @@ export interface RunRecord {
   /** Who billed a paid run, and whether it was the backup (credit.ts). */
   provider?: "openrouter" | "anthropic";
   backup?: boolean;
+  /** The agent harness and the model id the run used (harness/strands.ts, tiers.ts). */
+  harness?: "claude-code" | "strands";
+  model?: string;
   status: "started" | "finished" | "landed" | "rejected" | "stopped" | "usage-limit" | "error" | "conflict";
   costUsd?: number;
   turns?: number;

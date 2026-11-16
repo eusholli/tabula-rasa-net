@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import type { Approver } from "./approver.ts";
 import { defaultCredential } from "./auth.ts";
-import { DATA_DIR, REPO_ROOT, SLUG } from "./config.ts";
+import { DATA_DIR, REPO_ROOT, SLUG, settings } from "./config.ts";
+import { KEY_URL } from "./credit.ts";
+import { HARNESS_PROMPT_HASH } from "./harness/strands.ts";
 import { reconcile } from "./git.ts";
 import { loadCards, loadRoster } from "./roster.ts";
 import { runTask } from "./runner.ts";
@@ -14,6 +16,7 @@ import { liveRunIds } from "./state.ts";
  * Run one task on a chosen model for a model trial, and keep what it wrote without landing it.
  *
  *   npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--base <ref>] [--api]
+ *                    [--harness claude-code|strands] [--budget <usd>] [--group <g>]
  *
  * The run is the production run: same card, skill, sandbox and prompt, as Class C so it stops at
  * the diff card. There the trial copies every file the run committed from its branch into
@@ -28,9 +31,26 @@ import { liveRunIds } from "./state.ts";
  * out in a temporary worktree and runs `gtm.py eval` on the files there, so a file is scored
  * against the ledger rows its own run added, not against main's. It runs `gtm.py eval` on them (model-selection.md has the terms a skill must meet to move tier).
  *
- * Anthropic models only: the tiers and the OpenRouter route speak Claude Code's tool format.
- * Non-Anthropic candidates are trialled through OpenCode, on public-web work only.
+ * Two harnesses: claude-code (the Agent SDK, the default) and strands (harness/strands.ts). --model
+ * takes an Anthropic id or any OpenRouter slug (provider/model); a slug runs on the paid route, so it
+ * needs --api. On claude-code a non-Anthropic slug goes through OpenRouter's Messages endpoint, which
+ * OpenRouter promises only for Anthropic models: a failure there is a result, not a bug. --model wins
+ * over both tiers for the trial's run, so a mechanical skill is trialled on the model named too.
+ *
+ * Spend is held to a budget: every run in a --group (default harness-spike) adds its cost to the
+ * group's total, read from each trials.jsonl, and the larger of the run's own count and the OpenRouter
+ * key's usage moved during it is what counts. A run starts only if the group has at least
+ * MIN_START_USD left, and its own cap is TRIAL_RUN_CAP_USD or what is left, whichever is lower.
  */
+
+/** A trial run's own cap. The 52 runs logged to 2026-11-12 had a median of $0.39 and a maximum of $2.42. */
+export const TRIAL_RUN_CAP_USD = 2.5;
+/** Below this left in the group, a run is not started: a cap under it would stop a real run partway. */
+export const MIN_START_USD = 0.5;
+export const DEFAULT_BUDGET_USD = 10;
+
+export type Harness = "claude-code" | "strands";
+
 
 export interface TrialArgs {
   agent: string;
@@ -42,6 +62,9 @@ export interface TrialArgs {
   effort?: string;
   base?: string;
   api: boolean;
+  harness: Harness;
+  budget: number;
+  group: string;
 }
 
 export function parseArgs(argv: string[]): TrialArgs {
@@ -60,19 +83,78 @@ export function parseArgs(argv: string[]): TrialArgs {
   const skill = flag("--skill");
   const effort = flag("--effort");
   const base = flag("--base");
+  const harness = (flag("--harness") ?? "claude-code") as Harness;
+  const budgetRaw = flag("--budget");
+  const group = flag("--group") ?? "harness-spike";
   const api = args.includes("--api");
   const [agent, ...rest] = args.filter((a) => a !== "--api");
   if (!agent || rest.length === 0 || !model || !name) {
     throw new Error('usage: npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--base <ref>] [--api]');
   }
-  if (!/^claude-/.test(model)) throw new Error(`${model} is not an Anthropic model id; trial non-Anthropic models through OpenCode`);
+  if (harness !== "claude-code" && harness !== "strands") throw new Error("--harness is claude-code or strands");
+  if (!/^claude-/.test(model) && !/^[a-z0-9][\w.-]*\/[\w.:-]+$/i.test(model)) throw new Error(`${model} is neither an Anthropic id nor an OpenRouter slug (provider/model)`);
+  if ((model.includes("/") || harness === "strands") && !api) throw new Error(`${harness === "strands" ? "the strands harness" : model} runs on the OpenRouter key: add --api`);
+  const budget = budgetRaw === undefined ? DEFAULT_BUDGET_USD : Number(budgetRaw);
+  if (!(budget > 0)) throw new Error("--budget takes a positive number of dollars");
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(group)) throw new Error("--group takes lowercase letters, digits and hyphens");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("--name takes lowercase letters, digits and hyphens");
-  return { agent, task: rest.join(" "), model, name, label: label ?? labelFor(model), skill, effort, base, api };
+  return { agent, task: rest.join(" "), model, name, label: label ?? `${harness === "strands" ? "strands-" : ""}${labelFor(model)}`, skill, effort, base, api, harness, budget, group };
 }
 
-/** claude-sonnet-5-5 -> sonnet. */
+/** claude-sonnet-5-5 -> sonnet; anthropic/claude-opus-5.5 -> opus; particle-ai/particle-1 -> particle-1. */
+/**
+ * What a trial run spent. On the paid route it is the larger of the run's own figure and the key's
+ * movement, since either can miss a call. The exception is a non-Anthropic model on claude-code: the
+ * Agent SDK prices any model it does not know at Claude rates, so its figure overstates a cheap
+ * model many times over (Particle-1 read $3.14 where the key moved $0.09), and the key is the truth.
+ */
+export function trialSpend(credential: string, harness: string, model: string, costUsd: number | null | undefined, keyDeltaUsd: number | null): number {
+  if (credential !== "api") return 0;
+  const sdkPriced = harness === "claude-code" && !/^(anthropic\/|claude-)/.test(model);
+  if (sdkPriced && keyDeltaUsd !== null) return keyDeltaUsd;
+  return Math.max(costUsd ?? 0, keyDeltaUsd ?? 0);
+}
+
 export function labelFor(model: string): string {
-  return model.replace(/^claude-/, "").replace(/-\d.*$/, "") || model;
+  const m = model.split("/").at(-1) ?? model;
+  if (/^claude-/.test(m)) return m.replace(/^claude-/, "").replace(/-\d.*$/, "") || m;
+  return m.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || m;
+}
+
+/** What a group's runs have spent so far, across every trial name. Rows from before groups existed are not counted. */
+export function groupSpend(group: string, root = REPO_ROOT, slug = SLUG): number {
+  const evalRoot = path.join(root, "research", slug, "work", "eval");
+  if (!fs.existsSync(evalRoot)) return 0;
+  let total = 0;
+  for (const name of fs.readdirSync(evalRoot)) {
+    const f = path.join(evalRoot, name, "trials.jsonl");
+    if (!fs.existsSync(f)) continue;
+    for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      const r = JSON.parse(line) as { group?: string; spentUsd?: number; costUsd?: number | null };
+      if (r.group === group) total += r.spentUsd ?? r.costUsd ?? 0;
+    }
+  }
+  return total;
+}
+
+/** The cap for the next run in a group, or null when too little is left to start one. */
+export function nextCap(spent: number, budget: number): number | null {
+  const left = budget - spent;
+  return left < MIN_START_USD ? null : Math.min(TRIAL_RUN_CAP_USD, left);
+}
+
+/** The OpenRouter key's lifetime usage in dollars, or null. The backstop on the run's own count. */
+async function keyUsage(): Promise<number | null> {
+  const key = settings().OPENROUTER_API_KEY;
+  if (!key) return null;
+  try {
+    const r = await fetch(KEY_URL, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+    const j = (await r.json()) as { data?: { usage?: number } };
+    return typeof j.data?.usage === "number" ? j.data.usage : null;
+  } catch {
+    return null;
+  }
 }
 
 export function evalDir(name: string, root = REPO_ROOT, slug = SLUG): string {
@@ -126,9 +208,24 @@ async function main(): Promise<void> {
   }
   // settings() lets the process environment win over .env, so this run alone moves the quality
   // tier. The OpenRouter override is emptied, or a .env value would replace the model on that route.
+  // Both tiers, so a mechanical skill runs on the model named too.
   process.env.TEAM_MODEL_QUALITY = a.model;
+  process.env.TEAM_MODEL_MECHANICAL = a.model;
   process.env.TEAM_OPENROUTER_MODEL_QUALITY = "";
-  if (a.effort) process.env.TEAM_EFFORT_QUALITY = a.effort;
+  process.env.TEAM_OPENROUTER_MODEL_MECHANICAL = "";
+  if (a.effort) {
+    process.env.TEAM_EFFORT_QUALITY = a.effort;
+    process.env.TEAM_EFFORT_MECHANICAL = a.effort;
+  }
+  process.env.TEAM_HARNESS = a.harness;
+
+  const spentBefore = groupSpend(a.group);
+  const cap = a.api ? nextCap(spentBefore, a.budget) : TRIAL_RUN_CAP_USD;
+  if (cap === null) {
+    console.error(`group ${a.group} has spent $${spentBefore.toFixed(2)} of its $${a.budget.toFixed(2)}; not starting another run`);
+    process.exit(3);
+  }
+  if (a.api) console.log(`group ${a.group}: $${spentBefore.toFixed(2)} of $${a.budget.toFixed(2)} spent; this run is capped at $${cap.toFixed(2)}`);
 
   const dir = evalDir(a.name);
   const out = path.join(dir, a.label);
@@ -196,6 +293,7 @@ async function main(): Promise<void> {
   };
 
   const roster = loadRoster();
+  roster.caps.apiPerRunUsd = cap;
   // The runtime syncs its base into the approved branch, so pointing both at one temporary branch
   // makes that sync a no-op and the worktree starts at --base.
   const baseBranch = a.base ? `trial/base-${a.name}` : undefined;
@@ -208,6 +306,8 @@ async function main(): Promise<void> {
   const credential = a.api ? ("api" as const) : defaultCredential();
   const task = { id: `trial-${Date.now()}`, agent: a.agent, class: "C" as const, skill: a.skill, task: a.task, replyTo: { channel: "terminal", thread: "" }, credential };
   let result: Awaited<ReturnType<typeof runTask>>;
+  const keyBefore = a.api ? await keyUsage() : null;
+  const started = Date.now();
   try {
     result = await runTask(task, { roster, cards: loadCards(undefined, roster.approvedBranch), approver: trial });
   } finally {
@@ -216,9 +316,24 @@ async function main(): Promise<void> {
 
   fs.writeFileSync(path.join(out, "reply.md"), `${replies.join("\n\n")}\n`);
   files = files.sort();
-  const rec = { label: a.label, model: a.model, effort: a.effort ?? null, base: a.base ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? null, status: result.status, costUsd: "costUsd" in result ? result.costUsd : null, files, at: new Date().toISOString() };
+  const costUsd = "costUsd" in result && typeof result.costUsd === "number" ? result.costUsd : null;
+  // The key's usage lags the responses by 20 seconds or more: read it until it stops moving.
+  let keyAfter = keyBefore !== null ? await keyUsage() : null;
+  for (let i = 0; keyAfter !== null && i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 15_000));
+    const again = await keyUsage();
+    if (again === null || again === keyAfter) break;
+    keyAfter = again;
+  }
+  const keyDeltaUsd = keyBefore !== null && keyAfter !== null ? Math.max(0, keyAfter - keyBefore) : null;
+  const spentUsd = trialSpend(credential, a.harness, a.model, costUsd, keyDeltaUsd);
+  const rec = {
+    label: a.label, model: a.model, harness: a.harness, ...(a.harness === "strands" ? { prompt: HARNESS_PROMPT_HASH } : {}),
+    effort: a.effort ?? null, base: a.base ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? null,
+    status: result.status, costUsd, keyDeltaUsd, spentUsd, group: a.group, durationMs: Date.now() - started, files, at: new Date().toISOString(),
+  };
   fs.appendFileSync(path.join(dir, "trials.jsonl"), `${JSON.stringify(rec)}\n`);
-  console.log(`\n${a.label} on ${a.model}: ${result.status}${rec.costUsd != null ? `, $${Number(rec.costUsd).toFixed(2)}` : ""}, ${files.length} file(s) in ${path.relative(REPO_ROOT, out)}`);
+  console.log(`\n${a.label} on ${a.model} (${a.harness}): ${result.status}${costUsd != null ? `, $${costUsd.toFixed(2)}` : ""}${keyDeltaUsd != null ? ` (key moved $${keyDeltaUsd.toFixed(2)})` : ""}, ${files.length} file(s) in ${path.relative(REPO_ROOT, out)}; group ${a.group} now $${(spentBefore + spentUsd).toFixed(2)} of $${a.budget.toFixed(2)}`);
   if (!runId) console.log("The run committed nothing, so there is only its reply to compare.");
 
   const matched = pairs(dir, a.label, files);

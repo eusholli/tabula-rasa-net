@@ -25,6 +25,8 @@ import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
 import { parseRequests, routesFrom, stripRequests, type AgentRequest, type Chain, type RawRequest } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass } from "./roster.ts";
 import { modelFor, modelForRun } from "./tiers.ts";
+import { harnessName, runStrands } from "./harness/strands.ts";
+import { costOf, openRouterPrice, sdkMisprices, type Price } from "./harness/price.ts";
 import { recordEnd, recordStart, recordUnsaved, taskWords } from "./status.ts";
 import { acquireLocks, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 import { pendingChanges, verifyChanged, type VerifyRunner } from "./save.ts";
@@ -264,7 +266,7 @@ function sumUsage(mu: Record<string, ModelUsage> | undefined) {
   return t;
 }
 
-interface QueryResult {
+export interface QueryResult {
   ok: boolean;
   text: string;
   costUsd: number;
@@ -312,8 +314,8 @@ export function turnShare(total: SessionTotals, prior: SessionTotals | undefined
   };
 }
 
-/** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
-export async function runQuery(opts: {
+/** What one query is given: the same for both harnesses (harness/strands.ts). */
+export interface QueryOptions {
   prompt: string;
   wt: G.Worktree;
   ctx: PolicyContext;
@@ -346,7 +348,12 @@ export async function runQuery(opts: {
   ask?: (question: string, options: string[]) => Promise<void>;
   /** Registers save_changes: a conversation turn the user's reply started. */
   save?: SaveHandler;
-}): Promise<QueryResult> {
+}
+
+/** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
+export async function runQuery(opts: QueryOptions): Promise<QueryResult> {
+  // The second harness (TEAM_HARNESS=strands) rebuilds this loop on Strands Agents; the default is the Agent SDK below.
+  if (harnessName() === "strands") return runStrands(opts);
   const trace = (entry: Record<string, unknown>) => {
     if (!opts.traceFile) return;
     try {
@@ -417,6 +424,16 @@ export async function runQuery(opts: {
     return { ok: false, text: "", costUsd: 0, turns: 0, usageLimit: { resetsAt: Math.floor(Date.now() / 1000) + 3600 } };
   }
 
+  // A model the SDK cannot price is costed at its real rate, from OpenRouter's catalogue. Where its
+  // replies carry usage the run is held to the real cap as it goes; on routes whose replies carry
+  // none (OpenRouter's non-Anthropic models, 2026-11-16) the SDK's own cap, raised to BACKSTOP
+  // times, is the live stop, and the result's token totals give the real cost. With no catalogue
+  // price the SDK's cap stands as it is: it overstates, so it can only stop a run early.
+  const slug = runModel(opts.model, opts.credential, undefined, provider);
+  const price: Price | null = sdkMisprices(slug, opts.credential, provider) ? await openRouterPrice(slug) : null;
+  const sdkCap = opts.maxBudgetUsd !== undefined && price ? opts.maxBudgetUsd * BACKSTOP : opts.maxBudgetUsd;
+  const real = { usd: 0, seen: new Set<string>() };
+
   const q = query({
     prompt: opts.prompt,
     options: {
@@ -450,10 +467,10 @@ export async function runQuery(opts: {
               }),
             },
           }),
-      model: runModel(opts.model, opts.credential, undefined, provider),
+      model: slug,
       effort: opts.effort as EffortLevel,
       maxTurns: opts.maxTurns,
-      ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
+      ...(sdkCap !== undefined ? { maxBudgetUsd: sdkCap } : {}),
       env: sandboxEnv(env),
       persistSession: opts.persist ?? false,
       ...(opts.resume ? { resume: opts.resume } : {}),
@@ -474,6 +491,18 @@ export async function runQuery(opts: {
       if (msg.type === "assistant") {
         if (msg.error === "rate_limit" && opts.credential === "subscription") res.usageLimit ??= {};
         if (msg.error === "billing_error" || msg.error === "authentication_failed") res.error = msg.error;
+        // Every reply counts, a subagent's too. One API reply can arrive as several messages sharing
+        // its id and its usage: count it once.
+        const mu = msg.message.usage;
+        if (price && mu && !real.seen.has(msg.message.id)) {
+          real.seen.add(msg.message.id);
+          real.usd += costOf({ input: mu.input_tokens ?? 0, output: mu.output_tokens ?? 0, cacheRead: mu.cache_read_input_tokens ?? 0, cacheWrite: mu.cache_creation_input_tokens ?? 0 }, price);
+          if (opts.maxBudgetUsd !== undefined && real.usd >= opts.maxBudgetUsd) {
+            res.error = "error_max_budget_usd";
+            await q.interrupt().catch(() => {});
+            break;
+          }
+        }
         if (msg.parent_tool_use_id === null) {
           for (const block of msg.message.content) if (block.type === "text") texts.push(block.text);
           const u = msg.message.usage;
@@ -495,7 +524,8 @@ export async function runQuery(opts: {
       if (msg.type === "result") {
         res.session = { costUsd: msg.total_cost_usd ?? 0, tokens: sumUsage(msg.modelUsage) };
         const own = turnShare(res.session, opts.resume ? opts.prior : undefined);
-        res.costUsd = own.costUsd;
+        // The result's token totals are the authority; replies on some routes carry no usage of their own.
+        res.costUsd = price && own.tokens ? Math.max(real.usd, costOf(own.tokens, price)) : price ? real.usd : own.costUsd;
         res.turns = msg.num_turns ?? 0;
         res.tokens = own.tokens;
         if (msg.subtype === "success") {
@@ -514,11 +544,15 @@ export async function runQuery(opts: {
   } catch (err) {
     res.error ??= (err as Error).message;
   }
+  if (price && res.costUsd === 0) res.costUsd = real.usd; // interrupted before a result arrived
   if (provider && !res.ok && isCreditError(res.error)) res.creditOut = true;
   if (res.creditOut) res.ok = false;
   if (gaps.length) res.text += `\n\nPolicy gap: the runtime refused ${[...new Set(gaps)].join(", ")} with no rule. Read the run trace and add one.`;
   return res;
 }
+
+/** How far above the real cap the SDK's own cap sits for a model it misprices (Claude rates ran 27-36x on 2026-11-16). */
+const BACKSTOP = 20;
 
 export interface RunnerDeps {
   roster: Roster;
@@ -634,7 +668,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const owners = [...cards.values()].filter((c) => !c.parked).flatMap((c) => c.owns.map((p) => ({ path: p, agent: c.name })));
   let wt: G.Worktree | null = null;
   const started = Date.now();
-  const base = { runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}) };
+  const base = {
+    runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}),
+    harness: harnessName(), model: runModel(pick(modelForRun(t.skill, t.mode, t.model)).model, credential, undefined, provider),
+  };
   let report: RunReport | undefined;
   /**
    * What each document became when it was last exported in this run. It is exported again only when

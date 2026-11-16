@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { labelFor, lastRuns, pairs, parseArgs } from "./trial.ts";
+import { DEFAULT_BUDGET_USD, groupSpend, labelFor, lastRuns, nextCap, pairs, parseArgs, TRIAL_RUN_CAP_USD, trialSpend } from "./trial.ts";
+
+// Spend: the key wins for a model the Agent SDK prices at Claude rates.
+assert.equal(trialSpend("api", "claude-code", "particle-ai/particle-1", 3.14, 0.09), 0.09);
+assert.equal(trialSpend("api", "claude-code", "anthropic/claude-opus-5.5", 1.26, 1.1), 1.26);
+assert.equal(trialSpend("api", "strands", "particle-ai/particle-1", 0.08, 0.09), 0.09);
+assert.equal(trialSpend("api", "claude-code", "particle-ai/particle-1", 3.14, null), 3.14);
+assert.equal(trialSpend("subscription", "claude-code", "claude-opus-5-5", 1, null), 0);
 
 // Arguments: flags anywhere, the task is the rest after the agent.
 const a = parseArgs(["content", "Draft", "a", "post", "--model", "claude-sonnet-5-5", "--name", "radar-post", "--skill", "content-writer"]);
@@ -19,7 +26,24 @@ assert.equal(parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n
 // The guards: a model id and a name are required; non-Anthropic models go through OpenCode.
 assert.throws(() => parseArgs(["intel", "x", "--name", "n"]), /usage/);
 assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5"]), /usage/);
-assert.throws(() => parseArgs(["intel", "x", "--model", "moonshotai/kimi-k3", "--name", "n"]), /OpenCode/);
+assert.throws(() => parseArgs(["intel", "x", "--model", "moonshotai/kimi-k3", "--name", "n"]), /--api/);
+assert.throws(() => parseArgs(["intel", "x", "--model", "kimi k3", "--name", "n", "--api"]), /OpenRouter slug/);
+assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--harness", "strands"]), /--api/);
+assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--harness", "other"]), /--harness/);
+assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--budget", "0"]), /--budget/);
+
+// Harness, model and budget: a slug runs on the paid route, the strands label says so.
+const st = parseArgs(["intel", "x", "--model", "anthropic/claude-opus-5.5", "--name", "n", "--harness", "strands", "--api"]);
+assert.equal(st.harness, "strands");
+assert.equal(st.label, "strands-opus");
+assert.equal(st.budget, DEFAULT_BUDGET_USD);
+assert.equal(st.group, "harness-spike");
+assert.equal(parseArgs(["intel", "x", "--model", "particle-ai/particle-1", "--name", "n", "--api"]).label, "particle-1");
+assert.equal(parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n"]).harness, "claude-code");
+assert.equal(labelFor("anthropic/claude-opus-5.5"), "opus");
+assert.equal(nextCap(0, 10), TRIAL_RUN_CAP_USD);
+assert.ok(Math.abs((nextCap(8.8, 10) ?? 0) - 1.2) < 1e-9);
+assert.equal(nextCap(9.6, 10), null);
 assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "Bad Name"]), /--name/);
 assert.throws(() => parseArgs(["intel", "x", "--model", "--name", "n"]), /needs a value/);
 

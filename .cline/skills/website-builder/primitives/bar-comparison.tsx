@@ -38,7 +38,7 @@ export function Bar({ label, value, series = 1, className }: BarProps) {
 }
 
 export interface BarComparisonProps {
-  /** What to notice, and what this does not establish. */
+  /** What to notice, and where the numbers came from. */
   caption: string
   /**
    * Explicit rather than derived from the data, so two comparisons on one page

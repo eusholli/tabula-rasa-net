@@ -192,8 +192,6 @@ A table is evidence. It is not a layout device and it is not decoration.
   columns from its own content is why bar charts come out ragged.
 - **Label directly.** A legend makes the reader hold a colour in memory and look it up. Put the
   label on the thing.
-- **Every chart has a caption** stating what to notice **and what the chart does not establish**.
-  The second half is where the credibility is.
 - **Give a chart a table alternative** where the exact values matter.
 - **Colour carries meaning or it is not used.** Six categorical colours because there are six bars
   is decoration. If the bars are one series, they are one colour.

@@ -81,7 +81,7 @@ The first viewport is the argument, not a masthead followed by throat-clearing.
 |---|---|
 | Decide whether this category applies to them | **Claim-led.** The claim, the qualifier, and one number |
 | Choose between named alternatives | **Comparison-led.** The comparison itself, above the fold, not teased |
-| Judge whether the thing is real | **Evidence-led.** The artifact, running, with a caption |
+| Judge whether the thing is real | **Evidence-led.** The artifact, running |
 | Work out what it would cost or do for them | **Tool-led.** The input, already interactive |
 
 A hero that states the category and then explains what the category is has spent the reader's four

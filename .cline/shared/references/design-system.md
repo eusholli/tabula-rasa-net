@@ -522,10 +522,11 @@ scale. Bars start at zero and there is no prop to change that.
 ### `Figure`
 
 ```tsx
-<Figure caption="What to notice. And what this does not establish.">{chart}</Figure>
+<Figure caption?="A source, or what to notice">{chart}</Figure>
 ```
 
-Wraps any visual evidence. The caption is required.
+Wraps any visual evidence. The caption is optional: it carries a line worth saying, such as where
+the numbers came from, and a figure with none is complete.
 
 ### `Chip` and `Callout`
 
@@ -564,6 +565,6 @@ is held to the same rules as one written inline. What it reads is source, so a c
 merging helper drops at runtime stays invisible to it.
 
 What it cannot check is judgment: whether the composition was the right one, whether the headings
-are claims, whether the caption says what the chart does not establish. Those stay in
+are claims. Those stay in
 `design-floor.md` and in the squint test, which is the honest division. A check catches a failure
 that has already been named. Naming new ones is what the review pass is for.

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { AGENTS_DIR, ROSTER_PATH, settings } from "./config.ts";
 import { loadCards, loadRoster } from "./roster.ts";
+import { isEmailEntry } from "./approvers.ts";
 
 /**
  * Setup step 5, done against Slack instead of by hand: npm run slack-setup.
@@ -19,7 +20,7 @@ import { loadCards, loadRoster } from "./roster.ts";
  *
  *   npm run slack-setup                  # create, join, write the roster
  *   npm run slack-setup -- --dry-run     # say what it would do, change nothing
- *   npm run slack-setup -- --approver U0123ABCD   # set the approver explicitly
+ *   npm run slack-setup -- --approver you@example.com   # set the approver explicitly (email, or a U... id)
  */
 
 const EXAMPLE = path.join(path.dirname(new URL(import.meta.url).pathname), "roster.example.yaml");
@@ -98,12 +99,32 @@ export function editRoster(text: string, ids: Record<string, string>, approver?:
   return lines.join("\n");
 }
 
+/** A member's profile email, or undefined when Slack will not say. */
+async function emailFor(token: string, id: string): Promise<string | undefined> {
+  try {
+    const u = await slack(token, "users.info", { user: id });
+    return (u.user?.profile?.email as string | undefined)?.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The member with this email, or undefined. */
+async function idFor(token: string, email: string): Promise<string | undefined> {
+  try {
+    const u = await slack(token, "users.lookupByEmail", { email });
+    return u.user?.id as string | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const dry = argv.includes("--dry-run");
   const approverArg = argv[argv.indexOf("--approver") + 1];
   const explicitApprover = argv.includes("--approver") ? approverArg : undefined;
-  if (explicitApprover !== undefined && !/^[UW][A-Z0-9]+$/.test(explicitApprover)) throw new Error("--approver takes a Slack member id, U...");
+  if (explicitApprover !== undefined && !/^[UW][A-Z0-9]+$/.test(explicitApprover) && !isEmailEntry(explicitApprover)) throw new Error("--approver takes an email, or a Slack member id U...");
 
   const token = settings().SLACK_BOT_TOKEN;
   if (!token) throw new Error("SLACK_BOT_TOKEN is not set in .env (setup step 2).");
@@ -140,16 +161,27 @@ async function main(): Promise<void> {
 
   // The approver. A fresh workspace's general channel was created by its owner,
   // who is the person running this setup; --approver overrides that guess.
+  // Written to the roster as an email, the easier entry to administer (approvers.ts); a member id
+  // is kept only when Slack gives no email for it.
   let approver: string | undefined;
   if (roster.approvers.length) console.log(`Approvers already set: ${roster.approvers.join(", ")}. Left as they are.`);
   else {
-    approver = explicitApprover ?? existing.find((c) => c.is_general)?.creator;
-    if (approver) console.log(`Approver: ${approver}${explicitApprover ? "" : ", the workspace's creator. Check it against your profile, More, Copy member ID; if it is not you, run again with --approver <your id>"}`);
-    else console.log("Approver: none found. Run again with --approver <your member id>, or anyone in the workspace can decide a card.");
+    const found = explicitApprover ?? existing.find((c) => c.is_general)?.creator;
+    approver = found && !isEmailEntry(found) ? ((await emailFor(token, found)) ?? found) : found?.toLowerCase();
+    if (approver) console.log(`Approver: ${approver}${explicitApprover ? "" : ", the workspace's creator. If it is not you, run again with --approver <your email>"}`);
+    else console.log("Approver: none found. Run again with --approver <your email>, or anyone in the workspace can decide a card.");
   }
 
-  // A channel the bot created has only the bot in it. Bring the approvers in.
-  const people = approver ? [approver] : roster.approvers;
+  // A channel the bot created has only the bot in it. Bring the approvers in, by member id.
+  const people: string[] = [];
+  for (const entry of approver ? [approver] : roster.approvers) {
+    if (!isEmailEntry(entry)) people.push(entry);
+    else {
+      const id = await idFor(token, entry);
+      if (id) people.push(id);
+      else console.log(`Approver ${entry}: Slack has no member with that email, so they are not invited and approve nothing in Slack until it is fixed.`);
+    }
+  }
   if (!dry) {
     for (const [name, id] of Object.entries(ids)) {
       for (const user of people) {
@@ -174,7 +206,7 @@ async function main(): Promise<void> {
   if (missing.length) throw new Error(`roster written but these channels have no id: ${missing.join(", ")}`);
   // Who each approver is by email. The panel matches its login to these, so an approver's Caddy
   // login must be this address for their saves on the Team page to count as theirs.
-  for (const id of check.approvers) {
+  for (const id of check.approvers.filter((e) => !isEmailEntry(e))) {
     try {
       const u = await slack(token, "users.info", { user: id });
       const email = u.user?.profile?.email as string | undefined;

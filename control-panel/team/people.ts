@@ -45,6 +45,14 @@ export function emailOf(slackId: string): string | undefined {
   return load()[slackId]?.email;
 }
 
+/** The Slack member on record for an email, without asking Slack: the reverse of emailOf. */
+export function idOf(email: string): string | undefined {
+  const want = email.trim().toLowerCase();
+  if (!want) return undefined;
+  for (const [id, e] of Object.entries(load())) if (e.email === want) return id;
+  return undefined;
+}
+
 /** Records an answer; used by resolve and by the tests. */
 export function remember(slackId: string, email: string | undefined): void {
   load()[slackId] = { email: email?.toLowerCase(), at: new Date().toISOString() };

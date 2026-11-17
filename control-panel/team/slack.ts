@@ -4,6 +4,7 @@ import path from "node:path";
 import bolt from "@slack/bolt";
 import { isWeb, type CardOrigin } from "./approver.ts";
 import { splitReview } from "./review-text.ts";
+import { approvesSlack, isEmailEntry, resolveApprovers } from "./approvers.ts";
 export { splitReview };
 import { label } from "./identity.ts";
 import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
@@ -318,7 +319,7 @@ export class SlackApprover implements Approver {
       const user = (body as { user?: { id?: string } }).user?.id ?? "someone";
       const open = this.waits.has(id);
       const msg = (body as { message?: { ts?: string; blocks?: Block[] }; channel?: { id?: string } });
-      if (choice !== "ask" && this.approvers.length > 0 && !this.approvers.includes(user)) {
+      if (choice !== "ask" && !approvesSlack(this.approvers, user)) {
         if (msg.channel?.id) {
           await this.app.client.chat.postEphemeral({ channel: msg.channel.id, user, text: copy.onlyApprovers });
         }
@@ -360,7 +361,7 @@ export class SlackApprover implements Approver {
     this.app.view("team_reason", async ({ ack, body, view }) => {
       await ack();
       const user = body.user?.id ?? "someone";
-      if (this.approvers.length > 0 && !this.approvers.includes(user)) return;
+      if (!approvesSlack(this.approvers, user)) return;
       const id = view.private_metadata;
       const card = this.cards.get(id);
       const reason = (view.state.values as Record<string, Record<string, { value?: string | null }>>).reason?.text?.value ?? "";
@@ -412,7 +413,7 @@ export class SlackApprover implements Approver {
       const name = this.nameOf(m.channel, (message as { channel_type?: string }).channel_type);
       if (!name || name === "approvals" || name === "team-log" || name === "ops-log") return;
       // A direct message reaches the team only from someone allowed to approve its work.
-      if (name.startsWith("dm-") && this.approvers.length && !this.approvers.includes(m.user)) return;
+      if (name.startsWith("dm-") && !approvesSlack(this.approvers, m.user)) return;
       const files = shared ? await this.download(m.files!, m.ts) : undefined;
       const reply = await this.onMessage({ channelName: name, text: slackText(m.text ?? ""), user: m.user, ts: m.ts, threadTs: m.thread_ts, files, from: await this.person(m.user) });
       if (reply) await say({ text: await this.toUser(reply), thread_ts: m.thread_ts ?? m.ts });
@@ -448,12 +449,33 @@ export class SlackApprover implements Approver {
 
   async start(): Promise<void> {
     await this.app.start();
-    // Resolve the approvers now, so a panel login can be matched to one from the first message.
-    for (const id of this.approvers) {
+    await this.resolveApprovers();
+    // Again daily, so an approver whose Slack email changed is found again without a restart.
+    setInterval(() => void this.resolveApprovers(), 24 * 3_600_000).unref();
+  }
+
+  /**
+   * Resolve the approvers now, so each is known on both surfaces from the first message: an id
+   * entry to its email (for the panel), an email entry to its member id (for Slack's buttons). An
+   * email Slack cannot find approves nobody on Slack; #ops-log hears it once per start.
+   */
+  async resolveApprovers(): Promise<void> {
+    for (const id of this.approvers.filter((e) => !isEmailEntry(e))) {
       const email = (await this.person(id)).email;
       if (!email) console.log(`[team] approver ${id} has no email on record, so their saves on the panel raise a card.`);
     }
+    const missing = await resolveApprovers(this.approvers, async (email) => {
+      const r = await this.app.client.users.lookupByEmail({ email });
+      return r.user?.id;
+    });
+    for (const email of missing) console.log(`[team] approver ${email}: Slack has no member with that email, so it approves nothing in Slack.`);
+    if (missing.length && !this.missingWarned) {
+      this.missingWarned = true;
+      await this.log(`:warning: The roster's approvers include ${missing.join(", ")}, which Slack cannot find (a typo, a guest, or a hidden email, or the app lacks users:read.email). Until it is fixed that entry approves nothing in Slack; a Slack member id works instead.`).catch(() => {});
+    }
   }
+
+  private missingWarned = false;
 
   private scopeWarned = false;
 

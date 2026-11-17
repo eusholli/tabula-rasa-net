@@ -114,6 +114,8 @@ export interface WebInboxMessage {
    * conversation the work runs in (`new` and `text` set); a Delete names no conversation that exists.
    */
   suggestion?: { id: string; do: "start" | "delete" };
+  /** The Ops page's harness switch (harness-setting.ts): no conversation; the runtime checks the sender is an approver. */
+  setting?: { harness: "claude-code" | "strands"; model?: string };
 }
 
 /** A suggestion's id, as team.ts makes it. */
@@ -555,14 +557,15 @@ export class WebSurface {
         if (msg.choice !== undefined && !["save", "drop", "keep"].includes(msg.choice)) throw new Error("malformed");
         if (msg.suggestion !== undefined && (msg.action !== undefined || !SUGGESTION_ID.test(String(msg.suggestion?.id)) || !["start", "delete"].includes(msg.suggestion?.do))) throw new Error("malformed");
         if (msg.suggestion?.do === "start" && !msg.new) throw new Error("malformed");
+        if (msg.setting !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || !["claude-code", "strands"].includes(msg.setting?.harness) || (msg.setting.model !== undefined && (typeof msg.setting.model !== "string" || !/^[\w.:/-]{1,120}$/.test(msg.setting.model))))) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
         continue;
       }
       fs.rmSync(claimed, { force: true });
-      // A Delete has no conversation: it goes straight to the handler, outside any lane.
-      if (msg.suggestion?.do === "delete") {
+      // A Delete and a setting have no conversation: they go straight to the handler, outside any lane.
+      if (msg.suggestion?.do === "delete" || msg.setting) {
         n++;
         started.push(Promise.resolve(handle({ to: { channel: WEB, thread: msg.thread }, msg, files: [] })).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`)));
         continue;

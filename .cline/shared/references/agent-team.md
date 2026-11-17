@@ -162,7 +162,8 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   the user's own message started may hand off, only before it changes anything, and a received
   hand-off cannot be handed on. The user asked on 2026-11-03 that any request work from `#hq`.
 - Only an approver lands work by agreement. The runtime judges the author of the message that
-  started the turn, against `slack.approvers` (an empty list means everyone, as before). A
+  started the turn, against `slack.approvers`, emails or member ids (an empty list means everyone, as before; an email
+  Slack cannot find approves nothing in Slack, never everyone). A
   non-approver's "save it" holds the changes, pinned to the commit they were made on, and raises a
   save card in `#approvals`; Approve saves them only if that thread's branch has not moved since,
   and the thread hears the outcome either way, naming who decided. The card quotes the requests
@@ -172,7 +173,8 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   this on 2026-11-06, when colleagues other than the CEO began asking the team for work.
 - Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
   in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.
-  A panel author counts as an approver when the login equals an approver's resolved Slack email.
+  A panel author counts as an approver when the login equals an approver email, or an id entry's
+  resolved Slack email.
   Every request, card raised, card decided, save requested and landing appends a line to
   `data/team/audit.jsonl`, and every landing commit carries `Requested-by:` and `Approved-by:`
   trailers (`Approved-by: none (class B)` where no approval applies). Attribution follows hand-offs
@@ -299,6 +301,12 @@ a card offering to wait for the reset or to continue on the paid route: `OPENROU
 it is set, `ANTHROPIC_API_KEY` otherwise (`control-panel/team/auth.ts`). Continuing approves
 that conversation's later turns too, until the thread ends or changes hands (above); a run outside
 a conversation asks each time. Each run on the paid route is held to the per-task cap in `roster.yaml`; spending over time is held by each key's limit at its provider.
+
+The Ops page carries the agent harness switch (`control-panel/team/harness-setting.ts`). Only an
+approver may change it. Switched to Strands, the public-web research skills (`STRANDS_SKILLS` in
+`team/tiers.ts`) run on the OpenRouter model the approver picks; every other run, and any run while
+the OpenRouter key is missing or out of credit, stays on Claude Code. A conversation keeps the
+harness it started on.
 
 With both paid keys set, the Anthropic key is a backup rather than an alternative
 (`control-panel/team/credit.ts`, the one owner of paid-route money). The runtime reads the OpenRouter

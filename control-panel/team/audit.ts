@@ -16,7 +16,7 @@ import { label, type Actor } from "./identity.ts";
  *   deleted         someone deleted an archived panel conversation; this line outlives it
  */
 
-export type AuditEvent = "card-raised" | "card-decided" | "save-requested" | "saved" | "landed" | "deleted";
+export type AuditEvent = "card-raised" | "card-decided" | "save-requested" | "saved" | "landed" | "deleted" | "setting";
 
 export interface AuditLine {
   event: AuditEvent;

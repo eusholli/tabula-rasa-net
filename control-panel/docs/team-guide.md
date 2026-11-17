@@ -114,10 +114,12 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    It copies `roster.example.yaml` to `research/<slug>/team/roster.yaml` if there is none, creates
    `#hq`, `#approvals`, `#team-log` and the channel of each agent under `enabled` (`#intel`,
    `#content`, `#ops` in the example), joins the bot to any that already exist, invites the approvers
-   to each, and writes their ids into `slack.channels`. When `slack.approvers` is empty it puts in the member id of whoever
-   created the workspace, so only that person can decide a card. It prints that id: compare it with
-   your profile, More, Copy member ID, and if it is not yours run it again with
-   `--approver <your id>` after emptying the list. Enable another agent later by uncommenting it under
+   to each, and writes their ids into `slack.channels`. When `slack.approvers` is empty it puts in the email of whoever
+   created the workspace, so only that person can decide a card. It prints that email; if it is not
+   yours, empty the list and run it again with `--approver <your email>`. Approvers are listed by
+   email, which is also the panel login; the runtime finds each one's Slack member when it starts. A
+   member id still works for someone whose email Slack hides. An email Slack cannot find approves
+   nothing in Slack, and the team log says so. Enable another agent later by uncommenting it under
    `enabled` and running the command again; it changes nothing that is already right. The example turns
    on one hand-off route, `intel->content:content-writer`; when you enable `strategist` or `web`,
    uncomment its route under `requests.routes` too. An agent you leave off still gets recommended
@@ -128,7 +130,7 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
 
    By hand instead: create the channels, run `/invite @Marketing Team` in each, copy the roster
    example, and put each channel's id (right-click the channel, Copy link, take the `C...` part) in
-   `slack.channels` and your member id in `slack.approvers`. Enable only agents that have a channel.
+   `slack.channels` and your email in `slack.approvers`. Enable only agents that have a channel.
 
 ## Try one run from the terminal first
 
@@ -353,6 +355,60 @@ and what happens when the money runs out. The runtime writes the figures to
 `control-panel/data/team/status/spend.json`; when they are more than 15 minutes old the badge says
 so rather than show a stale number. Operations names the provider serving now. To see the backup
 path without spending the credit, set `TEAM_SIMULATE_CREDIT_OUT=1` in `.env` and restart the runtime.
+
+## The agent harness switch
+
+Operations has an "Agent harness" section. Claude Code runs every task by default. An approver can
+switch it to Strands, which runs the public-web research skills (content-radar, deep-research, wiki
+ingest and geo-audit, listed in `STRANDS_SKILLS` in `team/tiers.ts`) on an OpenRouter model chosen
+from a list sorted by price. Everything else stays on Claude Code. Strands needs
+`OPENROUTER_API_KEY`: without it the section says so and the switch is disabled. When OpenRouter's
+credit runs out, research runs go back to Claude Code until it returns, and the page says that too.
+A conversation stays on the harness it started on; a later turn that cannot stay starts a fresh
+session and carries the thread's text forward. The change goes to the runtime like a Team page
+message, and the runtime checks again that the sender is an approver. The choice lives in
+`control-panel/data/team/harness.json` and wins over `TEAM_HARNESS` in `.env`. When a benchmark
+has run, each model in the list shows its latest truth, depth and cost figures beside it.
+
+### The benchmark
+
+`npm run bench` (in `control-panel/team`) runs every agent harness and model the suite names on the
+same public-web research tasks and scores them the same way. The suite is company data in
+`research/<slug>/team/bench.yaml`: a budget per refresh, a cap per run, the number of repeats, the
+anchors (the first is what everything else is compared with), the challengers and the cases, each
+pinned to a base commit. A minimal one:
+
+```yaml
+budget_usd: 25
+run_cap_usd: 3
+max_turns: 200   # the ceiling; the dollar cap is what should stop a run
+repeats: 3
+judge: { model: anthropic/claude-opus-5.5 }
+anchors:
+  - { harness: claude-code, model: claude-opus-5-5 }
+challengers:
+  - { harness: strands, model: deepseek/deepseek-v4.1-flash-1017 }
+cases:
+  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/content/*/findings.md", task: "Run today's content radar and write the findings." }
+```
+
+Pick challengers from `npm run bench -- --catalogue [words]`, which lists the OpenRouter models that
+take tools, cheapest first. `npm run bench -- --dry-run` prints what each cell would cost and which
+cells the budget drops, and spends nothing. A plain run then works through the cells one at a time,
+each as a trial on the API, so it bills the API key and OpenRouter. Earlier trials of the same
+harness, model, base and task count, so a refresh pays only for what is new; `--refresh` counts only
+today's runs. Each run is scored for truth with `gtm.py eval`, for depth as its share of every source
+and figure the case's runs verified, and by a blinded judge comparing it with an anchor run in both
+orders. Results land in `research/<slug>/work/eval/bench/<date>/` as `results.json`, which the Ops
+page reads, and `report.md`, which states the rule a challenger must meet. The rule names candidates;
+you decide.
+
+Two rules keep a result about the model rather than the setup. `max_turns` sits above the
+production turn limit (`caps.max_turns`, 80), because a model that runs one tool per turn reaches 80
+turns long before it reaches $3; if a challenger needs more turns to finish, the roster needs them
+too before the switch goes on. And a run the provider refused (rate-limited, overloaded) is not a
+result: the bench waits 90 seconds and runs the cell again under a new label, twice at most, and
+never counts the refused run.
 
 To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
 start a run, and remove the line afterwards. Every subscription run then reports the limit at once.

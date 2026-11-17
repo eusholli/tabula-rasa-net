@@ -13,6 +13,7 @@ import { isWeb } from "./approver.ts";
 import type { Task } from "./runner.ts";
 import { isApprover, label, logWho, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
+import { approvesSlack } from "./approvers.ts";
 
 /**
  * Every message the user sends the team, from Slack or from the panel's library, and what
@@ -118,7 +119,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     // The server defers an engine update while runs are live (deploy/sync-company.sh).
     // `restart` applies it now: the process exits and systemd starts the new code.
     if (commands && m.channelName === "hq" && /^restart$/i.test(text)) {
-      if (d.roster.approvers.length && !d.roster.approvers.includes(m.user)) return copy.restartNotAllowed;
+      if (!approvesSlack(d.roster.approvers, m.user)) return copy.restartNotAllowed;
       const live = liveRunIds();
       if (live.size) await d.slack()?.log(`:arrows_counterclockwise: restart by <@${m.user}>; open runs stop with it: ${[...live].join(", ")}`);
       setTimeout(() => void d.shutdown(), 2000);

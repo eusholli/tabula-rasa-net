@@ -37,6 +37,19 @@ export const MECHANICAL_SKILLS = new Set<string>([
   "wiki:lint", // link and structure sweep over the wiki
 ]);
 
+/**
+ * Skill runs the Strands harness may take when the Ops page switches it on (harness-setting.ts), as
+ * "skill" or "skill:mode". Public-web research only, chosen by the user on 2026-11-17: these read the
+ * open web and write findings, where a cheaper model's depth can be measured (npm run bench) before
+ * the list grows. Every other run stays on Claude Code.
+ */
+export const STRANDS_SKILLS = new Set<string>([
+  "content-radar",
+  "deep-research",
+  "wiki:ingest",
+  "geo-audit",
+]);
+
 export function modelFor(tier: Tier, env: Record<string, string> = settings()): ModelChoice {
   const key = tier.toUpperCase();
   return {

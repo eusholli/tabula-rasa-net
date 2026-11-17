@@ -138,7 +138,8 @@ access to a Mac panel; give them a login on the server.
 - **A message sits at "Waiting for the team to take your message".** The team runtime is not
   running, or it is restarting. Messages wait in its inbox and it takes them when it starts.
 - **"save it" always raises a card, even for an approver.** The panel email has to match the
-  approver's Slack email, and the Slack app needs the `users:read.email` scope to read it.
+  approver's email in the roster (or, for a member id entry, their Slack email, which needs the
+  Slack app's `users:read.email` scope).
   `npm run slack-setup` in `control-panel/team` prints each approver's email.
 - **A document or file link fails.** The team keeps a shared file for 30 days; ask the agent
   to send it again.

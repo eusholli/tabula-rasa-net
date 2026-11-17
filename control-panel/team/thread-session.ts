@@ -33,6 +33,8 @@ export interface Session {
   agent: string;
   skill?: string;
   mode: Mode;
+  /** The agent harness the session runs on; absent on sessions from before the switch, which are Claude Code. */
+  harness?: "claude-code" | "strands";
   /** Unsaved changes are held on the thread's branch. */
   wip?: boolean;
   /** ISO time of the last turn, for the idle prompt. */

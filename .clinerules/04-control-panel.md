@@ -42,7 +42,7 @@ Architecture invariants (do not undo):
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
    document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
-   one too), each written by rename and read
+   one too, and so is the Ops page's agent harness switch), each written by rename and read
    only by the runtime. The panel's own setting, `PANEL_USER_EMAIL`, lives in
    `control-panel/.env.local`, and on a server the console reads its proof secret from the file `PANEL_PROOF_FILE` names
    (`/etc/mkt-agents/<slug>.proof`), never from the environment.
@@ -85,9 +85,14 @@ Architecture invariants (do not undo):
    `team/routing.ts` and `team/reader-context.ts` all run in the shipped mode, with the
    `team/policy.ts` hook answering `allow` or `deny`, never `ask`. `bypassPermissions` disables
    the hook layer as well and is never used here. The second harness, Strands
-   (`team/harness/strands.ts`, `TEAM_HARNESS=strands`, OpenRouter key only), has no permission
+   (`team/harness/strands.ts`, OpenRouter key only), has no permission
    mode: its `BeforeToolCallEvent` hook calls the same `decide()` and cancels on `deny`, and its
-   tools carry Claude Code's names so the policy reads them the same.
+   tools carry Claude Code's names so the policy reads them the same. An approver switches it on the
+   Ops page; the runtime writes `data/team/harness.json`, which wins over `.env`'s `TEAM_HARNESS`
+   (`team/harness-setting.ts`). Switched on, it takes only the skills in `STRANDS_SKILLS`
+   (`team/tiers.ts`), and only while the OpenRouter key is set and OpenRouter is the paid route;
+   every other run stays on Claude Code. A Strands run always uses the `api` credential, and a
+   conversation stays on the harness it started on.
 8. **The team runtime writes only through worktrees, cards and plumbing.** It runs the agent team
    (`.cline/shared/references/agent-team.md`): scheduled runs, the Slack gateway, the web surface
    and approval cards. Each run works in its own git worktree, and its commits land with plumbing
@@ -104,12 +109,13 @@ Architecture invariants (do not undo):
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
    command outside the sandbox only after an Approve. **Approvals happen only in Slack
-   `#approvals`**, checked against `roster.approvers` member ids. A card raised from the web stands
+   `#approvals`**, checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision. **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
-   turn; a web author counts when their email equals an approver's resolved Slack email
-   (`team/people.ts`, the `users:read.email` scope). Anyone else gets a save card, which pins the
+   turn; a web author counts when their email equals an approver email, or an id entry's
+   resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
+   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else gets a save card, which pins the
    held work and refuses it if the branch moved before Approve, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the
    agent as an outcome, never an instruction. Every request and decision appends

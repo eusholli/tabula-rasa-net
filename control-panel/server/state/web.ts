@@ -300,6 +300,21 @@ export function dropSuggestion(m: { id: string; do: "start" | "delete"; email: s
   return { id, thread };
 }
 
+/**
+ * The Ops page's agent harness switch, dropped in the inbox like a message. It names no conversation
+ * (the thread id is new and never opened); the runtime checks the sender is an approver and that the
+ * model is in OpenRouter's catalogue, then writes the setting and the status file this page reads.
+ */
+export function dropSetting(m: { email: string; harness: "claude-code" | "strands"; model?: string }): { id: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const msg = { id, thread: newId("w"), text: "", email: m.email, at: new Date().toISOString(), setting: { harness: m.harness, ...(m.model ? { model: m.model } : {}) } };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id };
+}
+
 /** Is there a conversation with this id for a reply to go to? */
 export function threadExists(id: string): boolean {
   return readMeta(id) !== null;

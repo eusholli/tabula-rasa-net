@@ -26,6 +26,8 @@ export interface SpendFile {
   state: SpendState;
   stoppedReason: "period" | "backup" | null;
   resumesAt: string | null;
+  /** The Strands switch is in force (team/harness-setting.ts): research runs bill OpenRouter with no backup. */
+  strandsActive?: boolean;
 }
 
 export interface Spend extends SpendFile {

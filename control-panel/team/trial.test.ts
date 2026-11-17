@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_BUDGET_USD, groupSpend, labelFor, lastRuns, nextCap, pairs, parseArgs, TRIAL_RUN_CAP_USD, trialSpend } from "./trial.ts";
+import { DEFAULT_BUDGET_USD, groupSpend, labelFor, lastRuns, nextCap, pairs, parseArgs, runRow, TRIAL_RUN_CAP_USD, trialSpend } from "./trial.ts";
 
 // Spend: the key wins for a model the Agent SDK prices at Claude rates.
 assert.equal(trialSpend("api", "claude-code", "particle-ai/particle-1", 3.14, 0.09), 0.09);
@@ -73,5 +73,27 @@ fs.writeFileSync(path.join(dir, "trials.jsonl"), [
 ].map((r) => JSON.stringify(r)).join("\n") + "\n");
 assert.deepEqual(lastRuns(dir), { opus: "r3" });
 fs.rmSync(dir, { recursive: true, force: true });
+
+// A benchmark sets its own cap and skips the pairwise eval.
+const bench = parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--api", "--cap", "3", "--no-score"]);
+assert.equal(bench.cap, 3);
+assert.equal(bench.score, false);
+assert.equal(bench.task, "x");
+assert.equal(parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n"]).cap, TRIAL_RUN_CAP_USD);
+assert.equal(nextCap(0, 25, 3), 3);
+assert.throws(() => parseArgs(["intel", "x", "--model", "claude-opus-5-5", "--name", "n", "--cap", "0"]), /--cap/);
+
+// The run log's row for the trial: newest first, never the "started" row, nothing from before it began.
+const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "trial-log-")), "team-runs.jsonl");
+fs.writeFileSync(log, [
+  { runId: "old", agent: "intel", task: "t", status: "stopped", at: "2026-11-17T09:00:00Z" },
+  { runId: "new", agent: "intel", task: "t", status: "started", at: "2026-11-17T10:00:00Z" },
+  { runId: "new", agent: "intel", task: "t", status: "stopped", detail: "error_max_turns", turns: 80, harness: "strands", model: "deepseek/x", at: "2026-11-17T10:08:00Z" },
+].map((r) => JSON.stringify(r)).join("\n") + "\n");
+const got = runRow("intel", "t", Date.parse("2026-11-17T09:59:00Z"), log);
+assert.equal(got?.runId, "new");
+assert.equal(got?.detail, "error_max_turns");
+assert.equal(runRow("intel", "t", Date.parse("2026-11-17T10:30:00Z"), log), null);
+fs.rmSync(path.dirname(log), { recursive: true, force: true });
 
 console.log("trial: ok");

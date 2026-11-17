@@ -125,6 +125,12 @@ A pass with warnings prints them in two groups, because a warning is one of two 
   never rewords in a loop to clear one: a word that names a company (Harness, the company) cannot
   be reworded away.
 
+A tracked company's name is exempt from the word lists: an exact, case-sensitive use of a title
+from `research/<slug>/wiki/companies/*.md` raises no hit, so Harness, the company, passes where
+bare "harness" still warns. The engine names no company; each instance's wiki supplies the list.
+The exemption covers the name in its own capitalization only, so "Harness the power of" at the
+start of a sentence also passes, which is the price of reading the name exactly.
+
 `verify --record` writes the advisory notes into the document's frontmatter as
 `verify_warnings`, a list of strings, rewritten on each run and removed when none remain. A
 document with no frontmatter gets one holding only that key. The edit is textual, so every

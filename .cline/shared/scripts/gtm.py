@@ -3229,6 +3229,23 @@ RECORDED_KEY = "verify_warnings"
 _RECORDED_RE = re.compile(rf"^{RECORDED_KEY}:[^\n]*\n(?:[ \t]*-[^\n]*\n|[ \t]+[^\n]*\n)*", re.M)
 
 
+def company_names(paths: Paths) -> list[str]:
+    """The names of the companies this instance's wiki tracks, from each page's `# ` title.
+
+    A tracked company's name is a proper noun, not a word choice: Harness, the company, is not
+    the AI-tell verb, and a writer cannot reword a company out of a sentence about it. verify
+    exempts an exact, case-sensitive use of one of these names from the word lists, so the
+    engine names no company and each instance's wiki supplies its own."""
+    wiki = paths.out / "wiki" / "companies"
+    names: list[str] = []
+    if wiki.is_dir():
+        for page in sorted(wiki.glob("*.md")):
+            m = re.search(r"^# (.+?)\s*$", page.read_text(encoding="utf-8"), re.M)
+            if m:
+                names.append(m.group(1))
+    return names
+
+
 def strip_recorded(doc: str) -> str:
     """The document without its recorded-warnings block (frontmatter only)."""
     m = re.match(r"^---\n(.*?\n)---", doc, re.S)
@@ -3593,7 +3610,8 @@ def cmd_verify(args, paths: Paths) -> None:
         # Qualified passes, bare warns. A hyphen or a dot on either side means this is a
         # slug, a wikilink or a code identifier rather than prose, and those are not the
         # writer's word choice.
-        r"(?i)(?<!agent )(?<!test )(?<!eval )(?<!validation )(?<!evaluation )(?<!-)(?<!\.)"
+        # \s, not a space: a wrapped line puts "agent" at one line's end and "harness" at the next.
+        r"(?i)(?<!agent\s)(?<!test\s)(?<!eval\s)(?<!validation\s)(?<!evaluation\s)(?<!-)(?<!\.)"
         r"\bharness(?:es|ed|ing)?\b(?!-)(?!\.)(?!\s+engineering)",
         r"(?i)\belevat(?:e|es|ed|ing)\b",
     ]
@@ -3632,15 +3650,24 @@ def cmd_verify(args, paths: Paths) -> None:
     # swallow a region of the document.
     prose = re.sub(r'"[^"\n]*\n[^"\n]*"', "\n", prose)
 
+    # A tracked company's own name is exempt from the word lists, in its exact form only.
+    named_spans = [mm.span() for n in company_names(paths)
+                   for mm in re.finditer(rf"(?<![\w-]){re.escape(n)}(?![\w-])", prose)]
+
+    def _named(m: "re.Match[str]") -> bool:
+        return any(a <= m.start() and m.end() <= b for a, b in named_spans)
+
     def _slop_hit(m: "re.Match[str]") -> str:
         return f"slop phrase: …{prose[max(0, m.start() - 30):m.end() + 30]}…".replace("\n", " ")
 
     for pat in SLOP_HARD:
         for m in re.finditer(pat, prose):
-            _hit(m, _slop_hit(m))
+            if not _named(m):
+                _hit(m, _slop_hit(m))
     for pat in SLOP_SOFT:
         for m in re.finditer(pat, prose):
-            advisory.append(_slop_hit(m))
+            if not _named(m):
+                advisory.append(_slop_hit(m))
 
     # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
     # deliberately conservative list: an em dash is unambiguous, and these phrases are
@@ -3686,6 +3713,8 @@ def cmd_verify(args, paths: Paths) -> None:
     ]
     for pat in STYLE:
         for m in re.finditer(pat, prose):
+            if _named(m):
+                continue
             _hit(m, f"style violation: …{prose[max(0,m.start()-30):m.end()+30]}…".replace("\n", " "))
 
     # 4c. The company's own lexicon (brand-contract.md 2.3, via brand-kit.json

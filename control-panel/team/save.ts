@@ -25,14 +25,22 @@ export function isGated(rel: string): boolean {
 
 export type VerifyRunner = (cwd: string, rel: string) => Promise<{ ok: boolean; output: string }>;
 
+// --record writes the advisory notes into the saved document's frontmatter, so the reviewer
+// reads them in the diff (verify-rules.md, "Act-now warnings and advisory notes"). A worktree
+// cut before gtm.py had the flag gets the plain gate rather than a failure argparse invented.
 export const runVerify: VerifyRunner = async (cwd, rel) => {
-  try {
-    const { stdout, stderr } = await exec("uv", ["run", ".cline/shared/scripts/gtm.py", "verify", "--file", rel], { cwd, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 });
-    return { ok: true, output: `${stdout}${stderr}` };
-  } catch (e) {
-    const err = e as { stdout?: string; stderr?: string; message: string };
-    return { ok: false, output: `${err.stdout ?? ""}${err.stderr ?? ""}`.trim() || err.message };
-  }
+  const once = async (record: boolean) => {
+    try {
+      const args = [".cline/shared/scripts/gtm.py", "verify", "--file", rel, ...(record ? ["--record"] : [])];
+      const { stdout, stderr } = await exec("uv", ["run", ...args], { cwd, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 });
+      return { ok: true, output: `${stdout}${stderr}` };
+    } catch (e) {
+      const err = e as { stdout?: string; stderr?: string; message: string };
+      return { ok: false, output: `${err.stdout ?? ""}${err.stderr ?? ""}`.trim() || err.message };
+    }
+  };
+  const r = await once(true);
+  return !r.ok && /unrecognized arguments: --record/.test(r.output) ? once(false) : r;
 };
 
 /** Every file this conversation would save: held from earlier turns, plus what this turn has written. */

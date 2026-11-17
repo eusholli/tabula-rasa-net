@@ -3216,6 +3216,50 @@ def person_warnings(fm: dict, body: str) -> list[str]:
     return warns
 
 
+# Advisory warnings, recorded. A warning splits two ways. An act-now warning (a stale pin, a
+# retired figure, a bet past its date) is work the session that sees it does, so it prints as
+# it always has. An advisory one (a soft slop word, a lexicon near-synonym, person and stance,
+# a term the author kept) is a reading a person judges, and a writer that keeps rewording to clear
+# one burns its turns on a sentence that may be right: a benchmark run spent fifteen turns on
+# "Harness", the company, before its turn limit stopped it. `verify --record` writes the
+# advisory ones into the document's frontmatter as `verify_warnings`, so the reviewer sees
+# them and the writer is told to move on. verify ignores that block when it checks: the
+# recorded snippets would otherwise cite, quote and dash their way into new hits.
+RECORDED_KEY = "verify_warnings"
+_RECORDED_RE = re.compile(rf"^{RECORDED_KEY}:[^\n]*\n(?:[ \t]*-[^\n]*\n|[ \t]+[^\n]*\n)*", re.M)
+
+
+def strip_recorded(doc: str) -> str:
+    """The document without its recorded-warnings block (frontmatter only)."""
+    m = re.match(r"^---\n(.*?\n)---", doc, re.S)
+    if not m:
+        return doc
+    fm = _RECORDED_RE.sub("", m.group(1))
+    return "---\n" + fm + doc[m.end(1):]
+
+
+def record_warnings(target: Path, doc: str, notes: list[str]) -> str:
+    """Rewrite the frontmatter's recorded-warnings block; returns what happened, for the log.
+    A textual edit, never a YAML round trip, so every other key keeps its exact form."""
+    m = re.match(r"^---\n(.*?\n)---", doc, re.S)
+    if not m:
+        if not notes:
+            return "nothing to record"
+        # A radar's findings carry no frontmatter of their own; the block is what gives the
+        # notes a place the reviewer reads, so it is created rather than skipped.
+        doc = "---\n---\n" + doc
+        m = re.match(r"^---\n(.*?)---", doc, re.S)
+    fm = _RECORDED_RE.sub("", m.group(1))
+    if notes:
+        fm += f"{RECORDED_KEY}:\n" + "".join(
+            f"  - {json.dumps(n, ensure_ascii=False)}\n" for n in sorted(set(notes)))
+    new = "---\n" + fm + doc[m.end(1):]
+    if new != doc:
+        target.write_text(new)
+    return f"recorded {len(set(notes))} in frontmatter {RECORDED_KEY}" if notes else \
+        f"nothing to record; frontmatter {RECORDED_KEY} cleared"
+
+
 def cmd_verify(args, paths: Paths) -> None:
     """The quality gate. Exits non-zero so it can't be politely ignored."""
     f = parse_spec_md(paths.spec_md)
@@ -3228,7 +3272,8 @@ def cmd_verify(args, paths: Paths) -> None:
         print(f"verify: {target} is a generated reader copy; verify its source file instead")
         return
 
-    doc = target.read_text()
+    raw_doc = target.read_text()
+    doc = strip_recorded(raw_doc)
     is_spec = target.resolve() == paths.spec_md.resolve()
 
     # Every check that reads content reads the document plus its split-out tail
@@ -3268,7 +3313,8 @@ def cmd_verify(args, paths: Paths) -> None:
         or {a["id"] for a in f.assumptions}
     )
     problems: list[str] = []
-    warnings: list[str] = []
+    warnings: list[str] = []   # act now: the session that sees one clears it
+    advisory: list[str] = []   # a person judges these; --record writes them to the frontmatter
     lexicon = load_lexicon(paths)
 
     # 1. Every [S#] cited must exist in the ledger; every [A#] cited must exist in
@@ -3506,7 +3552,7 @@ def cmd_verify(args, paths: Paths) -> None:
 
     # 3d. Person and stance, external pieces only (writing-style.md rule 12). Warnings.
     if external:
-        warnings.extend(person_warnings(doc_fm, published_body))
+        advisory.extend(person_warnings(doc_fm, published_body))
 
     def _excepted(m: "re.Match[str]") -> bool:
         # The kept term must sit inside the match. Never the reverse: a style match is often one
@@ -3516,7 +3562,7 @@ def cmd_verify(args, paths: Paths) -> None:
 
     def _hit(m: "re.Match[str]", msg: str) -> None:
         if _excepted(m):
-            warnings.append(f"{msg} (kept by the author: author_exceptions, logged in Appendix A)")
+            advisory.append(f"{msg} (kept by the author: author_exceptions, logged in Appendix A)")
         else:
             problems.append(msg)
 
@@ -3594,7 +3640,7 @@ def cmd_verify(args, paths: Paths) -> None:
             _hit(m, _slop_hit(m))
     for pat in SLOP_SOFT:
         for m in re.finditer(pat, prose):
-            warnings.append(_slop_hit(m))
+            advisory.append(_slop_hit(m))
 
     # 4b. Style gate (.cline/shared/references/writing-style.md). Hard failures, with a
     # deliberately conservative list: an em dash is unambiguous, and these phrases are
@@ -3681,7 +3727,7 @@ def cmd_verify(args, paths: Paths) -> None:
             for m in vpat.finditer(prose):
                 if any(a <= m.start() and m.end() <= b for a, b in canonical):
                     continue
-                warnings.append(_lex_hit(
+                advisory.append(_lex_hit(
                     f'"{label}" stands in for "{row["term"]}"', m,
                     f"decided in {row['decided_in']}"))
 
@@ -3984,9 +4030,14 @@ def cmd_verify(args, paths: Paths) -> None:
     if external:
         print(f"  audience: external   references listed: {len(ref_ids)}")
     if warnings:
-        print(f"\n  {len(warnings)} warning(s):")
+        print(f"\n  {len(warnings)} warning(s), act now:")
         for w in warnings[:20]:
             print(f"    ~ {w}")
+    if advisory:
+        print(f"\n  {len(advisory)} advisory note(s), for the reviewer: no edit needed, leave the"
+              " wording unless you judge it wrong")
+        for w in advisory[:20]:
+            print(f"    · {w}")
     if problems:
         print(f"\n  {len(problems)} PROBLEM(S) — report is not publishable:")
         for p in problems[:40]:
@@ -3999,9 +4050,15 @@ def cmd_verify(args, paths: Paths) -> None:
     # never happened.
     lex_n = len(lexicon["refuse"]) + len(lexicon["own"])
     lex_note = f", {lex_n} lexicon term(s) clear" if lex_n else ""
-    if warnings:
-        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present."
-              f" {len(warnings)} warning(s) above are not blocking.")
+    if getattr(args, "record", False):
+        print(f"\n  {record_warnings(target, raw_doc, advisory)}")
+    if warnings or advisory:
+        tail = [f"{len(warnings)} act-now warning(s) above are not blocking"] if warnings else []
+        if advisory:
+            tail.append(f"{len(advisory)} advisory note(s) are the reviewer's call; this document is done"
+                        " unless an act-now warning remains")
+        print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present. "
+              + "; ".join(tail) + ".")
     else:
         print("\n  ✓ passed: every stat is tagged, every citation resolves, kill criteria present, "
               f"prose style clean{lex_note}.")
@@ -15646,6 +15703,8 @@ def main() -> None:
     p = sub.add_parser("verify", help="citation gate; exits 1 on failure")
     p.add_argument("--file", help="file to check (default: company_specification.md)")
     p.add_argument("--links", action="store_true", help="also check every source URL is live")
+    p.add_argument("--record", action="store_true",
+                   help="on a pass, write the advisory notes into the frontmatter as verify_warnings")
     p.set_defaults(fn=cmd_verify)
 
     p = sub.add_parser("eval", help="score two or more outputs of one task on truth: verify, "

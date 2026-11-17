@@ -62,8 +62,8 @@ set up as `README.md`, "Create a company instance", describes.
    ```
 
    It creates `#hq`, `#approvals`, `#team-log` and a channel per agent, and writes the roster to
-   `research/<slug>/team/roster.yaml`. It prints the member id it made the approver: check it is
-   yours (Slack profile, More, Copy member ID). Commit the roster.
+   `research/<slug>/team/roster.yaml`. It prints the email it made the approver: check it is
+   yours, or rerun with `--approver <your email>`. Commit the roster.
 8. Prove the safety limits hold: `npm run probe`. It costs about a cent. Every line must say
    PASS.
 

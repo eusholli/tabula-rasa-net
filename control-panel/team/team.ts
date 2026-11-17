@@ -16,6 +16,7 @@ import { paidProvider } from "./auth.ts";
 import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, type SpendFile } from "./credit.ts";
 import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
 import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
+import { approvesSlack } from "./approvers.ts";
 
 /** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
 export const INBOX_CAP = 10;
@@ -459,7 +460,7 @@ export class Team {
     const want = m[1].toLowerCase().trim();
     const s = this.roster.schedule.find((e) => e.id === want || jobTitle(e).toLowerCase() === want);
     if (!s) return /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(want) ? copy.jobUnknown(want) : null;
-    if (this.roster.approvers.length > 0 && !this.roster.approvers.includes(user)) return copy.jobNotAllowed;
+    if (!approvesSlack(this.roster.approvers, user)) return copy.jobNotAllowed;
     const id = `${s.id}-now-${Date.now()}`;
     const err = this.enqueue({ id, agent: s.agent, class: s.class, skill: s.skill, mode: s.mode, postTo: s.postTo, label: jobTitle(s), replyTo, task: this.fill(s.task) });
     if (err) return err;

@@ -1,3 +1,6 @@
+import { approvesEmail, approvesSlack, type EmailOf, type IdOf } from "./approvers.ts";
+import { emailOf as cachedEmailOf, idOf as cachedIdOf } from "./people.ts";
+
 /**
  * Who is speaking to the team, on either surface, so every request and every decision can be
  * traced to a person (the audit log, audit.ts, and the trailers on each landing commit).
@@ -29,17 +32,15 @@ export function logWho(a: Actor | undefined): string {
 }
 
 /**
- * May this person approve work? The roster's approvers are Slack member ids. A panel user counts
- * when their login email equals an approver's Slack email, case aside; an approver whose email is
- * unknown (the app lacks users:read.email) matches nobody on the panel. An empty list means anyone
- * may approve, as it always has. A schedule never approves.
+ * May this person approve work? The roster's approvers are emails or Slack member ids
+ * (approvers.ts). A panel login counts when it equals an email entry, or an id entry's Slack
+ * email, case aside. A Slack member counts when listed by id, or when an email entry resolves to
+ * them. An empty list means anyone may approve, as it always has. A schedule never approves.
  */
-export function isApprover(a: Actor | undefined, approvers: string[], emailOf: (slackId: string) => string | undefined): boolean {
+export function isApprover(a: Actor | undefined, approvers: string[], emailOf: EmailOf = cachedEmailOf, idOf: IdOf = cachedIdOf): boolean {
   if (!a || a.surface === "schedule") return false;
-  if (approvers.length === 0) return true;
-  if (a.surface === "slack") return approvers.includes(a.slackId);
-  const mine = a.email.trim().toLowerCase();
-  return approvers.some((id) => emailOf(id)?.trim().toLowerCase() === mine);
+  if (a.surface === "slack") return approvesSlack(approvers, a.slackId, emailOf, idOf);
+  return approvesEmail(approvers, a.email, emailOf);
 }
 
 /** Two actors are the same person: the same email, or the same Slack member. */

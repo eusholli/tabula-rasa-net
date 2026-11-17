@@ -114,10 +114,12 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    It copies `roster.example.yaml` to `research/<slug>/team/roster.yaml` if there is none, creates
    `#hq`, `#approvals`, `#team-log` and the channel of each agent under `enabled` (`#intel`,
    `#content`, `#ops` in the example), joins the bot to any that already exist, invites the approvers
-   to each, and writes their ids into `slack.channels`. When `slack.approvers` is empty it puts in the member id of whoever
-   created the workspace, so only that person can decide a card. It prints that id: compare it with
-   your profile, More, Copy member ID, and if it is not yours run it again with
-   `--approver <your id>` after emptying the list. Enable another agent later by uncommenting it under
+   to each, and writes their ids into `slack.channels`. When `slack.approvers` is empty it puts in the email of whoever
+   created the workspace, so only that person can decide a card. It prints that email; if it is not
+   yours, empty the list and run it again with `--approver <your email>`. Approvers are listed by
+   email, which is also the panel login; the runtime finds each one's Slack member when it starts. A
+   member id still works for someone whose email Slack hides. An email Slack cannot find approves
+   nothing in Slack, and the team log says so. Enable another agent later by uncommenting it under
    `enabled` and running the command again; it changes nothing that is already right. The example turns
    on one hand-off route, `intel->content:content-writer`; when you enable `strategist` or `web`,
    uncomment its route under `requests.routes` too. An agent you leave off still gets recommended
@@ -128,7 +130,7 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
 
    By hand instead: create the channels, run `/invite @Marketing Team` in each, copy the roster
    example, and put each channel's id (right-click the channel, Copy link, take the `C...` part) in
-   `slack.channels` and your member id in `slack.approvers`. Enable only agents that have a channel.
+   `slack.channels` and your email in `slack.approvers`. Enable only agents that have a channel.
 
 ## Try one run from the terminal first
 

@@ -25,6 +25,7 @@ import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
 import { Team } from "./team.ts";
 import type { Task } from "./runner.ts";
+import { approverEmails } from "./approvers.ts";
 
 /**
  * The long-running team process. launchd keeps it alive on the Mac
@@ -188,7 +189,7 @@ async function main(): Promise<void> {
   await slack.start();
   team.start();
   // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
-  const approvers = () => web.writeApprovers(roster.approvers.flatMap((id) => emailOf(id) ?? []), roster.approvers.length === 0);
+  const approvers = () => web.writeApprovers(approverEmails(roster.approvers), roster.approvers.length === 0);
   approvers();
   setInterval(approvers, 3_600_000).unref();
   const asked = await web.afterRestart();

@@ -104,12 +104,13 @@ Architecture invariants (do not undo):
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
    command outside the sandbox only after an Approve. **Approvals happen only in Slack
-   `#approvals`**, checked against `roster.approvers` member ids. A card raised from the web stands
+   `#approvals`**, checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision. **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
-   turn; a web author counts when their email equals an approver's resolved Slack email
-   (`team/people.ts`, the `users:read.email` scope). Anyone else gets a save card, which pins the
+   turn; a web author counts when their email equals an approver email, or an id entry's
+   resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
+   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else gets a save card, which pins the
    held work and refuses it if the branch moved before Approve, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the
    agent as an outcome, never an instruction. Every request and decision appends

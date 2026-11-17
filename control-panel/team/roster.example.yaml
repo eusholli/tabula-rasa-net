@@ -29,8 +29,11 @@ approved_branch: team-approved
 # approved_branch: team-approved-test
 
 slack:
-  # Slack user ids allowed to press Approve or Reject (profile, More, Copy member ID).
-  # Leave empty and anyone in the workspace can decide a card.
+  # Who may press Approve or Reject, save by agreement and use the approver-only controls:
+  # each entry an email (the Slack and panel address), e.g. [ceo@example.com], or a Slack
+  # member id (profile, More, Copy member ID) for a member whose email Slack hides. The
+  # runtime resolves each email to its member at start. An email Slack cannot find approves
+  # nothing in Slack, and the team log says so. Leave empty and anyone can decide a card.
   approvers: []
   # A card nobody decides within this many hours is rejected, and #team-log
   # says so. The usage-limit card is cancelled instead.

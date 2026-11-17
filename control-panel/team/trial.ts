@@ -16,7 +16,7 @@ import { liveRunIds, RUN_LOG, type RunRecord } from "./state.ts";
  * Run one task on a chosen model for a model trial, and keep what it wrote without landing it.
  *
  *   npm run trial -- <agent> "<task>" --model <id> --name <task-name> [--label <l>] [--skill s] [--effort e] [--base <ref>] [--api]
- *                    [--harness claude-code|strands] [--budget <usd>] [--group <g>] [--cap <usd>] [--no-score]
+ *                    [--harness claude-code|strands] [--budget <usd>] [--group <g>] [--cap <usd>] [--max-turns <n>] [--no-score]
  *
  * The run is the production run: same card, skill, sandbox and prompt, as Class C so it stops at
  * the diff card. There the trial copies every file the run committed from its branch into
@@ -69,6 +69,8 @@ export interface TrialArgs {
   cap: number;
   /** Skip the pairwise eval at the end: the benchmark scores each run on its own. */
   score: boolean;
+  /** The run's turn ceiling; the roster's caps.maxTurns unless a benchmark suite sets one. */
+  maxTurns?: number;
 }
 
 export function parseArgs(argv: string[]): TrialArgs {
@@ -91,6 +93,7 @@ export function parseArgs(argv: string[]): TrialArgs {
   const budgetRaw = flag("--budget");
   const group = flag("--group") ?? "harness-spike";
   const capRaw = flag("--cap");
+  const turnsRaw = flag("--max-turns");
   const api = args.includes("--api");
   const score = !args.includes("--no-score");
   const [agent, ...rest] = args.filter((a) => a !== "--api" && a !== "--no-score");
@@ -104,9 +107,11 @@ export function parseArgs(argv: string[]): TrialArgs {
   if (!(budget > 0)) throw new Error("--budget takes a positive number of dollars");
   const cap = capRaw === undefined ? TRIAL_RUN_CAP_USD : Number(capRaw);
   if (!(cap > 0)) throw new Error("--cap takes a positive number of dollars");
+  const maxTurns = turnsRaw === undefined ? undefined : Number(turnsRaw);
+  if (maxTurns !== undefined && !(Number.isInteger(maxTurns) && maxTurns > 0)) throw new Error("--max-turns takes a positive whole number");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(group)) throw new Error("--group takes lowercase letters, digits and hyphens");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("--name takes lowercase letters, digits and hyphens");
-  return { agent, task: rest.join(" "), model, name, label: label ?? `${harness === "strands" ? "strands-" : ""}${labelFor(model)}`, skill, effort, base, api, harness, budget, group, cap, score };
+  return { agent, task: rest.join(" "), model, name, label: label ?? `${harness === "strands" ? "strands-" : ""}${labelFor(model)}`, skill, effort, base, api, harness, budget, group, cap, score, maxTurns };
 }
 
 /** claude-sonnet-5-5 -> sonnet; anthropic/claude-opus-5.5 -> opus; particle-ai/particle-1 -> particle-1. */
@@ -324,6 +329,9 @@ async function main(): Promise<void> {
 
   const roster = loadRoster();
   roster.caps.apiPerRunUsd = cap;
+  // A benchmark lets the dollar cap decide, not the production turn limit: a model that runs one
+  // tool per turn reaches 80 turns long before $3 (bench.yaml max_turns).
+  if (a.maxTurns) roster.caps.maxTurns = a.maxTurns;
   // The runtime syncs its base into the approved branch, so pointing both at one temporary branch
   // makes that sync a no-op and the worktree starts at --base.
   // One per label, so two trials of the same task cannot delete each other's base.
@@ -363,7 +371,7 @@ async function main(): Promise<void> {
     label: a.label, model: a.model, harness: a.harness, ...(a.harness === "strands" ? { prompt: HARNESS_PROMPT_HASH } : {}),
     effort: a.effort ?? null, base: a.base ?? null, credential, agent: a.agent, skill: a.skill ?? null, task: a.task, runId: runId ?? row?.runId ?? null,
     status: result.status, reason: "reason" in result ? result.reason : (row?.detail ?? null),
-    ran: row ? { harness: row.harness ?? null, model: row.model ?? null } : null, turns: row?.turns ?? null, tokens: row?.tokens ?? null, costUsd, keyDeltaUsd, spentUsd, group: a.group, durationMs: Date.now() - started, files, at: new Date().toISOString(),
+    ran: row ? { harness: row.harness ?? null, model: row.model ?? null } : null, turns: row?.turns ?? null, maxTurns: roster.caps.maxTurns, tokens: row?.tokens ?? null, costUsd, keyDeltaUsd, spentUsd, group: a.group, durationMs: Date.now() - started, files, at: new Date().toISOString(),
   };
   fs.appendFileSync(path.join(dir, "trials.jsonl"), `${JSON.stringify(rec)}\n`);
   console.log(`\n${a.label} on ${a.model} (${a.harness}): ${result.status}${costUsd != null ? `, $${costUsd.toFixed(2)}` : ""}${keyDeltaUsd != null ? ` (key moved $${keyDeltaUsd.toFixed(2)})` : ""}, ${files.length} file(s) in ${path.relative(REPO_ROOT, out)}; group ${a.group} now $${(spentBefore + spentUsd).toFixed(2)} of $${a.budget.toFixed(2)}`);

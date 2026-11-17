@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  blind, candidate, caseRow, classify, countable, depthShares, entrantLabel, estimateCell, globToRe, nextLabel, overall,
+  blind, candidate, caseRow, classify, countable, depthShares, entrantLabel, estimateCell, globToRe, infraError, nextLabel, overall,
   parseFlags, parseSuite, parseVerdict, planCells, sameModel, winRate, type BenchCase, type Judgment, type RunScore, type TrialRow,
 } from "./bench.ts";
 
@@ -68,6 +68,16 @@ assert.equal(classify(row({ status: "stopped", reason: "error_max_turns" }), und
 assert.equal(classify(row({ status: "stopped", reason: "error_max_budget_usd" }), undefined), "capped");
 assert.equal(classify(row({ status: "stopped" }), undefined), "no-output");
 assert.equal(classify(row({}), sc({ mismatch: "ran on strands" })), "error");
+// A provider's refusal is not the model's result: never counted, classed as an error.
+const limited = row({ label: "strands-opus-9", status: "stopped", reason: "openai/gpt-6.1-sol is temporarily rate-limited upstream. Please retry shortly" });
+assert.ok(infraError(limited));
+assert.equal(classify(limited, undefined), "error");
+assert.equal(countable([limited], c, s.anchors[1], undefined, "h1").length, 0);
+assert.ok(!infraError(row({ status: "stopped", reason: "error_max_turns" })));
+// The turn ceiling is a suite setting, 80 when unset, and must be a whole number.
+assert.equal(s.maxTurns, 80);
+assert.equal(parseSuite(SUITE + "max_turns: 200\n").maxTurns, 200);
+assert.throws(() => parseSuite(SUITE + "max_turns: 0\n"), /max_turns/);
 
 // Depth is a share of what all runs verified, keyed by page, so a run with nothing holds 0.
 const d = depthShares({ a: sc({ verifiedSources: ["x.com/1", "y.com"], verifiedFigures: ["x.com/1|76"] }), b: sc({ verifiedSources: ["y.com"] }), c: undefined });

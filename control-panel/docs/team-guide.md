@@ -381,6 +381,7 @@ pinned to a base commit. A minimal one:
 ```yaml
 budget_usd: 25
 run_cap_usd: 3
+max_turns: 200   # the ceiling; the dollar cap is what should stop a run
 repeats: 3
 judge: { model: anthropic/claude-opus-5.5 }
 anchors:
@@ -401,6 +402,13 @@ and figure the case's runs verified, and by a blinded judge comparing it with an
 orders. Results land in `research/<slug>/work/eval/bench/<date>/` as `results.json`, which the Ops
 page reads, and `report.md`, which states the rule a challenger must meet. The rule names candidates;
 you decide.
+
+Two rules keep a result about the model rather than the setup. `max_turns` sits above the
+production turn limit (`caps.max_turns`, 80), because a model that runs one tool per turn reaches 80
+turns long before it reaches $3; if a challenger needs more turns to finish, the roster needs them
+too before the switch goes on. And a run the provider refused (rate-limited, overloaded) is not a
+result: the bench waits 90 seconds and runs the cell again under a new label, twice at most, and
+never counts the refused run.
 
 To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
 start a run, and remove the line afterwards. Every subscription run then reports the limit at once.

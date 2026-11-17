@@ -57,6 +57,8 @@ export interface BenchCase {
 export interface Suite {
   budgetUsd: number;
   runCapUsd: number;
+  /** The turn ceiling for every run; the dollar cap is the limit meant to bind. */
+  maxTurns: number;
   repeats: number;
   judge: { model: string; enabled: boolean };
   anchors: Entrant[];
@@ -88,13 +90,14 @@ export function parseSuite(text: string): Suite {
   const s: Suite = {
     budgetUsd: Number(y.budget_usd ?? 25),
     runCapUsd: Number(y.run_cap_usd ?? 3),
+    maxTurns: Number(y.max_turns ?? 80),
     repeats: Number(y.repeats ?? 3),
     judge: { model: typeof j.model === "string" ? j.model : "anthropic/claude-opus-5.5", enabled: j.enabled !== false },
     anchors: ent(y.anchors, "anchors"),
     challengers: ent(y.challengers, "challengers"),
     cases,
   };
-  if (!(s.budgetUsd > 0) || !(s.runCapUsd > 0) || !(s.repeats >= 1)) throw new Error("budget_usd, run_cap_usd and repeats must be positive");
+  if (!(s.budgetUsd > 0) || !(s.runCapUsd > 0) || !(s.repeats >= 1) || !(Number.isInteger(s.maxTurns) && s.maxTurns > 0)) throw new Error("budget_usd, run_cap_usd, max_turns and repeats must be positive");
   if (s.anchors.length === 0) throw new Error("at least one anchor: the first is what the judge and the decision rule compare against");
   if (s.cases.length === 0) throw new Error("at least one case");
   return s;
@@ -128,6 +131,7 @@ export interface TrialRow {
   reason?: string | null;
   ran?: { harness: string | null; model: string | null } | null;
   turns?: number | null;
+  maxTurns?: number | null;
   tokens?: Tokens | null;
   spentUsd?: number;
   costUsd?: number | null;
@@ -148,9 +152,18 @@ export function matches(r: TrialRow, c: BenchCase, e: Entrant, promptHash = HARN
     && (r.base ?? null) === (c.base ?? null) && r.task.trim() === c.task && (e.harness !== "strands" || r.prompt === promptHash);
 }
 
+/** Retries for a run the provider refused, and the wait before each. */
+const RETRIES = 2;
+const RETRY_WAIT_S = 90;
+
+/** The provider refused or failed the call: the model never had its go, so the run says nothing about it. */
+export function infraError(r: TrialRow): boolean {
+  return r.status === "error" || /rate[- ]?limit|\b429\b|overloaded|temporarily unavailable|upstream error/i.test(`${r.reason ?? ""}`);
+}
+
 /** The runs that count for a cell: an infrastructure error is not a result, and --refresh counts only today's group. */
 export function countable(rows: TrialRow[], c: BenchCase, e: Entrant, group?: string, promptHash = HARNESS_PROMPT_HASH): TrialRow[] {
-  return rows.filter((r) => matches(r, c, e, promptHash) && r.status !== "error" && (!group || r.group === group));
+  return rows.filter((r) => matches(r, c, e, promptHash) && !infraError(r) && (!group || r.group === group));
 }
 
 /** The next unused label for an entrant in a case folder: cc-opus-3 after cc-opus-1 and cc-opus-2. */
@@ -173,7 +186,7 @@ export interface RunScore {
 }
 
 export function classify(r: TrialRow, s: RunScore | undefined): Outcome {
-  if (r.status === "error" || s?.mismatch) return "error";
+  if (infraError(r) || s?.mismatch) return "error";
   const why = `${r.reason ?? ""}`;
   if (s?.truth === "PASS") return "pass";
   if (s?.truth === "FAIL") return "fail";
@@ -626,20 +639,31 @@ async function main(): Promise<void> {
     for (const cell of plan.run) {
       const c = cell.case;
       const e = cell.entrant;
-      const label = nextLabel(readTrials(evalDir(c.name)), entrantLabel(e), fs.existsSync(evalDir(c.name)) ? fs.readdirSync(evalDir(c.name)) : []);
-      if (suite.budgetUsd - spentNow() < MIN_START_USD + judgeUsd) {
-        console.log(`bench: stopping before ${label}: what is left is held for judging`);
-        break;
+      // A provider's refusal is not the model's result: wait, and give the cell its run under a new label.
+      let spent = false;
+      for (let attempt = 1; attempt <= RETRIES + 1; attempt++) {
+        const label = nextLabel(readTrials(evalDir(c.name)), entrantLabel(e), fs.existsSync(evalDir(c.name)) ? fs.readdirSync(evalDir(c.name)) : []);
+        if (suite.budgetUsd - spentNow() < MIN_START_USD + judgeUsd) {
+          console.log(`bench: stopping before ${label}: what is left is held for judging`);
+          spent = true;
+          break;
+        }
+        console.log(`\n=== ${c.name} / ${label} (${e.harness}, ${e.model})${attempt > 1 ? `, attempt ${attempt}` : ""}`);
+        const args = ["trial.ts", c.agent, c.task, "--model", e.model, "--name", c.name, "--label", label, "--harness", e.harness, "--api", "--no-score",
+          "--budget", String(suite.budgetUsd - judgeUsd), "--group", group, "--cap", String(suite.runCapUsd), "--max-turns", String(suite.maxTurns),
+          ...(c.skill ? ["--skill", c.skill] : []), ...(c.base ? ["--base", c.base] : []), ...(e.effort ? ["--effort", e.effort] : [])];
+        const res = spawnSync(path.join(REPO_ROOT, "control-panel", "node_modules", ".bin", "tsx"), args, { cwd: path.join(REPO_ROOT, "control-panel", "team"), stdio: "inherit" });
+        if (res.status === 3) {
+          console.log("bench: the group's budget is spent");
+          spent = true;
+          break;
+        }
+        const got = readTrials(evalDir(c.name)).find((r) => r.label === label);
+        if (!got || !infraError(got) || attempt > RETRIES) break;
+        console.log(`bench: ${label} failed at the provider (${String(got.reason ?? got.status).slice(0, 80)}); not counted, retrying in ${RETRY_WAIT_S}s`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_WAIT_S * 1000);
       }
-      console.log(`\n=== ${c.name} / ${label} (${e.harness}, ${e.model})`);
-      const args = ["trial.ts", c.agent, c.task, "--model", e.model, "--name", c.name, "--label", label, "--harness", e.harness, "--api", "--no-score",
-        "--budget", String(suite.budgetUsd - judgeUsd), "--group", group, "--cap", String(suite.runCapUsd),
-        ...(c.skill ? ["--skill", c.skill] : []), ...(c.base ? ["--base", c.base] : []), ...(e.effort ? ["--effort", e.effort] : [])];
-      const res = spawnSync(path.join(REPO_ROOT, "control-panel", "node_modules", ".bin", "tsx"), args, { cwd: path.join(REPO_ROOT, "control-panel", "team"), stdio: "inherit" });
-      if (res.status === 3) {
-        console.log("bench: the group's budget is spent");
-        break;
-      }
+      if (spent) break;
     }
   }
 

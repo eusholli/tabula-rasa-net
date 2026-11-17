@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
-import { Agent, BeforeModelCallEvent, BeforeToolCallEvent, FileStorage, SessionManager, SummarizingConversationManager, tool, type Tool } from "@strands-agents/sdk";
+import { Agent, BeforeModelCallEvent, BeforeToolCallEvent, FileStorage, SessionManager, SummarizingConversationManager, tool as strandsTool, type Tool } from "@strands-agents/sdk";
 import { AnthropicModel } from "@strands-agents/sdk/models/anthropic";
 import { OpenAIModel } from "@strands-agents/sdk/models/openai";
 import { z } from "zod";
@@ -267,8 +267,28 @@ export function skillCatalog(root: string, names: string[]): { name: string; des
 
 /** Thrown inside a tool so the model sees an error result with this text. */
 const refuse = (text: string): never => {
-  throw new Error(text);
+  throw new Error(text.trim() ? text : "The tool failed and gave no message.");
 };
+
+/**
+ * What a tool returns when it printed nothing. OpenAI's chat format refuses a tool message with
+ * empty content and ends the run, so every model but Claude stopped on a silent command
+ * (2026-11-17 benchmark: DeepSeek, GPT-6.1 Sol and Kimi K3.1 Pro).
+ */
+export const NO_OUTPUT = "(no output)";
+export const nonEmpty = <T>(v: T): T | string => (v === undefined || v === null || (typeof v === "string" && !v.trim()) ? NO_OUTPUT : v);
+
+/** Every team tool goes through here, so none can hand the model an empty result. */
+export const tool = ((spec: Parameters<typeof strandsTool>[0]) => {
+  const cb = spec.callback as (...a: unknown[]) => unknown;
+  return strandsTool({
+    ...spec,
+    callback: (...a: unknown[]) => {
+      const r = cb(...a);
+      return r instanceof Promise ? r.then(nonEmpty) : nonEmpty(r);
+    },
+  } as Parameters<typeof strandsTool>[0]);
+}) as typeof strandsTool;
 
 /** A team tool's CallToolResult as a Strands result: text, or an error carrying the text. */
 function fromCallResult(r: { content: { type: string; text?: string }[]; isError?: boolean }): string {

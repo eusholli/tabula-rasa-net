@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import { decide, type PolicyContext } from "../policy.ts";
 import type { QueryOptions } from "../runner.ts";
 import { deniedHosts } from "../sandbox.ts";
-import { buildTools, commandEnv, harnessName, HARNESS_PROMPT_HASH, meteredFetch, modelFor, runtimeRules, wouldCross, skillCatalog, sseEvents, usageFrom } from "./strands.ts";
+import { buildTools, commandEnv, harnessName, HARNESS_PROMPT_HASH, NO_OUTPUT, tool, meteredFetch, modelFor, runtimeRules, wouldCross, skillCatalog, sseEvents, usageFrom } from "./strands.ts";
 
 /**
  * The Strands harness's contract, without a model or a sandbox: its tools carry Claude Code's names,
@@ -96,6 +97,14 @@ check("Skill loads an allowed SKILL.md", sk.ok && /# Content radar/.test(sk.out)
 const sk2 = await run("Skill", { skill: "strategy" });
 check("Skill refuses one outside the allow-list", !sk2.ok);
 check("skill catalog folds a multi-line description", skillCatalog(wt, ["content-radar"])[0]?.description === "Finds what buyers are talking about.", JSON.stringify(skillCatalog(wt, ["content-radar"])));
+
+// A tool that prints nothing still answers: OpenAI's chat format ends the run on an empty tool message.
+const silent = (r: unknown) => tool({ name: "s", description: "s", inputSchema: z.object({}), callback: () => r as string });
+for (const [what, r] of [["an empty string", ""], ["whitespace", "\n "], ["undefined", undefined], ["an empty promise", Promise.resolve("")]] as const) {
+  const out = String(await silent(r).invoke({}));
+  check(`a tool returning ${what} answers ${NO_OUTPUT}`, out === NO_OUTPUT, out);
+}
+check("a tool's real output passes through", String(await silent("ok").invoke({})) === "ok");
 
 // 4. Bash's rules are sandboxFor()'s: the worktree writable, .env unreadable, the paid hosts blocked.
 const rules = runtimeRules(opts.wt) as { filesystem: { allowWrite: string[]; denyRead: string[] }; network: { deniedDomains: string[] } };

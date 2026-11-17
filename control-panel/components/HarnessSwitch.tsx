@@ -41,6 +41,7 @@ export function HarnessSwitch() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [model, setModel] = useState<string>("");
+  const [query, setQuery] = useState("");
   const h = data?.harness ?? null;
 
   // A change is done when the runtime reports the inbox message it came in: no clock comparison,
@@ -81,6 +82,12 @@ export function HarnessSwitch() {
   const benchFor = (id: string) => h.bench.find((b) => b.harness === "strands" && b.model === id);
   const ccBench = h.bench.find((b) => b.harness === "claude-code");
   const current = h.models.find((m) => m.id === h.setting.model);
+  // Every word of the search must appear in the slug or the name, so "deepseek flash" finds them all.
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = words.length ? h.models.filter((m) => words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w))) : h.models;
+  // The chosen model stays in the list whatever the search, so the select never shows a model it does not hold.
+  const chosenModel = h.models.find((m) => m.id === choice);
+  const options = chosenModel && !shown.includes(chosenModel) ? [chosenModel, ...shown] : shown;
   const lastResult = h.lastChange && h.lastChange.result !== "ok" ? RESULT[h.lastChange.result] : null;
 
   return (
@@ -126,6 +133,20 @@ export function HarnessSwitch() {
         {strands || data.mayChange ? (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2">
+              <span className="micro-label">Find</span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="deepseek, qwen, flash…"
+                disabled={!may || !h.openrouterKey || h.models.length === 0}
+                className="w-48 rounded-md border-2 border-neutral-300 bg-panel px-2 py-1 font-mono-data text-micro"
+              />
+              <span className="font-mono-data text-micro text-neutral-600">
+                {shown.length} of {h.models.length}
+              </span>
+            </label>
+            <label className="flex items-center gap-2">
               <span className="micro-label">Strands model</span>
               <select
                 value={choice}
@@ -134,7 +155,7 @@ export function HarnessSwitch() {
                 className="max-w-full rounded-md border-2 border-neutral-300 bg-panel px-2 py-1 font-mono-data text-micro"
               >
                 {current || h.models.length === 0 ? null : <option value={h.setting.model}>{h.setting.model}</option>}
-                {h.models.map((m) => (
+                {options.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.id} · ${usd(m.inPerM)}/${usd(m.outPerM)} per M{m.context ? ` · ${Math.round(m.context / 1000)}K` : ""}
                     {benchLine(benchFor(m.id))}

@@ -4,7 +4,7 @@ import path from "node:path";
 import { decide, type PolicyContext } from "../policy.ts";
 import type { QueryOptions } from "../runner.ts";
 import { deniedHosts } from "../sandbox.ts";
-import { buildTools, commandEnv, harnessName, HARNESS_PROMPT_HASH, meteredFetch, runtimeRules, wouldCross, skillCatalog, sseEvents, usageFrom } from "./strands.ts";
+import { buildTools, commandEnv, harnessName, HARNESS_PROMPT_HASH, meteredFetch, modelFor, runtimeRules, wouldCross, skillCatalog, sseEvents, usageFrom } from "./strands.ts";
 
 /**
  * The Strands harness's contract, without a model or a sandbox: its tools carry Claude Code's names,
@@ -140,6 +140,20 @@ check("claude-code is the default harness", harnessName({}) === "claude-code" &&
 check("the harness prompt has a stable hash", /^[0-9a-f]{12}$/.test(HARNESS_PROMPT_HASH));
 
 fs.rmSync(wt, { recursive: true, force: true });
+// A model that is not Claude goes through the OpenAI client, which throws without a top-level key.
+{
+  const saved = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  let err = "";
+  try {
+    modelFor("deepseek/deepseek-v4.1-flash-1017", "sk-or-test", "medium", fetch);
+  } catch (e) {
+    err = (e as Error).message;
+  }
+  if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
+  check("a non-Claude model builds on the OpenRouter key alone", err === "", err);
+}
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);

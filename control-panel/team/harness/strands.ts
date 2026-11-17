@@ -633,7 +633,9 @@ export function modelFor(slug: string, key: string, effort: string, f: typeof fe
     api: "chat",
     modelId: slug,
     maxTokens: 32_000,
-    clientConfig: { baseURL: `${OPENROUTER_BASE_URL}/v1`, apiKey: key, fetch: f },
+    // The SDK checks the key at the top level and throws without it (or OPENAI_API_KEY), so it goes here, not in clientConfig.
+    apiKey: key,
+    clientConfig: { baseURL: `${OPENROUTER_BASE_URL}/v1`, fetch: f },
     params: { reasoning: { effort: effort === "max" || effort === "xhigh" ? "high" : effort }, usage: { include: true } },
   });
 }

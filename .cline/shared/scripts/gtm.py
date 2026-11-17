@@ -15374,6 +15374,10 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | Non
     # "elsewhere": the quote is on a page the document cites, but not one cited on its own line.
     # True, loosely placed: a warning, not a failure.
     quotes = {"found": [], "absent": [], "uncached": [], "elsewhere": []}
+    # What a benchmark pools for depth: each cited page a quote or figure was found on, and each
+    # (page, figure) pair found there, keyed by URL because [S#] numbers differ between runs.
+    verified_sources: set[str] = set()
+    verified_figures: set[str] = set()
     all_texts: list[str] | None = None
     dangling: set[str] = set()
     for c in claims:
@@ -15389,6 +15393,10 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | Non
                 quotes["uncached"].append((c["line"], q))
             elif any(quote_found(q, t) for t in texts):
                 quotes["found"].append((c["line"], q))
+                for sid in c["sources"]:
+                    t = _eval_cached_text(led[sid], paths) if sid in led else None
+                    if t and quote_found(q, t):
+                        verified_sources.add(_eval_norm_url(led[sid]))
             else:
                 if all_texts is None:
                     cited = {x for cc in claims for x in cc["sources"] if x in led}
@@ -15407,6 +15415,12 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | Non
                 figs_checked["uncached"] += 1
             elif any(_eval_fig_on_page(num, t) for t in texts):
                 figs_checked["on_page"] += 1
+                for sid in c["sources"]:
+                    t = _eval_cached_text(led[sid], paths) if sid in led else None
+                    if t and _eval_fig_on_page(num, t):
+                        u = _eval_norm_url(led[sid])
+                        verified_sources.add(u)
+                        verified_figures.add(f"{u}|{re.sub(r'\\s+', '', num.lower())}")
             else:
                 figs_checked["not_on_page"].append((c["line"], num, c["text"]))
     fig = [c for c in claims if c["stats"]]
@@ -15417,12 +15431,28 @@ def _eval_score(fp: Path, paths: Paths, ledger: dict[str, str], root: Path | Non
         "claims": claims,
         "dangling": sorted(dangling),
         "quotes": quotes,
+        "verified_sources": sorted(verified_sources),
+        "verified_figures": sorted(verified_figures),
+        "words": len(doc.split()),
         "figures_sourced": sum(1 for c in fig if c["sources"]),
         "figures_soft": [c for c in fig if not c["sources"] and c["soft"]],
         "figures_untagged": [c for c in fig if not c["sources"] and not c["soft"]],
         "sources_cited": sorted({s for c in claims for s in c["sources"]
                                  if s in led}, key=lambda x: (x[0], int(x[1:]))),
     }
+
+
+def _eval_norm_url(u: str) -> str:
+    """One key per page, so two runs that cite it as http and https, with and without www, a
+    trailing slash or a tracking query, count as one source when a benchmark pools them."""
+    u = u.strip()
+    u = re.sub(r"^https?://", "", u, flags=re.I)
+    u = re.sub(r"^www\.", "", u, flags=re.I)
+    u, _, q = u.partition("?")
+    u = u.split("#", 1)[0].rstrip("/")
+    keep = "&".join(x for x in q.split("&") if x and not re.match(r"(utm_|ref=|fbclid|gclid)", x, re.I))
+    host, _, rest = u.partition("/")
+    return host.lower() + ("/" + rest if rest else "") + ("?" + keep if keep else "")
 
 
 def _eval_figset(r: dict) -> dict[str, dict]:

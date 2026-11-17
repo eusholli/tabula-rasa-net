@@ -81,6 +81,10 @@ and the evidence above still stands: no Strands run has passed the truth bar yet
 whether to turn it on; a repeatable benchmark of agent harness and model on industry research, scored for
 truth and depth, is how we find out whether it should stay on. If Strands on any model fails the
 truth bar more often than Claude Code on Opus across three runs a side, it goes back off.
+The benchmark is `npm run bench` in `control-panel/team`, with the suite in
+`research/<slug>/team/bench.yaml`. Each `report.md` states the rule a challenger must meet against
+Claude Code on Opus, on truth, finish rate, depth, the judge's verdicts and cost, before it is a
+candidate for the switch.
 
 ## Recommendation
 

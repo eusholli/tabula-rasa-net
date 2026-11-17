@@ -370,6 +370,38 @@ message, and the runtime checks again that the sender is an approver. The choice
 `control-panel/data/team/harness.json` and wins over `TEAM_HARNESS` in `.env`. When a benchmark
 has run, each model in the list shows its latest truth, depth and cost figures beside it.
 
+### The benchmark
+
+`npm run bench` (in `control-panel/team`) runs every agent harness and model the suite names on the
+same public-web research tasks and scores them the same way. The suite is company data in
+`research/<slug>/team/bench.yaml`: a budget per refresh, a cap per run, the number of repeats, the
+anchors (the first is what everything else is compared with), the challengers and the cases, each
+pinned to a base commit. A minimal one:
+
+```yaml
+budget_usd: 25
+run_cap_usd: 3
+repeats: 3
+judge: { model: anthropic/claude-opus-5.5 }
+anchors:
+  - { harness: claude-code, model: claude-opus-5-5 }
+challengers:
+  - { harness: strands, model: deepseek/deepseek-v4.1-flash-1017 }
+cases:
+  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/content/*/findings.md", task: "Run today's content radar and write the findings." }
+```
+
+Pick challengers from `npm run bench -- --catalogue [words]`, which lists the OpenRouter models that
+take tools, cheapest first. `npm run bench -- --dry-run` prints what each cell would cost and which
+cells the budget drops, and spends nothing. A plain run then works through the cells one at a time,
+each as a trial on the API, so it bills the API key and OpenRouter. Earlier trials of the same
+harness, model, base and task count, so a refresh pays only for what is new; `--refresh` counts only
+today's runs. Each run is scored for truth with `gtm.py eval`, for depth as its share of every source
+and figure the case's runs verified, and by a blinded judge comparing it with an anchor run in both
+orders. Results land in `research/<slug>/work/eval/bench/<date>/` as `results.json`, which the Ops
+page reads, and `report.md`, which states the rule a challenger must meet. The rule names candidates;
+you decide.
+
 To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
 start a run, and remove the line afterwards. Every subscription run then reports the limit at once.
 

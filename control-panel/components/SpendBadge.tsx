@@ -205,6 +205,11 @@ function Menu({ s }: { s: Spend }) {
             )}
           </Row>
         ) : null}
+        {s.strandsActive ? (
+          <Row term="Research runs">
+            <span className="spend-sub">Run on Strands and bill OpenRouter. If its credit runs out, they move to Claude Code.</span>
+          </Row>
+        ) : null}
         {s.state !== "stopped" && paid ? (
           <Row term="If it runs out">
             <span className="spend-sub">

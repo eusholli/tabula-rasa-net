@@ -302,6 +302,12 @@ it is set, `ANTHROPIC_API_KEY` otherwise (`control-panel/team/auth.ts`). Continu
 that conversation's later turns too, until the thread ends or changes hands (above); a run outside
 a conversation asks each time. Each run on the paid route is held to the per-task cap in `roster.yaml`; spending over time is held by each key's limit at its provider.
 
+The Ops page carries the agent harness switch (`control-panel/team/harness-setting.ts`). Only an
+approver may change it. Switched to Strands, the public-web research skills (`STRANDS_SKILLS` in
+`team/tiers.ts`) run on the OpenRouter model the approver picks; every other run, and any run while
+the OpenRouter key is missing or out of credit, stays on Claude Code. A conversation keeps the
+harness it started on.
+
 With both paid keys set, the Anthropic key is a backup rather than an alternative
 (`control-panel/team/credit.ts`, the one owner of paid-route money). The runtime reads the OpenRouter
 key's credit (`GET /api/v1/key`, free) at start, every five minutes and after each paid run. Once

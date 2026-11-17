@@ -74,6 +74,14 @@ sources and three untagged figures a run. No cheap model moves into a tier on th
 quality tier stays on Opus. The kill result for DeepSeek is a second truth-bar fail in its next
 four runs.
 
+On 2026-11-17 the user chose to ship the Strands agent harness as a switch on the control panel's Ops
+page, scoped to the public-web research skills (`STRANDS_SKILLS`: content-radar, deep-research, wiki
+ingest, geo-audit), with the model picked from OpenRouter's catalogue. The switch is off by default
+and the evidence above still stands: no Strands run has passed the truth bar yet. The user decides
+whether to turn it on; a repeatable benchmark of agent harness and model on industry research, scored for
+truth and depth, is how we find out whether it should stay on. If Strands on any model fails the
+truth bar more often than Claude Code on Opus across three runs a side, it goes back off.
+
 ## Recommendation
 
 Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;

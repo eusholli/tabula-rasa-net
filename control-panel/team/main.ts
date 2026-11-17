@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { available, paidProvider } from "./auth.ts";
-import { DATA_DIR, REPO_ROOT, ROSTER_PATH, settings } from "./config.ts";
+import { DATA_DIR, REPO_ROOT, ROSTER_PATH, SLUG, settings } from "./config.ts";
 import { audit } from "./audit.ts";
 import { forgetThread, threadOwner } from "./delivery.ts";
 import { ensureApprovedBranch, git, reconcile, syncFrom } from "./git.ts";
@@ -25,7 +25,10 @@ import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
 import { Team } from "./team.ts";
 import type { Task } from "./runner.ts";
-import { approverEmails } from "./approvers.ts";
+import { approverEmails, approvesEmail } from "./approvers.ts";
+import { applyChange, catalogue, readSetting, writeHarnessStatus } from "./harness-setting.ts";
+import { STRANDS_SKILLS } from "./tiers.ts";
+import { paidRoute, writeSpend } from "./credit.ts";
 
 /**
  * The long-running team process. launchd keeps it alive on the Mac
@@ -126,6 +129,22 @@ async function main(): Promise<void> {
     await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}`).catch(() => {});
   };
 
+  /** The Ops page's harness switch. Approvers only; the result goes to the status file the page reads. */
+  const changeHarness = async (want: { harness: string; model?: string }, email: string, id: string): Promise<void> => {
+    await catalogue();
+    const before = readSetting();
+    const result = applyChange(want, email, (e) => approvesEmail(roster.approvers, e), undefined, id);
+    harnessStatus();
+    writeSpend();
+    if (result !== "ok") {
+      console.log(`[team] harness change by ${email} refused: ${result}`);
+      return;
+    }
+    const now = readSetting();
+    audit({ event: "setting", by: email, surface: "web", what: `agent harness ${before.harness} (${before.model}) to ${now.harness} (${now.model})` });
+    await ref.slack?.log(`:gear: ${email} set the agent harness to ${now.harness === "strands" ? `Strands on ${now.model}, for ${[...STRANDS_SKILLS].join(", ")}` : "Claude Code"}`).catch(() => {});
+  };
+
   // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
   const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
     const email = msg.email.toLowerCase();
@@ -135,6 +154,7 @@ async function main(): Promise<void> {
       if (said && msg.suggestion.do === "start") await web.note(to, said);
       return;
     }
+    if (msg.setting) return changeHarness(msg.setting, email, msg.id);
     if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {
@@ -189,6 +209,16 @@ async function main(): Promise<void> {
   await slack.start();
   team.start();
   // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
+  // What the Ops page shows of the harness switch: the setting, whether it is in force, the catalogue.
+  const harnessStatus = () => {
+    try {
+      writeHarnessStatus({ route: paidRoute(), benchDir: path.join(REPO_ROOT, "research", SLUG, "work", "eval", "bench") });
+    } catch (e) {
+      console.error(`[team] harness status: ${(e as Error).message}`);
+    }
+  };
+  void catalogue().then(harnessStatus);
+  setInterval(() => void catalogue().then(harnessStatus), 300_000).unref();
   const approvers = () => web.writeApprovers(approverEmails(roster.approvers), roster.approvers.length === 0);
   approvers();
   setInterval(approvers, 3_600_000).unref();

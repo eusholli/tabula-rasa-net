@@ -25,7 +25,8 @@ import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
 import { parseRequests, routesFrom, stripRequests, type AgentRequest, type Chain, type RawRequest } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass } from "./roster.ts";
 import { modelFor, modelForRun } from "./tiers.ts";
-import { harnessName, runStrands } from "./harness/strands.ts";
+import { harnessName, runStrands, type HarnessName } from "./harness/strands.ts";
+import { chooseHarness, readSetting } from "./harness-setting.ts";
 import { costOf, openRouterPrice, sdkMisprices, type Price } from "./harness/price.ts";
 import { recordEnd, recordStart, recordUnsaved, taskWords } from "./status.ts";
 import { acquireLocks, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
@@ -58,6 +59,8 @@ export interface Task {
   /** What the agent is asked to do, in words. */
   task: string;
   credential?: Credential;
+  /** The harness, chosen by the caller (a trial or the bench); absent, the run chooses (harness-setting.ts). */
+  harness?: HarnessName;
   /** Set when this task already went again on the backup after OpenRouter refused it for credit. */
   creditRetried?: boolean;
   /**
@@ -326,6 +329,8 @@ export interface QueryOptions {
   credential: Credential;
   /** Who bills a paid query, resolved once by the run; resolved here when absent. */
   provider?: PaidProvider;
+  /** The agent harness; absent means .env's TEAM_HARNESS (the probe). A run passes its choice (harness-setting.ts). */
+  harness?: HarnessName;
   maxTurns: number;
   /** This turn's budget. The SDK counts only this query's own spend against it, resumed or not. */
   maxBudgetUsd?: number;
@@ -352,8 +357,8 @@ export interface QueryOptions {
 
 /** Run one query to completion and collect what the runner needs from the stream. Exported for sandbox-probe.ts. */
 export async function runQuery(opts: QueryOptions): Promise<QueryResult> {
-  // The second harness (TEAM_HARNESS=strands) rebuilds this loop on Strands Agents; the default is the Agent SDK below.
-  if (harnessName() === "strands") return runStrands(opts);
+  // The second harness rebuilds this loop on Strands Agents (harness-setting.ts picks it per run); the default is the Agent SDK below.
+  if ((opts.harness ?? harnessName()) === "strands") return runStrands(opts);
   const trace = (entry: Record<string, unknown>) => {
     if (!opts.traceFile) return;
     try {
@@ -601,7 +606,18 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   if (card.availableSkills.length === 0) return refuse(copy.notSetUp, `${t.agent} has no built skill yet (${card.skills.join(", ")})`);
   if (t.skill && !card.availableSkills.includes(t.skill)) return refuse(copy.notSetUp, `${t.agent} may not run ${t.skill}, or it is not built`);
 
-  const credential: Credential = t.credential ?? defaultCredential();
+  // The harness first: a Strands run bills the OpenRouter key, whatever the default credential.
+  // A thread's later turns keep the harness its session started on (harness-setting.ts).
+  const threadSession = t.replyTo ? threadOwner(t.replyTo)?.session : undefined;
+  const pinned: HarnessName | undefined = t.turn?.resume && threadSession?.id === t.turn.resume ? (threadSession.harness ?? "claude-code") : undefined;
+  const choice = t.harness
+    ? { harness: t.harness }
+    : chooseHarness({ skill: t.skill, mode: t.mode, setting: readSetting(), hasKey: !!settings().OPENROUTER_API_KEY, route: t.approvedSave ? { provider: null } : paidRoute(), credential: t.credential, pinned });
+  const harness: HarnessName = choice.harness;
+  /** The session cannot carry over to another harness; the turn starts a new one from the thread's text. */
+  const switched = !!t.turn?.resume && (pinned ?? "claude-code") !== harness;
+  const resume = switched ? undefined : t.turn?.resume;
+  const credential: Credential = harness === "strands" ? "api" : (t.credential ?? defaultCredential());
   let maxBudgetUsd: number | undefined;
   let provider: PaidProvider | undefined;
   let backup = false;
@@ -643,7 +659,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   // A conversation's worktree is named by its key, so a cleanup elsewhere (run-once, a restart) must see that as live too.
   if (key !== runId) markLive(key);
   const wip = wipBranch(key);
-  let sessionId: string | undefined = turn?.resume;
+  let sessionId: string | undefined = resume;
   /** What the turn's last call sent, so a large conversation can be compacted while its cache is warm. */
   let lastContext: number | undefined;
   let lastCallAt: number | undefined;
@@ -652,7 +668,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   /** The session's running totals, so each query logs only its own share (turnShare). */
   let totals: SessionTotals | undefined = (() => {
     const s = t.replyTo ? threadOwner(t.replyTo)?.session : undefined;
-    return turn?.resume && s?.id === turn.resume && typeof s.costUsd === "number" ? { costUsd: s.costUsd, tokens: s.tokens } : undefined;
+    return resume && s?.id === resume && typeof s.costUsd === "number" ? { costUsd: s.costUsd, tokens: s.tokens } : undefined;
   })();
   let wipHeld = false;
   /** What happened after the turn, told to the agent when the next one starts. */
@@ -670,7 +686,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   const started = Date.now();
   const base = {
     runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}),
-    harness: harnessName(), model: runModel(pick(modelForRun(t.skill, t.mode, t.model)).model, credential, undefined, provider),
+    harness, model: "model" in choice && choice.model ? choice.model : runModel(pick(modelForRun(t.skill, t.mode, t.model)).model, credential, undefined, provider),
   };
   let report: RunReport | undefined;
   /**
@@ -890,6 +906,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       skills,
       append: systemAppend(card, t, t.class, roster),
       ...pick(modelForRun(t.skill, t.mode, t.model)),
+      ...("model" in choice && choice.model ? { model: choice.model } : {}),
+      harness,
       credential,
       provider,
       maxTurns: roster.caps.maxTurns,
@@ -909,8 +927,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (q.session) totals = q.session;
       return q;
     };
-    let r = await go(t.task, turn?.resume);
-    if (!r.ok && turn?.resume && r.turns === 0 && !r.usageLimit) {
+    if (switched) {
+      await approver.log(`:twisted_rightwards_arrows: *${t.agent}* conversation ${key} started on ${pinned}; this turn runs on ${harness}, so it starts a new session from the thread's text`);
+    }
+    const carried = switched && t.replyTo ? threadOwner(t.replyTo)?.said : undefined;
+    let r = await go(carried ? `Earlier in this thread:\n${carried}\n\n${t.task}` : t.task, resume);
+    if (!r.ok && resume && r.turns === 0 && !r.usageLimit) {
       // The session is gone from disk (a new server, a cleared home). Start a new one with what the thread holds.
       await approver.log(`:warning: *${t.agent}* could not resume conversation ${key} (${r.error ?? "unknown"}); starting a new session from the thread's text`);
       const said = t.replyTo ? threadOwner(t.replyTo)?.said : undefined;
@@ -1183,6 +1205,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           agent: t.agent,
           skill: t.skill ?? prior?.skill,
           mode: turn?.mode ?? "task",
+          harness,
           wip: wipHeld,
           lastAt: new Date().toISOString(),
           lastOutcome,
@@ -1190,7 +1213,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           ...(totals ? { costUsd: totals.costUsd, tokens: totals.tokens } : {}),
         };
         updateThread(to, t.agent, (o) => ({ ...o, ...(takeOver ? { agent: t.agent } : {}), task: o.task || t.task.slice(0, 1500), session }));
-        if (turn && outcome === "finished" && compactsWhenIdle(credential, provider)) {
+        if (turn && outcome === "finished" && harness === "claude-code" && compactsWhenIdle(credential, provider)) {
           const id = sessionId;
           scheduleIdleCompact(key, lastContext, lastCallAt, () => compactIdle({ key, to, sessionId: id, t, card, deps, credential, talk, handoff: offeredHandoff }));
         }
@@ -1250,6 +1273,7 @@ async function compactIdle(o: {
     const refused = async () => ({ ok: false, text: "This is a compaction. Do nothing." });
     const q = await runQuery({
       prompt: "/compact",
+      harness: "claude-code",
       resume: sessionId,
       prior: totals,
       persist: true,
@@ -1606,6 +1630,7 @@ async function explainDiff(
     ctx: { worktree: wt.dir, sharedRoot: REPO_ROOT, owns: [], owners, readOnly: true },
     skills: [skill],
     append: `You are the ops agent, the checker for another agent's work. You read and report; you never approve.`,
+    harness: "claude-code",
     ...pick(modelFor("quality")),
     credential,
     maxTurns: 20,

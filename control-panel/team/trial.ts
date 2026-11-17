@@ -304,7 +304,7 @@ async function main(): Promise<void> {
     roster.baseBranch = baseBranch;
   }
   const credential = a.api ? ("api" as const) : defaultCredential();
-  const task = { id: `trial-${Date.now()}`, agent: a.agent, class: "C" as const, skill: a.skill, task: a.task, replyTo: { channel: "terminal", thread: "" }, credential };
+  const task = { id: `trial-${Date.now()}`, agent: a.agent, class: "C" as const, skill: a.skill, task: a.task, replyTo: { channel: "terminal", thread: "" }, credential, harness: a.harness };
   let result: Awaited<ReturnType<typeof runTask>>;
   const keyBefore = a.api ? await keyUsage() : null;
   const started = Date.now();

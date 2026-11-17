@@ -356,6 +356,20 @@ and what happens when the money runs out. The runtime writes the figures to
 so rather than show a stale number. Operations names the provider serving now. To see the backup
 path without spending the credit, set `TEAM_SIMULATE_CREDIT_OUT=1` in `.env` and restart the runtime.
 
+## The agent harness switch
+
+Operations has an "Agent harness" section. Claude Code runs every task by default. An approver can
+switch it to Strands, which runs the public-web research skills (content-radar, deep-research, wiki
+ingest and geo-audit, listed in `STRANDS_SKILLS` in `team/tiers.ts`) on an OpenRouter model chosen
+from a list sorted by price. Everything else stays on Claude Code. Strands needs
+`OPENROUTER_API_KEY`: without it the section says so and the switch is disabled. When OpenRouter's
+credit runs out, research runs go back to Claude Code until it returns, and the page says that too.
+A conversation stays on the harness it started on; a later turn that cannot stay starts a fresh
+session and carries the thread's text forward. The change goes to the runtime like a Team page
+message, and the runtime checks again that the sender is an approver. The choice lives in
+`control-panel/data/team/harness.json` and wins over `TEAM_HARNESS` in `.env`. When a benchmark
+has run, each model in the list shows its latest truth, depth and cost figures beside it.
+
 To see the card without waiting for a real limit, set `TEAM_SIMULATE_USAGE_LIMIT=1` in `.env`,
 start a run, and remove the line afterwards. Every subscription run then reports the limit at once.
 

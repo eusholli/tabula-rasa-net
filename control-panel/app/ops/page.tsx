@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { ArtifactCard } from "@/components/ArtifactCard";
 import { BriefingSummaryCard } from "@/components/BriefingView";
+import { HarnessSwitch } from "@/components/HarnessSwitch";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
 import type { DashboardData, SyncInfo } from "@/lib/types";
@@ -73,6 +74,8 @@ export default function OpsPage() {
 
       {spendData?.spend ? <PaidRoute s={spendData.spend} /> : null}
 
+      <HarnessSwitch />
+
       <section>
         <h2 className="mb-3 text-h3">Key performance flags</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -132,6 +135,7 @@ function PaidRoute({ s }: { s: Spend }) {
       {p ? ` · OpenRouter ${p.interval ?? "no-reset"} $${p.spent.toFixed(4)} of ${p.limit === null ? "no limit" : `$${p.limit}`}, resets ${new Date(p.resetsAt).toLocaleString()}` : ""}
       {` · paying ${s.paying}${s.subscription ? " (subscription set up)" : ""} · per task $${s.perRunCap}`}
       {s.fallback.available ? ` · backup ready${s.fallback.active ? " (active)" : ""}` : ""}
+      {s.strandsActive ? " · research runs on Strands bill OpenRouter, and move to Claude Code if its credit runs out" : ""}
       {` · key read ${s.checkedAt ? new Date(s.checkedAt).toLocaleTimeString() : "never"}${s.stale ? " (stale)" : ""}`}
     </div>
   );

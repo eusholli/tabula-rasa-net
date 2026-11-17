@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { settings } from "./config.ts";
 import { STATUS_DIR, writeJson } from "./status.ts";
+import { effective, readSetting } from "./harness-setting.ts";
 
 /**
  * The paid route's money: what the OpenRouter key has left, when it resets, whether
@@ -280,6 +281,8 @@ export interface SpendFile {
   /** period: the only paid key is spent. backup: OpenRouter's credit and the Anthropic key are both spent. */
   stoppedReason: "period" | "backup" | null;
   resumesAt: string | null;
+  /** The Strands switch is in force: research runs bill the OpenRouter key, with no Anthropic backup (harness-setting.ts). */
+  strandsActive?: boolean;
 }
 
 export interface SpendInputs extends RouteInputs {
@@ -357,6 +360,7 @@ export function writeSpend(): SpendFile {
     paidActive: st.paidActive,
     planBackAt: st.planBackAt,
   });
+  spend.strandsActive = effective(readSetting(s), Boolean(s.OPENROUTER_API_KEY), chooseRoute(inputs(s))) === "on";
   try {
     fs.mkdirSync(STATUS_DIR, { recursive: true });
     writeJson(SPEND_FILE(), spend);

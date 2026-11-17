@@ -112,6 +112,32 @@ a document, not just that `verify` runs.
   checker's user agent has said nothing about whether the page exists. The warning names the URL,
   and the checker never disguises its user agent to get past one
 
+## Act-now warnings and advisory notes (`--record`)
+
+A pass with warnings prints them in two groups, because a warning is one of two things.
+
+- **Act now.** Work the session that sees it does: a stale pin, a retired figure, a bet past its
+  date, a stacked-tag run, a blank `Short` cell, a missing caption or alt text. These print as
+  `~` lines, as they always have.
+- **Advisory.** A reading a person judges: a soft slop word (`unlock`, bare `harness`,
+  `elevate`), a lexicon near-synonym, person and stance, a term the author kept. These print as
+  `·` lines under "no edit needed". A writer leaves the wording unless it judges it wrong, and
+  never rewords in a loop to clear one: a word that names a company (Harness, the company) cannot
+  be reworded away.
+
+A tracked company's name is exempt from the word lists: an exact, case-sensitive use of a title
+from `research/<slug>/wiki/companies/*.md` raises no hit, so Harness, the company, passes where
+bare "harness" still warns. The engine names no company; each instance's wiki supplies the list.
+The exemption covers the name in its own capitalization only, so "Harness the power of" at the
+start of a sentence also passes, which is the price of reading the name exactly.
+
+`verify --record` writes the advisory notes into the document's frontmatter as
+`verify_warnings`, a list of strings, rewritten on each run and removed when none remain. A
+document with no frontmatter gets one holding only that key. The edit is textual, so every
+other key keeps its form, and `verify` ignores the block when it checks, so a recorded snippet
+never raises a hit of its own. The team's save step (`control-panel/team/save.ts`) runs it on
+every gated document it saves, so the reviewer reading the diff reads the notes too.
+
 ## Reader legibility of the tags (warnings, internal documents)
 
 Two warnings, neither blocking, because no document has been calibrated against them yet. Both

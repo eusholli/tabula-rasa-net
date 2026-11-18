@@ -197,7 +197,8 @@ uninstall`, run from the same repo.
   a custom amount, or refuse). A grant runs the kept message at once; a refusal, or nobody answering,
   holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). The header shows
   your own figure for today. An approver sets the amounts, a line per person and the team's budget
-  on Ops ("Daily budgets"), and can grant more there too. "save it" and
+  on Ops ("Daily budgets"), and can grant more there too. At midnight `#team-log` and Ops get the
+  day's digest: what each person spent and saved, and which files changed. "save it" and
   "drop" still work over budget. Approvers have no limit unless given one. Scheduled jobs share a
   team budget of their own and wait for midnight when it runs out. Budgets apply once
   `slack.approvers` names someone.

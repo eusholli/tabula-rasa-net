@@ -19,6 +19,7 @@ import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, t
 import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
 import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
 import { approvesSlack } from "./approvers.ts";
+import { digestFor, digestText } from "./digest.ts";
 import * as B from "./budget.ts";
 
 /** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
@@ -510,6 +511,9 @@ export class Team {
     }
     for (const k of old.teamKept ?? []) this.enqueue({ ...k, budgetChecked: false });
     this.writeSpend();
+    // D6: the closed day's digest for #team-log and Ops. It informs; nothing waits on it.
+    const d = await digestFor(old).catch((e) => void console.error(`[team] digest: ${(e as Error).message}`));
+    if (d) await this.approver.log(digestText(d)).catch(() => {});
   }
 
   /** The team's budget was raised (Ops): the scheduled jobs waiting on it go back in the queue. */

@@ -228,8 +228,11 @@ gates nothing, as before.
   person more for today; each change is a `budget` message in the web inbox, applied only after the
   runtime checks the sender approves (`budgetFromPanel`). A grant there decides an open request and
   closes its Slack card. The header's chip shows each viewer their own figure and nobody else's.
-- Inline approval in a panel conversation and the daily digest follow as their own steps (the plan
-  of 2026-11-18). Until then a non-approver's `b:` still runs as Class C, since a Class B run lands
+- At each midnight reset the runtime writes the closed day's digest (D6, `team/digest.ts`): per
+  person, spend, saves and the files they changed, grants, refusals and unanswered requests. It
+  goes to `#team-log` and to Ops ("End-of-day digest", the last fourteen days in
+  `data/team/status/digest.json`). It informs and gates nothing.
+- Inline approval in a panel conversation follows as its own step (the plan of 2026-11-18). Until then a non-approver's `b:` still runs as Class C, since a Class B run lands
   without the exception check, and only an approver starts a suggestion.
 
 ### The panel's Team page works like `#hq`

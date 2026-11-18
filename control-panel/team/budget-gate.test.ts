@@ -198,6 +198,7 @@ async function main(): Promise<void> {
   check("the reset closes the card", closed.length === 1 && closed[0] === asked.at(-1)?.id, JSON.stringify(closed));
   check("the conversation hears nobody answered", said.some((s) => s.thread === "t6" && s.text === copy.budgetExpired), JSON.stringify(said));
   check("the waiting schedules go back in the queue", ran.length >= rBefore, String(ran.length - rBefore));
+  check("the closed day's digest goes to #team-log", logs.some((l) => l.startsWith(":ledger: The team's day")), JSON.stringify(logs.slice(-2)));
   const fresh = B.readStateRaw();
   check("the new day starts empty", !!fresh && Object.keys(fresh.asks).length === 0 && Object.keys(fresh.grants).length === 0, JSON.stringify(fresh));
 

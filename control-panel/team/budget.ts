@@ -90,7 +90,7 @@ export interface PeopleSpendFile {
 }
 
 /** Each run's cost once, at the highest figure any of its lines carries. */
-function perRun(runs: RunRecord[]): Map<string, { who: string; cost: number; at: string }> {
+export function perRun(runs: RunRecord[]): Map<string, { who: string; cost: number; at: string }> {
   const out = new Map<string, { who: string; cost: number; at: string }>();
   for (const r of runs) {
     const had = out.get(r.runId);

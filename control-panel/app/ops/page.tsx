@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { ArtifactCard } from "@/components/ArtifactCard";
 import { BriefingSummaryCard } from "@/components/BriefingView";
 import { BudgetSettings } from "@/components/BudgetSettings";
+import { DailyDigest } from "@/components/DailyDigest";
 import { HarnessSwitch } from "@/components/HarnessSwitch";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
@@ -83,6 +84,8 @@ export default function OpsPage() {
       <BudgetSettings />
 
       {peopleData?.spend ? <SpendByPerson s={peopleData.spend} /> : null}
+
+      <DailyDigest />
 
       <section>
         <h2 className="mb-3 text-h3">Key performance flags</h2>

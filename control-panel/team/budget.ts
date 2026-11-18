@@ -240,6 +240,8 @@ export function limitOf(who: string, approver: boolean, settings: BudgetSettings
 // ---- what the panel reads -------------------------------------------------------------
 
 export interface BudgetStatusFile {
+  /** Budgets are enforced: the roster names an approver and the surface can raise a budget card. */
+  on: boolean;
   updatedAt: string;
   timezone: string;
   dayStart: string;
@@ -260,7 +262,7 @@ export interface BudgetStatusFile {
   }[];
 }
 
-export function budgetStatus(runs: RunRecord[], approves: (who: string) => boolean, now = Date.now()): BudgetStatusFile {
+export function budgetStatus(runs: RunRecord[], approves: (who: string) => boolean, now = Date.now(), on = false): BudgetStatusFile {
   const settings = readSettings();
   const state = readState(now);
   const spend = spendByPerson(runs, now);
@@ -282,6 +284,7 @@ export function budgetStatus(runs: RunRecord[], approves: (who: string) => boole
   });
   people.sort((a, b) => (a.who === TEAM ? -1 : b.who === TEAM ? 1 : b.spent - a.spent || a.who.localeCompare(b.who)));
   return {
+    on,
     updatedAt: new Date(now).toISOString(),
     timezone: zone,
     dayStart: new Date(dayStartOf(now)).toISOString(),
@@ -293,10 +296,10 @@ export function budgetStatus(runs: RunRecord[], approves: (who: string) => boole
 }
 
 /** Writes the Ops page's files from the run log. Never throws. */
-export function writePeopleSpend(now = Date.now(), approves: (who: string) => boolean = () => false): void {
+export function writePeopleSpend(now = Date.now(), approves: (who: string) => boolean = () => false, on = false): void {
   try {
     writeJson(PEOPLE_SPEND_FILE(), spendByPerson(readRuns(now - 8 * 24 * 3_600_000), now));
-    writeJson(BUDGET_STATUS_FILE(), budgetStatus(readRuns(now - 30 * 24 * 3_600_000), approves, now));
+    writeJson(BUDGET_STATUS_FILE(), budgetStatus(readRuns(now - 30 * 24 * 3_600_000), approves, now, on));
   } catch (e) {
     console.log(`[team] could not write spend by person: ${(e as Error).message}`);
   }

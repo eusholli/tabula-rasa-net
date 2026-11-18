@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { ArtifactCard } from "@/components/ArtifactCard";
 import { BriefingSummaryCard } from "@/components/BriefingView";
+import { BudgetSettings } from "@/components/BudgetSettings";
 import { HarnessSwitch } from "@/components/HarnessSwitch";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
@@ -79,6 +80,8 @@ export default function OpsPage() {
 
       <HarnessSwitch />
 
+      <BudgetSettings />
+
       {peopleData?.spend ? <SpendByPerson s={peopleData.spend} /> : null}
 
       <section>
@@ -139,7 +142,7 @@ function SpendByPerson({ s }: { s: PeopleSpend }) {
       <h2 className="mb-1 text-h3">Spend by person</h2>
       <p className="mb-3 text-small text-neutral-600">
         Model cost of each run at list price, whoever paid, charged to the person whose message started it. Today began{" "}
-        {new Date(s.dayStart).toLocaleString()}. Read only: budgets are not set or enforced yet.
+        {new Date(s.dayStart).toLocaleString()}. Budgets and grants are set above.
       </p>
       {s.people.length === 0 ? (
         <div className="font-mono-data text-micro text-neutral-600">no runs in the last seven days</div>

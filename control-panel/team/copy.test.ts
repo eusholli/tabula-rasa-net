@@ -47,6 +47,7 @@ const args: Record<string, unknown[]> = {
   budgetCardTitle: ["colleague@example.com"],
   budgetCardBody: ["content", 10.4, 10],
   budgetGrantedCard: [7.5],
+  budgetGrantedOnPanel: ["ana@x.com", 5],
   budgetAmountBad: [500],
   teamBudgetOut: [10.2, 10, "Los Angeles"],
   saveCardMore: [4],

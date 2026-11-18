@@ -12,6 +12,22 @@ import { resolve as resolveRef } from "./git.ts";
 import { emoji } from "./slack.ts";
 import { wipBranch } from "./thread-session.ts";
 import { addWaiting, answeredIn } from "./status.ts";
+import type { BudgetChange } from "./team.ts";
+
+const USD = (n: unknown, max = 10_000): boolean => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+const EMAIL = /^[^\s@]{1,100}@[^\s@]{1,100}$/;
+
+/** A budget message as the panel's route writes it; anything else is refused before the runtime sees it. */
+export function validBudget(b: unknown): b is BudgetChange {
+  const c = b as BudgetChange;
+  if (!c || typeof c !== "object") return false;
+  if (c.kind === "grant") return (c.who === "schedule" || EMAIL.test(String(c.who))) && USD(c.amount, 500) && c.amount > 0;
+  if (c.kind !== "settings") return false;
+  if (c.defaultUsd !== undefined && !USD(c.defaultUsd)) return false;
+  if (c.teamUsd !== undefined && !USD(c.teamUsd)) return false;
+  if (c.person !== undefined && (!EMAIL.test(String(c.person?.email)) || !(c.person.usd === null || c.person.usd === "default" || USD(c.person.usd)))) return false;
+  return c.defaultUsd !== undefined || c.teamUsd !== undefined || c.person !== undefined;
+}
 
 /**
  * Conversations on the control panel's Team page. They work like threads in #hq and stay on the
@@ -116,6 +132,8 @@ export interface WebInboxMessage {
   suggestion?: { id: string; do: "start" | "delete" };
   /** The Ops page's harness switch (harness-setting.ts): no conversation; the runtime checks the sender is an approver. */
   setting?: { harness: "claude-code" | "strands"; model?: string };
+  /** The Ops page's budget controls (team.ts, budgetFromPanel): no conversation; the runtime checks the sender approves. */
+  budget?: BudgetChange;
 }
 
 /** A suggestion's id, as team.ts makes it. */
@@ -558,6 +576,7 @@ export class WebSurface {
         if (msg.suggestion !== undefined && (msg.action !== undefined || !SUGGESTION_ID.test(String(msg.suggestion?.id)) || !["start", "delete"].includes(msg.suggestion?.do))) throw new Error("malformed");
         if (msg.suggestion?.do === "start" && !msg.new) throw new Error("malformed");
         if (msg.setting !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || !["claude-code", "strands"].includes(msg.setting?.harness) || (msg.setting.model !== undefined && (typeof msg.setting.model !== "string" || !/^[\w.:/-]{1,120}$/.test(msg.setting.model))))) throw new Error("malformed");
+        if (msg.budget !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || msg.setting !== undefined || !validBudget(msg.budget))) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
@@ -565,7 +584,7 @@ export class WebSurface {
       }
       fs.rmSync(claimed, { force: true });
       // A Delete and a setting have no conversation: they go straight to the handler, outside any lane.
-      if (msg.suggestion?.do === "delete" || msg.setting) {
+      if (msg.suggestion?.do === "delete" || msg.setting || msg.budget) {
         n++;
         started.push(Promise.resolve(handle({ to: { channel: WEB, thread: msg.thread }, msg, files: [] })).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`)));
         continue;

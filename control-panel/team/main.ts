@@ -155,6 +155,11 @@ async function main(): Promise<void> {
       return;
     }
     if (msg.setting) return changeHarness(msg.setting, email, msg.id);
+    if (msg.budget) {
+      const r = await ref.team.budgetFromPanel(msg.budget, email);
+      if (r !== "ok") console.log(`[team] budget change by ${email} refused: ${r}`);
+      return;
+    }
     if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {

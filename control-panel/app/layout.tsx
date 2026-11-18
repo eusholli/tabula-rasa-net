@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { COMPANY_NAME } from "@/server/paths";
+import { BudgetChip } from "@/components/BudgetChip";
 import { SpendBadge } from "@/components/SpendBadge";
 import { ResultNotifier } from "@/components/team/ResultNotifier";
 import { NotifyToggle } from "@/components/team/NotifyToggle";
@@ -65,6 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <SpendBadge />
+              <BudgetChip />
               <NotifyToggle />
             </div>
             <nav className="flex flex-wrap gap-x-5 gap-y-1 text-small">

@@ -223,10 +223,14 @@ gates nothing, as before.
   key, inside each payer's budget. A paid key out of credit still stops work for everyone, and the
   conversation hears that this is not their budget.
 - Scheduled jobs over the team's budget wait for midnight, with one `#team-log` line a day.
-- `data/team/status/budget.json` carries the numbers for the Ops page. The panel's budget settings,
-  inline approval and the daily digest follow as their own steps (the plan of 2026-11-18). Until
-  then a non-approver's `b:` still runs as Class C, since a Class B run lands without the exception
-  check, and only an approver starts a suggestion.
+- `data/team/status/budget.json` carries the numbers. The Ops page's "Daily budgets" section shows
+  them and lets an approver set the default, the team's budget and a line per email, or grant a
+  person more for today; each change is a `budget` message in the web inbox, applied only after the
+  runtime checks the sender approves (`budgetFromPanel`). A grant there decides an open request and
+  closes its Slack card. The header's chip shows each viewer their own figure and nobody else's.
+- Inline approval in a panel conversation and the daily digest follow as their own steps (the plan
+  of 2026-11-18). Until then a non-approver's `b:` still runs as Class C, since a Class B run lands
+  without the exception check, and only an approver starts a suggestion.
 
 ### The panel's Team page works like `#hq`
 

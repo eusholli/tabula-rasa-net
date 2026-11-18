@@ -201,6 +201,37 @@ async function main(): Promise<void> {
   const fresh = B.readStateRaw();
   check("the new day starts empty", !!fresh && Object.keys(fresh.asks).length === 0 && Object.keys(fresh.grants).length === 0, JSON.stringify(fresh));
 
+  // ---- the Ops page's controls (an inbox message) --------------------------------
+  const { validBudget } = await import("./web.ts");
+  check("a well-formed grant passes", validBudget({ kind: "grant", who: "gus@x.com", amount: 5 }));
+  check("a grant over $500, a bad email or an empty change is refused",
+    !validBudget({ kind: "grant", who: "gus@x.com", amount: 900 }) && !validBudget({ kind: "grant", who: "../x", amount: 5 }) && !validBudget({ kind: "settings" }));
+  check("a person's line may be an amount, no limit or the default",
+    validBudget({ kind: "settings", person: { email: "a@x.com", usd: 3 } }) && validBudget({ kind: "settings", person: { email: "a@x.com", usd: null } }) && validBudget({ kind: "settings", person: { email: "a@x.com", usd: "default" } }));
+  check("a non-approver changes nothing", (await team.budgetFromPanel({ kind: "settings", defaultUsd: 99 }, "cy@x.com")) === "not-approver" && B.readSettings().defaultUsd === 10);
+  check("with two approvers, nobody grants themselves", (await team.budgetFromPanel({ kind: "grant", who: "boss@x.com", amount: 5 }, "boss@x.com")) === "own");
+  team.enqueue(msg("gus@x.com", "t8", "cost:10"));
+  await settle();
+  team.enqueue(msg("gus@x.com", "t8", "kept for the panel"));
+  await settle();
+  const gusAsk = B.readState().asks["gus@x.com"];
+  said.length = 0;
+  closed.length = 0;
+  const pBefore = ran.length;
+  check("an approver grants from the panel", (await team.budgetFromPanel({ kind: "grant", who: "gus@x.com", amount: 5 }, "ana@x.com")) === "ok");
+  await settle();
+  check("the panel's grant decides the open request", !B.readState().asks["gus@x.com"] && B.readState().grants["gus@x.com"] === 5);
+  check("the Slack card closes", closed.join() === gusAsk?.id, JSON.stringify(closed));
+  check("the kept message runs", ran.slice(pBefore).some((t) => t.task === "kept for the panel"));
+  check("the conversation hears it", said.some((s) => s.thread === "t8" && s.text === copy.budgetGranted("ana@x.com", 5)), JSON.stringify(said));
+  await team.budgetFromPanel({ kind: "settings", defaultUsd: 4, person: { email: "Hal@x.com", usd: null } }, "boss@x.com");
+  const set = B.readSettings();
+  check("settings are written", set.defaultUsd === 4 && set.people["hal@x.com"] === null && set.by === "boss@x.com", JSON.stringify(set));
+  await team.budgetFromPanel({ kind: "settings", person: { email: "hal@x.com", usd: "default" } }, "boss@x.com");
+  check("a line can go back to the default", !("hal@x.com" in B.readSettings().people));
+  const status = JSON.parse(fs.readFileSync(B.BUDGET_STATUS_FILE(), "utf8"));
+  check("the status file carries the new default", status.defaultUsd === 4, JSON.stringify(status.defaultUsd));
+
   // ---- the plan's limit asks nobody with budgets on ------------------------------
   outcomes = [{ status: "usage-limit", resetsAt: Math.floor(Date.now() / 1000) + 3600 } as Outcome];
   const uBefore = ran.length;

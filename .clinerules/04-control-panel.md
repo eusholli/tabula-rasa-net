@@ -42,7 +42,8 @@ Architecture invariants (do not undo):
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
    document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
-   one too, and so is the Ops page's agent harness switch), each written by rename and read
+   one too, and so are the Ops page's agent harness switch and its daily budgets, a `budget`
+   message the runtime applies only for an approver, `team.ts` `budgetFromPanel`), each written by rename and read
    only by the runtime. The panel's own setting, `PANEL_USER_EMAIL`, lives in
    `control-panel/.env.local`, and on a server the console reads its proof secret from the file `PANEL_PROOF_FILE` names
    (`/etc/mkt-agents/<slug>.proof`), never from the environment.
@@ -156,7 +157,8 @@ Architecture invariants (do not undo):
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
    written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
    only, written by `team/credit.ts` and read by `server/state/spend.ts` for the header's spending
-   badge, whose words are its own fixed copy; it may name who pays, Subscription, OpenRouter or
+   badge, whose words are its own fixed copy; and `budget.json`, written by `team/budget.ts`, of
+   which the header's budget chip reads only the viewer's own row through `/api/team/budget/me`; it may name who pays, Subscription, OpenRouter or
    Anthropic, from its own fixed list keyed by the file's `paying` enum, never from a string the
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and

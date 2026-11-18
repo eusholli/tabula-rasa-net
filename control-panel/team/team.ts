@@ -37,6 +37,11 @@ export const INBOX_CAP = 10;
  * hit the same limit, and asks the user what to do.
  */
 
+/** What the Ops page asks of the budgets: new amounts, or more for today. */
+export type BudgetChange =
+  | { kind: "settings"; defaultUsd?: number; teamUsd?: number; person?: { email: string; usd: number | null | "default" } }
+  | { kind: "grant"; who: string; amount: number };
+
 export class Team {
   private queue: Task[] = [];
   private running = new Set<string>();
@@ -313,7 +318,7 @@ export class Team {
 
   /** The Ops page's spend and budget files. */
   writeSpend(): void {
-    B.writePeopleSpend(Date.now(), this.approves);
+    B.writePeopleSpend(Date.now(), this.approves, this.budgetsOn());
   }
 
   /** Who pays for a task: the person who sent the message, or the team's budget for a schedule (D2, D10). */
@@ -425,6 +430,50 @@ export class Team {
       for (const k of ask.kept) setTaskStatus(k.id, "cancelled");
     }
     this.writeSpend();
+  }
+
+  /**
+   * The Ops page's budget controls (an inbox message, web.ts). The runtime checks again that the
+   * sender approves, and an approver grants their own request only when nobody else can (D7).
+   * A grant to someone with an open request decides that request, and the Slack card says so.
+   */
+  async budgetFromPanel(c: BudgetChange, email: string): Promise<"ok" | "not-approver" | "own"> {
+    const by = email.toLowerCase();
+    if (!this.approves(by)) return "not-approver";
+    if (c.kind === "grant") {
+      const who = c.who.toLowerCase();
+      if (who === by && this.roster.approvers.length > 1) return "own";
+      const ask = B.readState().asks[who];
+      if (ask?.status === "open") {
+        await this.budgetDecided(who, ask.id, { choice: "grant", amount: c.amount, by });
+        await this.approver.closeBudget?.(ask.id, copy.budgetGrantedOnPanel(by, c.amount)).catch(() => {});
+      } else {
+        B.changeState((s) => {
+          s.grants[who] = Math.round(((s.grants[who] ?? 0) + c.amount) * 100) / 100;
+          if (s.asks[who]?.status === "refused") delete s.asks[who];
+        });
+        audit({ event: "budget-granted", by, amount: c.amount, what: `${who}, from the panel` });
+        await this.approver.log(`:white_check_mark: ${by} added ${B.usd(c.amount)} to ${who === B.TEAM ? "the team's" : `${who}'s`} budget for today.`).catch(() => {});
+        if (who === B.TEAM) this.releaseTeam();
+      }
+    } else {
+      const s = B.readSettings();
+      const before = JSON.stringify({ d: s.defaultUsd, t: s.teamUsd, p: s.people });
+      if (c.defaultUsd !== undefined) s.defaultUsd = c.defaultUsd;
+      if (c.teamUsd !== undefined) s.teamUsd = c.teamUsd;
+      if (c.person) {
+        const who = c.person.email.toLowerCase();
+        if (c.person.usd === "default") delete s.people[who];
+        else s.people[who] = c.person.usd;
+      }
+      B.writeSettings({ ...s, updatedAt: new Date().toISOString(), by });
+      const after = JSON.stringify({ d: s.defaultUsd, t: s.teamUsd, p: s.people });
+      audit({ event: "budget-set", by, surface: "web", what: `budgets ${before} to ${after}` });
+      await this.approver.log(`:gear: ${by} changed the daily budgets on the panel.`).catch(() => {});
+      if (c.teamUsd !== undefined) this.releaseTeam();
+    }
+    this.writeSpend();
+    return "ok";
   }
 
   /** Row 2: once a day, the line under the answer that took a person past 80% of their budget. */

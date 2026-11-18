@@ -315,6 +315,22 @@ export function dropSetting(m: { email: string; harness: "claude-code" | "strand
   return { id };
 }
 
+/** A change to the daily budgets from the Ops page, as the runtime reads it (team/web.ts, validBudget). */
+export type BudgetChange =
+  | { kind: "settings"; defaultUsd?: number; teamUsd?: number; person?: { email: string; usd: number | null | "default" } }
+  | { kind: "grant"; who: string; amount: number };
+
+/** Drops a budget change in the runtime's inbox with the login of who sent it; the runtime checks again. */
+export function dropBudget(email: string, budget: BudgetChange): { id: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const msg = { id, thread: newId("w"), text: "", email, at: new Date().toISOString(), budget };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id };
+}
+
 /** Is there a conversation with this id for a reply to go to? */
 export function threadExists(id: string): boolean {
   return readMeta(id) !== null;

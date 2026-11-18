@@ -195,7 +195,9 @@ uninstall`, run from the same repo.
   the team. Inside it nobody is asked. Past 80% you get one line saying so. Once it is used up, your
   next message is kept and a card in `#approvals` asks the approvers for more (+$5, +$10, double,
   a custom amount, or refuse). A grant runs the kept message at once; a refusal, or nobody answering,
-  holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). "save it" and
+  holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). The header shows
+  your own figure for today. An approver sets the amounts, a line per person and the team's budget
+  on Ops ("Daily budgets"), and can grant more there too. "save it" and
   "drop" still work over budget. Approvers have no limit unless given one. Scheduled jobs share a
   team budget of their own and wait for midnight when it runs out. Budgets apply once
   `slack.approvers` names someone.

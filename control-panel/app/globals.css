@@ -236,6 +236,27 @@ h6 {
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
+/* The viewer's own budget for today, beside the spending badge (components/BudgetChip.tsx). */
+.budget-chip {
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  padding: 0.25rem 0.6rem;
+  font-size: var(--text-micro);
+  color: var(--brand-ink);
+  white-space: nowrap;
+}
+
+.budget-chip-near {
+  border-color: var(--brand-neutral-400);
+  font-weight: 600;
+}
+
+.budget-chip-over {
+  border-color: var(--brand-secondary);
+  font-weight: 600;
+}
+
 .spend-badge:hover {
   border-color: var(--brand-neutral-400);
 }

@@ -157,6 +157,7 @@ export const copy = {
   budgetButtons: { grant5: "+$5", grant10: "+$10", double: "Double today's budget", custom: "Custom amount…", refuse: "Refuse", reason: "Refuse with reason…" },
   budgetGrantedCard: (amount: number) => `:white_check_mark: Granted ${money(amount)}`,
   budgetExpiredCard: "Expired at reset.",
+  budgetGrantedOnPanel: (by: string, amount: number) => `:white_check_mark: Granted ${money(amount)} by ${by} on the panel`,
   budgetNotYourOwn: "Another approver decides your own request for more budget.",
   budgetRefuseTitle: "Refuse",
   budgetRefuseLabel: "Why no more today?",

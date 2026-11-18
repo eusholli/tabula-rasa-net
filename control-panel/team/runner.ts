@@ -114,6 +114,13 @@ export function requesterOf(t: Task): Actor | undefined {
   return t.requester ?? t.request?.requester;
 }
 
+/** Whose spend a run is, as the run log records it: the person's email wherever it is known. */
+export function payerOf(t: Task): string {
+  const a = requesterOf(t);
+  if (a?.surface === "slack" && !a.email) return label({ ...a, email: emailOf(a.slackId) });
+  return label(a);
+}
+
 /** A card's opening line for this run: whose request it is, and in their words. */
 export function originOf(t: Task): CardOrigin {
   return { requester: requesterOf(t), words: t.turn?.words || t.request?.task || t.task.slice(0, 400) };
@@ -685,7 +692,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
   let wt: G.Worktree | null = null;
   const started = Date.now();
   const base = {
-    runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), credential, ...(provider ? { provider, backup } : {}),
+    runId, agent: t.agent, class: t.class, task: t.task.slice(0, 200), requester: payerOf(t), credential, ...(provider ? { provider, backup } : {}),
     harness, model: "model" in choice && choice.model ? choice.model : runModel(pick(modelForRun(t.skill, t.mode, t.model)).model, credential, undefined, provider),
   };
   let report: RunReport | undefined;
@@ -1258,7 +1265,7 @@ async function compactIdle(o: {
     setPaidActive(1);
   }
   const runId = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-  const base = { runId, agent: t.agent, class: t.class, task: `compact conversation ${key}`, credential, ...(provider ? { provider } : {}) };
+  const base = { runId, agent: t.agent, class: t.class, task: `compact conversation ${key}`, requester: payerOf(t), credential, ...(provider ? { provider } : {}) };
   let wt: G.Worktree | null = null;
   markLive(key);
   try {

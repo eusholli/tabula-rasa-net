@@ -17,6 +17,7 @@ import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, t
 import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
 import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
 import { approvesSlack } from "./approvers.ts";
+import { writePeopleSpend } from "./budget.ts";
 
 /** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
 export const INBOX_CAP = 10;
@@ -173,6 +174,7 @@ export class Team {
     });
     this.running.delete(t.id);
     this.inHand.delete(t.id);
+    writePeopleSpend();
     this.parked.delete(t.id);
 
     switch (out.status) {

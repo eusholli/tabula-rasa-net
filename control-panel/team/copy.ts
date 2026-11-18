@@ -164,7 +164,8 @@ export const copy = {
   archiveAfterSave: "Saving the changes first. The conversation is archived once they are saved, which may wait for an approver.",
   archiveNotSaved: "The changes were not saved, so this conversation stays open with them held.",
   pendingLostOnRestart: "The team restarted while this waited for a decision, so that decision will not come. Ask again if you still want it.",
-  sentForApproval: "Only an approver can save, so I have asked one in Slack. The changes stay held here until they decide.",
+  sentForApproval: "Only an approver can save this change, so I have asked one in Slack. The changes stay held here until they decide.",
+  savedPartHeld: (names: string) => `Saved everything except the change to ${names}. That change needs an approver, so it is held here until one decides.`,
   /** The save card's title: who asks, and what they want saved. */
   saveCardTitle: (who: string, docs: string[]) =>
     `${who} asks to save ${docs.length === 1 ? `a change to ${docs[0]}` : docs.length ? `changes to ${list(docs)}` : "a conversation's changes"}`,

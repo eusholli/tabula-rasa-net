@@ -38,6 +38,7 @@ const args: Record<string, unknown[]> = {
   decidedCard: [":x: Rejected", "<@U123>", "not now"],
   saveCardAsks: [[{ by: "colleague@example.com", words: "and make it shorter" }]],
   saveCardWhat: ["One line added at the end of the Voice section"],
+  savedPartHeld: ["the strategy and the website"],
   saveCardMore: [4],
   saveCardButtons: ["colleague@example.com"],
   followUp: ["intel"],

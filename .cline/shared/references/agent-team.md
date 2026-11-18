@@ -163,14 +163,22 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   hand-off cannot be handed on. The user asked on 2026-11-03 that any request work from `#hq`.
 - Only an approver lands work by agreement. The runtime judges the author of the message that
   started the turn, against `slack.approvers`, emails or member ids (an empty list means everyone, as before; an email
-  Slack cannot find approves nothing in Slack, never everyone). A
-  non-approver's "save it" holds the changes, pinned to the commit they were made on, and raises a
-  save card in `#approvals`; Approve saves them only if that thread's branch has not moved since,
+  Slack cannot find approves nothing in Slack, never everyone). **The save gate** applies the
+  exception list (`team/exceptions.ts`): `strategy.md`, `company_specification.md`, `website/`
+  (blog posts included), `brand-kit/`, the operating plan and `kpi-targets.json`, with their reader
+  copies. A non-approver's "save it" saves everything else at once (`Approved-by: none (not on the
+  exception list)`); ledger rows and drafts under `research/content/` are free. When the held work
+  touches the list, the routine part lands first and only the protected part stays held, pinned to
+  its commit (`git.ts` `splitHeld`, after the ledger catch-up); the thread hears which part waits,
+  and a save card goes to `#approvals`. Approve saves it only if that thread's branch has not moved since,
   and the thread hears the outcome either way, naming who decided. The card quotes the requests
   that made the held change (kept in the thread's session as `asks`), never the "save it", and
   shows the changed lines; Reject with reason carries a reason to the thread, to the agent's next
   turn as an outcome and to the audit log. A non-approver's `b:` runs as Class C. The user chose
-  this on 2026-11-06, when colleagues other than the CEO began asking the team for work.
+  approval on every save on 2026-11-06, when colleagues other than the CEO began asking the team for
+  work, and narrowed it to the exception list on 2026-11-18, the second step towards per-person daily
+  budgets. Known gap until a later step: while a save card waits, the conversation cannot save
+  routine files either.
 - Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
   in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.
   A panel author counts as an approver when the login equals an approver email, or an id entry's

@@ -115,7 +115,9 @@ Architecture invariants (do not undo):
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver email, or an id entry's
    resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
-   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else gets a save card, which pins the
+   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else saves freely what is not on the
+   exception list (`team/exceptions.ts`; `Approved-by: none (not on the exception list)`), and gets a save card only for
+   the protected part: the routine part lands first, and the card pins the
    held work and refuses it if the branch moved before Approve, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the
    agent as an outcome, never an instruction. Every request and decision appends

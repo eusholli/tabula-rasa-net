@@ -31,6 +31,7 @@ import { costOf, openRouterPrice, sdkMisprices, type Price } from "./harness/pri
 import { recordEnd, recordStart, recordUnsaved, taskWords } from "./status.ts";
 import { acquireLocks, clearLive, logRun, markLive, releaseLocks } from "./state.ts";
 import { pendingChanges, verifyChanged, type VerifyRunner } from "./save.ts";
+import { isException, namesOf, splitFiles } from "./exceptions.ts";
 import { splitReview } from "./review-text.ts";
 import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
@@ -819,7 +820,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       }
       saveAsked = summary;
       if (!isApprover(requesterOf(t), roster.approvers, emailOf)) {
-        return { ok: true, text: "Accepted. Only approvers may save, and the user who asked is not one, so when you end your turn the changes go to an approver in Slack and stay held here until one decides. The team tells the user this itself. End your turn now, saying nothing more." };
+        const { free, held } = splitFiles(files);
+        if (held.length && free.length) {
+          return { ok: true, text: `Accepted. When you end your turn the routine files are saved, and the change to ${namesOf(held)} goes to an approver in Slack and stays held here until one decides: the user who asked is not an approver. The team tells the user this itself. End your turn now, saying nothing more.` };
+        }
+        if (held.length) {
+          return { ok: true, text: `Accepted. A change to ${namesOf(held)} needs an approver, and the user who asked is not one, so when you end your turn the changes go to an approver in Slack and stay held here until one decides. The team tells the user this itself. End your turn now, saying nothing more.` };
+        }
       }
       return { ok: true, text: "Accepted. The changes are saved when you end your turn, and the user is offered the saved versions of the documents they have been working on here. End your turn now with one short line." };
     };
@@ -849,9 +856,15 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const head = byCard ? (isWeb(t.replyTo) ? copy.saved : copy.savedApproved(byCard)) : copy.savedAgreed;
       lastOutcome = byCard ? `Your changes were saved: ${byCard} approved them in Slack.` : "Your changes were saved, as the user agreed.";
       await answer(withNote(landed.note && landed.note !== copy.saved ? `${head} ${landed.note}` : head));
-      // The saved documents, as agreed versions: the ones the person worked on in this conversation, in
-      // the order they were first offered, then any the report lists. Working files the agent never
-      // offered are saved and stay out of the thread, and a version already on a card is not sent again.
+      await offerSaved(pending, listed);
+      return landed;
+    };
+    /**
+     * The saved documents, as agreed versions: the ones the person worked on in this conversation, in
+     * the order they were first offered, then any the report lists. Working files the agent never
+     * offered are saved and stay out of the thread, and a version already on a card is not sent again.
+     */
+    const offerSaved = async (pending: string[], listed: string[]): Promise<void> => {
       const to = await conv.target();
       const shownRels = (t.approvedSave?.docs ?? []).map((x) => x.rel);
       for (const d of [...new Set([...(to ? sourcesSentTo(to) : []).filter((p) => pending.includes(p)), ...shownRels, ...listed])]) {
@@ -872,7 +885,42 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           await approver.log(`:warning: *${t.agent}* saved ${d} and it could not be sent: ${(e as Error).message.slice(0, 300)}`);
         }
       }
-      return landed;
+    };
+    /**
+     * A save holding both kinds of file: what is not on the exception list (exceptions.ts) lands now,
+     * and the rest stays held on the conversation's branch for an approver's card. Resolves to the
+     * files still held, or null when the split could not be made, in which case everything stays held
+     * and goes to the card as before. Nothing has been said to the user either way.
+     */
+    const saveFree = async (said: string, metrics: { costUsd: number; turns: number; durationMs: number }): Promise<{ landed: Outcome; rest: string[]; saved: string[] } | null> => {
+      if (!acquireLocks(card.owns, runId)) return null;
+      locked = true;
+      // Ledger rows are free, and the likeliest files to have moved on the approved branch meanwhile:
+      // the run's copy follows what landed first, with IDs renumbered, before anything is split.
+      const caught = await G.catchUpRegisters(REPO_ROOT, tree, roster.approvedBranch, SHARED_REGISTERS);
+      if (!caught.ok) {
+        await approver.log(`:warning: *${t.agent}* could not split the save of conversation ${key}, so all of it waits for a card: ${caught.detail.slice(0, 300)}`);
+        return null;
+      }
+      const head = await G.git(tree.dir, ["rev-parse", "HEAD"]);
+      const before = await G.resolve(REPO_ROOT, `refs/heads/${wip}`);
+      if (head !== before) await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, head, ...(before ? [before] : [])]);
+      const split = await G.splitHeld(REPO_ROOT, roster.approvedBranch, wip, (f) => !isException(f), `team(${t.agent}): the routine part of a save, run ${runId}`);
+      if (!split.ok || split.freeFiles.length === 0 || split.restFiles.length === 0) {
+        if (!split.ok) await approver.log(`:warning: *${t.agent}* could not split the save of conversation ${key}, so all of it waits for a card: ${split.detail}`);
+        return null;
+      }
+      const branch = `team-split/${runId}`;
+      await G.git(REPO_ROOT, ["update-ref", `refs/heads/${branch}`, split.free]);
+      const landed = await landAndReport(t, tree, runId, base, metrics, { committed: split.freeFiles }, said, deps, APPROVED_FREE, branch);
+      await G.git(REPO_ROOT, ["update-ref", "-d", `refs/heads/${branch}`]).catch(() => {});
+      if (landed.status !== "landed") return null;
+      // The conversation now holds only the protected part, and its worktree matches, so a card's
+      // question or revision measures the same change the card shows.
+      await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, split.rest, head]);
+      await G.git(tree.dir, ["reset", "--hard", "--quiet", split.rest]);
+      wipHeld = true;
+      return { landed, rest: split.restFiles, saved: split.freeFiles };
     };
     if (t.approvedSave) {
       outcome = "finished";
@@ -996,7 +1044,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
 
     if (talk) {
       if (commit.sha) await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, commit.sha]);
-      const pending = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) ? await G.changedSince(REPO_ROOT, roster.approvedBranch, wip) : [];
+      let pending = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) ? await G.changedSince(REPO_ROOT, roster.approvedBranch, wip) : [];
       wipHeld = pending.length > 0;
       // This turn's request made part of what is held; a save request itself is not one.
       if (commit.sha && turn?.userTurn && turn.words?.trim() && !saveAsked) asks = [...asks, { by: label(requesterOf(t)), words: turn.words.trim().slice(0, 400) }].slice(-6);
@@ -1017,16 +1065,35 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         await deliverAll(listed, deliver, approver, t.agent);
         return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread, said };
       }
-      // Only an approver saves by agreement. Anyone else's save is pinned and goes to a card.
-      if (!isApprover(requesterOf(t), roster.approvers, emailOf)) {
+      // An approver saves everything by agreement. Anyone else saves what is not on the exception
+      // list (exceptions.ts) the same way; a protected file is pinned and goes to a card.
+      const approves = isApprover(requesterOf(t), roster.approvers, emailOf);
+      const parts = splitFiles(pending);
+      if (!approves && parts.held.length === 0) {
+        const landed = await saveHeld(pending, said, metrics, listed, APPROVED_FREE, `on the user's word in the thread, nothing on the exception list: "${(turn?.words ?? "").slice(0, 300)}". ${saveAsked}`);
+        return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd, thread: conv.thread } : landed;
+      }
+      if (!approves) {
+        // Mixed: the routine part saves now, and only the protected part waits.
+        const part = parts.free.length ? await saveFree(said, metrics) : null;
+        if (part) pending = part.rest;
         const pinned = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) as string;
         const summary = saveAsked;
-        lastOutcome = "The user asked to save and cannot approve a save, so it went to an approver. The changes are still held until one decides.";
+        lastOutcome = part
+          ? `The user asked to save. The routine files were saved, and the change to ${namesOf(part.rest)} went to an approver and is still held until one decides.`
+          : "The user asked to save a change on the exception list and cannot approve one, so it went to an approver. The changes are still held until one decides.";
         logRun({ ...base, ...metrics, status: "finished", detail: `conversation ${key}: save sent for approval, pinned ${pinned.slice(0, 7)}` });
         audit({ event: "save-requested", requester: requesterOf(t), agent: t.agent, runId, sha: pinned, what: summary.slice(0, 300), surface: isWeb(t.replyTo) ? "web" : "slack" });
-        // The team says it once: on the panel the waiting notice does, in Slack this line.
-        if (!isWeb(t.replyTo)) await answer(copy.sentForApproval);
-        await deliverAll(listed, deliver, approver, t.agent);
+        // The team says it once: on the panel the waiting notice does, in Slack this line. A split
+        // save says what saved and what waits, on both, then offers what saved.
+        if (part) {
+          const note = part.landed.status === "landed" && part.landed.note && part.landed.note !== copy.saved ? ` ${part.landed.note}` : "";
+          await answer(`${copy.savedPartHeld(namesOf(part.rest))}${note}`);
+          await offerSaved(part.saved, listed.filter((f) => !isException(f)));
+        } else {
+          if (!isWeb(t.replyTo)) await answer(copy.sentForApproval);
+          await deliverAll(listed, deliver, approver, t.agent);
+        }
         const diff = await G.git(REPO_ROOT, ["diff", "--no-color", `${roster.approvedBranch}...${pinned}`]).catch(() => "");
         const docs: SaveDoc[] = [];
         // The card shows what the person has been working on here, before any other changed document.
@@ -1528,6 +1595,9 @@ function firstLine(s: string): string {
   return (s.split("\n").find((l) => l.trim()) ?? "").slice(0, 200);
 }
 
+/** The Approved-by trailer of a save nobody had to approve: nothing in it is on the exception list. */
+const APPROVED_FREE = "none (not on the exception list)";
+
 async function landAndReport(
   t: Task,
   wt: G.Worktree,
@@ -1539,6 +1609,8 @@ async function landAndReport(
   deps: RunnerDeps,
   /** Who agreed to it, for the Approved-by trailer: a card's decider, a turn's author, or none for Class B. */
   approvedBy: string,
+  /** A branch to land in place of the run's own, already caught up: the routine part of a split save. */
+  only?: string,
 ): Promise<Outcome> {
   const roster = deps.roster;
   // A site change held for a second look never touches the approved branch: landing it there
@@ -1557,7 +1629,7 @@ async function landAndReport(
     await deps.approver.log(`:mag: *${t.agent}* (${t.class}) pushed \`${name}\` for review${link ? ` (<${link}|compare>)` : ""}. Merge it when it has had its second look.\n${firstLine(summary)}`, summary);
     return { status: "landed", sha, note: copy.savedForReview };
   }
-  const caught = await G.catchUpRegisters(REPO_ROOT, wt, deps.roster.approvedBranch, SHARED_REGISTERS);
+  const caught: G.CatchUp = only ? { ok: true, renumbered: [] } : await G.catchUpRegisters(REPO_ROOT, wt, deps.roster.approvedBranch, SHARED_REGISTERS);
   if (!caught.ok) {
     logRun({ ...base, ...metrics, status: "conflict", detail: caught.detail });
     await deps.approver.log(`:warning: *${t.agent}* could not land run ${runId} (conflict): ${caught.detail.slice(0, 600)}`);
@@ -1567,7 +1639,7 @@ async function landAndReport(
   const res = await G.land(
     REPO_ROOT,
     deps.roster.approvedBranch,
-    wt.branch,
+    only ?? wt.branch,
     `team: land ${t.agent} run ${runId}\n\n${t.task.slice(0, 200)}${renumbered}\n\n${trailers(requesterOf(t), approvedBy)}`,
   );
   if (!res.ok) {

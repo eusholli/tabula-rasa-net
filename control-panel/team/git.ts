@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./registers.ts";
@@ -491,6 +492,57 @@ export async function land(repo: string, target: string, runBranch: string, mess
     return { ok: false, reason: "moved", detail: (err as Error).message };
   }
   return { ok: true, sha };
+}
+
+export type Split = { ok: true; free: string; rest: string; freeFiles: string[]; restFiles: string[] } | { ok: false; detail: string };
+
+/**
+ * Splits a conversation's held work in two without a checkout: `free` holds only the files `isFree`
+ * picks, on top of `target`'s tip, and `rest` sits on `free` with everything else. Landing `free`
+ * then leaves `rest` holding exactly the other files against the target. Work saved on the target
+ * since the held work began is brought in first; a conflict there refuses the split, and the caller
+ * keeps everything held as before.
+ */
+export async function splitHeld(repo: string, target: string, held: string, isFree: (rel: string) => boolean, message: string): Promise<Split> {
+  const tip = await resolve(repo, `refs/heads/${target}`);
+  let head = await resolve(repo, held);
+  if (!tip || !head) return { ok: false, detail: "a branch is missing" };
+  if (!(await isAncestor(repo, tip, head))) {
+    let tree: string;
+    try {
+      tree = (await git(repo, ["merge-tree", "--write-tree", "--no-messages", head, tip])).split("\n")[0];
+    } catch (err) {
+      return { ok: false, detail: `the held work and ${target} changed the same lines: ${String((err as { stdout?: string }).stdout ?? (err as Error).message).slice(0, 300)}` };
+    }
+    head = await git(repo, ["commit-tree", tree, "-p", head, "-p", tip, "-m", `team: bring saved work in before a split save`]);
+  }
+  const files = (await git(repo, ["diff", "-z", "--name-only", "--no-renames", tip, head])).split("\0").filter(Boolean);
+  const freeFiles = files.filter(isFree);
+  const restFiles = files.filter((f) => !isFree(f));
+
+  // The free commit's tree: the target's, with each free file as the held work has it, in a private index.
+  const index = path.join(os.tmpdir(), `team-split-${process.pid}-${Date.now()}.index`);
+  const env = { ...process.env, ...IDENTITY, GIT_INDEX_FILE: index };
+  const g = async (args: string[]) => (await run("git", args, { cwd: repo, env, maxBuffer: 32 * 1024 * 1024 })).stdout.trim();
+  try {
+    await g(["read-tree", tip]);
+    for (const f of freeFiles) {
+      const entry = await g(["ls-tree", head, "--", f]);
+      if (entry) {
+        const [meta] = entry.split("\t");
+        const [mode, , blob] = meta.split(" ");
+        await g(["update-index", "--add", "--cacheinfo", `${mode},${blob},${f}`]);
+      } else {
+        await g(["update-index", "--force-remove", "--", f]);
+      }
+    }
+    const tree = await g(["write-tree"]);
+    const free = await git(repo, ["commit-tree", tree, "-p", tip, "-m", message]);
+    const rest = await git(repo, ["commit-tree", `${head}^{tree}`, "-p", free, "-m", `team: held for an approver after a split save`]);
+    return { ok: true, free, rest, freeFiles, restFiles };
+  } finally {
+    fs.rmSync(index, { force: true });
+  }
 }
 
 export type CatchUp = { ok: true; renumbered: string[] } | { ok: false; detail: string };

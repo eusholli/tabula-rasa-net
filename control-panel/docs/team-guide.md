@@ -182,11 +182,12 @@ uninstall`, run from the same repo.
   time it changes: tap Word, PDF or Both, and only that is sent, so a phone on cellular downloads
   nothing you did not ask for. The buttons you have not used stay on the card for later, the card
   never expires, and anyone in the thread can tap it.
-- Nothing a conversation changes is saved until an approver says so in the thread ("yes, save it").
+- Nothing a conversation changes is saved until you say so in the thread ("yes, save it").
   The agent checks every changed document first and fixes what fails, then saves and offers the
-  agreed version. When someone who is not an approver says it, the changes are held and a card goes
-  to `#approvals`; Approve saves them unless the work moved on since, and the thread hears either
-  way. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
+  agreed version. When someone who is not an approver says it, everything saves at once except a
+  change to the strategy, the company specification, the website (blog posts included), the brand
+  contract, the marketing plan or the marketing goals. That part is held and a card goes to
+  `#approvals`; Approve saves it unless the work moved on since, and the thread hears either way. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
 - A job that changes a document asks you before anything is saved, with a card per changed
   document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking; from anyone but an approver, `b:` is

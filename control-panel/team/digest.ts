@@ -85,7 +85,7 @@ export async function buildDigest(
     if (a.event !== "landed" || typeof a.at !== "string") continue;
     const at = Date.parse(a.at);
     if (at < from || at >= to) continue;
-    const who = typeof a.requester === "string" ? a.requester.toLowerCase() : B.TEAM;
+    const who = typeof a.requester === "string" ? B.whoKey(a.requester) : B.TEAM;
     person(who).saves++;
     const set = changed.get(who) ?? new Set<string>();
     if (typeof a.sha === "string") for (const f of await filesOf(a.sha).catch(() => [])) set.add(f);

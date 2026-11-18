@@ -233,6 +233,24 @@ async function main(): Promise<void> {
   const status = JSON.parse(fs.readFileSync(B.BUDGET_STATUS_FILE(), "utf8"));
   check("the status file carries the new default", status.defaultUsd === 4, JSON.stringify(status.defaultUsd));
 
+  // ---- a morning message before the reset timer fired (a Mac asleep at midnight) ---
+  const yesterday = B.dayKey(B.dayStartOf(Date.now()) - 3_600_000);
+  const keptOld = msg("ivy@x.com", "tOld", "kept overnight");
+  const jobOld: Task = { id: "job-old", agent: "intel", class: "B", task: "weekly radar cost:0" };
+  B.writeState({ day: yesterday, grants: {}, asks: { "ivy@x.com": { id: "qOld", status: "open", at: new Date().toISOString(), spent: 10, limit: 10, kept: [keptOld] } }, warned: [], teamKept: [jobOld] });
+  said.length = 0;
+  closed.length = 0;
+  const lBefore = logs.length;
+  const oBefore = ran.length;
+  team.enqueue(msg("jo@x.com", "t9", "good morning"));
+  await settle();
+  check("the late day is closed before the turn", closed.includes("qOld") && said.some((s) => s.thread === "tOld" && s.text === copy.budgetExpired), JSON.stringify({ closed, said }));
+  // Today's team budget is already spent by the schedules above, so the job waits again on the new day.
+  check("its waiting schedule carries into the new day", B.readState().teamKept?.some((k) => k.id === "job-old") === true, JSON.stringify(B.readState().teamKept?.map((k) => k.id)));
+  check("the morning message runs", ran.slice(oBefore).some((t) => t.task === "good morning"));
+  check("the late day gets its digest", logs.slice(lBefore).some((l) => l.includes(yesterday)) && JSON.parse(fs.readFileSync(path.join(process.env.TEAM_DATA_DIR!, "status", "digest.json"), "utf8")).digests.some((x: { day: string }) => x.day === yesterday), JSON.stringify(logs.slice(lBefore)));
+  check("today is today", B.readStateRaw()?.day === B.dayKey(Date.now()));
+
   // ---- the plan's limit asks nobody with budgets on ------------------------------
   outcomes = [{ status: "usage-limit", resetsAt: Math.floor(Date.now() / 1000) + 3600 } as Outcome];
   const uBefore = ran.length;

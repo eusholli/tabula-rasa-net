@@ -166,6 +166,7 @@ export class Team {
   private async execute(t: Task): Promise<void> {
     // The budget gate: before a turn starts, never during one (agent-team.md, "Budgets").
     if (this.budgetsOn() && !this.budgetExempt(t)) {
+      await this.catchUpDay();
       const { who, approver } = this.payer(t);
       const limit = B.limitOf(who, approver, B.readSettings(), B.readState());
       const spent = Number.isFinite(limit) ? B.spentToday(who) : 0;
@@ -324,7 +325,7 @@ export class Team {
 
   /** Who pays for a task: the person who sent the message, or the team's budget for a schedule (D2, D10). */
   private payer(t: Task): { who: string; approver: boolean } {
-    const who = payerOf(t).toLowerCase();
+    const who = B.whoKey(payerOf(t));
     return { who, approver: who !== B.TEAM && isApprover(requesterOf(t), this.roster.approvers, emailOf) };
   }
 
@@ -441,6 +442,7 @@ export class Team {
   async budgetFromPanel(c: BudgetChange, email: string): Promise<"ok" | "not-approver" | "own"> {
     const by = email.toLowerCase();
     if (!this.approves(by)) return "not-approver";
+    await this.catchUpDay();
     if (c.kind === "grant") {
       const who = c.who.toLowerCase();
       if (who === by && this.roster.approvers.length > 1) return "own";
@@ -477,9 +479,20 @@ export class Team {
     return "ok";
   }
 
+  /**
+   * A day that ended before its reset ran (a Mac asleep at midnight, whose timers do not count
+   * sleep): close it now, before anything writes the new day over it. resetBudgets reads and
+   * rewrites the state with no await between, so two callers cannot both close the same day.
+   */
+  async catchUpDay(now = Date.now()): Promise<void> {
+    const day = B.readStateRaw()?.day;
+    if (day && day !== B.dayKey(now)) await this.resetBudgets(now);
+  }
+
   /** Row 2: once a day, the line under the answer that took a person past 80% of their budget. */
   private async nearBudget(t: Task): Promise<void> {
     if (!this.budgetsOn() || !t.replyTo) return;
+    await this.catchUpDay();
     const { who, approver } = this.payer(t);
     if (who === B.TEAM) return;
     const limit = B.limitOf(who, approver, B.readSettings(), B.readState());

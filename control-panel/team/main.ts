@@ -229,7 +229,12 @@ async function main(): Promise<void> {
   setInterval(approvers, 3_600_000).unref();
   // Spend by person for the Ops page; the day rolls over on its own, so it is rewritten on a timer too.
   team.writeSpend();
-  setInterval(() => team.writeSpend(), 300_000).unref();
+  setInterval(() => {
+    void team
+      .catchUpDay()
+      .catch((e) => console.error(`[team] budget day: ${(e as Error).message}`))
+      .finally(() => team.writeSpend());
+  }, 300_000).unref();
   const asked = await web.afterRestart();
   if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
   ref.stopWebInbox = web.watch(fromPanel);

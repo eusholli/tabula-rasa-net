@@ -89,12 +89,15 @@ export interface PeopleSpendFile {
   people: PersonSpend[];
 }
 
+/** One spelling per payer: emails in lower case; a "slack:<id>" keeps its case, which the id needs. */
+export const whoKey = (who: string): string => (who.includes("@") ? who.toLowerCase() : who);
+
 /** Each run's cost once, at the highest figure any of its lines carries. */
 export function perRun(runs: RunRecord[]): Map<string, { who: string; cost: number; at: string }> {
   const out = new Map<string, { who: string; cost: number; at: string }>();
   for (const r of runs) {
     const had = out.get(r.runId);
-    const who = r.requester ?? had?.who ?? "unknown";
+    const who = whoKey(r.requester ?? had?.who ?? "unknown");
     const cost = Math.max(had?.cost ?? 0, r.costUsd ?? 0);
     const at = had && had.at > r.at ? had.at : r.at;
     out.set(r.runId, { who: had?.who && had.who !== "unknown" ? had.who : who, cost, at });

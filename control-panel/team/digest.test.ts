@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const runs = [
     run("r1", "cy@x.com", 4, 1),
     run("r1", "cy@x.com", 6, 1.1), // the same run's later line: its cost counts once, at the highest
-    run("r2", "cy@x.com", 5, 3),
+    run("r2", "Cy@x.com", 5, 3), // a mixed-case profile email is the same person
     run("r3", "schedule", 2, 2),
     run("r4", "dee@x.com", 1, 26), // the next day
     run("r5", "dee@x.com", 1.5, -1), // the day before

@@ -118,7 +118,7 @@ Architecture invariants (do not undo):
    cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else saves freely what is not on the
    exception list (`team/exceptions.ts`; `Approved-by: none (not on the exception list)`), and gets a save card only for
    the protected part: the routine part lands first, and the card pins the
-   held work and refuses it if the branch moved before Approve, and quotes the requests that made
+   content of its own files, saves only those on Approve and refuses if they changed first, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the
    agent as an outcome, never an instruction. Every request and decision appends
    a line to `data/team/audit.jsonl` (`team/audit.ts`), and every landing commit carries

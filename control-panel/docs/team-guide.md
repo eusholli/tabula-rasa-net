@@ -187,7 +187,9 @@ uninstall`, run from the same repo.
   agreed version. When someone who is not an approver says it, everything saves at once except a
   change to the strategy, the company specification, the website (blog posts included), the brand
   contract, the marketing plan or the marketing goals. That part is held and a card goes to
-  `#approvals`; Approve saves it unless the work moved on since, and the thread hears either way. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
+  `#approvals`; Approve saves just that part unless it changed since, and the thread hears either
+  way. While the card waits you can keep working and say "save" again: everything the card does not
+  cover saves, and the card keeps its part. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
 - A job that changes a document asks you before anything is saved, with a card per changed
   document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking; from anyone but an approver, `b:` is

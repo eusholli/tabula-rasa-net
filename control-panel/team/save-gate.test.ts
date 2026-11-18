@@ -121,6 +121,45 @@ said.length = 0;
 const gone = await runTask(task("kgate3", asked) as never, deps);
 check("a dropped conversation saves nothing", gone.status === "nothing-to-land" && said.some((s) => /no longer held/.test(s)), said.join(" | "));
 
+// A card covers its own files. Approve saves those only, other edits stay held, and an edit to another
+// file after the card was raised does not block it; an edit to the card's own file does.
+{
+  const G = await import("./git.ts");
+  const holdMany = (key: string, files: Record<string, string>): void => {
+    const wip = wipBranch(key);
+    git("checkout", "-q", "-B", "scratch", git("branch", "--list", wip) ? wip : "team-approved-gate");
+    for (const [f, body] of Object.entries(files)) fs.writeFileSync(path.join(repo, f), body);
+    git("add", "-A");
+    git("commit", "-qm", `hold ${key}`);
+    git("update-ref", `refs/heads/${wipBranch(key)}`, git("rev-parse", "HEAD"));
+    git("checkout", "-q", "main");
+  };
+  const scoped = (key: string, pin: string) => ({ ...task(key, pin), approvedSave: { pinned: pin, summary: "rewrote the plan", by: "UBOSS", files: ["docs/plan.md"] } });
+
+  said.length = 0;
+  holdMany("kgate4", { "docs/plan.md": "scoped plan\n", "docs/side.md": "side note\n" });
+  const pin4 = await G.contentPin(repo, wipBranch("kgate4"), ["docs/plan.md"]);
+  holdMany("kgate4", { "docs/side.md": "side note, edited after the card\n" });
+  const part = await runTask(scoped("kgate4", pin4) as never, deps);
+  check("an approved card saves its files despite a later routine edit", part.status === "landed" && git("show", "team-approved-gate:docs/plan.md") === "scoped plan", JSON.stringify(part));
+  check("an approved card leaves other edits unsaved", !git("ls-tree", "--name-only", "team-approved-gate", "docs/").includes("docs/side.md"));
+  check("those edits stay held in the conversation", git("show", `${wipBranch("kgate4")}:docs/side.md`) === "side note, edited after the card");
+  check("the conversation holds only the other edits now", (await G.changedSince(repo, "team-approved-gate", wipBranch("kgate4"))).join() === "docs/side.md");
+  check("the thread is told the rest is still held", said.some((s) => /other changes here are still held/.test(s)), said.join(" | "));
+
+  said.length = 0;
+  holdMany("kgate5", { "docs/plan.md": "plan five\n" });
+  const pin5 = await G.contentPin(repo, wipBranch("kgate5"), ["docs/plan.md"]);
+  holdMany("kgate5", { "docs/plan.md": "plan five, changed\n" });
+  const refused = await runTask(scoped("kgate5", pin5) as never, deps);
+  check("a change to the card's own file is refused", refused.status === "nothing-to-land" && git("show", "team-approved-gate:docs/plan.md") === "scoped plan", JSON.stringify(refused));
+
+  const E = await import("./exceptions.ts");
+  check("save beside a card takes what it does not cover", E.savesNow(["a.md", "strategy.md", "b.md"], false, ["a.md"]).join() === "b.md");
+  check("an approver beside a card saves even protected files it does not cover", E.savesNow(["a.md", "strategy.md"], true, ["a.md"]).join() === "strategy.md");
+  check("with no card, a colleague saves the routine part", E.savesNow(["a.md", "strategy.md"], false).join() === "a.md");
+}
+
 // The card itself: Approve queues the save run with the pin, Reject tells a Slack thread and queues nothing.
 const queued: { id: string; approvedSave?: { pinned: string; by: string }; requester?: unknown }[] = [];
 const cardsRaised: { files: string[]; origin?: { requester?: unknown; words?: string }; asks?: unknown[]; diff?: string }[] = [];

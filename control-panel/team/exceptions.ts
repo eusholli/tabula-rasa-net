@@ -53,3 +53,12 @@ export function namesOf(files: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
+
+/**
+ * The files a "save it" lands now. With a card waiting, the card keeps what it shows and the save
+ * takes the rest: all of it for an approver, the routine part for anyone else. Without one, an
+ * approver saves everything and anyone else the routine part, the protected part going to a card.
+ */
+export function savesNow(pending: string[], approves: boolean, onCard?: string[]): string[] {
+  return pending.filter((f) => !onCard?.includes(f) && (approves || !isException(f)));
+}

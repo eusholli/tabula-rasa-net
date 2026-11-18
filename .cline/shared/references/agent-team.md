@@ -80,7 +80,8 @@ way: the question becomes a turn of that conversation, with its session and tool
 revision rewrites the parts that describe the change (the check's verdict and documents, or what
 changes and its lines), adds a line naming what caused it, and keeps one note that the card shows
 the change as it stands, so a card never shows one change while Approve does another. A save card
-follows any turn that moves the held work while it waits, the requester's own edits included. The
+follows any turn that changes its own files while it waits, or a protected file it did not show,
+the requester's own edits included; a routine edit to another file leaves it alone. The
 revision is verified and checked against what is approved first; one that fails verify leaves the
 card on the earlier version, and the conversation is told so. A run another agent asked for takes over the conversation's thread once it has
 changed something, unless the thread's owner holds changes, so a later reply there also reaches the
@@ -168,17 +169,21 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   (blog posts included), `brand-kit/`, the operating plan and `kpi-targets.json`, with their reader
   copies. A non-approver's "save it" saves everything else at once (`Approved-by: none (not on the
   exception list)`); ledger rows and drafts under `research/content/` are free. When the held work
-  touches the list, the routine part lands first and only the protected part stays held, pinned to
-  its commit (`git.ts` `splitHeld`, after the ledger catch-up); the thread hears which part waits,
-  and a save card goes to `#approvals`. Approve saves it only if that thread's branch has not moved since,
-  and the thread hears the outcome either way, naming who decided. The card quotes the requests
+  touches the list, the routine part lands first and only the protected part stays held (`git.ts`
+  `splitHeld`, after the ledger catch-up); the thread hears which part waits, and a save card goes
+  to `#approvals`. The card covers its own files and pins their content (`git.ts` `contentPin`), not
+  the conversation's commit. Approve saves those files only, if they have not changed since, and
+  leaves any other held edit for the person to save; the thread hears the outcome either way,
+  naming who decided. While the card waits, "save it" saves everything the card does not cover (a
+  colleague's protected edit joins the card instead), and a save the card covers whole gets one
+  line saying so. The card quotes the requests
   that made the held change (kept in the thread's session as `asks`), never the "save it", and
   shows the changed lines; Reject with reason carries a reason to the thread, to the agent's next
   turn as an outcome and to the audit log. A non-approver's `b:` runs as Class C. The user chose
   approval on every save on 2026-11-06, when colleagues other than the CEO began asking the team for
   work, and narrowed it to the exception list on 2026-11-18, the second step towards per-person daily
-  budgets. Known gap until a later step: while a save card waits, the conversation cannot save
-  routine files on their own, and a routine edit made then joins the card and waits with it.
+  budgets. On the same day Approve narrowed to the card's own files, so a routine edit made while a
+  card waits no longer joins it or blocks it.
 - Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
   in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.
   A panel author counts as an approver when the login equals an approver email, or an id entry's

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -446,8 +447,8 @@ export async function diffStat(dir: string, base: string): Promise<string> {
   return git(dir, ["diff", "--stat", "--no-color", base, "HEAD"]);
 }
 
-export async function diffText(dir: string, base: string, maxChars = 60_000): Promise<string> {
-  const d = await git(dir, ["diff", "--no-color", base, "HEAD"]);
+export async function diffText(dir: string, base: string, maxChars = 60_000, paths?: string[]): Promise<string> {
+  const d = await git(dir, ["diff", "--no-color", base, "HEAD", ...(paths?.length ? ["--", ...paths] : [])]);
   return d.length > maxChars ? `${d.slice(0, maxChars)}\n… (truncated)` : d;
 }
 
@@ -492,6 +493,19 @@ export async function land(repo: string, target: string, runBranch: string, mess
     return { ok: false, reason: "moved", detail: (err as Error).message };
   }
   return { ok: true, sha };
+}
+
+/**
+ * A save card's pin: what `files` hold at `ref`, as one hash. A card pins the content of the files it
+ * shows, not the conversation's commit, so an edit to another file leaves the card where it is.
+ */
+export async function contentPin(repo: string, ref: string, files: string[]): Promise<string> {
+  const parts: string[] = [];
+  for (const f of [...new Set(files)].sort()) {
+    const entry = await git(repo, ["ls-tree", ref, "--", f]).catch(() => "");
+    parts.push(`${f}\0${entry ? entry.split("\t")[0].split(" ")[2] : "-"}`);
+  }
+  return crypto.createHash("sha1").update(parts.join("\n")).digest("hex");
 }
 
 export type Split = { ok: true; free: string; rest: string; freeFiles: string[]; restFiles: string[] } | { ok: false; detail: string };

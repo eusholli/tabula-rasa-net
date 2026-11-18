@@ -165,6 +165,13 @@ export const copy = {
   archiveNotSaved: "The changes were not saved, so this conversation stays open with them held.",
   pendingLostOnRestart: "The team restarted while this waited for a decision, so that decision will not come. Ask again if you still want it.",
   sentForApproval: "Only an approver can save this change, so I have asked one in Slack. The changes stay held here until they decide.",
+  saveWaitingApproved: "other work was being saved at that moment, so the change is still held here. Ask an approver to approve the card again in a minute.",
+  approvedPartNotSplit: "the approved change could not be saved apart from the other changes held here, so nothing was saved. Say \"save\" to save everything held, or ask for the card again.",
+  heldBesideCard: "These changes are held here and not saved. The save card waiting in #approvals does not cover them: say \"save\" to save them.",
+  othersStillHeld: "Your other changes here are still held. Say \"save\" to save them.",
+  cardCoversIt: "Everything held here is already on the save card waiting for an approver. Nothing more is needed.",
+  saveBesideCardFailed: "These changes could not be saved apart from the ones waiting on the save card, so everything is still held here. Say \"save\" again, or wait for the approver.",
+  savedCardWaits: (names: string) => `Saved everything except the change to ${names}, which still waits for an approver on the save card.`,
   savedPartHeld: (names: string) => `Saved everything except the change to ${names}. That change needs an approver, so it is held here until one decides.`,
   /** The save card's title: who asks, and what they want saved. */
   saveCardTitle: (who: string, docs: string[]) =>

@@ -335,8 +335,8 @@ Three things change once the team runs there:
 A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and the company's
 paid route when it is not. The paid route is OpenRouter when `OPENROUTER_API_KEY` is set and
 `ANTHROPIC_API_KEY` otherwise. Both run the same Claude models. With no token every run is on the
-paid route, and each task stops at `caps.api_per_run_usd`. The runtime holds no limit over time:
-each key's own limit does. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
+paid route, and each task stops at `caps.api_per_run_usd`. Over time the runtime holds only each
+person's daily budget (set on Ops); the company's total is held by each key's own limit. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
 monthly spend limit on its workspace in the Anthropic Console. OpenRouter picks the provider from
 the account's data policy: with zero data retention (ZDR) on, it excludes Anthropic's own endpoint
 and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anthropic, so check the

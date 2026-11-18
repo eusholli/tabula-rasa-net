@@ -100,8 +100,9 @@ Architecture invariants (do not undo):
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
    operator merges. Paid runs bill OpenRouter first and `ANTHROPIC_API_KEY` only as the backup,
    once the OpenRouter key's credit is spent or OpenRouter refuses for credit (`team/credit.ts`).
-   Each key's limit at its provider holds spending over time; the runtime holds only the per-task
-   cap, `caps.api_per_run_usd`, measured on each turn's own cost and never a resumed session's total.
+   Each key's limit at its provider holds the company's spending over time. The runtime holds two
+   limits: the per-task cap, `caps.api_per_run_usd`, measured on each turn's own cost and never a
+   resumed session's total, and each person's daily budget (below).
    The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
    runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
    force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
@@ -110,8 +111,9 @@ Architecture invariants (do not undo):
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
    command outside the sandbox only after an Approve. A person's daily budget is checked before each turn, and over it a budget card asks the approvers
-   for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen only in Slack
-   `#approvals`**, checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
+   for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen in Slack
+   `#approvals`**, and a budget request may also be decided by a grant on Ops (the first decision
+   wins and closes the card), both checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision. **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the

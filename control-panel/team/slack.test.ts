@@ -10,7 +10,19 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
 process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
 process.env.TEAM_DATA_DIR = path.join(dir, "team");
-const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm } = await import("./slack.ts");
+const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm, grantOf, parseGrant, MAX_GRANT_USD } = await import("./slack.ts");
+
+// A budget card's buttons and its typed amount.
+assert.equal(grantOf("grant5", 10), 5);
+assert.equal(grantOf("grant10", 10), 10);
+assert.equal(grantOf("double", 12.5), 12.5, "double adds today's budget again");
+assert.equal(grantOf("grant:7.5", 10), 7.5);
+assert.equal(grantOf("refuse", 10), null);
+assert.equal(parseGrant("$12.50"), 12.5);
+assert.equal(parseGrant(" 20 "), 20);
+assert.equal(parseGrant(String(MAX_GRANT_USD + 1)), null, "a grant over the cap is refused");
+assert.equal(parseGrant("0"), null);
+assert.equal(parseGrant("ten"), null);
 const { holdFile, heldFile, pruneOutbox, OUTBOX } = await import("./outbox.ts");
 
 // Bolt checks the bot token when the app is built; the fake token fails that check, and nothing else depends on it.

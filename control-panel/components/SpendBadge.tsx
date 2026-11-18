@@ -7,7 +7,8 @@ import type { Spend } from "@/server/state/spend";
 // The header's spending badge, on every page and for every user. It names who pays for new work
 // (the subscription, OpenRouter or Anthropic), shows OpenRouter's own figure for the key against the
 // limit set there, and says plainly when work that needs extra spending will wait. Each key's limit
-// at its provider holds spending over time; the runtime holds only the per-task cap. The runtime
+// at its provider holds the company's spending over time; the runtime holds the per-task cap and each
+// person's daily budget, which the BudgetChip beside this badge shows. The runtime
 // writes enums and figures (control-panel/team/credit.ts); every word here is fixed copy, the names
 // of who pays included (PAYER). Times are formatted in the viewer's own zone, so a server on UTC
 // never prints the wrong day.

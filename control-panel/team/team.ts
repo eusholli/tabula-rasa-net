@@ -411,6 +411,8 @@ export class Team {
     const ask = B.readState().asks[who];
     if (!ask || ask.id !== id || ask.status !== "open" || choice.choice === "closed") return;
     const by = deciderLabel(choice.by);
+    // What the person reads: a Slack member the runtime has no email for is "An approver", never an id.
+    const shown = by.startsWith("slack:") || /^[UW][A-Z0-9]+$/.test(by) ? "An approver" : by;
     const requester = ask.kept[0] && requesterOf(ask.kept[0]);
     const threads = uniqueThreads(B.threadsOf(ask));
     if (choice.choice === "grant") {
@@ -420,7 +422,7 @@ export class Team {
       });
       audit({ event: "budget-granted", requester, card: id, by, amount: choice.amount });
       await this.approver.log(`:white_check_mark: ${by} added ${B.usd(choice.amount)} to ${who}'s budget for today.`);
-      for (const th of threads) await this.say(th, copy.budgetGranted(by, choice.amount));
+      for (const th of threads) await this.say(th, copy.budgetGranted(shown, choice.amount));
       for (const k of ask.kept) this.enqueue({ ...k, budgetChecked: true });
     } else {
       B.changeState((s) => {
@@ -428,7 +430,7 @@ export class Team {
       });
       audit({ event: "budget-refused", requester, card: id, by, reason: choice.reason });
       await this.approver.log(`:x: ${by} did not add to ${who}'s budget today.`);
-      for (const th of threads) await this.say(th, copy.budgetRefused(by, placeOf(B.timezone()), choice.reason));
+      for (const th of threads) await this.say(th, copy.budgetRefused(shown, placeOf(B.timezone()), choice.reason));
       for (const k of ask.kept) setTaskStatus(k.id, "cancelled");
     }
     this.writeSpend();

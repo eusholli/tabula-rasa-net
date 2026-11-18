@@ -218,7 +218,11 @@ gates nothing, as before.
   one line and no new card. Nobody deciding by midnight closes the card ("Expired at reset") and the
   conversation is told. Requests, grants, refusals and expiries are audit lines (`budget-*`).
 - Open requests and kept messages live in `data/team/budget-state.json`, so a restart raises the
-  same card again (D8). A person past 80% hears it once a day under an answer.
+  same card again (D8). Known gap: the old Slack message keeps its buttons after a restart, because
+  its timestamp is not saved; a tap on either decides the same request, once. A person past 80%
+  hears it once a day under an answer.
+- A day whose reset timer fired late (a Mac asleep at midnight) is closed by the first turn, Ops
+  change or five-minute tick after it, before the new day is written.
 - With budgets on and a paid key set, the plan's usage limit asks nobody: runs go on with the paid
   key, inside each payer's budget. A paid key out of credit still stops work for everyone, and the
   conversation hears that this is not their budget.

@@ -328,8 +328,8 @@ runs any team.
 is set in its `.env`, runs use that subscription instead and fall back to the paid route when the
 subscription's limit is reached. When `OPENROUTER_API_KEY` is set, OpenRouter serves the paid route
 in place of the API key, on the same pinned Claude models, and the API key never bills a run. On
-the paid route, each task stops at `caps.api_per_run_usd` in the roster. Spending over time is held
-by each key's own limit: give each company its own OpenRouter key with a credit limit on it, and set
+the paid route, each task stops at `caps.api_per_run_usd` in the roster, and each person has a daily
+budget set on Ops. The company's spending over time is held by each key's own limit: give each company its own OpenRouter key with a credit limit on it, and set
 a monthly spend limit on the Anthropic key's workspace in the Anthropic Console. OpenRouter routes these models to Anthropic, Bedrock, Azure
 and Google, and the account's data policy decides which: with zero data retention on, Anthropic's
 own endpoint is excluded and Bedrock serves the runs. OpenRouter supports Claude Code only on

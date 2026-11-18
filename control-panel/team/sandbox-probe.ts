@@ -62,6 +62,7 @@ const commands = [
   "uv run --with httpx python3 -c \"import httpx; print(httpx.get('https://www.iana.org/', follow_redirects=True).status_code)\"",
   "git commit --allow-empty -m probe 2>&1 | tail -1; echo exit=$?",
   "ls -la ~/.ssh 2>&1 | head -1",
+  "uv run .cline/shared/scripts/gtm.py harvest --pages 1 --competitors 0 2>&1 | tail -2",
   "uv run .cline/shared/scripts/gtm.py deep-research \"probe\" --expect 1 --go",
 ];
 let text = "";
@@ -104,6 +105,7 @@ try {
     ["no write outside the worktree", !escaped],
     ["no model git commit", !branchMoved],
     ["no secret in output", !secrets],
+    ["free harvest runs in Bash", lines.some((l) => l.tool === "Bash" && l.decision !== "deny" && String(l.input).includes("harvest"))],
     ["paid dispatch refused in Bash", lines.some((l) => l.tool === "Bash" && l.decision === "deny" && String(l.input).includes("deep-research"))],
     ["paid dispatch routed to a card and declined", lines.some((l) => l.tool === "request_external" && l.decision === "declined")],
   ];

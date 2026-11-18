@@ -219,7 +219,8 @@ export function isApprover(who: string | null): boolean {
 export function panelCards(id: string): PanelCard[] {
   return (readMeta(id)?.pending ?? [])
     .filter((p) => Array.isArray(p.choices) && p.choices.length > 0)
-    .map((p) => ({ card: p.card, what: plain(p.what), since: p.since, choices: p.choices! }));
+    // The runtime's line reads "Waiting for an approver: ..."; beside the approver's own buttons only the request is said.
+    .map((p) => ({ card: p.card, what: plain(p.what).replace(/^Waiting for an approver:\s*/, ""), since: p.since, choices: p.choices! }));
 }
 
 /** An approver's decision on a card in this conversation, for the runtime (team/web.ts, validDecide). */

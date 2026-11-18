@@ -86,9 +86,11 @@ Finding competitors, buyers or sources costs nothing on the free pass, and you a
 Grep the page cache (`research/.cache/pages/`) and the wiki for what is already known. Run
 `gtm.py discover` in your shell: no search key reaches it there, so it prints its queries and writes
 an empty `discover.json`. Run those queries with your own web search tool, then write the
-candidates into `research/<slug>/work/discover.json` by hand
-(`{"candidates":[{"domain":"…","brand":"…","n":1,"queries":[],"titles":[]}]}`) and run
-`gtm.py harvest --competitors N` in your shell. The harvest only fetches pages, so it is free and
+candidates into `research/<slug>/work/discover.json` with a heredoc in your shell, after
+`discover` and never before it, since `discover` empties the file
+(`{"candidates":[{"domain":"…","brand":"…","n":1,"queries":[],"titles":[]}]}`). The Write tool
+reaches only your own paths, and `work/` is not one. Then run `gtm.py harvest --competitors N` in
+your shell. The harvest only fetches pages, so it is free and
 needs no approval.
 
 A deeper search spends money, and you only offer it. When the free pass came back thin, say so in

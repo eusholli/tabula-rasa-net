@@ -2271,7 +2271,12 @@ def cmd_discover(args, paths: Paths) -> None:
         out = {"provider": None, "queries": queries, "candidates": []}
         (paths.work / "discover.json").write_text(json.dumps(out, indent=2))
         print("no search API key found (set EXA_API_KEY, BRAVE_API_KEY or SERPER_API_KEY).")
-        print("FALLBACK: run these queries with your web search tool, then re-run harvest with --urls:\n")
+        print(
+            f"FALLBACK: run these queries with your web search tool, write the candidates into "
+            f"{paths.work / 'discover.json'} as "
+            '{"candidates":[{"domain":"...","brand":"...","n":1,"queries":[],"titles":[]}]}, '
+            "then run harvest --competitors N (not --urls, which merges every page into one entity):\n"
+        )
         for q in queries:
             print(f"  {q}")
         return

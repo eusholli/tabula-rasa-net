@@ -191,6 +191,14 @@ uninstall`, run from the same repo.
   way. While the card waits you can keep working and say "save" again: everything the card does not
   cover saves, and the card keeps its part. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
+- Each person has a daily budget, $10 unless set otherwise, counted from what their messages cost
+  the team. Inside it nobody is asked. Past 80% you get one line saying so. Once it is used up, your
+  next message is kept and a card in `#approvals` asks the approvers for more (+$5, +$10, double,
+  a custom amount, or refuse). A grant runs the kept message at once; a refusal, or nobody answering,
+  holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). "save it" and
+  "drop" still work over budget. Approvers have no limit unless given one. Scheduled jobs share a
+  team budget of their own and wait for midnight when it runs out. Budgets apply once
+  `slack.approvers` names someone.
 - A job that changes a document asks you before anything is saved, with a card per changed
   document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking; from anyone but an approver, `b:` is
   ignored and the cards come as usual.
@@ -332,8 +340,9 @@ and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anth
 paid route with `npm run parity` (see "When something goes wrong") whenever the Agent SDK version
 changes.
 
-When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
-three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
+When a run hits the plan's usage limit and budgets apply (above) with a paid key set, the run goes
+on with the paid key and nobody is asked: each person's budget already decides what they spend.
+Otherwise the runtime pauses the whole queue and posts a card with three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
 covers the rest of that conversation: later replies in the same thread go on the paid route with no
 new card, and each
 one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another

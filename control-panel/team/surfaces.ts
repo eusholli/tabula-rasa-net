@@ -1,4 +1,4 @@
-import { isWeb, type ActionRequest, type Approver, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
+import { isWeb, type ActionRequest, type Approver, type BudgetChoice, type BudgetRequest, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
 import { audit } from "./audit.ts";
 import { deciderLabel } from "./runner.ts";
 import type { CardEvent, SlackApprover } from "./slack.ts";
@@ -84,5 +84,13 @@ export class Surfaces implements Approver {
 
   approveSave(req: SaveRequest): Promise<Decision> {
     return this.slack.approveSave(req);
+  }
+
+  approveBudget(req: BudgetRequest): Promise<BudgetChoice> {
+    return this.slack.approveBudget(req);
+  }
+
+  closeBudget(id: string, note: string): Promise<void> {
+    return this.slack.closeBudget(id, note);
   }
 }

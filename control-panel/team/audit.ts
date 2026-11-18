@@ -16,7 +16,19 @@ import { label, type Actor } from "./identity.ts";
  *   deleted         someone deleted an archived panel conversation; this line outlives it
  */
 
-export type AuditEvent = "card-raised" | "card-decided" | "save-requested" | "saved" | "landed" | "deleted" | "setting";
+export type AuditEvent =
+  | "card-raised"
+  | "card-decided"
+  | "save-requested"
+  | "saved"
+  | "landed"
+  | "deleted"
+  | "setting"
+  | "budget-requested"
+  | "budget-granted"
+  | "budget-refused"
+  | "budget-expired"
+  | "budget-set";
 
 export interface AuditLine {
   event: AuditEvent;
@@ -34,6 +46,10 @@ export interface AuditLine {
   reason?: string;
   /** web or slack, where the conversation is. */
   surface?: string;
+  /** A budget event: dollars granted, or the day's spend and limit when asked. */
+  amount?: number;
+  spent?: number;
+  limit?: number;
 }
 
 export function auditFile(): string {

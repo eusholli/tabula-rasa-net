@@ -70,6 +70,9 @@ export const WIP_PREFIX = "team-thread/";
 /** "drop", "discard these changes", "throw them away": the whole message, not an instruction about a part. */
 export const DROP = /^(?:drop|discard|throw)(?:\s+(?:it|them|these|those|this|the|all|my|your|away))*(?:\s+(?:changes?|edits?|draft))?(?:\s+away)?(?:\s+please)?[.!]?$/i;
 
+/** "save", "save it", "save the changes please": the whole message. It costs a turn but the budget never stops it (agent-team.md, "Budgets"). */
+export const SAVE = /^(?:please\s+)?(?:save|keep)(?:\s+(?:it|them|these|those|this|that|the|all|my|your|now|everything|changes?|edits?|draft|work))*(?:\s+please)?[.!]?$/i;
+
 /** A conversation's key from its thread: names the worktree directory and the branch that holds unsaved work. */
 export function keyOf(thread: string): string {
   return `t${thread.replace(".", "")}`;

@@ -29,7 +29,6 @@ import { approverEmails, approvesEmail } from "./approvers.ts";
 import { applyChange, catalogue, readSetting, writeHarnessStatus } from "./harness-setting.ts";
 import { STRANDS_SKILLS } from "./tiers.ts";
 import { paidRoute, writeSpend } from "./credit.ts";
-import { writePeopleSpend } from "./budget.ts";
 
 /**
  * The long-running team process. launchd keeps it alive on the Mac
@@ -224,8 +223,8 @@ async function main(): Promise<void> {
   approvers();
   setInterval(approvers, 3_600_000).unref();
   // Spend by person for the Ops page; the day rolls over on its own, so it is rewritten on a timer too.
-  writePeopleSpend();
-  setInterval(() => writePeopleSpend(), 300_000).unref();
+  team.writeSpend();
+  setInterval(() => team.writeSpend(), 300_000).unref();
   const asked = await web.afterRestart();
   if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
   ref.stopWebInbox = web.watch(fromPanel);

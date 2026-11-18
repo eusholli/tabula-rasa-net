@@ -105,6 +105,12 @@ export interface Task {
    * those files only, and other changes stay held. Without `files`, `pinned` is the held commit.
    */
   approvedSave?: { pinned: string; summary: string; by: string; docs?: SaveDoc[]; files?: string[]; tries?: number };
+  /**
+   * The payer's budget was checked when this first came to run (team.ts). A re-queue of the same
+   * work (a lock that was busy, the plan's limit, a key out of credit) or a kept message a grant
+   * released runs without a second check: the gate stops a new turn, never one already let through.
+   */
+  budgetChecked?: boolean;
 }
 
 /** A document shown on a save card: the version made for the card, which takes the card's outcome. */
@@ -1697,7 +1703,7 @@ function firstLine(s: string): string {
 }
 
 /** The Approved-by trailer of a save nobody had to approve: nothing in it is on the exception list. */
-const APPROVED_FREE = "none (not on the exception list)";
+const APPROVED_FREE = "none (within budget)";
 
 async function landAndReport(
   t: Task,

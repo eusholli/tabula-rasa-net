@@ -91,10 +91,18 @@ export interface Roster {
     maxTurns: number;
   };
   concurrency: number;
+  /**
+   * The company's timezone, an IANA name: each person's daily budget resets at its midnight
+   * (budget.ts). America/Los_Angeles when the roster names none.
+   */
+  timezone?: string;
   schedule: ScheduleEntry[];
   /** Agent-to-agent suggestions (requests.ts): the routes they may travel, and the guards on them. */
   requests: RequestSettings;
 }
+
+/** Where each day's budgets reset when the roster names no timezone. Decided 2026-11-18 (D3). */
+export const DEFAULT_TIMEZONE = "America/Los_Angeles";
 
 const DEFAULT_ROSTER: Roster = {
   approvedBranch: "team-approved",
@@ -205,6 +213,7 @@ interface RawRoster {
   display?: Record<string, unknown>;
   caps?: { api_per_run_usd?: number; api_daily_usd?: number; fallback_weekly_usd?: number; max_turns?: number };
   concurrency?: number;
+  timezone?: string;
   schedule?: Record<string, unknown>[];
   requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
 }
@@ -229,6 +238,12 @@ export function loadRoster(file = ROSTER_PATH): Roster {
   if (publish === "main" && baseBranch !== DEFAULT_ROSTER.baseBranch) throw new Error("roster: publish: main needs base_branch main");
   const publishWebsite = String(raw.publish_website ?? DEFAULT_ROSTER.publishWebsite);
   if (publishWebsite !== "main" && publishWebsite !== "branch") throw new Error(`roster: publish_website is "main" or "branch", not ${publishWebsite}`);
+  const timezone = String(raw.timezone ?? DEFAULT_TIMEZONE);
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+  } catch {
+    throw new Error(`roster: timezone is an IANA name such as America/Los_Angeles, not ${timezone}`);
+  }
   return {
     approvedBranch,
     baseBranch,
@@ -244,6 +259,7 @@ export function loadRoster(file = ROSTER_PATH): Roster {
       maxTurns: Number(caps.max_turns ?? DEFAULT_ROSTER.caps.maxTurns),
     },
     concurrency: Number(raw.concurrency ?? DEFAULT_ROSTER.concurrency),
+    timezone,
     schedule: ((raw.schedule ?? []) as Record<string, unknown>[]).map((s, i) => ({
       id: String(s.id ?? `sched-${i}`),
       agent: String(s.agent),

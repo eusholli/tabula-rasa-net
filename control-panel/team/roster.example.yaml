@@ -83,6 +83,10 @@ caps:
 
 concurrency: 2
 
+# The company's timezone (an IANA name). Each person's daily budget, and the team's own budget for
+# scheduled jobs, reset at its midnight. The amounts are set on the Ops page, not here.
+timezone: America/Los_Angeles
+
 # Agent-to-agent suggestions (agent-team.md, "Hand-offs"). A next step a run's
 # report recommends on one of the routes below, "from->to" (any of the
 # receiver's skills) or "from->to:skill", waits in the receiver's inbox on the

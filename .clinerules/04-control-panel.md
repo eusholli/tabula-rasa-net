@@ -108,7 +108,8 @@ Architecture invariants (do not undo):
    Code and `@anthropic-ai/sandbox-runtime` with the same rules under Strands: writes
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
-   command outside the sandbox only after an Approve. **Approvals happen only in Slack
+   command outside the sandbox only after an Approve. A person's daily budget is checked before each turn, and over it a budget card asks the approvers
+   for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen only in Slack
    `#approvals`**, checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision. **Only an approver may
@@ -116,7 +117,7 @@ Architecture invariants (do not undo):
    turn; a web author counts when their email equals an approver email, or an id entry's
    resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
    cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else saves freely what is not on the
-   exception list (`team/exceptions.ts`; `Approved-by: none (not on the exception list)`), and gets a save card only for
+   exception list (`team/exceptions.ts`; `Approved-by: none (within budget)`), and gets a save card only for
    the protected part: the routine part lands first, and the card pins the
    content of its own files, saves only those on Approve and refuses if they changed first, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the

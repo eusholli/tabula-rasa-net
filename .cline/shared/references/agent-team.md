@@ -154,7 +154,7 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   covers the rest of that conversation, inside the caps: later turns continue on the paid route with no
   new card and a `#team-log` line each. A new thread asks again, and so does a thread that changes
   hands. The user chose this on 2026-11-03 because a card on every reply was the approval fatigue
-  described below.
+  described below. With budgets on (below) there is no usage-limit card at all.
 - A request in `#hq` goes to the agent whose card owns the work. The router reads each card's
   `owns:` paths beside its skills, so a message about a document reaches its owner however it is
   worded. An agent that still receives work another card owns hands the conversation over with
@@ -167,8 +167,8 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   Slack cannot find approves nothing in Slack, never everyone). **The save gate** applies the
   exception list (`team/exceptions.ts`): `strategy.md`, `company_specification.md`, `website/`
   (blog posts included), `brand-kit/`, the operating plan and `kpi-targets.json`, with their reader
-  copies. A non-approver's "save it" saves everything else at once (`Approved-by: none (not on the
-  exception list)`); ledger rows and drafts under `research/content/` are free. When the held work
+  copies. A non-approver's "save it" saves everything else at once (`Approved-by: none (within
+  budget)`); ledger rows and drafts under `research/content/` are free. When the held work
   touches the list, the routine part lands first and only the protected part stays held (`git.ts`
   `splitHeld`, after the ledger catch-up); the thread hears which part waits, and a save card goes
   to `#approvals`. The card covers its own files and pins their content (`git.ts` `contentPin`), not
@@ -192,6 +192,41 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   `data/team/audit.jsonl`, and every landing commit carries `Requested-by:` and `Approved-by:`
   trailers (`Approved-by: none (class B)` where no approval applies). Attribution follows hand-offs
   and agent-to-agent chains back to the person who asked; a schedule is `schedule`.
+
+### Budgets
+
+Decided 2026-11-18 (D1 to D11), in place of a card on routine work. Each person has a daily budget
+of model cost, at each run's logged `costUsd` whoever pays (`team/budget.ts`). The payer is the
+author of the message that started the turn, hand-offs and agent-to-agent chains included; a
+schedule, or work nobody asked for, draws on the team's own budget. Settings live in
+`data/team/budgets.json`, written only by the runtime: $10 a day for anyone without a line of their
+own and $10 for the team, an approver without a line unlimited, and a line per email that sets an
+amount or no limit. The day ends at midnight in the roster's `timezone:` (America/Los_Angeles by
+default), where grants end. Budgets are on once `slack.approvers` names someone; an empty list
+gates nothing, as before.
+
+- The gate runs before a turn starts, never during one (`team.ts`, `execute`), so a turn that
+  starts under budget finishes and the next one stops. The worst overshoot is the per-run cap times
+  the person's concurrent turns. A re-queue of work already let through (a busy lock, the plan's
+  limit, a key out of credit), an approved save, and a message that is only "save it" or "drop"
+  pass without a check.
+- Over budget, the message is kept (one per conversation, the newest) and one budget card per
+  person per day goes to `#approvals`: who, today's spend against the budget, the agent and their
+  words, and +$5, +$10, double today's budget, Custom amount, Refuse and Refuse with reason. Any
+  approver decides, except the person asking while another approver exists (D7). A grant adds to
+  today's budget and runs every kept message; a refusal holds for the day, and later messages get
+  one line and no new card. Nobody deciding by midnight closes the card ("Expired at reset") and the
+  conversation is told. Requests, grants, refusals and expiries are audit lines (`budget-*`).
+- Open requests and kept messages live in `data/team/budget-state.json`, so a restart raises the
+  same card again (D8). A person past 80% hears it once a day under an answer.
+- With budgets on and a paid key set, the plan's usage limit asks nobody: runs go on with the paid
+  key, inside each payer's budget. A paid key out of credit still stops work for everyone, and the
+  conversation hears that this is not their budget.
+- Scheduled jobs over the team's budget wait for midnight, with one `#team-log` line a day.
+- `data/team/status/budget.json` carries the numbers for the Ops page. The panel's budget settings,
+  inline approval and the daily digest follow as their own steps (the plan of 2026-11-18). Until
+  then a non-approver's `b:` still runs as Class C, since a Class B run lands without the exception
+  check, and only an approver starts a suggestion.
 
 ### The panel's Team page works like `#hq`
 
@@ -222,7 +257,7 @@ deleted automatically. The panel offers Delete from `data/team/web/approvers.jso
 runtime writes, and the runtime checks again.
 
 A card nobody decides within 72 hours (`card_expiry_hours` in the roster) is rejected, the
-usage-limit card cancelled, and `#team-log` says so. The user chose this on 2026-11-01, so a
+usage-limit card cancelled, and `#team-log` says so; a budget card ends at midnight instead. The user chose this on 2026-11-01, so a
 forgotten card frees its run and its locks rather than holding them indefinitely; silence is a no.
 
 Approval fatigue is the risk in this design: a user who sees forty cards a day approves them
@@ -313,7 +348,8 @@ Runs use the user's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN` (made 
 a card offering to wait for the reset or to continue on the paid route: `OPENROUTER_API_KEY` when
 it is set, `ANTHROPIC_API_KEY` otherwise (`control-panel/team/auth.ts`). Continuing approves
 that conversation's later turns too, until the thread ends or changes hands (above); a run outside
-a conversation asks each time. Each run on the paid route is held to the per-task cap in `roster.yaml`; spending over time is held by each key's limit at its provider.
+a conversation asks each time. With budgets on, none of this asks: the paid key carries on
+("Budgets", above). Each run on the paid route is held to the per-task cap in `roster.yaml`; spending over time is held by each key's limit at its provider.
 
 The Ops page carries the agent harness switch (`control-panel/team/harness-setting.ts`). Only an
 approver may change it. Switched to Strands, the public-web research skills (`STRANDS_SKILLS` in

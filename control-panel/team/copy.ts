@@ -10,6 +10,17 @@ function because(reason?: string): string {
   return reason?.trim() ? ` Reason: "${reason.trim().slice(0, 500)}".` : "";
 }
 
+/** Dollars as a person says them: "$10", "$8.10". */
+export function money(n: number): string {
+  const r = Math.round(n * 100) / 100;
+  return Number.isInteger(r) ? `$${r}` : `$${r.toFixed(2)}`;
+}
+
+/** A timezone as a place: "America/Los_Angeles" is "Los Angeles". */
+export function placeOf(tz: string): string {
+  return (tz.split("/").at(-1) ?? tz).replace(/_/g, " ");
+}
+
 /**
  * Every fixed sentence the runtime says to the user, in one place.
  *
@@ -120,6 +131,43 @@ export const copy = {
   jobUnknown: (name: string) => `There is no regular job called "${name}".`,
   jobNotAllowed: "Only the people allowed to approve work can start a regular job by hand.",
   jobStarted: (agent: string, inThread: boolean) => `Started *${dn(agent)}*. ${inThread ? "The result comes back in this thread." : "The result is posted in #hq."}`,
+
+  // ---- daily budgets (agent-team.md, "Budgets"); the conversation lines are the agreed wording of 2026-11-18 ----
+  /** Row 2: once a day, under the answer that crossed 80% of the budget. */
+  budgetNear: (spent: number, limit: number) =>
+    `You have used most of today's budget (${money(spent)} of ${money(limit)}). Work stops for the day at ${money(limit)} unless an approver adds more.`,
+  /** Row 7: the turn that found the budget used up. */
+  budgetReached: (limit: number) =>
+    `You have used today's budget (${money(limit)}). I have asked an approver for more. Your message is kept and runs as soon as they agree. Your held changes are safe; you can still say save it or drop.`,
+  /** Row 8. */
+  budgetGranted: (by: string, amount: number) => `${by} added ${money(amount)} for today.`,
+  /** Row 9: the place is the roster's timezone. */
+  budgetRefused: (by: string, place: string, reason?: string) =>
+    `${by} did not add budget today. You can carry on tomorrow from 00:00 (${place}). Your conversation and held changes are kept.${because(reason)}`,
+  /** Row 10. */
+  budgetAsking: "Today's budget is used up and an approver is already deciding.",
+  budgetSaidNo: "Today's budget is used up and an approver said no more today.",
+  /** Row 11. */
+  budgetExpired: "Nobody answered the request for more budget today. Your budget is back from 00:00.",
+  /** Row 12: the paid key's own credit, which no budget can raise. */
+  teamMoneyOut: "The team's spending is used up for now, for everyone. This is not your budget.",
+  budgetCardTitle: (who: string) => `${who} has used today's budget and asks for more`,
+  budgetCardBody: (agent: string, spent: number, limit: number) =>
+    `Spent today: *${money(spent)}* of ${money(limit)}, working with *${dn(agent)}*. A grant lasts until midnight, and the message waiting runs as soon as you add more.`,
+  budgetButtons: { grant5: "+$5", grant10: "+$10", double: "Double today's budget", custom: "Custom amount…", refuse: "Refuse", reason: "Refuse with reason…" },
+  budgetGrantedCard: (amount: number) => `:white_check_mark: Granted ${money(amount)}`,
+  budgetExpiredCard: "Expired at reset.",
+  budgetNotYourOwn: "Another approver decides your own request for more budget.",
+  budgetRefuseTitle: "Refuse",
+  budgetRefuseLabel: "Why no more today?",
+  budgetAmountTitle: "Custom amount",
+  budgetAmountSubmit: "Grant",
+  budgetAmountLabel: "Dollars to add for today",
+  budgetAmountHint: "Lasts until midnight. For example 15 or 7.50.",
+  budgetAmountBad: (max: number) => `A number of dollars above 0 and up to ${max}, such as 15 or 7.50.`,
+  /** #team-log, once a day, when scheduled jobs reach the team's own budget. */
+  teamBudgetOut: (spent: number, limit: number, place: string) =>
+    `:hourglass: Scheduled jobs have used the team's budget for today (${money(spent)} of ${money(limit)}). The rest wait for midnight (${place}); an approver can add more on the Ops page.`,
 
   // ---- cards ----
   onlyApprovers: "Only the people allowed to approve work can decide this.",

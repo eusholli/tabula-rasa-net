@@ -1,15 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Approver, ReplyTarget } from "./approver.ts";
+import { isWeb, type Approver, type BudgetChoice, type ReplyTarget } from "./approver.ts";
+import { audit } from "./audit.ts";
+import { DROP, SAVE } from "./thread-session.ts";
 import { DATA_DIR, QUEUE_PATH, REPO_ROOT } from "./config.ts";
-import { copy, dn } from "./copy.ts";
+import { copy, dn, placeOf } from "./copy.ts";
 import { registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { agentIdFor } from "./reader-context.ts";
 import * as G from "./git.ts";
 import { checkRequest, nextChain, receiverChain, receiverTask, tag, type AgentRequest, type RawRequest } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleEntry } from "./roster.ts";
-import { originOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
+import { deciderLabel, originOf, payerOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
 import { isApprover, label } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { paidProvider } from "./auth.ts";
@@ -17,7 +19,7 @@ import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, t
 import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
 import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
 import { approvesSlack } from "./approvers.ts";
-import { writePeopleSpend } from "./budget.ts";
+import * as B from "./budget.ts";
 
 /** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
 export const INBOX_CAP = 10;
@@ -51,6 +53,7 @@ export class Team {
   /** Until when (epoch ms) the subscription's allowance is used up, from the last usage-limit result. */
   private subscriptionOutUntil = 0;
   private timer: NodeJS.Timeout | null = null;
+  private budgetTimer: NodeJS.Timeout | null = null;
 
   private run: typeof runTask;
   private readQueue: () => Promise<string | null>;
@@ -146,7 +149,8 @@ export class Team {
    */
   private credentialFor(t: Task): Task["credential"] {
     if (t.credential) return t.credential;
-    return Date.now() < this.subscriptionOutUntil && this.spendApproved(t.replyTo) ? "api" : undefined;
+    // With budgets on, each person's budget already decides what they spend, so the paid key carries on.
+    return Date.now() < this.subscriptionOutUntil && (this.paysOnBudget() || this.spendApproved(t.replyTo)) ? "api" : undefined;
   }
 
   private spendApproved(thread: ReplyTarget | undefined): boolean {
@@ -154,6 +158,21 @@ export class Team {
   }
 
   private async execute(t: Task): Promise<void> {
+    // The budget gate: before a turn starts, never during one (agent-team.md, "Budgets").
+    if (this.budgetsOn() && !this.budgetExempt(t)) {
+      const { who, approver } = this.payer(t);
+      const limit = B.limitOf(who, approver, B.readSettings(), B.readState());
+      const spent = Number.isFinite(limit) ? B.spentToday(who) : 0;
+      if (spent >= limit) {
+        // Off the slot at once, so the rest of the queue runs while this waits.
+        this.running.delete(t.id);
+        this.inHand.delete(t.id);
+        this.pump();
+        await this.overBudget(t, who, spent, limit).catch((e) => console.error(`[team] budget: ${(e as Error).message}`));
+        return;
+      }
+    }
+    t = { ...t, budgetChecked: true };
     const credential = this.credentialFor(t);
     if (credential !== t.credential) {
       t = { ...t, credential };
@@ -174,7 +193,7 @@ export class Team {
     });
     this.running.delete(t.id);
     this.inHand.delete(t.id);
-    writePeopleSpend();
+    this.writeSpend();
     this.parked.delete(t.id);
 
     switch (out.status) {
@@ -187,6 +206,12 @@ export class Team {
         const where = out.thread ?? t.replyTo;
         this.subscriptionOutUntil = out.resetsAt ? out.resetsAt * 1000 : Date.now() + 60 * 60_000;
         setPlanBackAt(this.subscriptionOutUntil);
+        // With budgets on, nobody is asked: the run goes on with the paid key, inside its payer's budget.
+        if (this.paysOnBudget()) {
+          this.queue.unshift({ ...t, credential: "api" });
+          await this.approver.log(`:moneybag: *${t.agent}* hit the plan's limit; budgets are on, so it goes on with the paid key.`);
+          break;
+        }
         // One Approve covers the conversation: a thread already approved goes on at extra cost without a new card.
         if (this.spendApproved(where)) {
           this.queue.unshift({ ...t, credential: "api" });
@@ -240,7 +265,8 @@ export class Team {
         setTaskStatus(t.id, "stopped");
         const s = writeSpend();
         await this.approver.log(`:no_entry: *${t.agent}* stopped: ${keyName(out.provider)} ran out of credit and no other key can pay (${route.provider ? "already retried once" : route.reason}).`);
-        await this.say(out.thread ?? t.replyTo, copy.creditOutStopped(whenWords(s.resumesAt ?? s.period?.resetsAt ?? null)));
+        const stopped = copy.creditOutStopped(whenWords(s.resumesAt ?? s.period?.resetsAt ?? null));
+        await this.say(out.thread ?? t.replyTo, this.budgetsOn() ? `${copy.teamMoneyOut} ${stopped}` : stopped);
         break;
       }
       case "landed":
@@ -261,9 +287,209 @@ export class Team {
       }
     }
     if (t.request && out.status !== "busy" && out.status !== "usage-limit") await this.requestFinished(t.request, out);
+    if (out.status !== "busy" && out.status !== "usage-limit") await this.nearBudget(t).catch((e) => console.error(`[team] budget: ${(e as Error).message}`));
     // A run the user started from a suggestion suggests nothing more: its next steps stay text in its report.
     if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length && !t.request) await this.submitRequests(t, out.requests);
     this.pump();
+  }
+
+  // ---- budgets -------------------------------------------------------------------
+
+  /**
+   * Budgets are on once the roster names an approver (D1: an empty list means everyone approves)
+   * and the surface can raise a budget card. Otherwise nothing is gated, as before.
+   */
+  budgetsOn(): boolean {
+    return this.roster.approvers.length > 0 && !!this.approver.approveBudget;
+  }
+
+  /** Budgets on and a paid key to carry on with: the plan's limit asks nobody. */
+  private paysOnBudget(): boolean {
+    return this.budgetsOn() && !!paidRoute().provider;
+  }
+
+  private approves = (who: string): boolean =>
+    who !== B.TEAM && isApprover(who.startsWith("slack:") ? { surface: "slack", slackId: who.slice(6) } : { surface: "web", email: who }, this.roster.approvers, emailOf);
+
+  /** The Ops page's spend and budget files. */
+  writeSpend(): void {
+    B.writePeopleSpend(Date.now(), this.approves);
+  }
+
+  /** Who pays for a task: the person who sent the message, or the team's budget for a schedule (D2, D10). */
+  private payer(t: Task): { who: string; approver: boolean } {
+    const who = payerOf(t).toLowerCase();
+    return { who, approver: who !== B.TEAM && isApprover(requesterOf(t), this.roster.approvers, emailOf) };
+  }
+
+  /**
+   * Work the gate lets through: a re-queue of work already let through, an approved save, and
+   * "save it" or "drop", which the budget message promises still work.
+   */
+  private budgetExempt(t: Task): boolean {
+    if (t.budgetChecked || t.approvedSave) return true;
+    const words = t.turn?.userTurn ? (t.turn.words ?? "").trim() : "";
+    return !!words && (SAVE.test(words) || DROP.test(words));
+  }
+
+  /**
+   * A turn that found its payer's budget used up. A person's message is kept and one card asks the
+   * approvers for more (row 7); a second conversation joins that card (row 10). A schedule waits
+   * for the reset, and #team-log hears it once (D10).
+   */
+  private async overBudget(t: Task, who: string, spent: number, limit: number): Promise<void> {
+    if (who === B.TEAM) {
+      setTaskStatus(t.id, "queued");
+      const first = B.changeState((s) => {
+        s.teamKept = [...(s.teamKept ?? []).filter((k) => k.id !== t.id), t];
+        const was = !!s.teamOut;
+        s.teamOut = true;
+        return !was;
+      });
+      if (first) await this.approver.log(copy.teamBudgetOut(spent, limit, placeOf(B.timezone())));
+      this.writeSpend();
+      return;
+    }
+    setTaskStatus(t.id, "waiting");
+    const now = Date.now();
+    const got = B.changeState((s): { kind: "refused" | "asking" } | { kind: "new"; ask: B.BudgetAsk } => {
+      const a = s.asks[who];
+      if (a?.status === "refused") return { kind: "refused" };
+      if (a) {
+        // One kept message per conversation: the newest says what the person wants now.
+        a.kept = [...a.kept.filter((k) => !sameThread(k.replyTo, t.replyTo)), t];
+        return { kind: "asking" };
+      }
+      const ask: B.BudgetAsk = { id: `budget-${s.day}-${randomUUID().slice(0, 8)}`, status: "open", at: new Date(now).toISOString(), spent, limit, kept: [t] };
+      s.asks[who] = ask;
+      return { kind: "new", ask };
+    });
+    this.writeSpend();
+    if (got.kind !== "new") return this.say(t.replyTo, got.kind === "refused" ? copy.budgetSaidNo : copy.budgetAsking);
+    await this.say(t.replyTo, copy.budgetReached(limit));
+    audit({ event: "budget-requested", requester: requesterOf(t), card: got.ask.id, agent: t.agent, spent, limit, surface: isWeb(t.replyTo) ? "web" : "slack" });
+    await this.approver.log(`:moneybag: ${label(requesterOf(t))} reached today's budget (${B.usd(spent)} of ${B.usd(limit)}) and asks for more; their message waits.`);
+    void this.raiseBudget(who, got.ask);
+  }
+
+  /** The card for an open request, raised when it opens and again after a restart (D8). */
+  private async raiseBudget(who: string, ask: B.BudgetAsk): Promise<void> {
+    const from = ask.kept[0];
+    const requester = from && requesterOf(from);
+    if (!from || !requester || !this.approver.approveBudget) return;
+    const choice = await this.approver
+      .approveBudget({
+        id: ask.id,
+        requester,
+        spent: ask.spent,
+        limit: ask.limit,
+        agent: from.agent,
+        words: (from.turn?.words ?? from.task).slice(0, 400),
+        onPanel: isWeb(from.replyTo),
+        expiresAt: B.nextDayStart(Date.now()),
+        approverCount: this.roster.approvers.length,
+      })
+      .catch((e): BudgetChoice => {
+        console.error(`[team] budget card failed: ${(e as Error).message}`);
+        return { choice: "closed" };
+      });
+    await this.budgetDecided(who, ask.id, choice);
+  }
+
+  /**
+   * An approver decided (rows 8 and 9). A grant adds to today's budget and runs every kept message;
+   * a refusal holds for the rest of the day. A request the reset already closed is left alone.
+   */
+  async budgetDecided(who: string, id: string, choice: BudgetChoice): Promise<void> {
+    const ask = B.readState().asks[who];
+    if (!ask || ask.id !== id || ask.status !== "open" || choice.choice === "closed") return;
+    const by = deciderLabel(choice.by);
+    const requester = ask.kept[0] && requesterOf(ask.kept[0]);
+    const threads = uniqueThreads(B.threadsOf(ask));
+    if (choice.choice === "grant") {
+      B.changeState((s) => {
+        s.grants[who] = Math.round(((s.grants[who] ?? 0) + choice.amount) * 100) / 100;
+        delete s.asks[who];
+      });
+      audit({ event: "budget-granted", requester, card: id, by, amount: choice.amount });
+      await this.approver.log(`:white_check_mark: ${by} added ${B.usd(choice.amount)} to ${who}'s budget for today.`);
+      for (const th of threads) await this.say(th, copy.budgetGranted(by, choice.amount));
+      for (const k of ask.kept) this.enqueue({ ...k, budgetChecked: true });
+    } else {
+      B.changeState((s) => {
+        s.asks[who] = { ...ask, status: "refused", kept: [], by, ...(choice.reason ? { reason: choice.reason } : {}) };
+      });
+      audit({ event: "budget-refused", requester, card: id, by, reason: choice.reason });
+      await this.approver.log(`:x: ${by} did not add to ${who}'s budget today.`);
+      for (const th of threads) await this.say(th, copy.budgetRefused(by, placeOf(B.timezone()), choice.reason));
+      for (const k of ask.kept) setTaskStatus(k.id, "cancelled");
+    }
+    this.writeSpend();
+  }
+
+  /** Row 2: once a day, the line under the answer that took a person past 80% of their budget. */
+  private async nearBudget(t: Task): Promise<void> {
+    if (!this.budgetsOn() || !t.replyTo) return;
+    const { who, approver } = this.payer(t);
+    if (who === B.TEAM) return;
+    const limit = B.limitOf(who, approver, B.readSettings(), B.readState());
+    if (!Number.isFinite(limit) || limit <= 0) return;
+    const spent = B.spentToday(who);
+    if (spent < 0.8 * limit || spent >= limit) return;
+    const first = B.changeState((s) => {
+      if (s.warned.includes(who)) return false;
+      s.warned.push(who);
+      return true;
+    });
+    if (first) await this.say(t.replyTo, copy.budgetNear(spent, limit));
+  }
+
+  /**
+   * Midnight in the roster's timezone: grants end, and an open request nobody answered is closed
+   * (row 11). Scheduled jobs that waited on the team's budget run again under the new day's.
+   */
+  async resetBudgets(now = Date.now()): Promise<void> {
+    const old = B.readStateRaw();
+    if (!old || old.day === B.dayKey(now)) return;
+    B.writeState({ day: B.dayKey(now), grants: {}, asks: {}, warned: [] });
+    for (const a of Object.values(old.asks)) {
+      if (a.status !== "open") continue;
+      await this.approver.closeBudget?.(a.id, copy.budgetExpiredCard).catch(() => {});
+      audit({ event: "budget-expired", requester: a.kept[0] && requesterOf(a.kept[0]), card: a.id, by: "expiry" });
+      for (const th of uniqueThreads(B.threadsOf(a))) await this.say(th, copy.budgetExpired);
+      for (const k of a.kept) setTaskStatus(k.id, "cancelled");
+    }
+    for (const k of old.teamKept ?? []) this.enqueue({ ...k, budgetChecked: false });
+    this.writeSpend();
+  }
+
+  /** The team's budget was raised (Ops): the scheduled jobs waiting on it go back in the queue. */
+  releaseTeam(): void {
+    const kept = B.changeState((s) => {
+      const k = s.teamKept ?? [];
+      s.teamKept = [];
+      s.teamOut = false;
+      return k;
+    });
+    for (const k of kept) this.enqueue({ ...k, budgetChecked: false });
+  }
+
+  /** At startup: yesterday's state is closed, and each open request's card is raised again (D8). */
+  private async resumeBudgets(): Promise<void> {
+    B.setTimezone(this.roster.timezone);
+    await this.resetBudgets();
+    for (const [who, a] of Object.entries(B.readState().asks)) if (a.status === "open") void this.raiseBudget(who, a);
+    this.writeSpend();
+  }
+
+  private armReset(): void {
+    const ms = B.nextDayStart(Date.now()) - Date.now() + 1000;
+    this.budgetTimer = setTimeout(() => {
+      void this.resetBudgets()
+        .catch((e) => console.error(`[team] budget reset: ${(e as Error).message}`))
+        .finally(() => this.armReset());
+    }, ms);
+    this.budgetTimer.unref?.();
   }
 
   // ---- agent requests ------------------------------------------------------------
@@ -430,6 +656,8 @@ export class Team {
 
   /** Check the schedule, the task board and the inbox's age-outs every 30 seconds. */
   start(): void {
+    void this.resumeBudgets().catch((e) => console.error(`[team] budgets: ${(e as Error).message}`));
+    this.armReset();
     // The paid route's money: read at start and every five minutes, and a change of route goes to #team-log.
     configureCredit(this.roster.caps, (from, now) => void this.approver.log(spendChange(from, now)).catch(() => {}));
     void refreshCredit().catch(() => {});
@@ -446,6 +674,7 @@ export class Team {
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.budgetTimer) clearTimeout(this.budgetTimer);
   }
 
   /**
@@ -563,6 +792,15 @@ interface QueueRow {
   effort?: string;
   /** YYYY-MM-DD: the row does not start before this local date. */
   not_before?: string;
+}
+
+/** Two replies go to the same conversation. */
+function sameThread(a: ReplyTarget | undefined, b: ReplyTarget | undefined): boolean {
+  return !!a && !!b && a.channel === b.channel && a.thread === b.thread;
+}
+
+function uniqueThreads(ts: ReplyTarget[]): ReplyTarget[] {
+  return ts.filter((t, i) => ts.findIndex((u) => sameThread(t, u)) === i);
 }
 
 function localDate(d: Date): string {

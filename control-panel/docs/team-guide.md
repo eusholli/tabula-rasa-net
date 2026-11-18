@@ -232,7 +232,8 @@ uninstall`, run from the same repo.
   files, for anyone with a panel login. Its conversations stay on the panel and Slack's stay in
   Slack. Only `status` and `routes` work there. A decision a panel conversation needs is a card in
   `#approvals` that names the person and quotes the request; the panel shows that it waits, then
-  the decision. Anyone can archive a panel conversation, never while the team works in it or a
+  the decision. An approver who opens the conversation sees the card's buttons there too and can
+  decide on the panel; the first decision, in either place, wins. Anyone can archive a panel conversation, never while the team works in it or a
   decision on it waits, and is asked first to save, drop or keep its unsaved changes; anyone can
   reopen it, and a reply reopens it. One left quiet for 14 days, with nothing held or waiting, is
   archived by the team. The person who started an archived conversation, or an approver, can

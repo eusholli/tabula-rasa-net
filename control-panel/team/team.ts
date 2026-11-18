@@ -315,7 +315,8 @@ export class Team {
     return this.budgetsOn() && !!paidRoute().provider;
   }
 
-  private approves = (who: string): boolean =>
+  /** Whether this person approves, by email or "slack:<id>": the one test, from the roster and the people map. */
+  readonly approves = (who: string): boolean =>
     who !== B.TEAM && isApprover(who.startsWith("slack:") ? { surface: "slack", slackId: who.slice(6) } : { surface: "web", email: who }, this.roster.approvers, emailOf);
 
   /** The Ops page's spend and budget files. */

@@ -43,7 +43,9 @@ Architecture invariants (do not undo):
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
    document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
    one too, and so are the Ops page's agent harness switch and its daily budgets, a `budget`
-   message the runtime applies only for an approver, `team.ts` `budgetFromPanel`), each written by rename and read
+   message the runtime applies only for an approver, `team.ts` `budgetFromPanel`, and so is an
+   approver's inline decision, a `decide` message the runtime applies only for an approver and
+   only for a card waiting in that conversation, `slack.ts` `decideFromPanel`), each written by rename and read
    only by the runtime. The panel's own setting, `PANEL_USER_EMAIL`, lives in
    `control-panel/.env.local`, and on a server the console reads its proof secret from the file `PANEL_PROOF_FILE` names
    (`/etc/mkt-agents/<slug>.proof`), never from the environment.
@@ -112,10 +114,12 @@ Architecture invariants (do not undo):
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
    command outside the sandbox only after an Approve. A person's daily budget is checked before each turn, and over it a budget card asks the approvers
    for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen in Slack
-   `#approvals`**, and a budget request may also be decided by a grant on Ops (the first decision
-   wins and closes the card), both checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
+   `#approvals`**, and also on the panel: a card raised from a web conversation can be decided
+   inside it by an approver, and a budget request by a grant on Ops. The first decision, on either
+   surface, wins and marks the card with who decided and where; all are checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
-   the web thread shows a pending notice with no link, then the decision. **Only an approver may
+   the web thread shows a pending notice with no link, then the decision, and an approver's view of
+   it shows the card's own choices (Approve, Reject, Reject with reason). **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver email, or an id entry's
    resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
@@ -164,7 +168,8 @@ Architecture invariants (do not undo):
    Anthropic, from its own fixed list keyed by the file's `paying` enum, never from a string the
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
-   drops card ids), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
+   drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
+   `panelCards`, so their buttons can name the card), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. The

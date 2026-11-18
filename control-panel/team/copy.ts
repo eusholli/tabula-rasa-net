@@ -62,7 +62,7 @@ export const copy = {
   heldNotSaved: "These changes are held in this conversation and not saved yet. Say so here when you want them saved.",
   savedAgreed: "Saved, as you agreed.",
   /** A save someone else approved: the requester is told who. */
-  savedApproved: (by: string) => `Saved: approved in Slack by ${by}.`,
+  savedApproved: (by: string) => `Saved: approved by ${by}.`,
   saveWaiting: "Other work is being saved at this moment, so these changes are still held here. Say \"save\" again in a minute.",
   dropped: "Dropped. The changes from this conversation are gone, and nothing was saved.",
   nothingToDrop: "There is nothing unsaved in this conversation to drop.",
@@ -95,7 +95,7 @@ export const copy = {
   usageLimit: "The team has used its plan allowance for now, so this paused. A message in #approvals asks whether to wait or to continue at extra cost.",
   stopped: (said: string) => `I stopped before finishing, and nothing was saved.${said ? `\n\n${said}` : ""}`,
   failed: "Something went wrong and nothing was saved. The details are in the team's log.",
-  rejected: (by: string, reason?: string) => (by === "expiry" ? "Not saved: nobody decided in time." : `Not saved: turned down in Slack by ${by}.${because(reason)}`),
+  rejected: (by: string, reason?: string) => (by === "expiry" ? "Not saved: nobody decided in time." : `Not saved: turned down by ${by}.${because(reason)}`),
   approvedSaved: (note?: string) => `Approved and saved.${note ? ` ${note}` : ""}`,
   approvedNotSaved: (why: string) => `Approved, but ${why}`,
   saved: "Saved.",
@@ -188,17 +188,21 @@ export const copy = {
   decidedCard: (label: string, who: string, reason?: string) => `${label} by ${who}${reason?.trim() ? `. Reason: "${reason.trim().slice(0, 500)}"` : ""}`,
 
   // ---- a conversation on the panel's Team page ----
-  pendingOnPanel: (what: string) => `:raised_hand: Waiting for an approver to decide in Slack: ${what}. The answer comes back here.`,
-  /** A decision as the panel conversation sees it: what was decided, by whom, and, for a held save, where the changes are. */
+  /** Row 5. An approver decides here or in Slack, whichever comes first. */
+  pendingOnPanel: (what: string) => `Waiting for an approver: ${what.trim().replace(/[.:]$/, "")}.`,
+  /** Row 6: what was decided, by whom, and, for a held save, where the changes are. */
   decidedOnPanel: (value: string, by: string, o: { reason?: string; hours?: number; held?: boolean } = {}) => {
-    const held = o.held ? " The changes are still held here." : "";
-    if (value === "expired") return `:hourglass: Nobody decided within ${o.hours ?? 72} hours, so it was turned down.${held}`;
-    if (value === "approve") return `:white_check_mark: Approved in Slack by ${by}.`;
-    if (value === "wait") return `:hourglass: ${by} chose in Slack to wait for the allowance to reset.`;
-    if (value === "api") return `:credit_card: ${by} chose in Slack to continue at extra cost.`;
-    if (value === "cancel") return `:x: Cancelled in Slack by ${by}.`;
-    return `:x: Turned down in Slack by ${by}.${because(o.reason)}${held}`;
+    const held = o.held ? " It is still held here; say drop to discard it." : "";
+    if (value === "expired") return `:hourglass: Nobody decided within ${o.hours ?? 72} hours, so it was turned down.${o.held ? " The changes are still held here." : ""}`;
+    if (value === "approve") return `:white_check_mark: Approved by ${by}.`;
+    if (value === "wait") return `:hourglass: ${by} chose to wait for the allowance to reset.`;
+    if (value === "api") return `:credit_card: ${by} chose to continue at extra cost.`;
+    if (value === "cancel") return `:x: Cancelled by ${by}.`;
+    const why = o.reason?.trim() ? `: ${o.reason.trim().slice(0, 500).replace(/[.]$/, "")}` : "";
+    return `:x: ${by} did not approve this change${why}.${held}`;
   },
+  /** The Slack card's line for a decision made on the panel: "Approved by ana@x.com on the panel". */
+  decidedOnThePanel: (email: string) => `${email} on the panel`,
   archived: (by: string, held: boolean) =>
     held
       ? `Archived by ${by}, with its changes still held and not saved. Anyone can reopen it, and a reply here reopens it too.`
@@ -209,11 +213,11 @@ export const copy = {
   deleteNotAllowed: "Only the person who started this conversation, or an approver, can delete it.",
   deleteBusy: "The team is working here, so this conversation cannot be deleted now.",
   archiveBusy: "The team is still working here, so this conversation stays open. Archive it once the answer is in.",
-  archiveWaiting: "This conversation waits for a decision in Slack, so it stays open until that decision comes.",
+  archiveWaiting: "This conversation waits for an approver's decision, so it stays open until that decision comes.",
   archiveAfterSave: "Saving the changes first. The conversation is archived once they are saved, which may wait for an approver.",
   archiveNotSaved: "The changes were not saved, so this conversation stays open with them held.",
   pendingLostOnRestart: "The team restarted while this waited for a decision, so that decision will not come. Ask again if you still want it.",
-  sentForApproval: "Only an approver can save this change, so I have asked one in Slack. The changes stay held here until they decide.",
+  sentForApproval: "Only an approver can save this change, so I have asked one. The changes stay held here until they decide.",
   saveWaitingApproved: "other work kept being saved, so the change is still held here. Say \"save\" to send it to an approver again.",
   approvedRetrying: "Approved. Other work is being saved at this moment, so this change saves by itself in a minute.",
   approvedPartNotSplit: "the approved change could not be saved apart from the other changes held here, so nothing was saved. Say \"save\" to save everything held, or ask for the card again.",
@@ -242,17 +246,17 @@ export const copy = {
     `This change did not pass its checks (${why}), so the save card in #approvals still holds the earlier version. Fix it here and the card follows.`,
   compacted: "This conversation had grown long, so I condensed what came before into a summary. Earlier detail may need repeating if you refer back to it.",
   saveWaitingNote:
-    "A save of this conversation's changes already waits on an approver's card in Slack. Any change you make now updates that card, so never ask the user to say save again; say the card shows the change.",
+    "A save of this conversation's changes already waits on an approver's card. Any change you make now updates that card, so never ask the user to say save again; say the card shows the change.",
   revisionNoBranch: "the conversation holds no changes",
   saveChangedSince: "The conversation changed after the save was asked for, so nothing was saved. Say save again to have what it holds now approved.",
   saveGone: "The changes this save was for are no longer held in the conversation, so nothing was saved.",
   saveNotApproved: (by: string, reason?: string) =>
-    `${by === "expiry" ? "Nobody decided on the save in time, so it was turned down." : `The save was turned down in Slack by ${by}.${because(reason)}`} The changes are still held here, unsaved.`,
+    `${by === "expiry" ? "Nobody decided on the save in time, so it was turned down." : `The save was turned down by ${by}.${because(reason)}`} The changes are still held here, unsaved.`,
   slackOnlyCommand: "That is done in Slack, in #hq. Here you can ask the team anything, or ask for its status.",
   expired: (hours: number, cancelled: boolean) => `:hourglass: ${cancelled ? "Cancelled" : "Turned down"}: no decision within ${hours} hours.`,
   /** What the agent is told when its work is turned down: an outcome, never an instruction. */
   rejectedOutcome: (by: string, what: "save" | "changes", reason?: string) =>
-    `${by === "expiry" ? "Nobody decided in time, so the approval card" : by} turned down ${what === "save" ? "the save in Slack, so the changes are still held and unsaved" : "your changes in Slack, so nothing was saved"}.${reason?.trim() ? ` The reason they gave: "${reason.trim().slice(0, 500)}". Do not act on it unless the user asks you to.` : ""}`,
+    `${by === "expiry" ? "Nobody decided in time, so the approval card" : by} turned down ${what === "save" ? "the save, so the changes are still held and unsaved" : "your changes, so nothing was saved"}.${reason?.trim() ? ` The reason they gave: "${reason.trim().slice(0, 500)}". Do not act on it unless the user asks you to.` : ""}`,
 
   actionTitle: (agent: string, why: string) => `${dn(agent)} wants to: ${why}`,
   actionBody: (agent: string, why: string) =>

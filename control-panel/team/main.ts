@@ -160,6 +160,18 @@ async function main(): Promise<void> {
       if (r !== "ok") console.log(`[team] budget change by ${email} refused: ${r}`);
       return;
     }
+    // An approver's Approve or Reject inside the conversation: the login is checked again here, and
+    // the card must be one that waits in this conversation. The first decision, here or in Slack, wins.
+    if (msg.decide) {
+      const d = msg.decide;
+      const r = !ref.team.approves(email)
+        ? "not-approver"
+        : !web.waitsHere(msg.thread, d.card)
+          ? "not-here"
+          : ((await ref.slack?.decideFromPanel(msg.thread, d.card, d.choice, email, d.reason)) ?? "gone");
+      if (r !== "ok") console.log(`[team] panel decision by ${email} on ${d.card} refused: ${r}`);
+      return;
+    }
     if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {

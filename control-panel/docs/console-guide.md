@@ -92,17 +92,21 @@ Every request and every decision is written to the team's audit log, and every c
 lands in the repository names who asked for it and who approved it. That holds whether the request
 came from here or from Slack.
 
-## Decisions are made in Slack
+## Decisions
 
-When work needs a decision (a change to strategy, a site change, anything that sends or spends),
-the team raises a card in Slack `#approvals`, where the approvers decide. The card says it came from
-the panel, names you and quotes what you asked. The conversation here shows that it waits for an
-approver, with no link, and shows the decision when one is made: approved, rejected or expired.
+When work needs a decision (a change to the strategy, the company specification, the brand or the
+site, or anything that sends or spends), the team raises a card in Slack `#approvals`. The card says
+it came from the panel, names you and quotes what you asked. The conversation here shows that it
+waits for an approver, with no link, and shows the decision when one is made: approved, rejected or
+expired.
 
-Saying "save it" lands the work in the conversation only when you are an approver. Anyone else's
-"save it" raises a card instead, and the work waits, unchanged, until an approver decides. If the
-team's work moved on before the approval, the save is refused rather than landing something nobody
-approved.
+An approver who opens the conversation here sees the same decision beside it, with Approve, Reject
+and Reject with reason, and can decide without going to Slack. Whoever decides first, here or in
+Slack, decides it, and both places then say who did.
+
+Saying "save it" saves at once whatever is not on that list. The part that is waits, unchanged, for
+an approver. If the team's work on that part moved on before the approval, the save is refused
+rather than landing something nobody approved.
 
 ## Sending a document back
 

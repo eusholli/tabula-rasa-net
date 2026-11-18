@@ -47,11 +47,33 @@ export interface CardEvent {
   origin?: CardOrigin;
   /** A save card: turned down, the changes stay held in the conversation. */
   held?: boolean;
+  /** The decisions its buttons offer ("reason" is Reject with a reason), for the panel's inline buttons. */
+  choices?: string[];
+}
+
+/** A card's choices that are decisions: Ask opens a thread and a Custom amount a form, so neither counts. */
+export function choicesOf(blocks: Block[]): string[] {
+  const out: string[] = [];
+  for (const b of blocks) {
+    if (b.type !== "actions") continue;
+    for (const el of (b as { elements?: { value?: string }[] }).elements ?? []) {
+      const c = String(el.value ?? "").split("|")[1];
+      if (c && c !== "ask" && c !== "custom") out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Who decided, as the Slack card names them: a member as a mention, a panel login by email. */
+export function deciderOnCard(user: string): string {
+  return /^[UW][A-Z0-9]+$/.test(user) ? `<@${user}>` : copy.decidedOnThePanel(user);
 }
 
 export interface CardHooks {
   raised?(e: CardEvent): void | Promise<void>;
   decided?(e: CardEvent & { value: string; by: string; reason?: string }): void | Promise<void>;
+  /** A question revised the card and retitled it: the panel's line says what Approve now does. */
+  revised?(e: CardEvent): void | Promise<void>;
 }
 
 /** What a card's buttons came to: the choice, who made it (empty on expiry), and any reason given. */
@@ -325,7 +347,7 @@ export class SlackApprover implements Approver {
   private app: InstanceType<typeof App>;
   private waits: CardWaits;
   /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
-  private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string; budget?: { requester: Actor; limit: number; approverCount: number } }>();
+  private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string; thread?: ReplyTarget; budget?: { requester: Actor; limit: number; approverCount: number } }>();
   /** Card ts -> question handler, for "Ask" threads. */
   private askable = new Map<string, (q: string, from?: Actor) => Promise<AskAnswer>>();
   /** Per card that offers Ask: the blocks describing its change, rebuilt from a revision. Each block carries a block_id. */
@@ -610,12 +632,12 @@ export class SlackApprover implements Approver {
    * (run id, cost, command, route) and goes to the operator channel instead.
    */
   /** A card decided: the wait ends, and the card says what was chosen, by whom, and why when a reason was given. */
-  private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<void> {
+  private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<boolean> {
     const budget = this.cards.get(id)?.budget;
-    if (!this.waits.settle(id, choice, user, reason)) return;
+    if (!this.waits.settle(id, choice, user, reason)) return false;
     this.cards.delete(id);
     dropWaiting(id);
-    if (!channel || !ts) return;
+    if (!channel || !ts) return true;
     const kept = (blocks ?? []).filter((b) => b.type !== "actions");
     const labels: Record<string, string> = {
       approve: ":white_check_mark: Approved",
@@ -627,12 +649,28 @@ export class SlackApprover implements Approver {
     };
     const grant = budget ? grantOf(choice, budget.limit) : null;
     if (grant !== null) labels[choice] = copy.budgetGrantedCard(grant);
-    const line = copy.decidedCard(labels[choice] ?? choice, `<@${user}>`, reason);
+    const line = copy.decidedCard(labels[choice] ?? choice, deciderOnCard(user), reason);
     await this.app.client.chat
       .update({ channel, ts, text: labels[choice] ?? choice, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }] as never })
       .catch((e) => console.error(`[team] could not mark a decided card: ${(e as Error).message}`));
     this.askable.delete(ts);
     this.revisers.delete(ts);
+    return true;
+  }
+
+  /**
+   * An approver decided on the panel, inside the conversation the card was raised for. The caller
+   * has checked the login approves (team.ts, approves); this checks the card is still open, belongs
+   * to that conversation and offers the choice. The first decision wins on either surface.
+   */
+  async decideFromPanel(thread: string, id: string, choice: string, email: string, reason?: string): Promise<"ok" | "gone" | "not-here" | "bad-choice"> {
+    const card = this.cards.get(id);
+    if (!card || !this.waits.has(id)) return "gone";
+    if (card.budget || !card.thread || !isWeb(card.thread) || card.thread.thread !== thread) return "not-here";
+    if (!choicesOf(card.blocks).includes(choice)) return "bad-choice";
+    const why = choice === "reason" ? reason?.trim().slice(0, 500) || undefined : undefined;
+    const ok = await this.decide(id, choice === "reason" ? "reject" : choice, email, this.channel("approvals"), card.ts, card.blocks, why);
+    return ok ? "ok" : "gone";
   }
 
   private async card(
@@ -657,12 +695,12 @@ export class SlackApprover implements Approver {
     }
     const ts = await this.postIn("approvals", what, blocks);
     if (ops) await this.log(`:card_index: card ${id.slice(0, 8)}: ${what}`, ops);
-    this.cards.set(id, { ts, what, blocks, fallback, ...(extra.budget ? { budget: extra.budget } : {}) });
+    this.cards.set(id, { ts, what, blocks, fallback, ...(thread ? { thread } : {}), ...(extra.budget ? { budget: extra.budget } : {}) });
     // The panel's "waiting on you" shows the card, with a link to it, until it is decided or expires.
     addWaiting({ id, kind: "approval", what, link: ts ? await this.permalink(this.channel("approvals"), ts) : undefined });
     // A panel conversation has no Slack thread to point from; surfaces.ts tells it instead.
     if (thread && ts && !isWeb(thread)) await this.pointTo(thread, ts, what);
-    const event = { id, what, thread, origin, held };
+    const event = { id, what, thread, origin, held, choices: choicesOf(blocks) };
     await Promise.resolve(this.hooks.raised?.(event)).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
     const decided = this.waits.wait(id, fallback, extra.ms).then(async (d) => {
       await Promise.resolve(this.hooks.decided?.({ ...event, value: d.value, by: d.user || "expiry", reason: d.reason })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
@@ -710,6 +748,7 @@ export class SlackApprover implements Approver {
     if (got.what) {
       card.what = await this.toUser(got.what);
       addWaiting({ id, kind: "approval", what: card.what, link: await this.permalink(this.channel("approvals"), ts) });
+      await Promise.resolve(this.hooks.revised?.({ id, what: card.what, thread: card.thread })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
     }
     for (const b of fresh) {
       const t = (b as { text?: { text?: string } }).text;

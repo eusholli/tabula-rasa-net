@@ -20,6 +20,7 @@ const args: Record<string, unknown[]> = {
   cardOrigin: ["colleague@example.com", true, "draft the pricing page."],
   pendingOnPanel: ["Content has changes ready for you: the pricing page"],
   decidedOnPanel: ["reject", "geoff@example.com", { reason: "make it one sentence", held: true }],
+  decidedOnThePanel: ["geoff@example.com"],
   savedApproved: ["geoff@example.com"],
   archived: ["colleague@example.com", true],
   reopened: ["colleague@example.com"],

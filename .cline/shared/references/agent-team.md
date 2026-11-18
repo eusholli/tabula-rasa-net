@@ -248,10 +248,16 @@ and files. The runtime's web surface (`control-panel/team/web.ts`) reads message
 `data/team/web/threads/`; `team/surfaces.ts` sends every reply to the surface that owns the thread.
 Web conversations stay on the web and Slack conversations in Slack, and scheduled posts stay in
 Slack. Every web conversation is visible to everyone with panel access. Only `status` and `routes`
-work from the web. Approvals stay in Slack `#approvals`: a card raised from the web says it came
-from the panel, names the requester's email and quotes the request, and its Ask thread stays in
-Slack. The web thread shows a pending notice with no link, then the decision (approved, rejected,
-expired or cancelled). A document uploaded on the panel opens a web thread with its owner.
+work from the web. A card raised from the web goes to Slack `#approvals`: it says it came from the
+panel, names the requester's email and quotes the request, and its Ask thread stays in Slack. The
+web thread shows a pending notice with no link, then the decision (approved, rejected, expired or
+cancelled). Since 2026-11-18 an approver who opens that conversation on the panel also sees the
+card's own choices beside it (Approve, Reject, Reject with reason, or a fallback card's three) and
+can decide there. The panel drops a `decide` message; the runtime checks the login approves, that
+the card waits in that conversation and offers that choice, and settles it through the same path
+as a Slack tap (`slack.ts` `decideFromPanel`). The first decision wins on both surfaces: the Slack
+card reads "by <email> on the panel", and a later tap on either finds it decided. A budget card has
+no conversation; it is decided in Slack or by a grant on Ops. A document uploaded on the panel opens a web thread with its owner.
 
 A web conversation can be archived from the panel, and reopened by anyone, by Reopen or by a reply.
 The runtime decides, not the panel: it refuses while a turn runs or a card on the thread waits, and

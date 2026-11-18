@@ -35,7 +35,7 @@ interface RawMeta {
   agent?: string;
   working?: string;
   answeredAt?: string;
-  pending: { card: string; what: string; since: string }[];
+  pending: { card: string; what: string; since: string; choices?: string[] }[];
   seq: number;
   held?: boolean;
   archived?: { at: string; by: string; auto?: boolean };
@@ -54,7 +54,7 @@ export interface ThreadSummary {
   working?: string;
   /** When an agent last finished a turn here. */
   answeredAt?: string;
-  /** How many decisions it waits on in Slack. */
+  /** How many decisions it waits on, in Slack's #approvals and, for an approver, here. */
   waiting: number;
   seq: number;
   /** It holds changes not saved yet; archiving asks what to do with them. */
@@ -86,9 +86,19 @@ type Body =
 type View<B> = B extends unknown ? Omit<B, "agent"> & { from?: string; seq: number; at: string } : never;
 export type Entry = View<Body>;
 
+/** A card an approver may decide inside the conversation: its handle, what it asks, the decisions it offers. */
+export interface PanelCard {
+  card: string;
+  what: string;
+  since: string;
+  choices: string[];
+}
+
 export interface ThreadView {
   thread: ThreadSummary;
   entries: Entry[];
+  /** Only for an approver: the cards waiting here that they may decide. */
+  decisions?: PanelCard[];
 }
 
 function names(): (agent: string | undefined) => string | undefined {
@@ -202,7 +212,32 @@ export function isApprover(who: string | null): boolean {
   }
 }
 
-/** One conversation, with what was said after entry `after`; null when there is no such conversation yet. */
+/**
+ * The cards waiting in a conversation that the panel can decide, with their handles. Only an
+ * approver's view carries them (the thread route asks isApprover first); the runtime checks again.
+ */
+export function panelCards(id: string): PanelCard[] {
+  return (readMeta(id)?.pending ?? [])
+    .filter((p) => Array.isArray(p.choices) && p.choices.length > 0)
+    .map((p) => ({ card: p.card, what: plain(p.what), since: p.since, choices: p.choices! }));
+}
+
+/** An approver's decision on a card in this conversation, for the runtime (team/web.ts, validDecide). */
+export function dropDecision(m: { thread: string; email: string; card: string; choice: string; reason?: string }): { id: string } {
+  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
+  const id = newId("m");
+  const decide = { card: m.card, choice: m.choice, ...(m.reason ? { reason: m.reason } : {}) };
+  const msg = { id, thread: m.thread, text: "", email: m.email, at: new Date().toISOString(), decide };
+  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
+  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
+  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
+  return { id };
+}
+
+/**
+ * One conversation, with what was said after entry `after`; null when there is no such conversation
+ * yet. Card handles are stripped from the entries; an approver gets them through panelCards.
+ */
 export function readThread(id: string, after = 0): ThreadView | null {
   const m = readMeta(id);
   if (!m) return null;
@@ -223,7 +258,7 @@ export function readThread(id: string, after = 0): ThreadView | null {
       if ("text" in rest && rest.kind !== "user") rest.text = plain(rest.text);
       if (rest.kind === "doc" && rest.note) rest.note = plain(rest.note);
       if (rest.kind === "file" && rest.comment) rest.comment = plain(rest.comment);
-      // A card's id is the runtime's handle on it; the page has no use for it.
+      // A card's id is the runtime's handle on it. Only an approver needs it, and gets it from panelCards.
       if (rest.kind === "pending" || rest.kind === "decision") delete (rest as { card?: string }).card;
       entries.push({ ...rest, ...(e.kind === "agent" || e.kind === "ask" || e.kind === "doc" || e.kind === "file" ? { from: name(agent) } : {}) } as Entry);
     } catch {

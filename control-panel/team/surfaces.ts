@@ -19,12 +19,13 @@ export class Surfaces implements Approver {
     slack.hooks = {
       raised: (e) => this.raised(e),
       decided: (e) => this.decided(e),
+      revised: (e) => (e.thread && isWeb(e.thread) ? this.web.revisedPending(e.thread, e.id, e.what) : undefined),
     };
   }
 
   private async raised(e: CardEvent): Promise<void> {
     audit({ event: "card-raised", requester: e.origin?.requester, card: e.id, what: e.what, surface: isWeb(e.thread) ? "web" : "slack" });
-    if (e.thread && isWeb(e.thread)) await this.web.pending(e.thread, e.id, e.what);
+    if (e.thread && isWeb(e.thread)) await this.web.pending(e.thread, e.id, e.what, e.choices);
   }
 
   private async decided(e: CardEvent & { value: string; by: string; reason?: string }): Promise<void> {

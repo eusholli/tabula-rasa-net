@@ -104,7 +104,7 @@ export interface Task {
    * `files` are the ones the card showed, and `pinned` their content (`G.contentPin`): Approve saves
    * those files only, and other changes stay held. Without `files`, `pinned` is the held commit.
    */
-  approvedSave?: { pinned: string; summary: string; by: string; docs?: SaveDoc[]; files?: string[] };
+  approvedSave?: { pinned: string; summary: string; by: string; docs?: SaveDoc[]; files?: string[]; tries?: number };
 }
 
 /** A document shown on a save card: the version made for the card, which takes the card's outcome. */
@@ -960,8 +960,17 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // The card's files only: edits the approver never saw stay held until the person saves them.
       await approver.log(`:speech_balloon: *${t.agent}* saves the approved part of conversation ${key}: ${t.approvedSave.summary.slice(0, 200)}`);
       const got = await savePart((f) => onCard.includes(f), by, "", { costUsd: 0, turns: 0, durationMs: 0 });
+      // The approval still stands while other work holds the locks, so the save tries again by itself.
+      const tries = t.approvedSave.tries ?? 0;
+      if (got === "busy" && deps.enqueue && tries < 5) {
+        const again = { ...t, id: `${t.id.replace(/-again\d+$/, "")}-again${tries + 1}`, approvedSave: { ...t.approvedSave, tries: tries + 1 } };
+        setTimeout(() => deps.enqueue?.(again), 60_000).unref?.();
+        lastOutcome = "An approver approved the save. Other work was being saved at that moment, so it tries again in a minute.";
+        await answer(copy.approvedRetrying);
+        return { status: "nothing-to-land", thread: conv.thread };
+      }
       if (got === "busy" || !got) {
-        lastOutcome = "An approver approved the save, and it could not be saved apart from the other changes held here, so everything is still held.";
+        lastOutcome = "An approver approved the save, and it could not be saved, so everything is still held.";
         await answer(copy.approvedNotSaved(got === "busy" ? copy.saveWaitingApproved : copy.approvedPartNotSplit));
         return { status: "nothing-to-land", thread: conv.thread };
       }
@@ -1105,6 +1114,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           const by = label(requesterOf(t));
           const got = await repin({ tree: wt, card, owners, credential, runId, asked: turn?.words?.trim() ? { by, words: turn.words.trim() } : undefined, exportDoc });
           footer = got.ok ? (got.moved ? copy.heldOnCard : copy.heldBesideCard) : copy.revisionNotOnCard(got.why);
+          if (!got.ok || !got.moved) lastOutcome = "Your changes are held in this conversation and not saved. The save card waiting in Slack does not show this turn's changes.";
         }
         await answer(wipHeld && commit.sha ? `${said}\n\n_${footer}_` : said);
         await deliverAll(listed, deliver, approver, t.agent);
@@ -1135,11 +1145,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         }
         // A protected file changed outside the card joins it, to the same bar as any revision.
         const repin = here ? savePins.get(threadKey(here)) : undefined;
-        if (repin && got.rest.length) await repin({ tree: wt, card, owners, credential, runId, exportDoc });
+        const moved = repin && got.rest.length ? await repin({ tree: wt, card, owners, credential, runId, exportDoc }) : undefined;
         const waits = namesOf(cardFilesIn(here) ?? onCard);
         const note = got.landed.status === "landed" && got.landed.note && got.landed.note !== copy.saved ? ` ${got.landed.note}` : "";
-        lastOutcome = `The user asked to save while a save card waits. Everything the card does not cover was saved; the card's part still waits for an approver.`;
-        await answer(`${got.rest.length ? copy.savedCardWaits(waits) : copy.savedAgreed}${note}`);
+        const off = moved && !moved.ok ? ` ${copy.revisionNotOnCard(moved.why)}` : "";
+        lastOutcome = `The user asked to save while a save card waits. Everything the card does not cover was saved; the card's part still waits for an approver.${off ? " A new protected change could not join the card and is held here." : ""}`;
+        await answer(`${got.rest.length ? copy.savedCardWaits(waits) : copy.savedAgreed}${note}${off}`);
         await offerSaved(got.saved, listed.filter((f) => now.includes(f)));
         return got.landed.status === "landed" ? { ...got.landed, requests, costUsd: r.costUsd, thread: conv.thread } : got.landed;
       }
@@ -1568,6 +1579,8 @@ export function requestSave(
     const files = (await G.changedSince(REPO_ROOT, deps.roster.approvedBranch, o.wip)).filter((f) => scope.includes(f) || isException(f));
     const pin = await G.contentPin(REPO_ROOT, o.wip, files);
     if (pin === pinned) return (lastRepin = { ok: true, moved: false });
+    // Nothing of the card's is held any more: it stays as it is, and Approve refuses on the pin.
+    if (files.length === 0) return (lastRepin = { ok: true, moved: false });
     const failed = await verifyChanged(x.tree.dir, files, deps.verify);
     if (failed.length) {
       const why = failed.map((f) => `${f.file}: ${f.output.split("\n")[0]}`).join("; ").slice(0, 400);

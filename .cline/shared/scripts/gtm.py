@@ -11254,6 +11254,21 @@ def manus_key() -> str | None:
     return k or None
 
 
+def in_team_sandbox() -> bool:
+    """True inside the agent team's sandbox, which hides every vendor key (team/sandbox.ts).
+
+    There a missing key says nothing about .env, so a command says the key is hidden and names the
+    way out, a request_external card, rather than reporting the key as unset.
+    """
+    return os.environ.get("TEAM_SANDBOX") == "1"
+
+
+def hidden_key(name: str, command: str) -> str:
+    return (f"{name} is hidden inside the team's sandbox, not missing. It may be set in .env. "
+            f"Ask with request_external to run `{command}`: once an approver agrees, it runs "
+            "outside the sandbox with the key.")
+
+
 def http_retry(send, attempts: int = 4, base: float = 1.5, label: str = ""):
     """One retry loop, shared by every caller in this file that needs one.
 
@@ -11794,7 +11809,8 @@ def cmd_deep_research(args, paths: Paths) -> None:
         return
 
     # --- the key gate --------------------------------------------------------
-    if not key:
+    # In the team's sandbox the key is hidden, not missing, and the plan below needs none.
+    if not key and not in_team_sandbox():
         print("no MANUS_API_KEY found — deep research is unavailable.")
         print("\nFALLBACK, in the order that costs least:")
         print("  1. `gtm.py discover` + `gtm.py harvest` for anything a competitor publishes.")
@@ -11819,13 +11835,16 @@ def cmd_deep_research(args, paths: Paths) -> None:
         print("--- prompt as it would be sent " + "-" * 44)
         print(prompt)
         print("-" * 74)
-        print("\nNothing was sent and no credits were spent. To dispatch:")
+        print("\nNothing was sent and no credits were spent. To dispatch"
+              + (" (an approver decides, through request_external):" if in_team_sandbox() else ":"))
         print(f'  uv run .cline/shared/scripts/gtm.py deep-research "<brief>" '
               f"--go --profile {profile}"
               + (f" --expect {args.expect}" if args.expect else ""))
         return
 
     # --- dispatch and poll ---------------------------------------------------
+    if not key:
+        die(hidden_key("MANUS_API_KEY", "gtm.py deep-research \"<brief>\" --go"))
     t0 = time.time()
     created = manus_dispatch(brief, args.expect, profile, key)
     task_id = created.get("task_id") or ""
@@ -13791,7 +13810,8 @@ def cmd_enrich(args, paths: Paths) -> None:
     measured = {f for f, spec in fields.items() if spec.get("measure")}
     if not key and any(set(fields) - measured - set(a["prefill"])
                        - set(cache.get(a["domain"], {})) for a in todo):
-        die("enrich needs MANUS_API_KEY (the research runs as a Manus task). See .env.example.")
+        die(hidden_key("MANUS_API_KEY", "gtm.py enrich --csv <file>") if in_team_sandbox()
+            else "enrich needs MANUS_API_KEY (the research runs as a Manus task). See .env.example.")
     eprint(f"Enriching {len(todo)} accounts, {len(fields)} fields each, with {model}; reusing "
            f"answers from the last {reuse_days:.0f} days (not asked: "
            f"{sorted(cfields - set(fields))})")
@@ -14042,7 +14062,8 @@ def cmd_signal_run(args, paths: Paths) -> None:
         return
     key = manus_key()
     if not key:
-        die("signal-run --go needs MANUS_API_KEY. See .env.example.")
+        die(hidden_key("MANUS_API_KEY", f"gtm.py signal-run {args.id} --go") if in_team_sandbox()
+            else "signal-run --go needs MANUS_API_KEY. See .env.example.")
     timeout = float(os.environ.get("SIGNAL_TIMEOUT") or 1800)
     eprint(f"Running {args.id} on {profile} (up to {timeout:.0f}s)")
     call = _gtmos_manus_task(content, schema, f"signal {args.id}", key, profile, timeout)

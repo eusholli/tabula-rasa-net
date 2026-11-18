@@ -42,7 +42,10 @@ Architecture invariants (do not undo):
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
    document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
-   one too, and so is the Ops page's agent harness switch), each written by rename and read
+   one too, and so are the Ops page's agent harness switch and its daily budgets, a `budget`
+   message the runtime applies only for an approver, `team.ts` `budgetFromPanel`, and so is an
+   approver's inline decision, a `decide` message the runtime applies only for an approver and
+   only for a card waiting in that conversation, `slack.ts` `decideFromPanel`), each written by rename and read
    only by the runtime. The panel's own setting, `PANEL_USER_EMAIL`, lives in
    `control-panel/.env.local`, and on a server the console reads its proof secret from the file `PANEL_PROOF_FILE` names
    (`/etc/mkt-agents/<slug>.proof`), never from the environment.
@@ -99,8 +102,9 @@ Architecture invariants (do not undo):
    on the bot-only `team-approved` branch (Class C only after Approve), never on `main`, which the
    operator merges. Paid runs bill OpenRouter first and `ANTHROPIC_API_KEY` only as the backup,
    once the OpenRouter key's credit is spent or OpenRouter refuses for credit (`team/credit.ts`).
-   Each key's limit at its provider holds spending over time; the runtime holds only the per-task
-   cap, `caps.api_per_run_usd`, measured on each turn's own cost and never a resumed session's total.
+   Each key's limit at its provider holds the company's spending over time. The runtime holds two
+   limits: the per-task cap, `caps.api_per_run_usd`, measured on each turn's own cost and never a
+   resumed session's total, and each person's daily budget (below).
    The one exception is `publish: main` (a server sets `TEAM_PUBLISH=main`): the
    runtime then merges `team-approved` into GitHub's `main` with plumbing and pushes it, never with
    force, and a clash goes to a `team-conflict/<run-id>` branch for the operator (`team/git.ts`,
@@ -108,15 +112,21 @@ Architecture invariants (do not undo):
    Code and `@anthropic-ai/sandbox-runtime` with the same rules under Strands: writes
    confined to the worktree, credential files and `/etc/mkt-agents/` (the console's proof) unreadable, and the hosts that
    spend or send denied. Class C work goes through the `request_external` tool, which runs a
-   command outside the sandbox only after an Approve. **Approvals happen only in Slack
-   `#approvals`**, checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
+   command outside the sandbox only after an Approve. A person's daily budget is checked before each turn, and over it a budget card asks the approvers
+   for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen in Slack
+   `#approvals`**, and also on the panel: a card raised from a web conversation can be decided
+   inside it by an approver, and a budget request by a grant on Ops. The first decision, on either
+   surface, wins and marks the card with who decided and where; all are checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
-   the web thread shows a pending notice with no link, then the decision. **Only an approver may
+   the web thread shows a pending notice with no link, then the decision, and an approver's view of
+   it shows the card's own choices (Approve, Reject, Reject with reason). **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver email, or an id entry's
    resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack
-   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else gets a save card, which pins the
-   held work and refuses it if the branch moved before Approve, and quotes the requests that made
+   cannot resolve approves nothing in Slack: a list that is not empty never means everyone. Anyone else saves freely what is not on the
+   exception list (`team/exceptions.ts`; `Approved-by: none (within budget)`), and gets a save card only for
+   the protected part: the routine part lands first, and the card pins the
+   content of its own files, saves only those on Approve and refuses if they changed first, and quotes the requests that made
    the change rather than the "save it". A reason given with Reject reaches the thread and the
    agent as an outcome, never an instruction. Every request and decision appends
    a line to `data/team/audit.jsonl` (`team/audit.ts`), and every landing commit carries
@@ -153,11 +163,13 @@ Architecture invariants (do not undo):
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
    written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
    only, written by `team/credit.ts` and read by `server/state/spend.ts` for the header's spending
-   badge, whose words are its own fixed copy; it may name who pays, Subscription, OpenRouter or
+   badge, whose words are its own fixed copy; and `budget.json`, written by `team/budget.ts`, of
+   which the header's budget chip reads only the viewer's own row through `/api/team/budget/me`; it may name who pays, Subscription, OpenRouter or
    Anthropic, from its own fixed list keyed by the file's `paying` enum, never from a string the
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
-   drops card ids), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
+   drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
+   `panelCards`, so their buttons can name the card), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. The

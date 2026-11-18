@@ -11,7 +11,7 @@ import path from "node:path";
  */
 
 process.env.TEAM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "team-web-"));
-const { WebSurface, WEB_INBOX, WEB_INDEX, listThreads, newThreadId, readEntries, readMeta, THREAD_ID } = await import("./web.ts");
+const { WebSurface, WEB_INBOX, WEB_INDEX, listThreads, newThreadId, readEntries, readMeta, THREAD_ID, validDecide } = await import("./web.ts");
 const { Surfaces } = await import("./surfaces.ts");
 const { WEB, isWeb } = await import("./approver.ts");
 const { readAudit } = await import("./audit.ts");
@@ -141,7 +141,7 @@ check("listThreads", listThreads().some((t) => t.id === id));
 
 // ---- the router: words where the conversation is, cards in Slack ----
 const slackCalls: string[] = [];
-type Hooks = { raised?: (e: unknown) => Promise<void>; decided?: (e: unknown) => Promise<void> };
+type Hooks = { raised?: (e: unknown) => Promise<void>; decided?: (e: unknown) => Promise<void>; revised?: (e: unknown) => Promise<void> };
 const fakeSlack = {
   hooks: {} as Hooks,
   reply: async (t: { channel: string }) => void slackCalls.push(`reply:${t.channel}`),
@@ -180,6 +180,14 @@ await fakeSlack.hooks.decided!({ id: "card-r", what: "A colleague asks to save a
 const line = (readEntries(id).at(-1) as { kind: string; text: string });
 check("decision: a rejection is a cross with who and why", line.kind === "decision" && line.text.startsWith("❌") && /boss@example\.com/.test(line.text) && /make it one sentence/.test(line.text) && /still held/.test(line.text), line.text);
 check("audit: the reason is kept", readAudit().some((r) => r.card === "card-r" && r.reason === "make it one sentence"));
+// The panel's inline decision: the card's choices are kept for the approver's buttons, a revision retitles its line.
+await fakeSlack.hooks.raised!({ id: "card-p", what: "A colleague asks to save a change to the strategy", thread: to, origin, held: true, choices: ["approve", "reject", "reason"] });
+check("panel: the card's choices are kept, and it waits here", readMeta(id)?.pending.find((p) => p.card === "card-p")?.choices?.join() === "approve,reject,reason" && web.waitsHere(id, "card-p") && !web.waitsHere(id, "card-x"));
+await fakeSlack.hooks.revised!({ id: "card-p", what: "A colleague asks to save a change to the strategy and the website", thread: to });
+check("panel: a revision retitles the waiting line", /and the website/.test(readMeta(id)?.pending.find((p) => p.card === "card-p")?.what ?? ""), JSON.stringify(readMeta(id)?.pending));
+await fakeSlack.hooks.decided!({ id: "card-p", what: "x", thread: to, origin, held: true, value: "approve", by: "boss@example.com" });
+check("panel: decided here, the line names the approver without a surface", (readEntries(id).at(-1) as { text: string }).text === "✅ Approved by boss@example.com.", (readEntries(id).at(-1) as { text: string }).text);
+check("panel: a decision message is checked", validDecide({ card: "0f3c-9a", choice: "approve" }) && validDecide({ card: "a", choice: "reason", reason: "not now" }) && !validDecide({ card: "../x", choice: "approve" }) && !validDecide({ card: "a", choice: "APPROVE!" }) && !validDecide({ card: "a", choice: "approve", reason: "x".repeat(3000) }));
 await fakeSlack.hooks.decided!({ id: "card-2", what: "x", thread: { channel: "hq", thread: "1.2" }, value: "reject", by: "expiry" });
 check("audit: an expired card is recorded as expired", readAudit().some((r) => r.card === "card-2" && r.decision === "expired" && r.by === "expiry"));
 

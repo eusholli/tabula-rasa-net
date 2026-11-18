@@ -12,6 +12,22 @@ import { resolve as resolveRef } from "./git.ts";
 import { emoji } from "./slack.ts";
 import { wipBranch } from "./thread-session.ts";
 import { addWaiting, answeredIn } from "./status.ts";
+import type { BudgetChange } from "./team.ts";
+
+const USD = (n: unknown, max = 10_000): boolean => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+const EMAIL = /^[^\s@]{1,100}@[^\s@]{1,100}$/;
+
+/** A budget message as the panel's route writes it; anything else is refused before the runtime sees it. */
+export function validBudget(b: unknown): b is BudgetChange {
+  const c = b as BudgetChange;
+  if (!c || typeof c !== "object") return false;
+  if (c.kind === "grant") return (c.who === "schedule" || EMAIL.test(String(c.who))) && USD(c.amount, 500) && c.amount > 0;
+  if (c.kind !== "settings") return false;
+  if (c.defaultUsd !== undefined && !USD(c.defaultUsd)) return false;
+  if (c.teamUsd !== undefined && !USD(c.teamUsd)) return false;
+  if (c.person !== undefined && (!EMAIL.test(String(c.person?.email)) || !(c.person.usd === null || c.person.usd === "default" || USD(c.person.usd)))) return false;
+  return c.defaultUsd !== undefined || c.teamUsd !== undefined || c.person !== undefined;
+}
 
 /**
  * Conversations on the control panel's Team page. They work like threads in #hq and stay on the
@@ -59,7 +75,8 @@ export interface WebMeta {
   /** When an agent last finished a turn here; the panel notifies the starter when it moves. */
   answeredAt?: string;
   /** Cards in #approvals waiting on this conversation. */
-  pending: { card: string; what: string; since: string }[];
+  /** Cards raised for this conversation, open until decided; `choices` are the decisions an approver may make here. */
+  pending: { card: string; what: string; since: string; choices?: string[] }[];
   /** The last entry's number; the panel asks for what came after the one it has. */
   seq: number;
   /** It holds changes not yet saved, as of the end of its last turn. The panel asks before archiving it. */
@@ -116,6 +133,28 @@ export interface WebInboxMessage {
   suggestion?: { id: string; do: "start" | "delete" };
   /** The Ops page's harness switch (harness-setting.ts): no conversation; the runtime checks the sender is an approver. */
   setting?: { harness: "claude-code" | "strands"; model?: string };
+  /** The Ops page's budget controls (team.ts, budgetFromPanel): no conversation; the runtime checks the sender approves. */
+  budget?: BudgetChange;
+  /**
+   * An approver's decision on a card waiting in this conversation (slack.ts, decideFromPanel). It
+   * runs outside the conversation's lane, since the turn that raised the card is waiting on it.
+   */
+  decide?: PanelDecision;
+}
+
+export interface PanelDecision {
+  card: string;
+  choice: string;
+  reason?: string;
+}
+
+/** A decision as the panel's route writes it. "reason" is Reject with a reason. */
+export function validDecide(d: unknown): d is PanelDecision {
+  const x = d as PanelDecision;
+  if (!x || typeof x !== "object") return false;
+  if (typeof x.card !== "string" || !/^[\w.:-]{1,80}$/.test(x.card)) return false;
+  if (typeof x.choice !== "string" || !/^[a-z]{2,12}$/.test(x.choice)) return false;
+  return x.reason === undefined || (typeof x.reason === "string" && x.reason.length <= 2000);
 }
 
 /** A suggestion's id, as team.ts makes it. */
@@ -490,10 +529,23 @@ export class WebSurface {
   }
 
   /** A card went up for this conversation: a notice, with no link, since the approver decides in Slack. */
-  async pending(to: ReplyTarget, card: string, what: string): Promise<void> {
+  async pending(to: ReplyTarget, card: string, what: string, choices: string[] = []): Promise<void> {
     const text = await this.gate(copy.pendingOnPanel(what));
-    this.change(to.thread, (m) => ({ ...m, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString() }] }));
+    this.change(to.thread, (m) => ({ ...m, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString(), ...(choices.length ? { choices } : {}) }] }));
     this.append(to.thread, { kind: "pending", card, text });
+  }
+
+  /** A question revised the card and retitled it: the line an approver reads here says what Approve now does. */
+  async revisedPending(to: ReplyTarget, card: string, what: string): Promise<void> {
+    if (!readMeta(to.thread)?.pending.some((p) => p.card === card)) return;
+    const text = await this.gate(copy.pendingOnPanel(what));
+    this.change(to.thread, (m) => ({ ...m, pending: m.pending.map((p) => (p.card === card ? { ...p, what: text } : p)) }));
+    this.append(to.thread, { kind: "pending", card, text });
+  }
+
+  /** Whether this card waits in this conversation: the one place a panel decision may come from. */
+  waitsHere(thread: string, card: string): boolean {
+    return !!readMeta(thread)?.pending.some((p) => p.card === card);
   }
 
   /** The card was decided or expired. The run's own reply says what happens next. */
@@ -558,6 +610,8 @@ export class WebSurface {
         if (msg.suggestion !== undefined && (msg.action !== undefined || !SUGGESTION_ID.test(String(msg.suggestion?.id)) || !["start", "delete"].includes(msg.suggestion?.do))) throw new Error("malformed");
         if (msg.suggestion?.do === "start" && !msg.new) throw new Error("malformed");
         if (msg.setting !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || !["claude-code", "strands"].includes(msg.setting?.harness) || (msg.setting.model !== undefined && (typeof msg.setting.model !== "string" || !/^[\w.:/-]{1,120}$/.test(msg.setting.model))))) throw new Error("malformed");
+        if (msg.budget !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || msg.setting !== undefined || !validBudget(msg.budget))) throw new Error("malformed");
+        if (msg.decide !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || msg.setting !== undefined || msg.budget !== undefined || !validDecide(msg.decide))) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
@@ -565,7 +619,7 @@ export class WebSurface {
       }
       fs.rmSync(claimed, { force: true });
       // A Delete and a setting have no conversation: they go straight to the handler, outside any lane.
-      if (msg.suggestion?.do === "delete" || msg.setting) {
+      if (msg.suggestion?.do === "delete" || msg.setting || msg.budget || msg.decide) {
         n++;
         started.push(Promise.resolve(handle({ to: { channel: WEB, thread: msg.thread }, msg, files: [] })).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`)));
         continue;

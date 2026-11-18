@@ -4,10 +4,13 @@ import { useState } from "react";
 import useSWR from "swr";
 import { ArtifactCard } from "@/components/ArtifactCard";
 import { BriefingSummaryCard } from "@/components/BriefingView";
+import { BudgetSettings } from "@/components/BudgetSettings";
+import { DailyDigest } from "@/components/DailyDigest";
 import { HarnessSwitch } from "@/components/HarnessSwitch";
 import { KpiCard } from "@/components/KpiCard";
 import { fetcher, postJson } from "@/lib/api";
 import type { DashboardData, SyncInfo } from "@/lib/types";
+import type { PeopleSpend } from "@/server/state/peopleSpend";
 import type { Spend } from "@/server/state/spend";
 
 // The operator's view: the old Overview, kept whole. "Sync now" re-imports repo artifacts
@@ -23,6 +26,8 @@ export default function OpsPage() {
   });
   // The paid route in the operator's words: who bills now and the key's raw figures (team/credit.ts).
   const { data: spendData } = useSWR<{ spend: Spend | null }>("/api/spend", fetcher, { refreshInterval: 60_000, revalidateOnFocus: true });
+  // Model cost by who asked (team/budget.ts): the ledger per-person daily budgets will read.
+  const { data: peopleData } = useSWR<{ spend: PeopleSpend | null }>("/api/team/people-spend", fetcher, { refreshInterval: 60_000, revalidateOnFocus: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +81,12 @@ export default function OpsPage() {
 
       <HarnessSwitch />
 
+      <BudgetSettings />
+
+      {peopleData?.spend ? <SpendByPerson s={peopleData.spend} /> : null}
+
+      <DailyDigest />
+
       <section>
         <h2 className="mb-3 text-h3">Key performance flags</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -125,6 +136,49 @@ const BILLER: Record<Spend["route"], string> = {
   direct: "Anthropic key (no OpenRouter key set)",
   none: "nothing: no paid key",
 };
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+function SpendByPerson({ s }: { s: PeopleSpend }) {
+  return (
+    <section>
+      <h2 className="mb-1 text-h3">Spend by person</h2>
+      <p className="mb-3 text-small text-neutral-600">
+        Model cost of each run at list price, whoever paid, charged to the person whose message started it. Today began{" "}
+        {new Date(s.dayStart).toLocaleString()}. Budgets and grants are set above.
+      </p>
+      {s.people.length === 0 ? (
+        <div className="font-mono-data text-micro text-neutral-600">no runs in the last seven days</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full font-mono-data text-micro">
+            <thead className="text-left text-neutral-600">
+              <tr>
+                <th className="py-1 pr-4 font-normal">who</th>
+                <th className="py-1 pr-4 text-right font-normal">today</th>
+                <th className="py-1 pr-4 text-right font-normal">runs today</th>
+                <th className="py-1 pr-4 text-right font-normal">last 7 days</th>
+                <th className="py-1 font-normal">last run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.people.map((p) => (
+                <tr key={p.who} className="border-t border-neutral-300">
+                  <td className="py-1 pr-4 break-all">{p.who === "unknown" ? "unknown (before this was recorded)" : p.who}</td>
+                  <td className="py-1 pr-4 text-right">{money(p.today)}</td>
+                  <td className="py-1 pr-4 text-right">{p.runsToday}</td>
+                  <td className="py-1 pr-4 text-right">{money(p.week)}</td>
+                  <td className="py-1">{new Date(p.lastAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-1 font-mono-data text-micro text-neutral-600">updated {new Date(s.updatedAt).toLocaleTimeString()}</div>
+    </section>
+  );
+}
 
 function PaidRoute({ s }: { s: Spend }) {
   const p = s.period;

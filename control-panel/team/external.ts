@@ -176,7 +176,7 @@ export type HandoffHandler = (to: string, why: string) => Promise<{ ok: boolean;
 export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; report?: (r: RunReport) => void; save?: SaveHandler; handoff?: HandoffHandler }): McpSdkServerConfigWithInstance {
   const requestExternal = tool(
     "request_external",
-    "Run a command that spends money, sends, posts, or creates something in a vendor tool (a paid harvest, a deep-research dispatch, a Buffer push, an IndexNow ping, an ESP send). Those hosts are blocked in Bash. The user approves or declines in Slack, seeing your reason; the exact command is kept in the operator log and is what runs. On approval it runs in your worktree and you get its output. If declined, continue without it and say so in your report.",
+    "Run a command that spends money, sends, posts, or creates something in a vendor tool (a paid search, a deep-research dispatch, a Buffer push, an IndexNow ping, an ESP send). Those hosts are blocked in Bash. A competitor harvest is not one: it is free, so run it in Bash. An approver approves or declines, seeing your reason; the exact command is kept in the operator log and is what runs. On approval it runs in your worktree and you get its output. If declined, continue without it and say so in your report.",
     {
       command: z.string().describe("The exact shell command, run from the worktree root."),
       why: z.string().describe("One plain sentence for the CEO: what this buys and roughly what it costs. No commands, paths or codes."),

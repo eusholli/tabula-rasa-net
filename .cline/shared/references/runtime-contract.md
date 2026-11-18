@@ -79,3 +79,23 @@ is a second model pass and can lose nuance. Write it right the first time.
   the thread, so ask as the skill does.
 - Do not describe what the runtime does after you finish, such as approval, saving or publishing.
   The user is told that separately.
+
+## Search: free first
+
+Finding competitors, buyers or sources costs nothing on the free pass, and you always take it first.
+Grep the page cache (`research/.cache/pages/`) and the wiki for what is already known. Run
+`gtm.py discover` in your shell: no search key reaches it there, so it prints its queries and writes
+an empty `discover.json`. Run those queries with your own web search tool, then write the
+candidates into `research/<slug>/work/discover.json` with a heredoc in your shell, after
+`discover` and never before it, since `discover` empties the file
+(`{"candidates":[{"domain":"…","brand":"…","n":1,"queries":[],"titles":[]}]}`). The Write tool
+reaches only your own paths, and `work/` is not one. Then run `gtm.py harvest --competitors N` in
+your shell. The harvest only fetches pages, so it is free and
+needs no approval.
+
+A deeper search spends money, and you only offer it. When the free pass came back thin, say so in
+one line and name what is missing. In a conversation, ask with `AskUserQuestion` whether to run a
+deeper paid search; on yes, call `request_external` with `gtm.py discover`, and say in `why` how
+many searches it runs. An approver then decides. In an unattended run, put the offer in
+`decisions_needed` and carry on with what you have. `deep-research --go` and the paid geo-audit
+sweep are deeper searches too: offered this way, never started on your own.

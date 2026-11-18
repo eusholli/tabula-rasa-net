@@ -155,6 +155,23 @@ async function main(): Promise<void> {
       return;
     }
     if (msg.setting) return changeHarness(msg.setting, email, msg.id);
+    if (msg.budget) {
+      const r = await ref.team.budgetFromPanel(msg.budget, email);
+      if (r !== "ok") console.log(`[team] budget change by ${email} refused: ${r}`);
+      return;
+    }
+    // An approver's Approve or Reject inside the conversation: the login is checked again here, and
+    // the card must be one that waits in this conversation. The first decision, here or in Slack, wins.
+    if (msg.decide) {
+      const d = msg.decide;
+      const r = !ref.team.approves(email)
+        ? "not-approver"
+        : !web.waitsHere(msg.thread, d.card)
+          ? "not-here"
+          : ((await ref.slack?.decideFromPanel(msg.thread, d.card, d.choice, email, d.reason)) ?? "gone");
+      if (r !== "ok") console.log(`[team] panel decision by ${email} on ${d.card} refused: ${r}`);
+      return;
+    }
     if (msg.action === "delete") return deleteFromPanel(to, email);
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {
@@ -222,6 +239,14 @@ async function main(): Promise<void> {
   const approvers = () => web.writeApprovers(approverEmails(roster.approvers), roster.approvers.length === 0);
   approvers();
   setInterval(approvers, 3_600_000).unref();
+  // Spend by person for the Ops page; the day rolls over on its own, so it is rewritten on a timer too.
+  team.writeSpend();
+  setInterval(() => {
+    void team
+      .catchUpDay()
+      .catch((e) => console.error(`[team] budget day: ${(e as Error).message}`))
+      .finally(() => team.writeSpend());
+  }, 300_000).unref();
   const asked = await web.afterRestart();
   if (asked) console.log(`[team] panel: ${asked} conversation(s) told a decision they waited on is gone`);
   ref.stopWebInbox = web.watch(fromPanel);

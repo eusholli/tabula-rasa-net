@@ -137,9 +137,13 @@ export function mayWrite(ctx: PolicyContext, rel: string): boolean {
  * enforce anything: the sandbox blocks their hosts whatever the command looks
  * like. It only lets the run learn at once to use `request_external` instead of
  * finding out from a failed connection. A form it misses still fails safe.
+ *
+ * A harvest is not on it: it fetches pages, which is free. `discover` runs in the shell too, where
+ * no search key reaches it, so it prints its queries for the run's own web search (the free pass).
+ * The paid search is `discover` through request_external, which a run offers and never starts on
+ * its own (runtime-contract.md, "Search: free first").
  */
 export const EXTERNAL: { re: RegExp; title: string }[] = [
-  { re: /gtm\.py\s+harvest\b/, title: "Run a competitor harvest with paid search" },
   { re: /gtm\.py\s+deep-research\b.*--go\b/, title: "Commission a paid deep-research brief" },
   { re: /gtm\.py\s+x-list\b/, title: "Change an X list" },
   { re: /gtm\.py\s+signal-run\b/, title: "Run account signals (spends API credits)" },
@@ -242,7 +246,7 @@ export function decide(ctx: PolicyContext, toolName: string, input: Record<strin
           kind: "deny",
           reason: ctx.readOnly
             ? "A review run only reads."
-            : `That command acts outside the repo (${title}), and its hosts are blocked here. Call the request_external tool with the same command and a one-line reason; the user approves it in Slack.`,
+            : `That command acts outside the repo (${title}), and its hosts are blocked here. Call the request_external tool with the same command and a one-line reason; an approver decides it.`,
         };
       }
       // Confined by the sandbox: writes to the worktree, no secrets, no paid hosts.

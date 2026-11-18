@@ -10,7 +10,19 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
 process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
 process.env.TEAM_DATA_DIR = path.join(dir, "team");
-const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm } = await import("./slack.ts");
+const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm, grantOf, parseGrant, MAX_GRANT_USD } = await import("./slack.ts");
+
+// A budget card's buttons and its typed amount.
+assert.equal(grantOf("grant5", 10), 5);
+assert.equal(grantOf("grant10", 10), 10);
+assert.equal(grantOf("double", 12.5), 12.5, "double adds today's budget again");
+assert.equal(grantOf("grant:7.5", 10), 7.5);
+assert.equal(grantOf("refuse", 10), null);
+assert.equal(parseGrant("$12.50"), 12.5);
+assert.equal(parseGrant(" 20 "), 20);
+assert.equal(parseGrant(String(MAX_GRANT_USD + 1)), null, "a grant over the cap is refused");
+assert.equal(parseGrant("0"), null);
+assert.equal(parseGrant("ten"), null);
 const { holdFile, heldFile, pruneOutbox, OUTBOX } = await import("./outbox.ts");
 
 // Bolt checks the bot token when the app is built; the fake token fails that check, and nothing else depends on it.
@@ -222,6 +234,45 @@ for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys())
   const marked = JSON.stringify(calls.filter((c) => c.method === "update").at(-1)!.args.blocks);
   assert.match(marked, /Rejected by <@U1>\. Reason: \\"drop the date\\"/);
   assert.doesNotMatch(marked, /team_approve/);
+}
+
+// An approver decides on the panel, inside the conversation the card waits in (step 4).
+{
+  const events: { value: string; by: string; choices?: string[] }[] = [];
+  const raised: { choices?: string[] }[] = [];
+  s.hooks = { raised: (e) => void raised.push(e), decided: (e) => void events.push(e) };
+  const save = (thread: string) =>
+    s.approveSave({
+      runId: "r11", agent: "strategist", summary: "One line in the strategy", files: ["strategy.md"], diff: "+++ b/x\n+a line",
+      thread: { channel: "@panel", thread }, origin: { requester: { surface: "web", email: "colleague@example.com" }, words: "add a line" },
+    });
+  const cardsOf = () => (s as unknown as { cards: Map<string, unknown> }).cards;
+  calls.length = 0;
+  const first = save("wpanel1");
+  await new Promise((r) => setTimeout(r, 50));
+  const id = [...cardsOf().keys()].at(-1)!;
+  assert.deepEqual(raised.at(-1)?.choices, ["approve", "reject", "reason"], "the panel is told which decisions the card offers");
+  assert.equal(await s.decideFromPanel("wother", id, "approve", "boss@example.com"), "not-here", "a card from another conversation was decided");
+  assert.equal(await s.decideFromPanel("wpanel1", id, "ask", "boss@example.com"), "bad-choice", "Ask is not a decision");
+  assert.equal(await s.decideFromPanel("wpanel1", id, "reason", "boss@example.com", "  not this week  "), "ok");
+  const d = await first;
+  assert.equal(d.verdict, "reject", "Reject with a reason did not reject");
+  assert.equal(d.by, "boss@example.com");
+  assert.equal(d.reason, "not this week");
+  const marked = JSON.stringify(calls.filter((c) => c.method === "update").at(-1)!.args.blocks);
+  assert.match(marked, /Rejected by boss@example\.com on the panel\. Reason: \\"not this week\\"/);
+  assert.doesNotMatch(marked, /<@[^U]/, "an email became a Slack mention");
+  assert.equal(events.at(-1)?.by, "boss@example.com");
+  assert.equal(await s.decideFromPanel("wpanel1", id, "approve", "ana@example.com"), "gone", "a second decision counted");
+
+  // Slack first: the panel's decision after it changes nothing.
+  const second = save("wpanel2");
+  await new Promise((r) => setTimeout(r, 50));
+  const id2 = [...cardsOf().keys()].at(-1)!;
+  await (s as unknown as { decide: (...a: unknown[]) => Promise<boolean> }).decide(id2, "approve", "U1", "C2", "111.222", []);
+  assert.equal((await second).verdict, "approve");
+  assert.equal(await s.decideFromPanel("wpanel2", id2, "reject", "ana@example.com"), "gone");
+  s.hooks = {};
 }
 
 // A question that revised the change rewrites what each card says changes, so the card always

@@ -9,7 +9,7 @@ import { ARCHIVED_PAGE, archivedCount as countArchived, listThreads } from "@/se
 export const dynamic = "force-dynamic";
 
 // The Team page: talk to the marketing team here as in Slack's #hq. Every conversation is open to
-// everyone with access to the panel. Decisions the team needs are made by an approver in Slack.
+// everyone with access to the panel. Decisions the team needs are made by an approver, in Slack or here.
 export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const who = panelUser(await headers());
   const sp = await searchParams;
@@ -28,7 +28,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
         <h1 className="text-h2">Team</h1>
         <p className="text-small text-neutral-600">
           Ask the marketing team for anything, as you would in Slack. The right person takes it and answers in the
-          conversation. When the work needs an approval, an approver decides in Slack, and the answer comes back here.
+          conversation. When the work needs an approval, an approver decides it in the conversation or in Slack, and the answer comes back here.
         </p>
         {who ? (
           <NewConversation />

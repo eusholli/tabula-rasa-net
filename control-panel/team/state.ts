@@ -114,6 +114,8 @@ export interface RunRecord {
   agent: string;
   class: string;
   task: string;
+  /** Who the run's cost belongs to: the turn's author as an email, "slack:<id>" when Slack hides it, or "schedule" (budget.ts). */
+  requester?: string;
   credential: "subscription" | "api";
   /** Who billed a paid run, and whether it was the backup (credit.ts). */
   provider?: "openrouter" | "anthropic";

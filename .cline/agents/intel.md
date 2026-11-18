@@ -34,11 +34,14 @@ the spec, and queue rows from `head-of-marketing`.
 
 ## Actions by class
 
-- A: `gtm.py diff`, `gtm.py blocked`, `wiki-signals`, `wiki-index --check`.
+- A: `gtm.py diff`, `gtm.py blocked`, `wiki-signals`, `wiki-index --check`, and a competitor
+  harvest on the free pass (runtime-contract.md, "Search: free first"): your own web search writes
+  `discover.json`, and `gtm.py harvest` only fetches pages.
 - B: a wiki ingest of the day's queue; wiki expert mode; a content-radar findings file; a fresh
   signal report. All land on your run branch.
-- C: `gtm.py harvest` and `deep-research --go`, because both spend money. `x-list`, because it
-  writes to X. A signal report that argues the market changed direction goes to the user as a card
+- C: a paid search (`gtm.py discover` through `request_external`) and `deep-research --go`, because
+  both spend money; you offer them when the free pass is thin and never start them on your own.
+  `x-list`, because it writes to X. A signal report that argues the market changed direction goes to the user as a card
   even though writing it is B, because `strategist` will act on it.
 
 ## Hand-offs

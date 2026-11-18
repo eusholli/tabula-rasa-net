@@ -6,8 +6,8 @@ import { isWeb, type CardOrigin } from "./approver.ts";
 import { splitReview } from "./review-text.ts";
 import { approvesSlack, isEmailEntry, resolveApprovers } from "./approvers.ts";
 export { splitReview };
-import { label } from "./identity.ts";
-import type { ActionRequest, Approver, AskAnswer, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
+import { label, samePerson } from "./identity.ts";
+import type { ActionRequest, Approver, AskAnswer, BudgetChoice, BudgetRequest, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
@@ -17,7 +17,7 @@ import { docName } from "./reader.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
 import { addWaiting, answeredIn, dropWaiting } from "./status.ts";
 import type { Actor } from "./identity.ts";
-import { resolve as resolveEmail } from "./people.ts";
+import { emailOf, resolve as resolveEmail } from "./people.ts";
 
 const { App, LogLevel } = bolt;
 
@@ -47,11 +47,33 @@ export interface CardEvent {
   origin?: CardOrigin;
   /** A save card: turned down, the changes stay held in the conversation. */
   held?: boolean;
+  /** The decisions its buttons offer ("reason" is Reject with a reason), for the panel's inline buttons. */
+  choices?: string[];
+}
+
+/** A card's choices that are decisions: Ask opens a thread and a Custom amount a form, so neither counts. */
+export function choicesOf(blocks: Block[]): string[] {
+  const out: string[] = [];
+  for (const b of blocks) {
+    if (b.type !== "actions") continue;
+    for (const el of (b as { elements?: { value?: string }[] }).elements ?? []) {
+      const c = String(el.value ?? "").split("|")[1];
+      if (c && c !== "ask" && c !== "custom") out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Who decided, as the Slack card names them: a member as a mention, a panel login by email. */
+export function deciderOnCard(user: string): string {
+  return /^[UW][A-Z0-9]+$/.test(user) ? `<@${user}>` : copy.decidedOnThePanel(user);
 }
 
 export interface CardHooks {
   raised?(e: CardEvent): void | Promise<void>;
   decided?(e: CardEvent & { value: string; by: string; reason?: string }): void | Promise<void>;
+  /** A question revised the card and retitled it: the panel's line says what Approve now does. */
+  revised?(e: CardEvent): void | Promise<void>;
 }
 
 /** What a card's buttons came to: the choice, who made it (empty on expiry), and any reason given. */
@@ -139,25 +161,65 @@ function section(text: string): Block {
 }
 
 /** The form behind Reject with reason: one optional text box. Its id is the card's. */
-export function reasonForm(id: string): Block {
+export function reasonForm(id: string, words = { title: copy.reasonTitle, label: copy.reasonLabel, submit: copy.reasonSubmit }): Block {
   return {
     type: "modal",
     callback_id: "team_reason",
     private_metadata: id,
-    title: { type: "plain_text", text: copy.reasonTitle },
-    submit: { type: "plain_text", text: copy.reasonSubmit },
+    title: { type: "plain_text", text: words.title },
+    submit: { type: "plain_text", text: words.submit },
     close: { type: "plain_text", text: "Cancel" },
     blocks: [
       {
         type: "input",
         block_id: "reason",
         optional: true,
-        label: { type: "plain_text", text: copy.reasonLabel },
+        label: { type: "plain_text", text: words.label },
         hint: { type: "plain_text", text: copy.reasonHint },
         element: { type: "plain_text_input", action_id: "text", multiline: true, max_length: 1000 },
       },
     ],
   };
+}
+
+/** The form behind a budget card's Custom amount: one number. Its id is the card's. */
+export function amountForm(id: string): Block {
+  return {
+    type: "modal",
+    callback_id: "team_budget_amount",
+    private_metadata: id,
+    title: { type: "plain_text", text: copy.budgetAmountTitle },
+    submit: { type: "plain_text", text: copy.budgetAmountSubmit },
+    close: { type: "plain_text", text: "Cancel" },
+    blocks: [
+      {
+        type: "input",
+        block_id: "amount",
+        label: { type: "plain_text", text: copy.budgetAmountLabel },
+        hint: { type: "plain_text", text: copy.budgetAmountHint },
+        element: { type: "plain_text_input", action_id: "usd", max_length: 10 },
+      },
+    ],
+  };
+}
+
+/** The most one Custom amount grants, so a slip of the keyboard cannot grant thousands. */
+export const MAX_GRANT_USD = 500;
+
+/** A Custom amount as typed ("12", "$12.50"), or null when it is not a sensible grant. */
+export function parseGrant(raw: string): number | null {
+  const m = raw.trim().match(/^\$?\s*(\d+(?:\.\d{1,2})?)$/);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 && n <= MAX_GRANT_USD ? n : null;
+}
+
+/** A budget card's button value as a grant: +$5, +$10, double today's budget, or a typed amount. */
+export function grantOf(choice: string, limit: number): number | null {
+  if (choice === "grant5") return 5;
+  if (choice === "grant10") return 10;
+  if (choice === "double") return Math.max(1, Math.round(limit * 100) / 100);
+  const m = choice.match(/^grant:(\d+(?:\.\d+)?)$/);
+  return m ? Number(m[1]) : null;
 }
 
 /**
@@ -255,12 +317,13 @@ export class CardWaits {
     private onExpire: (id: string) => void,
   ) {}
 
-  wait(id: string, fallback: string): Promise<CardResult> {
+  /** `ms` overrides the expiry for this card: a budget card ends at the reset. */
+  wait(id: string, fallback: string, ms = this.expiryMs): Promise<CardResult> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (!this.settle(id, fallback, "")) return;
         this.onExpire(id);
-      }, this.expiryMs);
+      }, Math.min(Math.max(ms, 1000), 2_147_000_000));
       this.open.set(id, { settle: (value, user, reason) => resolve({ value, user, ...(reason?.trim() ? { reason: reason.trim() } : {}) }), timer });
     });
   }
@@ -284,7 +347,7 @@ export class SlackApprover implements Approver {
   private app: InstanceType<typeof App>;
   private waits: CardWaits;
   /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
-  private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string }>();
+  private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string; thread?: ReplyTarget; budget?: { requester: Actor; limit: number; approverCount: number } }>();
   /** Card ts -> question handler, for "Ask" threads. */
   private askable = new Map<string, (q: string, from?: Actor) => Promise<AskAnswer>>();
   /** Per card that offers Ask: the blocks describing its change, rebuilt from a revision. Each block carries a block_id. */
@@ -348,10 +411,22 @@ export class SlackApprover implements Approver {
         }
         return;
       }
+      // A budget request: no approver decides their own while another approver can (D7).
+      const budget = this.cards.get(id)?.budget;
+      if (budget && budget.approverCount > 1 && samePerson({ surface: "slack", slackId: user, email: emailOf(user) }, budget.requester)) {
+        if (msg.channel?.id) await this.app.client.chat.postEphemeral({ channel: msg.channel.id, user, text: copy.budgetNotYourOwn });
+        return;
+      }
       if (choice === "reason") {
         // Nothing is decided until the form is sent; closing it leaves the card open.
         const trigger = (body as { trigger_id?: string }).trigger_id;
-        if (trigger) await this.app.client.views.open({ trigger_id: trigger, view: reasonForm(id) as never });
+        const words = budget ? { title: copy.budgetRefuseTitle, label: copy.budgetRefuseLabel, submit: copy.budgetRefuseTitle } : undefined;
+        if (trigger) await this.app.client.views.open({ trigger_id: trigger, view: reasonForm(id, words) as never });
+        return;
+      }
+      if (choice === "custom") {
+        const trigger = (body as { trigger_id?: string }).trigger_id;
+        if (trigger) await this.app.client.views.open({ trigger_id: trigger, view: amountForm(id) as never });
         return;
       }
       await this.decide(id, choice, user, msg.channel?.id, msg.message?.ts, msg.message?.blocks);
@@ -365,7 +440,23 @@ export class SlackApprover implements Approver {
       const id = view.private_metadata;
       const card = this.cards.get(id);
       const reason = (view.state.values as Record<string, Record<string, { value?: string | null }>>).reason?.text?.value ?? "";
-      await this.decide(id, "reject", user, this.channel("approvals"), card?.ts, card?.blocks, reason);
+      await this.decide(id, card?.budget ? "refuse" : "reject", user, this.channel("approvals"), card?.ts, card?.blocks, reason);
+    });
+
+    // A budget card's Custom amount: a number the form checks before it closes.
+    this.app.view("team_budget_amount", async ({ ack, body, view }) => {
+      const raw = (view.state.values as Record<string, Record<string, { value?: string | null }>>).amount?.usd?.value ?? "";
+      const n = parseGrant(raw);
+      if (n === null) {
+        await ack({ response_action: "errors", errors: { amount: copy.budgetAmountBad(MAX_GRANT_USD) } } as never);
+        return;
+      }
+      await ack();
+      const user = body.user?.id ?? "someone";
+      if (!approvesSlack(this.approvers, user)) return;
+      const id = view.private_metadata;
+      const card = this.cards.get(id);
+      await this.decide(id, `grant:${n}`, user, this.channel("approvals"), card?.ts, card?.blocks);
     });
 
     // A document card: the tap sends that format into the card's thread. Not a decision, so
@@ -541,11 +632,12 @@ export class SlackApprover implements Approver {
    * (run id, cost, command, route) and goes to the operator channel instead.
    */
   /** A card decided: the wait ends, and the card says what was chosen, by whom, and why when a reason was given. */
-  private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<void> {
-    if (!this.waits.settle(id, choice, user, reason)) return;
+  private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<boolean> {
+    const budget = this.cards.get(id)?.budget;
+    if (!this.waits.settle(id, choice, user, reason)) return false;
     this.cards.delete(id);
     dropWaiting(id);
-    if (!channel || !ts) return;
+    if (!channel || !ts) return true;
     const kept = (blocks ?? []).filter((b) => b.type !== "actions");
     const labels: Record<string, string> = {
       approve: ":white_check_mark: Approved",
@@ -553,13 +645,32 @@ export class SlackApprover implements Approver {
       wait: ":hourglass: Waiting for the reset",
       api: ":credit_card: Continuing at extra cost",
       cancel: ":x: Cancelled",
+      refuse: ":x: Refused",
     };
-    const line = copy.decidedCard(labels[choice] ?? choice, `<@${user}>`, reason);
+    const grant = budget ? grantOf(choice, budget.limit) : null;
+    if (grant !== null) labels[choice] = copy.budgetGrantedCard(grant);
+    const line = copy.decidedCard(labels[choice] ?? choice, deciderOnCard(user), reason);
     await this.app.client.chat
       .update({ channel, ts, text: labels[choice] ?? choice, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }] as never })
       .catch((e) => console.error(`[team] could not mark a decided card: ${(e as Error).message}`));
     this.askable.delete(ts);
     this.revisers.delete(ts);
+    return true;
+  }
+
+  /**
+   * An approver decided on the panel, inside the conversation the card was raised for. The caller
+   * has checked the login approves (team.ts, approves); this checks the card is still open, belongs
+   * to that conversation and offers the choice. The first decision wins on either surface.
+   */
+  async decideFromPanel(thread: string, id: string, choice: string, email: string, reason?: string): Promise<"ok" | "gone" | "not-here" | "bad-choice"> {
+    const card = this.cards.get(id);
+    if (!card || !this.waits.has(id)) return "gone";
+    if (card.budget || !card.thread || !isWeb(card.thread) || card.thread.thread !== thread) return "not-here";
+    if (!choicesOf(card.blocks).includes(choice)) return "bad-choice";
+    const why = choice === "reason" ? reason?.trim().slice(0, 500) || undefined : undefined;
+    const ok = await this.decide(id, choice === "reason" ? "reject" : choice, email, this.channel("approvals"), card.ts, card.blocks, why);
+    return ok ? "ok" : "gone";
   }
 
   private async card(
@@ -571,6 +682,7 @@ export class SlackApprover implements Approver {
     ops?: string,
     origin?: CardOrigin,
     held = false,
+    extra: { ms?: number; budget?: { requester: Actor; limit: number; approverCount: number } } = {},
   ): Promise<{ ts?: string; decided: Promise<CardResult> }> {
     what = await this.toUser(what);
     // Whose request it is. A card from the panel has no thread here to open, so it says what they asked.
@@ -583,14 +695,14 @@ export class SlackApprover implements Approver {
     }
     const ts = await this.postIn("approvals", what, blocks);
     if (ops) await this.log(`:card_index: card ${id.slice(0, 8)}: ${what}`, ops);
-    this.cards.set(id, { ts, what, blocks, fallback });
+    this.cards.set(id, { ts, what, blocks, fallback, ...(thread ? { thread } : {}), ...(extra.budget ? { budget: extra.budget } : {}) });
     // The panel's "waiting on you" shows the card, with a link to it, until it is decided or expires.
     addWaiting({ id, kind: "approval", what, link: ts ? await this.permalink(this.channel("approvals"), ts) : undefined });
     // A panel conversation has no Slack thread to point from; surfaces.ts tells it instead.
     if (thread && ts && !isWeb(thread)) await this.pointTo(thread, ts, what);
-    const event = { id, what, thread, origin, held };
+    const event = { id, what, thread, origin, held, choices: choicesOf(blocks) };
     await Promise.resolve(this.hooks.raised?.(event)).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
-    const decided = this.waits.wait(id, fallback).then(async (d) => {
+    const decided = this.waits.wait(id, fallback, extra.ms).then(async (d) => {
       await Promise.resolve(this.hooks.decided?.({ ...event, value: d.value, by: d.user || "expiry", reason: d.reason })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
       return d;
     });
@@ -636,6 +748,7 @@ export class SlackApprover implements Approver {
     if (got.what) {
       card.what = await this.toUser(got.what);
       addWaiting({ id, kind: "approval", what: card.what, link: await this.permalink(this.channel("approvals"), ts) });
+      await Promise.resolve(this.hooks.revised?.({ id, what: card.what, thread: card.thread })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
     }
     for (const b of fresh) {
       const t = (b as { text?: { text?: string } }).text;
@@ -674,7 +787,7 @@ export class SlackApprover implements Approver {
     this.cards.delete(id);
     dropWaiting(id);
     if (!card) return;
-    const note = copy.expired(this.expiryHours, card.fallback === "cancel");
+    const note = card.budget ? copy.budgetExpiredCard : copy.expired(this.expiryHours, card.fallback === "cancel");
     if (card.ts) {
       this.askable.delete(card.ts);
       this.revisers.delete(card.ts);
@@ -971,5 +1084,60 @@ export class SlackApprover implements Approver {
     ], "cancel", req.thread, `run ${req.runId}: subscription limit; API cap $${req.perRunCapUsd.toFixed(2)} per run`, req.origin);
     const { value } = await decided;
     return value as FallbackChoice;
+  }
+
+  /**
+   * A person over today's budget asks for more (agent-team.md, "Budgets"). Every approver may decide
+   * except the person asking, unless they are the only approver. The card ends at the reset.
+   */
+  async approveBudget(req: BudgetRequest): Promise<BudgetChoice> {
+    const id = req.id;
+    const who = label(req.requester);
+    const { decided } = await this.card(
+      id,
+      copy.budgetCardTitle(who),
+      [
+        section(copy.cardOrigin(who, req.onPanel, req.words)),
+        section(copy.budgetCardBody(req.agent, req.spent, req.limit)),
+        buttons(id, [
+          { label: copy.budgetButtons.grant5, value: "grant5", style: "primary" },
+          { label: copy.budgetButtons.grant10, value: "grant10" },
+          { label: copy.budgetButtons.double, value: "double" },
+          { label: copy.budgetButtons.custom, value: "custom" },
+          { label: copy.budgetButtons.refuse, value: "refuse", style: "danger" },
+          { label: copy.budgetButtons.reason, value: "reason" },
+        ]),
+      ],
+      "expired",
+      undefined,
+      `budget request ${id}: ${who}, ${req.spent.toFixed(2)} of ${req.limit.toFixed(2)} USD`,
+      undefined,
+      false,
+      { ms: req.expiresAt - Date.now() + 5 * 60_000, budget: { requester: req.requester, limit: req.limit, approverCount: req.approverCount } },
+    );
+    const { value, user, reason } = await decided;
+    // The Slack member id: the dispatcher names them by email, as every decision is recorded.
+    const by = user;
+    const amount = grantOf(value, req.limit);
+    if (amount !== null && user) return { choice: "grant", amount, by };
+    if ((value === "refuse" || value === "reject") && user) return { choice: "refuse", by, ...(reason ? { reason } : {}) };
+    return { choice: "closed" };
+  }
+
+  /** Ends a budget card nobody decided: its wait settles as closed and the card carries the note. */
+  async closeBudget(id: string, note: string): Promise<void> {
+    const card = this.cards.get(id);
+    if (!this.waits.settle(id, "expired", "")) return;
+    this.cards.delete(id);
+    dropWaiting(id);
+    if (!card?.ts) return;
+    await this.app.client.chat
+      .update({
+        channel: this.channel("approvals"),
+        ts: card.ts,
+        text: note,
+        blocks: [...card.blocks.filter((b) => b.type !== "actions"), { type: "context", elements: [{ type: "mrkdwn", text: note }] }] as never,
+      })
+      .catch((e) => console.error(`[team] could not close a budget card: ${(e as Error).message}`));
   }
 }

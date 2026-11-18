@@ -5,15 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { InlineMd } from "@/components/InlineMd";
-import type { Entry, ThreadView } from "@/server/state/web";
+import type { Entry, PanelCard, ThreadView } from "@/server/state/web";
 import { AssistantText } from "./AssistantText";
 import { Composer, sendMessage } from "./Composer";
 
 /**
  * One conversation with the team, as the runtime wrote it. The page asks for it every second and a
  * half while the team works or a first message waits to be taken, and every ten seconds otherwise.
- * A decision the team needs is made in Slack's #approvals; this page only says that it waits, and
- * shows the decision when it comes.
+ * A decision the team needs waits in Slack's #approvals and, for an approver, here as well: the
+ * approver's view carries the cards they may decide, with Approve and Reject beside each. Everyone
+ * else sees that it waits, and the decision when it comes. The first decision, here or in Slack, wins.
  */
 
 // null: the runtime has not opened it yet. "deleted": someone deleted it.
@@ -126,7 +127,7 @@ function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boole
     case "pending":
       return (
         <div className="panel-quiet space-y-1 border-l-4 border-secondary p-4">
-          <p className="micro-label">Waiting for an approver</p>
+          <p className="micro-label">Waiting</p>
           <p className="text-small">
             <InlineMd text={e.text} />
           </p>
@@ -147,8 +148,85 @@ function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boole
 const button =
   "rounded-md border-2 border-neutral-300 px-3 py-1 text-small transition-colors hover:border-primary hover:text-primary disabled:opacity-50";
 
+// The words on each decision, fixed here; a choice the page does not know keeps its own name.
+const LABELS: Record<string, string> = {
+  approve: "Approve",
+  reject: "Reject",
+  reason: "Reject with reason",
+  wait: "Wait for the reset",
+  api: "Continue at extra cost",
+  cancel: "Cancel this",
+};
+
 /**
- * Archive and Reopen. Archive is not offered while the team works or a decision waits in Slack, and
+ * One card an approver may decide here. The page sends the choice and waits for the runtime: the
+ * card leaves the list when it is decided, and the decision appears in the conversation.
+ */
+function Decide({ id, c, onDone }: { id: string; c: PanelCard; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [sentChoice, setSentChoice] = useState<string | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  async function send(choice: string, reason?: string) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/team/threads/${id}/decide`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ card: c.card, choice, reason }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not go through. Try again.");
+      setSentChoice(choice);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="panel space-y-3 border-l-4 border-secondary p-4" role="group" aria-label="A decision for an approver">
+      <p className="micro-label">For you to decide</p>
+      <p className="text-small text-ink">
+        <InlineMd text={c.what} />
+      </p>
+      {sentChoice ? (
+        <p className="text-small text-neutral-600" aria-live="polite">
+          Sent: {LABELS[sentChoice] ?? sentChoice}. The decision shows here once the team has it.
+        </p>
+      ) : why !== null ? (
+        <div className="space-y-2">
+          <label className="block space-y-1">
+            <span className="text-small text-ink">Why not? The person who asked reads this.</span>
+            <textarea className="w-full rounded-md border-2 border-neutral-300 p-2 text-small" rows={2} maxLength={2000} value={why} onChange={(e) => setWhy(e.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button} disabled={busy} onClick={() => void send("reason", why)}>
+              Reject
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => setWhy(null)}>
+              Back
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {c.choices.map((choice) => (
+            <button key={choice} type="button" className={button} disabled={busy} onClick={() => (choice === "reason" ? setWhy("") : void send(choice))}>
+              {LABELS[choice] ?? choice}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-micro text-neutral-600">The same card waits in Slack. Whoever decides first, here or there, decides it.</p>
+      {err ? <p className="text-small text-secondary">{err}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Archive and Reopen. Archive is not offered while the team works or a decision waits, and
  * asks first when changes are held: save them, drop them, or keep them held. The runtime does it and
  * says so in the conversation, so the page only sends the choice.
  */
@@ -233,7 +311,7 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
               Cancel
             </button>
           </div>
-          <p className="text-micro text-neutral-600">Saving needs an approver. If you are not one, the save waits for their decision in Slack, and the conversation is archived once it is approved.</p>
+          <p className="text-micro text-neutral-600">A change to the strategy, the company specification, the brand or the website needs an approver. If you are not one, that part waits for their decision, and the conversation is archived once it is decided.</p>
         </div>
       ) : (
         <button type="button" className={button} disabled={busy} onClick={() => (t.held ? setAsking(true) : void send("archive"))}>
@@ -323,6 +401,11 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
         {entries.map((e, i) => (
           <li key={e.seq}>
             <Said e={e} last={i === lastAsk && lastAsk > lastUser} canWrite={canWrite} replaced={replaced.has(e.seq)} onAnswer={(o) => void send(o, null).catch(() => {})} />
+          </li>
+        ))}
+        {(data?.decisions ?? []).map((c) => (
+          <li key={c.card}>
+            <Decide id={id} c={c} onDone={() => void mutate()} />
           </li>
         ))}
         {showSent ? (

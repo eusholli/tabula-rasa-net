@@ -80,11 +80,13 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "review runs gates", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py verify --file a.md" }, want: "allow", c: review },
 
   // Known paid commands point at request_external instead of failing on the network.
-  { name: "paid harvest by name", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py harvest --pages 10" }, want: "deny" },
+  { name: "a harvest is free and runs in the shell", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py harvest --pages 10 --competitors 8" }, want: "allow" },
+  { name: "discover runs in the shell, where no search key reaches it", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py discover" }, want: "allow" },
+  { name: "a paid deep-research dispatch by name", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py deep-research \"a brief\" --go" }, want: "deny" },
   { name: "Buffer push by name", tool: "Bash", input: { command: "ls && uv run .cline/skills/social-ops/social_ops.py push" }, want: "deny" },
   { name: "a dry-run Buffer check", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py push --dry-run" }, want: "allow" },
   { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/geo-audit/run_audit.py --plan-only" }, want: "allow" },
-  { name: "request_external", tool: REQUEST_EXTERNAL, input: { command: "uv run .cline/shared/scripts/gtm.py harvest", why: "x" }, want: "allow" },
+  { name: "request_external", tool: REQUEST_EXTERNAL, input: { command: "uv run .cline/shared/scripts/gtm.py discover", why: "x" }, want: "allow" },
   { name: "review may not request_external", tool: REQUEST_EXTERNAL, input: { command: "x", why: "x" }, want: "deny", c: review },
 
   // show_file posts a worktree file to the person who asked.

@@ -29,9 +29,11 @@ always sits in `#approvals`, and the conversation links to it. A stop, failure o
 in the same place.
 
 Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
-paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The card
+paid search, an ESP send) is held mid-run on its own card, whatever the run's class. The card
 shows the exact command and the agent's reason, and the run waits until you press Approve or
-Reject. What runs on Approve is that command and nothing else.
+Reject. What runs on Approve is that command and nothing else. Search is free first: an agent uses
+its own web search and fetches the pages itself, which needs no card, and offers a deeper paid
+search only when that comes back thin.
 
 How that holds. Every shell command a run issues runs in the operating system's sandbox (Seatbelt
 on macOS, bubblewrap on Linux). It may write only in the run's own worktree, the shared caches and
@@ -182,12 +184,26 @@ uninstall`, run from the same repo.
   time it changes: tap Word, PDF or Both, and only that is sent, so a phone on cellular downloads
   nothing you did not ask for. The buttons you have not used stay on the card for later, the card
   never expires, and anyone in the thread can tap it.
-- Nothing a conversation changes is saved until an approver says so in the thread ("yes, save it").
+- Nothing a conversation changes is saved until you say so in the thread ("yes, save it").
   The agent checks every changed document first and fixes what fails, then saves and offers the
-  agreed version. When someone who is not an approver says it, the changes are held and a card goes
-  to `#approvals`; Approve saves them unless the work moved on since, and the thread hears either
-  way. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
+  agreed version. When someone who is not an approver says it, everything saves at once except a
+  change to the strategy, the company specification, the website (blog posts included), the brand
+  contract, the marketing plan or the marketing goals. That part is held and a card goes to
+  `#approvals`; Approve saves just that part unless it changed since, and the thread hears either
+  way. While the card waits you can keep working and say "save" again: everything the card does not
+  cover saves, and the card keeps its part. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
   changes for two weeks asks you once which you want.
+- Each person has a daily budget, $10 unless set otherwise, counted from what their messages cost
+  the team. Inside it nobody is asked. Past 80% you get one line saying so. Once it is used up, your
+  next message is kept and a card in `#approvals` asks the approvers for more (+$5, +$10, double,
+  a custom amount, or refuse). A grant runs the kept message at once; a refusal, or nobody answering,
+  holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). The header shows
+  your own figure for today. An approver sets the amounts, a line per person and the team's budget
+  on Ops ("Daily budgets"), and can grant more there too. At midnight `#team-log` and Ops get the
+  day's digest: what each person spent and saved, and which files changed. "save it" and
+  "drop" still work over budget. Approvers have no limit unless given one. Scheduled jobs share a
+  team budget of their own and wait for midnight when it runs out. Budgets apply once
+  `slack.approvers` names someone.
 - A job that changes a document asks you before anything is saved, with a card per changed
   document in its thread, so you can download one to read before deciding. Start the message with `b:` to let it save without asking; from anyone but an approver, `b:` is
   ignored and the cards come as usual.
@@ -218,7 +234,8 @@ uninstall`, run from the same repo.
   files, for anyone with a panel login. Its conversations stay on the panel and Slack's stay in
   Slack. Only `status` and `routes` work there. A decision a panel conversation needs is a card in
   `#approvals` that names the person and quotes the request; the panel shows that it waits, then
-  the decision. Anyone can archive a panel conversation, never while the team works in it or a
+  the decision. An approver who opens the conversation sees the card's buttons there too and can
+  decide on the panel; the first decision, in either place, wins. Anyone can archive a panel conversation, never while the team works in it or a
   decision on it waits, and is asked first to save, drop or keep its unsaved changes; anyone can
   reopen it, and a reply reopens it. One left quiet for 14 days, with nothing held or waiting, is
   archived by the team. The person who started an archived conversation, or an approver, can
@@ -321,16 +338,17 @@ Three things change once the team runs there:
 A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and the company's
 paid route when it is not. The paid route is OpenRouter when `OPENROUTER_API_KEY` is set and
 `ANTHROPIC_API_KEY` otherwise. Both run the same Claude models. With no token every run is on the
-paid route, and each task stops at `caps.api_per_run_usd`. The runtime holds no limit over time:
-each key's own limit does. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
+paid route, and each task stops at `caps.api_per_run_usd`. Over time the runtime holds only each
+person's daily budget (set on Ops); the company's total is held by each key's own limit. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
 monthly spend limit on its workspace in the Anthropic Console. OpenRouter picks the provider from
 the account's data policy: with zero data retention (ZDR) on, it excludes Anthropic's own endpoint
 and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anthropic, so check the
 paid route with `npm run parity` (see "When something goes wrong") whenever the Agent SDK version
 changes.
 
-When a run hits the plan's usage limit, the runtime pauses the whole queue and posts a card with
-three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
+When a run hits the plan's usage limit and budgets apply (above) with a paid key set, the run goes
+on with the paid key and nobody is asked: each person's budget already decides what they spend.
+Otherwise the runtime pauses the whole queue and posts a card with three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
 covers the rest of that conversation: later replies in the same thread go on the paid route with no
 new card, and each
 one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another

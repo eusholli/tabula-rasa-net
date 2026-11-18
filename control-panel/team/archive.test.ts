@@ -72,7 +72,7 @@ check("archive: refused while the team works", !readMeta(b.to.thread)?.archived 
 await web.working(b.to, "brand", false);
 await web.pending(b.to, "card-1", "a save");
 await web.act(b.to, act(b.to, "archive"), say);
-check("archive: refused while a decision waits", !readMeta(b.to.thread)?.archived && /waits for a decision/.test(notes(b.to.thread).at(-1) ?? ""));
+check("archive: refused while a decision waits", !readMeta(b.to.thread)?.archived && /waits for an approver.s decision/.test(notes(b.to.thread).at(-1) ?? ""));
 
 // Held and kept: archived with the changes still held, and the branch untouched.
 const c = open(true);

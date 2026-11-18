@@ -186,6 +186,30 @@ export interface FallbackRequest {
 
 export type FallbackChoice = "wait" | "api" | "cancel";
 
+/** A person over today's budget, asking for more (budget.ts, team.ts). */
+export interface BudgetRequest {
+  /** The card's id, kept in the day's state so a restart raises the same request again. */
+  id: string;
+  /** Who is asking. */
+  requester: Actor;
+  spent: number;
+  limit: number;
+  /** The agent and the words of the message that hit the limit. */
+  agent: string;
+  words?: string;
+  onPanel: boolean;
+  /** The reset, epoch ms: the card is closed there if nobody decided. */
+  expiresAt: number;
+  /** How many approvers there are: the only one may decide their own request (D7). */
+  approverCount: number;
+}
+
+export type BudgetChoice =
+  | { choice: "grant"; amount: number; by: string }
+  | { choice: "refuse"; by: string; reason?: string }
+  /** Closed without a decision: at the reset, or by the runtime. */
+  | { choice: "closed" };
+
 /**
  * A conversation in Slack: a channel name and the ts of the message that starts
  * the thread, or the terminal. Each card type takes one as `thread`, and is
@@ -217,6 +241,10 @@ export interface Approver {
   chooseFallback(req: FallbackRequest): Promise<FallbackChoice>;
   /** A save someone who may not approve asked for in a conversation. Nothing waits on it in the run. */
   approveSave(req: SaveRequest): Promise<Decision>;
+  /** A person over today's budget asks for more. Without it, budgets are off on this surface. */
+  approveBudget?(req: BudgetRequest): Promise<BudgetChoice>;
+  /** Ends a budget card nobody decided, with a note on it ("Expired at reset"). */
+  closeBudget?(id: string, note: string): Promise<void>;
   /**
    * A question in a thread, with a button per answer. Nothing waits on it: a
    * click arrives as the user's reply in that thread, as if they had typed the

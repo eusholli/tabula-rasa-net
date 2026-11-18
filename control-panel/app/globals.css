@@ -405,6 +405,32 @@ h6 {
   }
 }
 
+/* The Strands model picker (components/ModelPicker.tsx): the same card as the spend menu, with
+   the search fixed at the top and the list scrolling under it. */
+.model-picker {
+  position: relative;
+  max-width: 100%;
+}
+
+.model-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  width: min(40rem, calc(100vw - 2rem));
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  box-shadow: 0 12px 32px -12px rgb(11 14 20 / 0.25);
+  color: var(--brand-ink);
+}
+
+.model-menu-list {
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0.25rem 0;
+}
+
 .spend-now {
   display: flex;
   align-items: baseline;

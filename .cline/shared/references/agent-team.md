@@ -178,7 +178,7 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   approval on every save on 2026-11-06, when colleagues other than the CEO began asking the team for
   work, and narrowed it to the exception list on 2026-11-18, the second step towards per-person daily
   budgets. Known gap until a later step: while a save card waits, the conversation cannot save
-  routine files either.
+  routine files on their own, and a routine edit made then joins the card and waits with it.
 - Each person is an email. In Slack, `users.info` resolves the member id (`team/people.ts`, cached
   in `data/team/people.json`, scopes `users:read` and `users:read.email`); on the panel, the login.
   A panel author counts as an approver when the login equals an approver email, or an id entry's

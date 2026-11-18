@@ -892,8 +892,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
      * files still held, or null when the split could not be made, in which case everything stays held
      * and goes to the card as before. Nothing has been said to the user either way.
      */
-    const saveFree = async (said: string, metrics: { costUsd: number; turns: number; durationMs: number }): Promise<{ landed: Outcome; rest: string[]; saved: string[] } | null> => {
-      if (!acquireLocks(card.owns, runId)) return null;
+    const saveFree = async (said: string, metrics: { costUsd: number; turns: number; durationMs: number }): Promise<{ landed: Outcome; rest: string[]; saved: string[] } | "busy" | null> => {
+      if (!acquireLocks(card.owns, runId)) return "busy";
       locked = true;
       // Ledger rows are free, and the likeliest files to have moved on the approved branch meanwhile:
       // the run's copy follows what landed first, with IDs renumbered, before anything is split.
@@ -915,10 +915,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const landed = await landAndReport(t, tree, runId, base, metrics, { committed: split.freeFiles }, said, deps, APPROVED_FREE, branch);
       await G.git(REPO_ROOT, ["update-ref", "-d", `refs/heads/${branch}`]).catch(() => {});
       if (landed.status !== "landed") return null;
-      // The conversation now holds only the protected part, and its worktree matches, so a card's
-      // question or revision measures the same change the card shows.
+      // The conversation now holds only the protected part, with what just landed brought in, so the
+      // next turn finds nothing to bring in and leaves the card's pin where it is. The worktree
+      // matches, so a card's question or revision measures the same change the card shows.
       await G.git(REPO_ROOT, ["update-ref", `refs/heads/${wip}`, split.rest, head]);
-      await G.git(tree.dir, ["reset", "--hard", "--quiet", split.rest]);
+      const up = await G.land(REPO_ROOT, wip, roster.approvedBranch, `team: bring saved work into conversation ${key}`);
+      if (!up.ok) await approver.log(`:warning: *${t.agent}* conversation ${key} could not take in the part it just saved (${up.reason}); the card may need a fresh save. ${up.detail.slice(0, 300)}`);
+      await G.git(tree.dir, ["reset", "--hard", "--quiet", `refs/heads/${wip}`]);
       wipHeld = true;
       return { landed, rest: split.restFiles, saved: split.freeFiles };
     };
@@ -1075,7 +1078,14 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       }
       if (!approves) {
         // Mixed: the routine part saves now, and only the protected part waits.
-        const part = parts.free.length ? await saveFree(said, metrics) : null;
+        const got = parts.free.length ? await saveFree(said, metrics) : null;
+        if (got === "busy") {
+          lastOutcome = "The user asked to save, and other work was being saved at that moment, so the changes are still held. They were told to say save again.";
+          logRun({ ...base, ...metrics, status: "finished", detail: `conversation ${key}: save waited on a lock` });
+          await answer(copy.saveWaiting);
+          return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+        }
+        const part = got;
         if (part) pending = part.rest;
         const pinned = (await G.resolve(REPO_ROOT, `refs/heads/${wip}`)) as string;
         const summary = saveAsked;

@@ -81,6 +81,9 @@ const main = async () => {
     check("free part lands", l.ok);
     check("strategy not saved", (await G.showFile(repo, "team-approved", "strategy.md")) === "one");
     await G.git(repo, ["update-ref", "refs/heads/team-thread/k", s.rest]);
+    // What just landed comes in at once, so a later turn finds nothing to bring in and the pin holds.
+    check("bring-in after the split", (await G.land(repo, "team-thread/k", "team-approved", "bring in")).ok);
+    check("later turn leaves the branch alone", await G.isAncestor(repo, "team-approved", "team-thread/k"));
     check("held now is the strategy only", (await G.changedSince(repo, "team-approved", "team-thread/k")).join() === "strategy.md");
     const later = await G.land(repo, "team-approved", "team-thread/k", "approved later");
     check("held part lands on approval", later.ok && (await G.showFile(repo, "team-approved", "strategy.md")) === "two");

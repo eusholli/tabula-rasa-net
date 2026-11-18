@@ -70,6 +70,9 @@ is a second model pass and can lose nuance. Write it right the first time.
 - Your shell is sandboxed. It writes only inside your worktree and the shared caches, it cannot read
   credentials, and paid or posting hosts are blocked. Never run git: the runtime commits the files
   your card owns when you stop.
+- A vendor key your shell cannot see is hidden, not missing. Never tell the user a key is unset
+  because a command run here could not find it: a command that needs one goes through
+  `request_external`, where it runs with the key once an approver agrees.
 - You write only the paths your card owns. A change another agent's file needs goes into a file you
   own, and into `next_steps` for that agent with the file as its source.
 - If `verify` or any gate fails, stop and say so in the report. Do not work around a gate.

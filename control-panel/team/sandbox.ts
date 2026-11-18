@@ -101,9 +101,13 @@ export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHR
  */
 export const SANDBOX_UV_CACHE = path.join(DATA_DIR, "sandbox-uv-cache");
 
-/** The query's environment: the run's, with uv pointed at the sandbox's own cache. */
+/**
+ * The query's environment: the run's, with uv pointed at the sandbox's own cache. TEAM_SANDBOX
+ * tells gtm.py that a vendor key it cannot see is hidden, not unset, so a run never reports a key
+ * missing from .env when it is only hidden here. An approved command never gets this environment.
+ */
 export function sandboxEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
-  return { ...env, UV_CACHE_DIR: SANDBOX_UV_CACHE };
+  return { ...env, UV_CACHE_DIR: SANDBOX_UV_CACHE, TEAM_SANDBOX: "1" };
 }
 
 /**

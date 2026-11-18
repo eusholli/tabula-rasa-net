@@ -57,9 +57,14 @@ one lands.
 
 | Class | Runs when | What reaches Slack |
 |---|---|---|
-| A, mechanical | on its schedule, or when another agent queues it | its report, and one line in `#team-log`. A paid A run (`harvest`, the geo-audit spine) needs an approval card first |
+| A, mechanical | on its schedule, or when another agent queues it | its report, and one line in `#team-log`. A competitor harvest is free and needs no card; a paid search, deep research or the geo-audit spine is offered and needs an approval card first (runtime-contract.md, "Search: free first") |
 | B, delegable | on its schedule, or when `cmo` queues it | its report, and a line in `#team-log` with the full summary in its thread. It lands on `team-approved` without a card, never on `main`, except under `publish: main`, where it is pushed to `main` like any landing |
 | C, human-gated | only after the user presses Approve | its report, and an approval card in `#approvals` with a short check (verify, and what changed by document) and a card per changed document in its thread, offering Word, PDF or both. A reply in the card's thread goes to the agent that made the change |
+
+On 2026-11-18 the user chose free-first search. The run logs from 15 to 17 November showed 23 of
+142 runs asking for a paid harvest, and 21 of those declined, though only the search API queries
+in `discover` cost money; fetching pages is free. A run now takes the free pass first (its own web
+search, then `harvest` in the shell) and offers the paid search only when that pass is thin.
 
 No run is silent. On 2026-11-01 the user chose to see what a scheduled job finds as if they had
 asked for it, so every run's closing message, and every stop, failure, conflict or rejection, goes to

@@ -29,9 +29,11 @@ always sits in `#approvals`, and the conversation links to it. A stop, failure o
 in the same place.
 
 Anything that spends money, sends, posts or creates something in a vendor tool (a Buffer push, a
-paid harvest, an ESP send) is held mid-run on its own card, whatever the run's class. The card
+paid search, an ESP send) is held mid-run on its own card, whatever the run's class. The card
 shows the exact command and the agent's reason, and the run waits until you press Approve or
-Reject. What runs on Approve is that command and nothing else.
+Reject. What runs on Approve is that command and nothing else. Search is free first: an agent uses
+its own web search and fetches the pages itself, which needs no card, and offers a deeper paid
+search only when that comes back thin.
 
 How that holds. Every shell command a run issues runs in the operating system's sandbox (Seatbelt
 on macOS, bubblewrap on Linux). It may write only in the run's own worktree, the shared caches and

@@ -8973,8 +8973,9 @@ def _dc_one_sided_intro(site: Path) -> list[DCFinding]:
     Hand-rolled, an intro is a max-w-reading Stack left-aligned in a page-width Container. Above
     content that runs the full page, that leaves a third of the row empty on one side, and every
     section after the first copied it. SectionIntro shares the row instead. A capped block that
-    already sits in a grid column is placed and passes; one with no heading inside it is a closing
-    line, not an intro, and passes too. A warning, because a column measured on purpose exists.
+    already sits in a grid column is placed and passes. A closing line or pull quote carrying a
+    left rule (border-l) leaves the same gap and is caught too. A warning, because a column
+    measured on purpose exists.
     """
     out: list[DCFinding] = []
     src = site / "src" if (site / "src").is_dir() else site
@@ -8989,12 +8990,13 @@ def _dc_one_sided_intro(site: Path) -> list[DCFinding]:
             if "max-w-reading" not in classes or any("col-span" in c for c in classes):
                 continue
             ahead = "\n".join(lines[line - 1:line - 1 + DC_INTRO_LOOKAHEAD])
-            if "<Heading" in ahead:
+            if "<Heading" in ahead or any(c.startswith("border-l") for c in classes):
                 out.append(DCFinding("WARN", "intro-one-sided", _sa_rel(site, p), line,
-                                     "a reading-width intro with no column leaves its spare "
-                                     "width as a gap on one side. Use SectionIntro, or "
+                                     "a reading-width block with no column leaves its spare "
+                                     "width as a gap on one side. Use SectionIntro (or "
                                      "layout=\"stacked\" where the content below is measured "
-                                     "too."))
+                                     "too), run a closing line the full width, or give it a "
+                                     "column."))
     return out
 
 

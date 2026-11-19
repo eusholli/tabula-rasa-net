@@ -149,8 +149,10 @@ The measure caps the line, not the row. A section intro capped at the measure an
 page-width container, above content that runs the full page, leaves its spare width as a gap on one
 side, and the page reads lopsided. `SectionIntro` shares the row instead: the heading takes five
 columns and the lede seven, stacking on a narrow screen. Its `stacked` layout keeps one measured
-column, for a section whose content below is measured too. `design-check` warns
-(`intro-one-sided`) on a reading-width block that has a heading in it and no grid column.
+column, for a section whose content below is measured too. A closing line or ruled callout under
+full-width content makes the same row: run it the full width at a heading size, or give it a column
+beside the heading it answers. `design-check` warns (`intro-one-sided`) on a reading-width block
+with a heading or a left rule in it and no grid column.
 
 ---
 

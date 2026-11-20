@@ -10209,13 +10209,14 @@ SA_CANNIBAL_DAYS = 28
 
 SA_LDJSON_RE = re.compile(
     r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>", re.S | re.I)
+# Lookaheads keep these independent of attribute order: Webflow, for one, writes content= first.
 SA_META_ROBOTS_RE = re.compile(
-    r"<meta\b[^>]*name=[\"'](?:robots|googlebot)[\"'][^>]*content=[\"']([^\"']*)[\"']", re.I)
+    r"<meta\b(?=[^>]*name=[\"'](?:robots|googlebot)[\"'])[^>]*content=[\"']([^\"']*)[\"']", re.I)
 SA_TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title>", re.S | re.I)
-SA_DESC_RE = re.compile(r"<meta\b[^>]*name=[\"']description[\"'][^>]*content=[\"']([^\"']*)",
-                        re.I)
+SA_DESC_RE = re.compile(
+    r"<meta\b(?=[^>]*name=[\"']description[\"'])[^>]*content=[\"']([^\"']*)", re.I)
 SA_CANON_HREF_RE = re.compile(
-    r"<link\b[^>]*rel=[\"']canonical[\"'][^>]*href=[\"']([^\"']+)[\"']", re.I)
+    r"<link\b(?=[^>]*rel=[\"']canonical[\"'])[^>]*href=[\"']([^\"']+)[\"']", re.I)
 SA_AUTHOR_META_RE = re.compile(r"<meta\b[^>]*name=[\"']author[\"']|rel=[\"']author[\"']", re.I)
 
 

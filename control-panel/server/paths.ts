@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// The control panel lives in <repo>/control-panel; the repo root holds .cline/, research/, strategy.md.
+// The control panel lives in <repo>/control-panel; the repo root holds .cline/, research/, company.md.
 export const REPO_ROOT = process.env.MKT_AGENTS_ROOT ?? path.resolve(process.cwd(), "..");
 
 // The company document, newest name first: company.md replaces company_specification.md in the

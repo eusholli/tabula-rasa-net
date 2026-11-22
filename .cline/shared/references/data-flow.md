@@ -66,7 +66,7 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                (signal-run's lists, the CSV enrich reads), enriched CSVs,
                                raw/enrich/ evidence, raw/summaries.json (homepage one-liners),
                                and the pull's last-companies, last-deals, last-engagement and
-                               last-meta files, which the console's /outbound grid reads
+                               last-meta files, which the console's /campaigns/outbound grid reads
 research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment
                                ids), emails/ and sequences/ (the gated sources), out/ (rendered
                                HTML), data/<date>.json (counts from the daily pull, no addresses),

@@ -233,7 +233,7 @@ gates nothing, as before.
   key, inside each payer's budget. A paid key out of credit still stops work for everyone, and the
   conversation hears that this is not their budget.
 - Scheduled jobs over the team's budget wait for midnight, with one `#team-log` line a day.
-- `data/team/status/budget.json` carries the numbers. The Ops page's "Daily budgets" section shows
+- `data/team/status/budget.json` carries the numbers. The Admin page's "Daily budgets" section shows
   them and lets an approver set the default, the team's budget and a line per email, or grant a
   person more for today; each change is a `budget` message in the web inbox, applied only after the
   runtime checks the sender approves (`budgetFromPanel`). A grant there decides an open request and
@@ -356,7 +356,7 @@ that conversation's later turns too, until the thread ends or changes hands (abo
 a conversation asks each time. With budgets on, none of this asks: the paid key carries on
 ("Budgets", above). Each run on the paid route is held to the per-task cap in `roster.yaml`; spending over time is held by each key's limit at its provider.
 
-The Ops page carries the agent harness switch (`control-panel/team/harness-setting.ts`). Only an
+The Admin page carries the agent harness switch (`control-panel/team/harness-setting.ts`). Only an
 approver may change it. Switched to Strands, the public-web research skills (`STRANDS_SKILLS` in
 `team/tiers.ts`) run on the OpenRouter model the approver picks; every other run, and any run while
 the OpenRouter key is missing or out of credit, stays on Claude Code. A conversation keeps the

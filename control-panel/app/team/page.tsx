@@ -3,7 +3,9 @@ import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { NewConversation } from "@/components/team/NewConversation";
 import { ThreadList } from "@/components/team/ThreadList";
+import { agoLabel, whenLabel } from "@/lib/when";
 import { panelUser } from "@/server/identity";
+import { areas, words } from "@/server/state/team";
 import { ARCHIVED_PAGE, archivedCount as countArchived, isApprover, listThreads } from "@/server/state/web";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const archivedCount = archivedView ? total : countArchived();
   // Who may delete each row, worked out once here; the route and the runtime check again.
   const approver = isApprover(who);
+  const team = areas();
   const more = new URLSearchParams({ view: "archived", n: String(shown + ARCHIVED_PAGE), ...(q ? { q } : {}) });
   return (
     <div className="space-y-section-sm">
@@ -91,6 +94,61 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
             </span>
           </div>
         ) : null}
+      </section>
+
+      <section id="areas" className="space-y-3">
+        <h2 className="text-h3">The areas</h2>
+        {team.length === 0 ? (
+          <div className="panel-empty p-6 text-small text-neutral-600">
+            The team has not reported in yet. Its areas appear here once it is
+            running.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {team.map((a) => {
+              const s = a.status;
+              const next = a.jobs[0];
+              return (
+                <div
+                  key={a.slug}
+                  className="panel relative space-y-2 p-5 transition-colors hover:border-primary"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-h4">
+                      {/* The heading's link covers the tile; the count's link sits above it. */}
+                      <Link href={`/team/area/${a.slug}`} className="after:absolute after:inset-0">
+                        {a.name}
+                      </Link>
+                    </h3>
+                    {s?.running && (
+                      <span className="flag flag-met">Working now</span>
+                    )}
+                  </div>
+                  <p className="text-small text-neutral-600">{a.about}</p>
+                  {s?.running ? (
+                    <p className="text-small">On: {s.running.what}</p>
+                  ) : s?.report ? (
+                    <p className="text-small">
+                      {words(s.report.headline)}{" "}
+                      <span className="text-neutral-600">
+                        ({agoLabel(s.report.at)})
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-small text-neutral-600">
+                      No report yet.
+                    </p>
+                  )}
+                  {next && (
+                    <p className="font-mono-data text-micro text-neutral-600">
+                      Next: {next.title}, {whenLabel(next.next)}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

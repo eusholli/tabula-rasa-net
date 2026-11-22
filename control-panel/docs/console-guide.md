@@ -7,15 +7,17 @@ running it on a server, see `deployment.md` in this folder; for the team itself,
 ## The pages
 
 Since 2026-11-03 the panel is built for a reader who never sees the system behind it. Home shows
-what waits on you, the plan's figures and one tile per area of the team. Each area has a page with
-its latest report, what it recommends next, its documents and what is coming up. Scorecard is the
-agreed plan, its campaigns and the work behind it. Documents is the library: every document the
+what waits on you. Performance is the plan's objectives, the site's week, AI answers that cite the
+site and each campaign's posts. Campaigns lists each campaign in the plan's words, with the
+outbound view one click down. Documents is the library: every document the
 team sent, by version, as Word or PDF, and an upload box for an edited copy, which goes back to the
-agent that owns it. Team is the conversation below.
+agent that owns it. Team is the conversation below, with one tile per area of the team; each
+area has a page with its latest report, what it recommends next, its documents and what is coming
+up.
 
 The team runtime writes everything these pages show, already in plain words, so the pages work
-only on a machine where the team runs. The operator's pages (sync, metric keys, outbound, pipeline)
-are under Operations, last in the navigation.
+only on a machine where the team runs. Admin, last in the navigation, holds spend, the daily
+budgets, the agent harness switch and Sync now.
 
 ## The Team page
 

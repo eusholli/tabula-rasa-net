@@ -130,7 +130,7 @@ every skill was before the team. These scheduled jobs are not skill runs and cal
   extract into the ingest queue, no page writes. The synthesis is still a `wiki` session.
 - `gtm.py pipeline-pull --publish`, daily on the host that holds the CRM key, commits PII-free
   counts to `gtm-os/pipeline.json` on a `pipeline-data` branch only it writes; `--raw-only`,
-  hourly, refreshes the ignored `gtm-os/raw/last-*.json` the console's `/outbound` grid reads.
+  hourly, refreshes the ignored `gtm-os/raw/last-*.json` the console's `/campaigns/outbound` grid reads.
 - `web-measure`'s `install-schedule.sh` fires `site_ops.py pull` at 06:30 local, writing the
   day's Search Console, URL Inspection, Bing, Plausible and sitemap files.
 - `social-ops`' `install-schedule.sh` fires `social_ops.py run` at 07:15 local, pushing new

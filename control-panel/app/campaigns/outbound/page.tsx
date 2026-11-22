@@ -35,8 +35,8 @@ export default async function OutboundPage({
 
   return (
     <div className="space-y-section-sm">
-      <Link href="/" className="tag-lockup text-micro text-primary hover:underline">
-        ← Overview
+      <Link href="/campaigns" className="tag-lockup text-micro text-primary hover:underline">
+        ← Campaigns
       </Link>
 
       <div>
@@ -54,7 +54,7 @@ export default async function OutboundPage({
         {TABS.map((t) => (
           <Link
             key={t.id}
-            href={`/outbound?tab=${t.id}`}
+            href={`/campaigns/outbound?tab=${t.id}`}
             aria-current={tab === t.id ? "page" : undefined}
             className={`-mb-[2px] border-b-2 px-3 py-2 text-small ${
               tab === t.id ? "border-primary text-ink" : "border-transparent text-neutral-600 hover:text-ink"

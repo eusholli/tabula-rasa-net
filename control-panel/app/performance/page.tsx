@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Trend } from "@/components/Trend";
 import { library } from "@/server/state/documents";
-import { longDate, scorecard, siteWeek } from "@/server/state/scorecard";
+import { answersCited, longDate, scorecard, siteWeek } from "@/server/state/scorecard";
 import { social, type PostView } from "@/server/state/social";
 import { syncArtifacts } from "@/server/skills/import";
 
@@ -45,6 +45,7 @@ export default async function PerformancePage() {
   }
   const goal = new Map(card.objectives.map((o) => [o.id, o.name]));
   const site = siteWeek();
+  const answers = answersCited();
   const posts = social();
   const byCampaign = new Map((posts?.groups ?? []).map((g) => [g.campaign, g.posts]));
   const planned = new Set(card.campaigns.map((c) => c.id));
@@ -145,14 +146,23 @@ export default async function PerformancePage() {
             <RankedList title="Where they landed" rows={site.pages} />
           </div>
         )}
+        {answers && (
+          <p className="text-small">
+            <span className="text-neutral-600">AI answers that cite the site: </span>
+            {answers.pct}% of {answers.rows} answers in the last three checks
+            <span className="font-mono-data text-micro text-neutral-600">
+              {" "}· measured {longDate(answers.date)}
+            </span>
+          </p>
+        )}
       </section>
 
       <section className="space-y-4">
         <h2 className="micro-label">Campaigns</h2>
         {card.campaigns.length === 0 ? (
           <div className="panel-quiet p-4 text-small text-neutral-600">
-            No campaign is running. Ask Campaigns in Slack to plan one from a
-            strategy.
+            No campaign is running. Ask Campaigns in Slack to plan one for an
+            objective.
           </div>
         ) : (
           <div className="space-y-3">
@@ -169,7 +179,7 @@ export default async function PerformancePage() {
                 <div className="text-small">
                   {c.play && (
                     <>
-                      <span className="text-neutral-600">Strategy: </span>
+                      <span className="text-neutral-600">Play: </span>
                       {c.play}
                       <span className="text-neutral-600"> · </span>
                     </>

@@ -53,6 +53,8 @@ export interface CampaignView {
   result?: string;
   /** The result that would make us stop. */
   stop?: string;
+  /** Where the campaign runs, in the plan's words. */
+  channels?: string[];
 }
 
 export interface Scorecard {
@@ -268,19 +270,6 @@ function view(o: RawObjective): ObjectiveView {
       },
     };
   }
-  if (o.source.startsWith("metric:")) {
-    const key = o.source.slice("metric:".length);
-    const m = latestMetrics(key).find((x) => x.key === key);
-    if (!m) return base;
-    const pct = Math.round(m.value * 1000) / 10;
-    return {
-      ...base,
-      now: {
-        value: `${pct}% of answers cite the site`,
-        covers: `Last measured ${longDate(new Date(m.capturedAt).toISOString())}`,
-      },
-    };
-  }
   if (o.source === "manual" && o.manual) {
     return {
       ...base,
@@ -395,6 +384,7 @@ export function campaignFiles(dir = paths.campaigns): CampaignView[] {
       status: status === "live" || status === "ended" ? status : "planned",
       result: str(f.result) || undefined,
       stop: str(f.stop) || undefined,
+      channels: Array.isArray(f.channels) && f.channels.length ? f.channels : undefined,
     });
   }
   return out;
@@ -424,7 +414,7 @@ function fromAreas(): RawScorecard | null {
 }
 
 export function scorecard(): Scorecard | null {
-  const raw = fromAreas() ?? readJson<RawScorecard>(paths.scorecard);
+  const raw = fromAreas();
   if (!raw?.objectives) return null;
   return {
     date: raw.date,
@@ -509,5 +499,17 @@ export function siteWeek(): SiteWeek | null {
     pages: ranked(week.entry_page, 8),
     campaigns: new Map(ranked(week.utm_campaign, 50).map((r) => [r.label, r.visitors])),
     search: days ? { impressions, clicks, days } : undefined,
+  };
+}
+
+/** The share of AI answers that cite the site, from web-measure's Answers mode (citation-report.json). */
+export function answersCited(): { pct: number; rows: number; date: string } | null {
+  const m = latestMetrics("geo.citation_rate.overall").find((x) => x.key === "geo.citation_rate.overall");
+  if (!m) return null;
+  const rows = Number((m.meta as { rows?: number } | null)?.rows ?? 0);
+  return {
+    pct: Math.round(m.value * 1000) / 10,
+    rows,
+    date: new Date(m.capturedAt).toISOString().slice(0, 10),
   };
 }

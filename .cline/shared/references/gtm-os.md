@@ -22,7 +22,7 @@ downstream changes.
 | Signal | `gtm.py signal-run` for a `run: engine` signal; a person or a vendor for the rest | `signals.yaml`, the registry every `source_signal` must resolve to, and the CSV every signal hands to enrich |
 | Enrich | `gtm.py enrich` by default; Clay or a data vendor when one is bought | the field questions in `enrich.yaml`, and a quote check on every value |
 | Score | the engine | `icp-rules.yaml` compiled to `icp-contract.json`; one function behind `gtm.py score` and `POST /score` |
-| Cockpit | the CRM for records; the control panel's `/outbound` page for signals, enrichment and pipeline | `accounts --push` (every company past the signal check, with its stage), the count-only `runs.json`, the attribution fields and `pipeline.json` |
+| Cockpit | the CRM for records; the control panel's `/campaigns/outbound` page for signals, enrichment and pipeline | `accounts --push` (every company past the signal check, with its stage), the count-only `runs.json`, the attribution fields and `pipeline.json` |
 | Execute | a sequencer for email; a person for LinkedIn and X; an ad account for audiences | messaging blocks and batch review sheets; a company-list audience export |
 | Response | the sequencer's CRM sync, with reply categories set in the CRM | counts per category, through the pull |
 | Context loop | an `outbound` or `strategy` session | a new contract version and a decision record, made by hand on evidence |
@@ -150,7 +150,7 @@ marked `calibration`: the panel tables it and keeps it out of every rate and tre
 `runs.json` so the host can read it; the panel reads it from `origin/main` and from the working
 tree, whichever is newer.
 
-**The panel.** `/outbound` has three tabs. Signals: runs, pass rate, reject reasons, and a grid of
+**The panel.** `/campaigns/outbound` has three tabs. Signals: runs, pass rate, reject reasons, and a grid of
 every company a signal found. Enrichment: field quality, runs, and every company scored now with
 its `fit_` values. Pipeline: the funnel from qualified to deal, rates against contacted companies
 only, and replies split by segment, signal and block. The grid reads the ignored

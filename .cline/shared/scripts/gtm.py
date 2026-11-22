@@ -4063,11 +4063,10 @@ def cmd_verify(args, paths: Paths) -> None:
               f"prose style clean{lex_note}.")
 
 
-# Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS/FALLBACK_BANDS exactly, so a
+# Mirrors control-panel/server/db/seed.ts's FALLBACK_TARGETS and targetsFile.ts's FALLBACK_BANDS exactly, so a
 # scaffolded file and the panel's in-code fallback agree from the first day either is used.
 DEFAULT_KPI_TARGETS: dict = {
     "watchBand": 0.15,
-    "freshDays": {"onTrack": 30, "watch": 90},
     "targets": [
         {"key": "geo.citation_rate.overall", "label": "GEO citation rate", "target": 0.5, "direction": "gte"},
         {"key": "geo.citation_rate.openai", "label": "Citation rate: OpenAI", "target": 0.5, "direction": "gte"},
@@ -4075,22 +4074,6 @@ DEFAULT_KPI_TARGETS: dict = {
         {"key": "geo.citation_rate.google", "label": "Citation rate: Gemini", "target": 0.5, "direction": "gte"},
         {"key": "geo.citation_rate.perplexity", "label": "Citation rate: Perplexity", "target": 0.5, "direction": "gte"},
         {"key": "geo.brand_mention_rate.overall", "label": "Brand mention rate", "target": 0.5, "direction": "gte"},
-        {"key": "spec.word_count", "label": "Spec prose word count", "target": COMPANY_WORD_BUDGET, "direction": "lte"},
-        {"key": "spec.dangling_citations", "label": "Spec dangling citations", "target": 0, "direction": "lte"},
-        {"key": "spec.stale_ledger_rows", "label": "Spec stale cited sources", "target": 0, "direction": "lte"},
-        {"key": "spec.assumptions_due_renewal", "label": "Assumptions due renewal", "target": 0, "direction": "lte"},
-        {
-            "key": "spec.review_history_rows",
-            "label": "Review History rows",
-            "target": REVIEW_HISTORY_WINDOW,
-            "direction": "lte",
-        },
-        {
-            "key": "spec.last_reviewed_days",
-            "label": "Days since spec last reviewed",
-            "target": LAST_REVIEWED_STALE_DAYS,
-            "direction": "lte",
-        },
     ],
 }
 

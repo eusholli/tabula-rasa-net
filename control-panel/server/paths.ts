@@ -42,18 +42,9 @@ const research = (...parts: string[]) => path.join(REPO_ROOT, "research", SLUG, 
 export const paths = {
   repoRoot: REPO_ROOT,
   slug: SLUG,
-  // company.md carries the strategy since the 2026-11 areas refactor; strategy.md until a clone moves.
-  strategy: fs.existsSync(path.join(REPO_ROOT, "company.md")) ? path.join(REPO_ROOT, "company.md") : path.join(REPO_ROOT, "strategy.md"),
   spec: companyDoc(),
   citationReport: research("geo-audit", "citation-report.json"),
-  beliefReport: research("geo-audit", "belief-report.json"),
-  aiReferralReport: research("geo-audit", "ai-referral-report.json"),
-  geoMatrix: research("work", "geo-audit", "matrix.json"),
-  brandKit: research("brand-kit", "brand-kit.json"),
-  websiteReports: research("website"),
-  cmoDir: research("cmo"),
   kpiTargets: research("kpi-targets.json"),
-  specHealth: research("work", "spec-health.json"),
   pipeline: research("gtm-os", "pipeline.json"),
   outboundRuns: research("gtm-os", "runs.json"),
   // Ignored by git: refreshed hourly on the host by `pipeline-pull --raw-only`. The only files here
@@ -63,14 +54,7 @@ export const paths = {
   siteOps: research("site-ops"),
   // Each post social-ops sent through Buffer, and its metrics: research/<slug>/social-ops/<domain>/.
   socialOps: research("social-ops"),
-  // content-radar's dated sweeps: research/<slug>/intel/radar/<date>/, with a latest link.
-  contentDir: research("intel", "radar"),
-  scorecard: research("cmo", "scorecard.json"),
   campaigns: research("campaigns"),
-  operatingPlan: research("campaigns", "plan.md"),
   // What the team runtime writes for the panel (control-panel/team/status.ts), read-only here.
   teamStatus: process.env.TEAM_STATUS_DIR ?? path.join(process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team"), "status"),
-  gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
-  geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "web-measure", "run_audit.py"),
-  brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),
 };

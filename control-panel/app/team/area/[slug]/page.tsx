@@ -60,10 +60,10 @@ export default async function AreaPage({
       <AutoRefresh />
       <div>
         <Link
-          href="/"
+          href="/team#areas"
           className="text-small text-neutral-600 hover:text-primary"
         >
-          ← Home
+          ← Team
         </Link>
         <h1 className="mt-2 text-h2">{area.name}</h1>
         <p className="mt-1 text-small text-neutral-600">{area.about}</p>

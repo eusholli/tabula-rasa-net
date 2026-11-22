@@ -299,7 +299,7 @@ Merge it as "Merging a bot branch" below describes: `git fetch origin`, `git mer
 main, `git push origin --delete pipeline-data`. Each run parents on the branch if it exists and on
 `origin/main` if not.
 
-The console's `/outbound` page names companies, read from the ignored `raw/last-companies.json`,
+The console's `/campaigns/outbound` page names companies, read from the ignored `raw/last-companies.json`,
 which only a pull writes. The hourly refresh keeps that current without committing anything, and
 runs `git fetch origin` so the panel can read `runs.json` and `pipeline.json` from the remote
 branches with `git show`, without the checkout moving. Basic auth is on before it first runs,
@@ -450,7 +450,7 @@ VPS-4 (24 GB) before adding a fourth.
 
 `deploy/write-site.sh` writes `/etc/caddy/sites/<slug>.caddy`, and `add-company.sh` and
 `remote.sh logins` both run it. Every console sits behind basic auth: its read routes are otherwise
-open, `/outbound` names the companies the outbound loop is working, and the Team page speaks to the
+open, `/campaigns/outbound` names the companies the outbound loop is working, and the Team page speaks to the
 team. Logins are bcrypt hashes in `/etc/caddy/users/<slug>.users`, and **each login is the person's
 email**, the same address as their Slack account. The Team page records every message under that
 email, and an approver's "save it" lands work only when the login matches their Slack email.
@@ -520,7 +520,7 @@ reads every transcript it brought.
 systemctl status mkt-console@acme mkt-team@acme
 systemctl list-timers 'mkt-*@acme.timer'
 curl -sI https://acme.console.example.com | head -1                 # 401: basic auth is on
-curl -sI -u you@example.com:<password> https://acme.console.example.com/outbound | head -1   # 200
+curl -sI -u you@example.com:<password> https://acme.console.example.com/campaigns/outbound | head -1   # 200
 # no proof, so no identity: the console refuses a message sent straight to its port
 curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Panel-User: you@example.com' -F text=status 127.0.0.1:3101/api/team/messages   # 401
 ```

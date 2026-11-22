@@ -236,9 +236,10 @@ uninstall`, run from the same repo.
   reopen it, and a reply reopens it. One left quiet for 14 days, with nothing held or waiting, is
   archived by the team. The person who started an archived conversation, or an approver, can
   delete it; the audit log and the landed commits stay. `docs/console-guide.md` covers it.
-- The panel. Home shows what waits on you, the plan's figures and one tile per area; each area's
-  page has its latest report, what it recommends next, its documents and what is coming up. The
-  Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the
+- The panel. Home shows what waits on you. Performance shows the plan's figures and each
+  campaign's posts, Campaigns lists the campaigns in the plan's words, and the Team page carries one
+  tile per area, each area's page holding its latest report, what it recommends next, its documents
+  and what is coming up. Documents is the
   library, where any document downloads as Word or PDF and an edited copy goes back by upload,
   which opens a Team page conversation with the agent that owns it.
 - A card. Approve lands the work, Reject discards it. Reject with reason opens a short form, "Why

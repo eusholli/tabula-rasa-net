@@ -6,10 +6,12 @@
 #   ./control-panel/deploy/remote.sh add HOST acme https://github.com/you/acme.git acme.console.example.com --team
 #
 # <slug> names the checkout (/srv/<slug>) and the systemd instances (mkt-console@<slug>).
-# The research/<slug>/ directory is still read from company_specification.md's frontmatter.
+# The research/<slug>/ directory is still read from the company document's frontmatter.
 # Re-running for an existing slug keeps its ports, key, .env and logins, and redoes the rest.
 # No other company's files, units or Caddy block are touched.
 set -euo pipefail
+# The company document, newest name first (company.md replaced company_specification.md, 2026-11).
+company_doc() { if [ -f "$1/company.md" ]; then echo "$1/company.md"; else echo "$1/company_specification.md"; fi; }
 
 usage() { echo "usage: add-company.sh <slug> <git-remote> <console-host> [--team] [--outbound] [--tz Area/City]" >&2; exit 1; }
 SLUG="${1:-}"; REMOTE="${2:-}"; HOST="${3:-}"
@@ -108,7 +110,7 @@ as_deploy git -C "$CHECKOUT" config core.sshCommand "$SSH_CMD"
 
 # A site managed in its own repository (site_repo in the spec frontmatter) is cloned read-only
 # into website/ over public https: this repo never pushes to it, so it needs no key.
-if grep -qE '^site_repo:[[:space:]]*[^[:space:]]' "$CHECKOUT/company_specification.md" 2>/dev/null; then
+if grep -qE '^site_repo:[[:space:]]*[^[:space:]]' "$(company_doc "$CHECKOUT")" 2>/dev/null; then
   step "Site clone (read-only)"
   as_deploy bash -c "cd '$CHECKOUT' && /usr/local/bin/uv run .cline/shared/scripts/gtm.py site-sync"
 fi
@@ -159,7 +161,7 @@ LOCK="$CHECKOUT/.git/mkt-tree.lock"
 
 if [[ "$TEAM" == --team ]]; then
   step "Agent team"
-  RSLUG="$(sed -n 's/^slug:[[:space:]]*//p' "$CHECKOUT/company_specification.md" | head -1 | tr -d "\"' ")"
+  RSLUG="$(sed -n 's/^slug:[[:space:]]*//p' "$(company_doc "$CHECKOUT")" | head -1 | tr -d "\"' ")"
   [[ -f "$CHECKOUT/research/$RSLUG/team/roster.yaml" ]] || {
     echo "no roster at research/$RSLUG/team/roster.yaml. Run npm run slack-setup on your Mac, commit the roster, push, and run this again." >&2; exit 1; }
   as_deploy bash -c "cd '$CHECKOUT/control-panel/team' && npm ci --no-audit --no-fund"

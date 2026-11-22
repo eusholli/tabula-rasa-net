@@ -15,13 +15,15 @@
 #   bash control-panel/team/install-launchd.sh uninstall [repo-root] [slug]
 # Defaults: root = git toplevel (or cwd), slug = spec frontmatter.
 set -euo pipefail
+# The company document, newest name first (company.md replaced company_specification.md, 2026-11).
+company_doc() { if [ -f "$1/company.md" ]; then echo "$1/company.md"; else echo "$1/company_specification.md"; fi; }
 
 ACTION="${1:-}"
 ROOT="${2:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-SLUG="${3:-$(grep -m1 '^slug:' "$ROOT/company_specification.md" 2>/dev/null | awk '{print $2}' || true)}"
+SLUG="${3:-$(grep -m1 '^slug:' "$(company_doc "$ROOT")" 2>/dev/null | awk '{print $2}' || true)}"
 
 [ -n "$ACTION" ] || { echo "usage: $0 install|uninstall [repo-root] [slug]" >&2; exit 1; }
-[ -n "${SLUG:-}" ] || { echo "error: no slug: in $ROOT/company_specification.md" >&2; exit 1; }
+[ -n "${SLUG:-}" ] || { echo "error: no slug: in $(company_doc "$ROOT")" >&2; exit 1; }
 LABEL="com.mkt-agents.team.$SLUG"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 

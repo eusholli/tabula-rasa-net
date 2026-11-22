@@ -105,6 +105,8 @@ const CADENCE = "weekly|monthly|daily|quarterly";
 
 /** Files a sentence may name, and what the user calls them. Matched on the file name. */
 const FILE_NAMES: Array<[RegExp, string]> = [
+  [/^company(\.reader)?\.md$/, "the company document"],
+  [/(^|\/)competitors\.md$/, "the competitor notes"],
   [/(^|\/)strategy(\.reader)?\.md$/, "the strategy"],
   [/(^|\/)company_specification(\.reader)?\.md$/, "the company specification"],
   [/(^|\/)operating-plan\.md$/, "the marketing plan"],

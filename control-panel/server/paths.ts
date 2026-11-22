@@ -42,7 +42,8 @@ const research = (...parts: string[]) => path.join(REPO_ROOT, "research", SLUG, 
 export const paths = {
   repoRoot: REPO_ROOT,
   slug: SLUG,
-  strategy: path.join(REPO_ROOT, "strategy.md"),
+  // company.md carries the strategy since the 2026-11 areas refactor; strategy.md until a clone moves.
+  strategy: fs.existsSync(path.join(REPO_ROOT, "company.md")) ? path.join(REPO_ROOT, "company.md") : path.join(REPO_ROOT, "strategy.md"),
   spec: companyDoc(),
   citationReport: research("geo-audit", "citation-report.json"),
   beliefReport: research("geo-audit", "belief-report.json"),

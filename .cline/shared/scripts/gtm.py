@@ -8313,9 +8313,9 @@ def recall_tier(rel: str) -> tuple[int, str]:
     name = rel.rsplit("/", 1)[-1]
     if "archive" in name or "/archive" in rel:
         return (90, "frozen archives — superseded, ranked last so they cannot outrank a live document")
-    if name == "company_specification.md" or "/spec/" in rel:
+    if name in ("company.md", "company_specification.md") or "/spec/" in rel or "/company/" in rel:
         return (10, "the specification and its append-only tail")
-    if name in ("strategy.md", "market-map.md") or "/strategy/decisions/" in rel:
+    if name in ("strategy.md", "market-map.md", "competitors.md") or "/strategy/decisions/" in rel:
         return (20, "the strategy and its market map")
     # The live document and its records, not the whole directory: a brand-kit interview or a dated
     # cmo report holds far more hits than the decision it produced, and groups sort by score, so
@@ -10848,7 +10848,10 @@ def _kw_queries(args, paths: Paths) -> list[str]:
         sm = strategy_doc(paths.root)
         if not sm.exists():
             die(f"no {sm.name} to read the queries we must win from")
-        return dedupe(re.findall(r'(?m)^\|\s*"([^"]+)"\s*\|', sm.read_text()))
+        # Only the queries table: company.md quotes objections in table cells too.
+        text = sm.read_text()
+        m = re.search(r"(?ims)^#{2,4} [^\n]*queries we must win[^\n]*\n(.*?)(?=^#{2,3} |\Z)", text)
+        return dedupe(re.findall(r'(?m)^\|\s*"([^"]+)"\s*\|', m.group(1) if m else text))
     domain = (args.domain or "").replace("https://", "").strip("/")
     if not domain and paths.spec_md.exists():
         domain = domain_of(parse_spec_md(paths.spec_md).website or "")
@@ -13101,8 +13104,8 @@ def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
     else:
         # A strategy decision is a commit to strategy.md since 2026-11-09; a version set before
         # then names a record now frozen in strategy/archive/decisions/.
-        rec = [paths.out / "strategy" / d / f"{decision}.md"
-               for d in ("decisions", "archive/decisions")]
+        rec = [paths.out / a / d / f"{decision}.md"
+               for a in ("company", "strategy") for d in ("decisions", "archive/decisions")]
         log = spec_tail_path(paths.spec_md, paths.slug, "Decision Log")
         in_log = log.exists() and re.search(rf"^\|\s*{re.escape(decision)}\s*\|",
                                             log.read_text(encoding="utf-8"), re.M)

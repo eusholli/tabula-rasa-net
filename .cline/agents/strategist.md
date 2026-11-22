@@ -5,11 +5,9 @@ model: opus
 effort: medium
 skills: [strategy, company-spec]
 owns:
-  - strategy.md
-  - company_specification.md
-  - research/{slug}/strategy/
-  - research/{slug}/spec/
-  - research/{slug}/battlecards/
+  - company.md
+  - research/{slug}/company/
+  - research/{slug}/intel/
 channel: strategist
 ---
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { query, type EffortLevel, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { defaultCredential, runEnv, runModel } from "./auth.ts";
-import { REPO_ROOT, SLUG } from "./config.ts";
+import { companyDoc, REPO_ROOT, SLUG } from "./config.ts";
 import { codesFrom, DEFAULT_NAMES, gateText, type Leak, type ReaderContext } from "./reader.ts";
 import { sandboxEnv } from "./sandbox.ts";
 import { modelFor } from "./tiers.ts";
@@ -22,9 +22,11 @@ const GTM = path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py");
 const files = () => [
   path.join(REPO_ROOT, "research", SLUG, "cmo", "operating-plan.md"),
   path.join(REPO_ROOT, "research", SLUG, "cmo", "actions.md"),
-  path.join(REPO_ROOT, "research", SLUG, "spec", "source-ledger.md"),
-  path.join(REPO_ROOT, "research", SLUG, "spec", "assumption-ledger.md"),
-  path.join(REPO_ROOT, "company_specification.md"),
+  ...["company", "spec"].flatMap((d) => [
+    path.join(REPO_ROOT, "research", SLUG, d, "source-ledger.md"),
+    path.join(REPO_ROOT, "research", SLUG, d, "assumption-ledger.md"),
+  ]),
+  companyDoc(),
 ];
 
 let cached: { key: string; ctx: ReaderContext } | null = null;

@@ -20,6 +20,7 @@ const exact = (p: () => string) => (rel: string) => rel === p();
 const under = (p: () => string) => (rel: string) => rel.startsWith(`${p()}/`);
 
 const PROTECTED: Protected[] = [
+  { match: exact(() => "company.md"), name: "the company document" },
   { match: exact(() => "strategy.md"), name: "the strategy" },
   { match: exact(() => "company_specification.md"), name: "the company specification" },
   // The site, its design tokens and every blog post: a post put here is published.

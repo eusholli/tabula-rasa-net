@@ -495,7 +495,7 @@ function scoreRun(c: BenchCase, r: TrialRow): RunScore | undefined {
   if (empty.mismatch) return empty;
   let ledgerRows = 0;
   if (c.base) {
-    const d = git(["diff", "-U0", c.base, sha, "--", `research/${SLUG}/spec/source-ledger.md`]);
+    const d = git(["diff", "-U0", c.base, sha, "--", `research/${SLUG}/company/source-ledger.md`, `research/${SLUG}/spec/source-ledger.md`]);
     ledgerRows = d.split("\n").filter((l) => l.startsWith("+|")).length;
   }
   if (!rel) return { ...empty, ledgerRows };

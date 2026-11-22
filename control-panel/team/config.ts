@@ -90,7 +90,13 @@ export const SLUG = process.env.COMPANY_SLUG ?? FM.slug ?? "company";
  * a skill writing a gated document adds the ledger row it cites in its own
  * session. Only strategist edits existing rows; that rule lives in its card.
  */
-export const SHARED_REGISTERS = [`research/${SLUG}/spec/source-ledger.md`, `research/${SLUG}/spec/assumption-ledger.md`];
+export const SHARED_REGISTERS = [
+  `research/${SLUG}/company/source-ledger.md`,
+  `research/${SLUG}/company/assumption-ledger.md`,
+  // The folder before company.md replaced the specification (2026-11 areas refactor).
+  `research/${SLUG}/spec/source-ledger.md`,
+  `research/${SLUG}/spec/assumption-ledger.md`,
+];
 export const COMPANY_NAME = FM.company ?? SLUG;
 /**
  * The site's own repository, when the spec declares one (site_repo). website/ is then a

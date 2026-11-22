@@ -152,6 +152,23 @@ def company_doc(root: Path) -> Path:
     return root / COMPANY_DOCS[-1]
 
 
+def strategy_doc(root: Path) -> Path:
+    """The document holding the story, the Terms we own and the Buyers: company.md since the
+    2026-11 areas refactor merged strategy.md into it, else the old strategy.md."""
+    return root / "company.md" if (root / "company.md").exists() else root / "strategy.md"
+
+
+def _area_path(paths: "Paths", new: tuple[str, ...], old: tuple[str, ...]) -> Path:
+    """The new area's path when it exists or the old one does not, else the old one: a clone
+    resolves either layout until it has moved."""
+    n, o = paths.out.joinpath(*new), paths.out.joinpath(*old)
+    return n if n.exists() or not o.exists() else o
+
+
+def battlecards_dir(paths: "Paths") -> Path:
+    return _area_path(paths, ("intel", "battlecards"), ("battlecards",))
+
+
 class Paths:
     def __init__(self, root: Path, slug: str = "company"):
         self.root = root
@@ -350,9 +367,14 @@ Claims seen but not yet validated enough to promote into the spec's numbered sec
 
 
 def spec_tail_dir(spec_path: Path, slug: str) -> Path:
-    """research/<slug>/spec/, derived from the spec's own location the way every other
-    output path is derived from the slug."""
-    return spec_path.parent / "research" / slug / "spec"
+    """research/<slug>/company/ beside company.md, research/<slug>/spec/ beside the old
+    company_specification.md: derived from the document's own name and location the way
+    every other output path is derived from the slug."""
+    return spec_path.parent / "research" / slug / tail_subdir(spec_path)
+
+
+def tail_subdir(spec_path: Path) -> str:
+    return "company" if spec_path.name == "company.md" else "spec"
 
 
 def spec_tail_path(spec_path: Path, slug: str, section: str) -> Path:
@@ -390,7 +412,7 @@ def spec_tail_header(section: str, spec_name: str) -> str:
     )
 
 
-def spec_tail_pointer(slug: str) -> str:
+def spec_tail_pointer(slug: str, sub: str = "company") -> str:
     """The one section that replaces the five in the document: where they went, and how to
     read one without opening it."""
     lines = [
@@ -404,7 +426,7 @@ def spec_tail_pointer(slug: str) -> str:
         "| Section | File |",
         "|---|---|",
     ]
-    lines += [f"| {s} | `research/{slug}/spec/{fn}` |" for s, fn in SPEC_TAIL_SECTIONS.items()]
+    lines += [f"| {s} | `research/{slug}/{sub}/{fn}` |" for s, fn in SPEC_TAIL_SECTIONS.items()]
     lines += [
         "",
         "Print one instead of opening it:",
@@ -437,7 +459,7 @@ def relocate_spec_tail(spec_path: Path, slug: str, dry: bool = False) -> list[st
     candidates = sorted(
         {
             d
-            for d in (spec_path.parent / "research").glob("*/spec")
+            for d in (spec_path.parent / "research").glob(f"*/{tail_subdir(spec_path)}")
             if d.is_dir() and d.resolve() != target.resolve()
             and any((d / fn).is_file() for fn in names)
         }
@@ -452,9 +474,10 @@ def relocate_spec_tail(spec_path: Path, slug: str, dry: bool = False) -> list[st
     old_slug = old.parent.name
     actions = [f"move {old}/ -> {target}/ (slug is now `{slug}`, not `{old_slug}`)"]
     spec_text = spec_path.read_text(encoding="utf-8")
-    stale = f"research/{old_slug}/spec/"
+    sub = tail_subdir(spec_path)
+    stale = f"research/{old_slug}/{sub}/"
     if stale in spec_text:
-        actions.append(f"rewrite {spec_text.count(stale)} Appendices path(s) to research/{slug}/spec/")
+        actions.append(f"rewrite {spec_text.count(stale)} Appendices path(s) to research/{slug}/{sub}/")
     if dry:
         return actions
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -469,7 +492,7 @@ def relocate_spec_tail(spec_path: Path, slug: str, dry: bool = False) -> list[st
     except OSError:
         pass
     if stale in spec_text:
-        spec_path.write_text(spec_text.replace(stale, f"research/{slug}/spec/"), encoding="utf-8")
+        spec_path.write_text(spec_text.replace(stale, f"research/{slug}/{sub}/"), encoding="utf-8")
     return actions
 
 
@@ -530,6 +553,11 @@ def parse_spec_md(path: Path) -> Facts:
 
     # Competitors: pull proper-noun-ish names from the competitive-set section.
     competitors = extract_competitors(body)
+    if not competitors:
+        # company.md keeps no competitor section: the seed list lives with Intelligence.
+        intel = path.parent / "research" / slug / "intel" / "competitors.md"
+        if intel.is_file():
+            competitors = extract_competitors(strip_frontmatter(intel.read_text(encoding="utf-8")))
     # The ledgers are the union of the document and its split-out tail, deduped by id, so
     # nothing downstream can tell where a row physically lives: a spec mid-split, one fully
     # split and one that never was all parse to the same Facts.
@@ -1280,7 +1308,7 @@ def cmd_init(args, paths: Paths) -> None:
         die(f"{paths.spec_md} already exists (use --force to overwrite)")
     f_slug = "acme"  # the template's own frontmatter slug; `validate` follows a rename
     paths.spec_md.write_text(
-        SPEC_TEMPLATE.format(today=today(), appendices=spec_tail_pointer(f_slug))
+        SPEC_TEMPLATE.format(today=today(), appendices=spec_tail_pointer(f_slug, tail_subdir(paths.spec_md)))
     )
     print(f"wrote {paths.spec_md}")
     # Scaffold the append-only tail beside the spec, never inside it. A clone that starts
@@ -2884,7 +2912,7 @@ def _figure_pattern(phrase: str) -> "re.Pattern | None":
     return re.compile(gap.join(parts), re.I)
 
 
-CLAIMS_SCAN_ROOTS = ("company_specification.md", "research", "website", "gtm-os")
+CLAIMS_SCAN_ROOTS = ("company_specification.md", "research", "website", "gtm-os")  # company.md is the master, skipped below
 
 
 def _claims_scan_files(root: Path) -> "list[Path]":
@@ -2916,8 +2944,8 @@ def _claims_scan_files(root: Path) -> "list[Path]":
         if re.search(r"\d{4}-\d{2}-\d{2}", name) and "plans" not in parts[:-1]:
             continue  # a dated audit or briefing is written once and never kept in step
         if (name in tail_names or "archive" in name or name.endswith(".reader.md")
-                or name in ("strategy.md", "MEMORY.md")):
-            continue  # strategy.md holds the master; history and generated copies are exempt
+                or name in ("strategy.md", "company.md", "MEMORY.md")):
+            continue  # company.md (strategy.md before it) holds the master; history and generated copies are exempt
         out.append(q)
     return sorted(out)
 
@@ -2926,7 +2954,7 @@ def claims_sweep(root: Path) -> "list[tuple[str, int, str, str]]":
     """(path, line, retired form, owned form) for every live line still carrying a retired
     figure. A spec line citing an [S#] is exempt: there the spec records what a source
     published, which is evidence, not a claim we make."""
-    figures = retired_figures(root / "strategy.md") or []
+    figures = retired_figures(strategy_doc(root)) or []
     pats = [(syn, own, rx) for syn, own in figures if (rx := _figure_pattern(syn))]
     if not pats:
         return []
@@ -2955,7 +2983,7 @@ PUBLIC_COPY_DIRS = ("website/src", "website/content", "website/public/llms.txt")
 
 
 def market_map_path(paths: Paths) -> Path:
-    return paths.out / "strategy" / "market-map.md"
+    return _area_path(paths, ("intel", "market-map.md"), ("strategy", "market-map.md"))
 
 
 def market_map_rows(paths: Paths) -> list[dict]:
@@ -2996,7 +3024,8 @@ def market_map_problems(paths: Paths) -> tuple[list[str], list[str]]:
         return fails, ["no market map yet (research/<slug>/strategy/market-map.md): place each "
                        "company the wiki follows against the strategy in a strategy session"]
     rows = market_map_rows(paths)
-    strat = (paths.root / "strategy.md").read_text(encoding="utf-8") if (paths.root / "strategy.md").exists() else ""
+    sdoc = strategy_doc(paths.root)
+    strat = sdoc.read_text(encoding="utf-8") if sdoc.exists() else ""
     sections = {m.group(1) for m in re.finditer(r"^## (\d+)\.", strat, re.M)}
     pillars = {m.group(1) for m in re.finditer(r"\*\*Pillar (\d+)\.", strat)}
     seen: set[str] = set()
@@ -3013,13 +3042,13 @@ def market_map_problems(paths: Paths) -> tuple[list[str], list[str]]:
             fails.append(f"market map: {name} names no claim, and only an ignore row may")
         for n in re.findall(r"\bPillar (\d+)", claim):
             if n not in pillars:
-                fails.append(f"market map: {name} names Pillar {n}, which strategy.md does not hold")
+                fails.append(f"market map: {name} names Pillar {n}, which {sdoc.name} does not hold")
         for n in re.findall(r"\u00a7(\d+)", claim):
             if n not in sections:
-                fails.append(f"market map: {name} names \u00a7{n}, which strategy.md does not hold")
-        if r["relation"] == "rival" and not (paths.out / "battlecards" / f"{r['slug']}.md").exists():
+                fails.append(f"market map: {name} names \u00a7{n}, which {sdoc.name} does not hold")
+        if r["relation"] == "rival" and not (battlecards_dir(paths) / f"{r['slug']}.md").exists():
             warns.append(f"market map: {name} is a rival with no battlecard at "
-                         f"research/<slug>/battlecards/{r['slug']}.md")
+                         f"{battlecards_dir(paths).relative_to(paths.root)}/{r['slug']}.md")
     wiki = paths.out / "wiki" / "companies"
     if wiki.is_dir():
         for page in sorted(wiki.glob("*.md")):
@@ -3074,7 +3103,7 @@ def cmd_market_map(args, paths: Paths) -> None:
 def cmd_claims_sweep(args, paths: Paths) -> None:
     """Print every live line still carrying a figure strategy.md has retired, grouped by the
     skill that owns the file, so the session that changed the figure can name each fix."""
-    figures = retired_figures(paths.root / "strategy.md")
+    figures = retired_figures(strategy_doc(paths.root))
     if figures is None:
         die("strategy.md has no '### Terms we own' table, so there is nothing to sweep against. "
             "Restore the table, or move this check to wherever the terms now live.")
@@ -3112,6 +3141,7 @@ REF_FIELDS = ("derived_from", "spec_ref", "strategy_ref", "brand_kit_ref")
 DOC_OWNERS = {
     "company_specification.md": "company-spec",
     "strategy.md": "strategy",
+    "company.md": "company",
     "brand-contract.md": "brand-kit",
     "operating-plan.md": "cmo",
 }
@@ -3914,6 +3944,18 @@ def cmd_verify(args, paths: Paths) -> None:
                     f"{STALE_LEDGER_DAYS}) and still cited -- re-verify it still holds"
                 )
 
+    if role == "spec" and target.name == "company.md":
+        # company.md carries strategy.md's derived checks: the market map places rivals
+        # against its claims, and section 9 is the operating plan's tests.
+        mm_fail, mm_warn = market_map_problems(paths)
+        problems.extend(mm_fail)
+        warnings.extend(mm_warn)
+        testing = find_section(strip_frontmatter(doc), "What we are testing now")
+        if testing is None:
+            problems.append("company.md has no 'What we are testing now' section: the tests "
+                            "campaigns serve, each with a kill criterion")
+        elif not re.search(r"(?i)kill criteri|kill if|stop if|abandon if|stop rule", testing):
+            problems.append("What we are testing now has no kill criteria — every test needs one")
     if role == "strategy":
         # 2026-11-09: the market map is derived from this document, so a claim the strategy
         # drops shows here as a row that names nothing.
@@ -4052,21 +4094,21 @@ def cmd_verify(args, paths: Paths) -> None:
     #     instead of the user finding them file by file, and fixes them there under each owning
     #     skill's rules. Warning tier because concerns are flagged, never enforced: the user may
     #     choose to keep a copy, and that choice should not block the strategy commit.
-    if target.name == "strategy.md":
+    if target.name in ("strategy.md", "company.md"):
         # The Strategies section (10) is the list of plays, each with its competitors, which
         # campaigns and the scorecard name. Added 2026-11-03 to a nine-section document that
         # predates it, so a missing section is a warning: it is filled with the user, in a
         # strategy session, never by a session that only found it absent.
-        if find_section(strip_frontmatter(doc), "Strategies") is None:
+        if target.name == "strategy.md" and find_section(strip_frontmatter(doc), "Strategies") is None:
             warnings.append("strategy.md has no '## 10. Strategies' section: the plays, each with its "
                             "competitors, are agreed with the user in a strategy session")
         if retired_figures(target) is None:
-            problems.append("strategy.md has no '### Terms we own' table: claims-sweep and this "
+            problems.append(f"{target.name} has no '### Terms we own' table: claims-sweep and this "
                             "check would sweep nothing. Restore the table under Messaging")
         stale = claims_sweep(paths.root)
         for rel, i, syn, own in stale[:12]:
             warnings.append(f"{rel}:{i} still says retired '{syn}'; the owned form is '{own}' "
-                            f"(strategy.md Terms we own)")
+                            f"({target.name} Terms we own)")
         if len(stale) > 12:
             warnings.append(f"{len(stale) - 12} more retired-figure line(s): run gtm.py claims-sweep")
 
@@ -4384,7 +4426,7 @@ def cmd_migrate(args, paths: Paths) -> None:
         if not dry:
             at = min(removed_starts)
             if "## Appendices (split out of this file)" not in "\n".join(lines):
-                lines[at:at] = spec_tail_pointer(f.slug).split("\n")
+                lines[at:at] = spec_tail_pointer(f.slug, tail_subdir(paths.spec_md)).split("\n")
             new_body = "\n".join(lines)
 
     # 1. Archive Review History rows beyond the window (day-1000 plan step 7). Since the
@@ -4850,6 +4892,8 @@ def wiki_dirs(paths: Paths) -> dict[str, Path]:
 LENS_SPEC_SECTIONS = ("Company Overview", "ICP Search Behaviors", "Ecosystem & Communities",
                       "Competitive Landscape", "Strategic Growth Vectors & GTM Motion")
 LENS_STRATEGY_SECTIONS = ("The Disease", "The Category", "Messaging")
+# company.md replaces both documents: one lens source, read by section title.
+LENS_COMPANY_SECTIONS = ("Positioning", "Messaging", "ICP segments and triggers", "Buyers")
 # Sweeps a term must be searched in, matching nothing, before `wiki-recall --yield`
 # proposes it as dead. An assumption, about a fortnight of daily sweeps.
 LENS_DEAD_SWEEPS = 4
@@ -4872,8 +4916,11 @@ def lens_sources(paths: Paths, d: dict[str, Path]) -> dict[str, str]:
     were never checked at all. The wiki's theme pages count because a new theme the
     lens has no phrase for is the lens falling behind the vault it ranks."""
     out: dict[str, str] = {}
-    for name, path, secs in (("spec", paths.spec_md, LENS_SPEC_SECTIONS),
-                             ("strategy", paths.root / "strategy.md", LENS_STRATEGY_SECTIONS)):
+    pairs = ((("company", paths.spec_md, LENS_COMPANY_SECTIONS),)
+             if paths.spec_md.name == "company.md" else
+             (("spec", paths.spec_md, LENS_SPEC_SECTIONS),
+              ("strategy", paths.root / "strategy.md", LENS_STRATEGY_SECTIONS)))
+    for name, path, secs in pairs:
         h = _lens_doc_hash(path, secs)
         if h:
             out[name] = h
@@ -10141,7 +10188,7 @@ def cmd_seo_check(args, paths: Paths) -> None:
         die(f"no site at {_sa_site_label(paths.root, site)} — nothing to check")
 
     findings, stats = _sc_run_static(site)
-    _sc_check_serves(site, paths.root / "strategy.md", findings)
+    _sc_check_serves(site, strategy_doc(paths.root), findings)
     served = None
     if args.serve:
         routes, _, _ = _sc_read_routes(site)
@@ -10798,9 +10845,9 @@ def _kw_queries(args, paths: Paths) -> list[str]:
             die("--from file needs --file <path>")
         return [q.strip() for q in Path(args.file).read_text().splitlines() if q.strip()]
     if args.source == "strategy":
-        sm = paths.root / "strategy.md"
+        sm = strategy_doc(paths.root)
         if not sm.exists():
-            die("no strategy.md to read the queries we must win from")
+            die(f"no {sm.name} to read the queries we must win from")
         return dedupe(re.findall(r'(?m)^\|\s*"([^"]+)"\s*\|', sm.read_text()))
     domain = (args.domain or "").replace("https://", "").strip("/")
     if not domain and paths.spec_md.exists():
@@ -13056,7 +13103,7 @@ def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
         # then names a record now frozen in strategy/archive/decisions/.
         rec = [paths.out / "strategy" / d / f"{decision}.md"
                for d in ("decisions", "archive/decisions")]
-        log = paths.out / "spec" / "decision-log.md"
+        log = spec_tail_path(paths.spec_md, paths.slug, "Decision Log")
         in_log = log.exists() and re.search(rf"^\|\s*{re.escape(decision)}\s*\|",
                                             log.read_text(encoding="utf-8"), re.M)
         is_commit = bool(re.fullmatch(r"[0-9a-f]{7,40}", decision)) and subprocess.run(
@@ -13064,13 +13111,15 @@ def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
             capture_output=True).returncode == 0
         if not any(r.exists() for r in rec) and not in_log and not is_commit:
             probs.append(f"decision `{decision}` is neither a commit, an archived "
-                         "strategy decision record, nor a dated row in spec/decision-log.md")
+                         f"strategy decision record, nor a dated row in {log.relative_to(paths.root)}")
 
     # Cross-reference only: strategy.md keeps the reasoning, the YAML keeps the rules, and each
     # segment strategy names must have rules. A segment column with no rules is a segment we
     # claim to work and cannot score.
-    strat = paths.root / "strategy.md"
-    if strat.exists():
+    strat = strategy_doc(paths.root)
+    if not strat.exists():
+        probs.append(f"no {strat.name}: the segments cannot be cross-checked against the ICP table")
+    else:
         text = strat.read_text(encoding="utf-8")
         m = re.search(r"^#{2,4} [^\n]*\bICP\b[^\n]*\n(.*?)(?=^#{2,3} |\Z)", text, re.M | re.S)
         header = None
@@ -13079,10 +13128,13 @@ def _gtmos_rule_problems(rules: dict, paths: Paths, raw_text: str) -> list[str]:
                 if ln.startswith("|") and "segment" in ln.lower():
                     header = [c.strip() for c in ln.strip("|").split("|")][1:]
                     break
+        if header is None:
+            probs.append(f"{strat.name} has no ICP table with a segment header row: the "
+                         "segments cannot be cross-checked")
         named = {str(s.get("strategy_column") or "").strip().lower() for s in segs}
         for col in header or []:
             if col and col.lower() not in named:
-                probs.append(f"strategy.md names the segment `{col}` and no segment's "
+                probs.append(f"{strat.name} names the segment `{col}` and no segment's "
                              "`strategy_column` points at it")
     return probs
 

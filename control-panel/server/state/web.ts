@@ -133,6 +133,12 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
   };
 }
 
+/** One conversation's summary, without reading what was said in it; null when it is not there. */
+export function threadSummary(id: string): ThreadSummary | null {
+  const m = readMeta(id);
+  return m ? summary(m, names()) : null;
+}
+
 /** Whether someone deleted this conversation: the runtime keeps the ids in its index. */
 export function wasDeleted(id: string): boolean {
   if (!THREAD_ID.test(id)) return false;
@@ -199,6 +205,28 @@ export function mayDelete(id: string, who: string | null): boolean {
   if (!m) return false;
   if (m.startedBy.toLowerCase() === who.toLowerCase()) return true;
   return isApprover(who);
+}
+
+export type ThreadAction = "archive" | "unarchive" | "delete";
+export type HeldChoice = "save" | "drop" | "keep";
+
+/**
+ * Why the panel will not drop this archive, reopen or delete in the inbox, or null when it will.
+ * The one check behind both the single and the bulk route, so the two cannot drift. The runtime
+ * checks again: it refuses while the team works, and deletes only for the starter or an approver.
+ */
+export function refuseAction(t: ThreadSummary, who: string, action: ThreadAction, choice?: HeldChoice): { status: number; error: string } | null {
+  if (action === "delete") {
+    if (t.working) return { status: 409, error: "Not while the team is working in it." };
+    if (!mayDelete(t.id, who)) return { status: 403, error: "Only the person who started it, or an approver, can delete it." };
+  }
+  if (action === "archive") {
+    if (t.archived) return { status: 409, error: "It is archived already." };
+    if (t.working || t.waiting || t.archiving) return { status: 409, error: "Not while the team is working or a decision waits." };
+    if (t.held && !choice) return { status: 400, error: "Say what to do with the unsaved changes." };
+  }
+  if (action === "unarchive" && !t.archived) return { status: 409, error: "It is in use already." };
+  return null;
 }
 
 /** Whether this person is an approver, as the runtime last wrote them. The runtime checks again. */
@@ -307,7 +335,7 @@ export function dropMessage(m: { thread?: string; text: string; email: string; f
  * Archive or reopen, dropped in the inbox like a message. The runtime decides: it refuses while the
  * team works or a decision waits, and carries out what the person chose for held changes.
  */
-export function dropAction(m: { thread: string; email: string; action: "archive" | "unarchive" | "delete"; choice?: "save" | "drop" | "keep" }): { id: string } {
+export function dropAction(m: { thread: string; email: string; action: ThreadAction; choice?: HeldChoice }): { id: string } {
   fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
   const id = newId("m");
   const msg = { id, thread: m.thread, text: "", email: m.email, at: new Date().toISOString(), action: m.action, ...(m.choice ? { choice: m.choice } : {}) };

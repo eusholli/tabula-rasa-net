@@ -65,8 +65,10 @@ Architecture invariants (do not undo):
    the save gate to know them. Never take an identity from the request body or a query string.
    Archive and Reopen are inbox messages like any other: the runtime refuses an archive while the
    team works or a decision waits, and held changes are saved or dropped through the person's own
-   "save it" or "drop", never by the panel. Delete is one too: the runtime deletes only an archived
-   conversation, for its starter or an approver, and keeps the audit log and the commit trailers.
+   "save it" or "drop", never by the panel. Delete is one too: the runtime deletes a conversation,
+   archived or in use, that the team is not working in, for its starter or an approver. It withdraws
+   any card still waiting there, and keeps the audit log and the commit trailers. The list's bulk
+   bar (`POST /api/team/threads`) is that many ordinary inbox messages, each checked as one press.
    The panel lists conversations from the runtime's `web/index.json` and never writes it.
    The result notifier on every page (`components/team/ResultNotifier.tsx`) reads only
    `/api/team/threads` and `/api/team/me`, notifies from the open page with the browser's

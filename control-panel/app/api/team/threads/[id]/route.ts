@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { assertAuthorized } from "@/server/guard";
 import { panelUser, requirePanelUser } from "@/server/identity";
-import { dropAction, isApprover, mayDelete, panelCards, readThread, THREAD_ID, wasDeleted } from "@/server/state/web";
+import { dropAction, isApprover, panelCards, readThread, refuseAction, THREAD_ID, threadSummary, wasDeleted, type HeldChoice } from "@/server/state/web";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,8 +22,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/team/threads
 const CHOICES = new Set(["save", "drop", "keep"]);
 
 // Archive, reopen or delete. The panel only drops the request in the runtime's inbox, with the login
-// of who pressed it; the runtime refuses while the team works or a decision waits, and
-// deletes only an archived conversation, for the person who started it or an approver.
+// of who pressed it; the runtime refuses an archive while the team works or a decision waits, and a
+// delete while the team works, and deletes only for the person who started it or an approver.
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/team/threads/[id]">) {
   const denied = assertAuthorized(req);
   if (denied) return denied;
@@ -31,19 +31,13 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/team/thread
   if (who instanceof Response) return who;
   const { id } = await ctx.params;
   if (!THREAD_ID.test(id)) return Response.json({ error: "not found" }, { status: 404 });
-  const view = readThread(id, Number.MAX_SAFE_INTEGER);
-  if (!view) return Response.json({ error: "That conversation is not there any more." }, { status: 404 });
+  const t = threadSummary(id);
+  if (!t) return Response.json({ error: "That conversation is not there any more." }, { status: 404 });
   const body = (await req.json().catch(() => null)) as { action?: string; choice?: string } | null;
   const action = body?.action;
   if (action !== "archive" && action !== "unarchive" && action !== "delete") return Response.json({ error: "Archive, reopen or delete only." }, { status: 400 });
-  if (action === "delete") {
-    if (!view.thread.archived) return Response.json({ error: "Only an archived conversation can be deleted." }, { status: 409 });
-    if (!mayDelete(id, who.email)) return Response.json({ error: "Only the person who started it, or an approver, can delete it." }, { status: 403 });
-  }
-  const choice = body?.choice && CHOICES.has(body.choice) ? (body.choice as "save" | "drop" | "keep") : undefined;
-  if (action === "archive") {
-    if (view.thread.working || view.thread.waiting) return Response.json({ error: "Not while the team is working or a decision waits." }, { status: 409 });
-    if (view.thread.held && !choice) return Response.json({ error: "Say what to do with the unsaved changes." }, { status: 400 });
-  }
+  const choice = body?.choice && CHOICES.has(body.choice) ? (body.choice as HeldChoice) : undefined;
+  const refused = refuseAction(t, who.email, action, choice);
+  if (refused) return Response.json({ error: refused.error }, { status: refused.status });
   return Response.json(dropAction({ thread: id, email: who.email, action, choice }), { status: 202 });
 }

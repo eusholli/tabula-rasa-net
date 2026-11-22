@@ -24,6 +24,7 @@ const args: Record<string, unknown[]> = {
   savedApproved: ["geoff@example.com"],
   archived: ["colleague@example.com", true],
   reopened: ["colleague@example.com"],
+  cardWithdrawn: ["colleague@example.com"],
   archivedIdle: [14],
   rejected: ["geoff@example.com", "not now"],
   saveNotApproved: ["geoff@example.com", "drop the date"],

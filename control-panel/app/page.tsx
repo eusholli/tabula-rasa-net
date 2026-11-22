@@ -81,17 +81,17 @@ export default function Home() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-h3">The plan</h2>
             <Link
-              href="/scorecard"
+              href="/performance"
               className="text-small underline hover:text-primary"
             >
-              Full scorecard
+              All figures
             </Link>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {card.objectives.map((o) => (
               <Link
                 key={o.id}
-                href="/scorecard"
+                href="/performance"
                 className="panel block space-y-2 p-4 transition-colors hover:border-primary"
               >
                 <div className="text-small">{o.name}</div>

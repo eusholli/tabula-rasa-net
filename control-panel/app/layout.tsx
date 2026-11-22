@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 // always linked and always last: what happened is one click away when someone needs to know.
 const NAV = [
   { href: "/", label: "Home" },
-  { href: "/scorecard", label: "Scorecard" },
+  { href: "/performance", label: "Performance" },
   { href: "/documents", label: "Documents" },
   { href: "/team", label: "Team" },
 ];

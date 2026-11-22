@@ -160,7 +160,7 @@ Architecture invariants (do not undo):
    operating plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
    the source changes, each version already agreed.
 10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
-   the CEO reads this panel with no access to the system behind it. Home, Areas, Scorecard,
+   the CEO reads this panel with no access to the system behind it. Home, Areas, Performance,
    Documents and Team are theirs, and they read only what the runtime already put through the
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
    written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
@@ -171,7 +171,7 @@ Architecture invariants (do not undo):
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
-   `panelCards`, so their buttons can name the card), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
+   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. The

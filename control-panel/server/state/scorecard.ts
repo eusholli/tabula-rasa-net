@@ -309,3 +309,72 @@ export function scorecard(): Scorecard | null {
     workstreams: raw.workstreams ?? [],
   };
 }
+
+export interface Ranked {
+  label: string;
+  visitors: number;
+}
+
+export interface SiteWeek {
+  /** The last day the week covers. */
+  date: string;
+  visitors: number;
+  engaged?: number;
+  sources: Ranked[];
+  pages: Ranked[];
+  /** Visitors by utm_campaign, keyed by the campaign id the post links carry. */
+  campaigns: Map<string, number>;
+  search?: { impressions: number; clicks: number; days: number };
+}
+
+function ranked(rows: unknown, n: number): Ranked[] {
+  return (Array.isArray(rows) ? rows : [])
+    .filter(
+      (r): r is { label: string; visitors: number } =>
+        typeof r?.label === "string" && typeof r?.visitors === "number",
+    )
+    .slice(0, n)
+    .map((r) => ({ label: r.label, visitors: r.visitors }));
+}
+
+/** The newest seven days the site measured: visitors, where they came from, what they read, and search. */
+export function siteWeek(): SiteWeek | null {
+  const latest = dated("plausible").at(-1);
+  const week = latest
+    ? readJson<{
+        week?: {
+          totals?: { visitors?: number };
+          engaged?: { visitors?: number };
+          source?: unknown;
+          entry_page?: unknown;
+          utm_campaign?: unknown;
+        };
+      }>(latest.file)?.week
+    : undefined;
+  if (!latest || !week) return null;
+  const end = latest.date;
+  const gsc = new Map(dated("gsc").map((f) => [f.date, f.file]));
+  let impressions = 0;
+  let clicks = 0;
+  let days = 0;
+  for (let d = 0; d < 7; d++) {
+    const file = gsc.get(daysBefore(end, d));
+    const t = file
+      ? readJson<{ totals?: { impressions?: number; clicks?: number } }>(file)?.totals
+      : undefined;
+    if (t) {
+      impressions += t.impressions ?? 0;
+      clicks += t.clicks ?? 0;
+      days++;
+    }
+  }
+  return {
+    date: end,
+    visitors: week.totals?.visitors ?? 0,
+    engaged: week.engaged?.visitors,
+    sources: ranked(week.source, 8),
+    pages: ranked(week.entry_page, 8),
+    campaigns: new Map(ranked(week.utm_campaign, 50).map((r) => [r.label, r.visitors])),
+    search: days ? { impressions, clicks, days } : undefined,
+  };
+}

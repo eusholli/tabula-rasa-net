@@ -61,6 +61,8 @@ export const paths = {
   outboundRaw: research("gtm-os", "raw"),
   // The weekly site numbers site-ops pulls: research/<slug>/site-ops/<domain>/data/<source>/<date>.json.
   siteOps: research("site-ops"),
+  // Each post social-ops sent through Buffer, and its metrics: research/<slug>/social-ops/<domain>/.
+  socialOps: research("social-ops"),
   // content-radar's dated sweeps are not per company: research/content/<date>/, with a latest link.
   contentDir: path.join(REPO_ROOT, "research", "content"),
   scorecard: research("cmo", "scorecard.json"),

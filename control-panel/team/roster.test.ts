@@ -63,6 +63,7 @@ for (const o of real) check("no two live cards own the same path", EXCEPTIONS.ha
 const live = new Map(["company", "campaigns", "web"].map((n) => [n, card(n, [])]));
 const on = ["company", "campaigns", "web"];
 check("a retired id reaches its successor", activeAgent("strategist", live, on) === "company" && activeAgent("search", live, on) === "web" && activeAgent("head-of-marketing", live, on) === "campaigns" && activeAgent("comms", live, on) === "campaigns");
+check("a retired id whose successor is off names the successor, never the missing card", activeAgent("search", live, ["company", "campaigns"]) === "web");
 check("a retired channel names its card", retiredByChannel("seo") === "search" && retiredByChannel("demand") === "demand" && retiredByChannel("hq") === undefined);
 const disk = loadCards();
 for (const [id, r] of Object.entries(RETIRED)) {

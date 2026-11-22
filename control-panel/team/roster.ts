@@ -201,7 +201,10 @@ export function activeAgent(id: string, cards: Map<string, AgentCard>, enabled: 
     if (!next) break;
     a = next;
   }
-  return enabled.includes(a) && cards.has(a) ? a : id;
+  if (enabled.includes(a) && cards.has(a)) return a;
+  // A retired id has no card of its own, so it names the last real card it reached, switched off
+  // or not, and the caller reports that one as off.
+  return cards.has(id) || !cards.has(a) ? id : a;
 }
 
 /** The cards. Given the branch runs check out, a card's available skills are the ones a run there can load. */

@@ -59,8 +59,19 @@ export function settings(): Record<string, string> {
   return merged;
 }
 
+// The company document, newest name first: company.md replaces company_specification.md in the
+// 2026-11 areas refactor, and the old name still resolves until every clone has moved. The
+// same order as gtm.py COMPANY_DOCS.
+export function companyDoc(): string {
+  for (const name of ["company.md", "company_specification.md"]) {
+    const p = path.join(REPO_ROOT, name);
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(REPO_ROOT, "company_specification.md");
+}
+
 function specFrontmatter(): Record<string, string> {
-  const specPath = path.join(REPO_ROOT, "company_specification.md");
+  const specPath = companyDoc();
   if (!fs.existsSync(specPath)) return {};
   const match = fs.readFileSync(specPath, "utf8").match(/^---\n([\s\S]*?)\n---/);
   if (!match) return {};

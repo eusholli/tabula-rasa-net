@@ -138,12 +138,25 @@ def skipped_channels() -> set[str]:
 
 # ---------------------------------------------------------------- paths
 
+# The company document, newest name first. company.md replaces company_specification.md in the
+# 2026-11 areas refactor; until every clone has moved, the old name still resolves.
+COMPANY_DOCS = ("company.md", "company_specification.md")
+
+
+def company_doc(root: Path) -> Path:
+    """The company document under root: the first name that exists, else the old name, so a
+    tree with neither behaves as it always has."""
+    for name in COMPANY_DOCS:
+        if (root / name).exists():
+            return root / name
+    return root / COMPANY_DOCS[-1]
+
 
 class Paths:
     def __init__(self, root: Path, slug: str = "company"):
         self.root = root
         self.research = root / "research"
-        self.spec_md = self.root / "company_specification.md"
+        self.spec_md = company_doc(self.root)
         self.cache = self.research / ".cache"
         self.pages = self.cache / "pages"
         self.slug = slug
@@ -1322,7 +1335,7 @@ def repo_wide_citations(root: Path) -> dict[str, list[str]]:
     resolve against the spec's ledger like every other citation in the repo. Before the
     2026-09-27 split they sat inside the always-scanned spec and were counted."""
     SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", "wiki", ".cline"}
-    spec = (root / "company_specification.md").resolve()
+    spec = company_doc(root).resolve()
     spec_family = {spec} | {
         p.resolve() for name in SPEC_TAIL_SECTIONS.values()
         for p in root.glob(f"research/*/spec/{name}")
@@ -15361,13 +15374,13 @@ def _eval_root(fp: Path, default: Path) -> Path:
     """The tree a file belongs to: a trial scores a run's output inside a worktree of that run,
     whose ledger holds the rows the run added. A loose copy belongs to the repo it sits in."""
     for d in fp.resolve().parents:
-        if (d / "company_specification.md").exists():
+        if any((d / name).exists() for name in COMPANY_DOCS):
             return d
     return default
 
 
 def _eval_ledger(root: Path) -> dict[str, str]:
-    spec = root / "company_specification.md"
+    spec = company_doc(root)
     if not spec.exists():
         return {}
     sf = parse_spec_md(spec)

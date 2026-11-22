@@ -4,10 +4,21 @@ import path from "node:path";
 // The control panel lives in <repo>/control-panel; the repo root holds .cline/, research/, strategy.md.
 export const REPO_ROOT = process.env.MKT_AGENTS_ROOT ?? path.resolve(process.cwd(), "..");
 
+// The company document, newest name first: company.md replaces company_specification.md in the
+// 2026-11 areas refactor, and the old name still resolves until every clone has moved. The
+// same order as gtm.py COMPANY_DOCS.
+export function companyDoc(): string {
+  for (const name of ["company.md", "company_specification.md"]) {
+    const p = path.join(REPO_ROOT, name);
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(REPO_ROOT, "company_specification.md");
+}
+
 // Company identity comes from the spec's YAML frontmatter (company / slug / website),
 // overridable by env. No company-specific hardcoding anywhere else in the app.
 function specFrontmatter(): Record<string, string> {
-  const specPath = path.join(REPO_ROOT, "company_specification.md");
+  const specPath = companyDoc();
   if (!fs.existsSync(specPath)) return {};
   const text = fs.readFileSync(specPath, "utf8");
   const match = text.match(/^---\n([\s\S]*?)\n---/);
@@ -32,7 +43,7 @@ export const paths = {
   repoRoot: REPO_ROOT,
   slug: SLUG,
   strategy: path.join(REPO_ROOT, "strategy.md"),
-  spec: path.join(REPO_ROOT, "company_specification.md"),
+  spec: companyDoc(),
   citationReport: research("geo-audit", "citation-report.json"),
   beliefReport: research("geo-audit", "belief-report.json"),
   aiReferralReport: research("geo-audit", "ai-referral-report.json"),

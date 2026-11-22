@@ -173,6 +173,16 @@ function runtimeContract(): string {
 const NEXT_STEPS_HELP =
   "## Next steps\nNext steps are recommendations the user reads. None of them starts work for another agent: the user decides what runs next.";
 
+/**
+ * The plan's window is spent and nothing carries the run past it. With usage credits on, the SDK
+ * still reports the window as "rejected" but marks overage in use, and the run goes on and succeeds.
+ */
+export function planLimitHit(info: { status: string; overageStatus?: string; isUsingOverage?: boolean; overageInUse?: boolean }): boolean {
+  if (info.status !== "rejected") return false;
+  if (info.isUsingOverage || info.overageInUse) return false;
+  return !(info.overageStatus === "allowed" || info.overageStatus === "allowed_warning");
+}
+
 /** A ```team-request block old skill text may still write: never shown to the user. */
 const TEAM_REQUEST_FENCE = /```team-request[^\n]*\n[\s\S]*?```/g;
 export function stripTeamRequests(text: string): string {
@@ -482,7 +492,7 @@ export async function runQuery(opts: QueryOptions): Promise<QueryResult> {
       if ("session_id" in msg && typeof msg.session_id === "string" && msg.session_id) res.sessionId ??= msg.session_id;
       // Only the subscription has a usage limit to fall back from; an API run
       // that is rate limited is retried by the SDK and ends on its own budget.
-      if (msg.type === "rate_limit_event" && msg.rate_limit_info.status === "rejected" && opts.credential === "subscription") {
+      if (msg.type === "rate_limit_event" && planLimitHit(msg.rate_limit_info) && opts.credential === "subscription") {
         res.usageLimit = { resetsAt: msg.rate_limit_info.resetsAt };
       }
       if (msg.type === "assistant") {

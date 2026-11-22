@@ -43,7 +43,7 @@ const roster = { ...loadRoster(), baseBranch: here, approvedBranch: "team-approv
 const deps = { roster, cards: loadCards(), approver: approver as never, verify: async (_c: string, rel: string) => (verified.push(rel), { ok: true, output: "" }) };
 const to = { channel: "hq", thread: "1700000000.000001" };
 const key = "te2e1";
-const file = `research/${SLUG}/strategy/e2e-note.md`;
+const file = `research/${SLUG}/company/e2e-note.md`;
 registerThread(to, { agent: "strategist", task: "e2e" });
 
 let failed = 0;

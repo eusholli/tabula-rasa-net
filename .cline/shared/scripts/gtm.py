@@ -1890,6 +1890,22 @@ def cmd_validate(args, paths: Paths) -> None:
     print(f"\nhealth -> {paths.work / 'spec-health.json'}")
 
 
+def section_key(head: str) -> str:
+    """A `##` heading as its title alone, lower-cased: `8. Buyers` and `Buyers` are both
+    `buyers`. Parsers find a section by this, never by its number, so renumbering a document
+    cannot point a check at the wrong section or at none."""
+    return re.sub(r"^\d+\.\s*", "", head).strip().lower()
+
+
+def find_section(body: str, title: str) -> str | None:
+    """The text of the first `##` section whose title is `title`, number ignored."""
+    want = section_key(title)
+    for head, text in split_sections(body):
+        if section_key(head) == want:
+            return text
+    return None
+
+
 def split_sections(body: str) -> list[tuple[str, str]]:
     """Split body text on level-2 ('## ') headings only, so a '### Competitor Seed
     List' subsection stays attached to its parent rather than becoming its own
@@ -2824,15 +2840,17 @@ CLAIMS_SKIP_DIRS = {".git", "node_modules", ".next", "dist", "build", ".cache", 
                     ".claude", ".agents", "vendor", "work"}
 
 
-def retired_figures(strategy_md: Path) -> "list[tuple[str, str]]":
+def retired_figures(strategy_md: Path) -> "list[tuple[str, str]] | None":
     """(retired form, owned form) for every near-synonym in strategy.md's Terms we own table
-    that carries a figure. Empty when the table is absent."""
+    that carries a figure. Empty when there is no strategy.md. None when the file exists but
+    the table does not: a moved or renamed heading used to read as "nothing retired", which
+    silenced claims-sweep and verify's copy of it without a word."""
     if not strategy_md.is_file():
         return []
     m = re.search(r"^###\s+Terms we own\s*$(.*?)(?=^#{1,3}\s|\Z)",
                   strategy_md.read_text(encoding="utf-8"), re.S | re.M)
     if not m:
-        return []
+        return None
     rows = [ln for ln in m.group(1).splitlines() if ln.lstrip().startswith("|")]
     out: list[tuple[str, str]] = []
     for row in rows[2:]:  # header and separator
@@ -2908,14 +2926,14 @@ def claims_sweep(root: Path) -> "list[tuple[str, int, str, str]]":
     """(path, line, retired form, owned form) for every live line still carrying a retired
     figure. A spec line citing an [S#] is exempt: there the spec records what a source
     published, which is evidence, not a claim we make."""
-    figures = retired_figures(root / "strategy.md")
+    figures = retired_figures(root / "strategy.md") or []
     pats = [(syn, own, rx) for syn, own in figures if (rx := _figure_pattern(syn))]
     if not pats:
         return []
     hits: list[tuple[str, int, str, str]] = []
     for q in _claims_scan_files(root):
         rel = str(q.relative_to(root))
-        is_spec = q.name == "company_specification.md"
+        is_spec = q.name in COMPANY_DOCS
         try:
             lines = q.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
@@ -3057,6 +3075,9 @@ def cmd_claims_sweep(args, paths: Paths) -> None:
     """Print every live line still carrying a figure strategy.md has retired, grouped by the
     skill that owns the file, so the session that changed the figure can name each fix."""
     figures = retired_figures(paths.root / "strategy.md")
+    if figures is None:
+        die("strategy.md has no '### Terms we own' table, so there is nothing to sweep against. "
+            "Restore the table, or move this check to wherever the terms now live.")
     if not figures:
         print("No retired figures: strategy.md's Terms we own table names no near-synonym "
               "with a number in it. Nothing to sweep.")
@@ -3903,7 +3924,7 @@ def cmd_verify(args, paths: Paths) -> None:
         # to website-builder. Detection only: what leaves the section is judgment, so there is
         # no migrate step, and a strategy session does the move.
         for head, _ in split_sections(strip_frontmatter(doc)):
-            if re.match(r"8\.\s*Website Direction\b", head, re.I):
+            if section_key(head) == "website direction":
                 warnings.append(
                     "section 8 is still Website Direction. It is Buyers now: one profile per "
                     "buyer and the queries we must win, with page decisions recorded by "
@@ -4036,9 +4057,12 @@ def cmd_verify(args, paths: Paths) -> None:
         # campaigns and the scorecard name. Added 2026-11-03 to a nine-section document that
         # predates it, so a missing section is a warning: it is filled with the user, in a
         # strategy session, never by a session that only found it absent.
-        if not re.search(r"^## 10\. Strategies\b", doc, re.M):
+        if find_section(strip_frontmatter(doc), "Strategies") is None:
             warnings.append("strategy.md has no '## 10. Strategies' section: the plays, each with its "
                             "competitors, are agreed with the user in a strategy session")
+        if retired_figures(target) is None:
+            problems.append("strategy.md has no '### Terms we own' table: claims-sweep and this "
+                            "check would sweep nothing. Restore the table under Messaging")
         stale = claims_sweep(paths.root)
         for rel, i, syn, own in stale[:12]:
             warnings.append(f"{rel}:{i} still says retired '{syn}'; the owned form is '{own}' "
@@ -4821,20 +4845,22 @@ def wiki_dirs(paths: Paths) -> dict[str, Path]:
     }
 
 
-# What a lens is derived from, by `##` section position. The spec's five are the ones
-# /wiki Phase 0 names; strategy.md's are the Disease, Category and Messaging.
-LENS_SPEC_SECTIONS = (1, 4, 5, 7, 8)
-LENS_STRATEGY_SECTIONS = (1, 3, 6)
+# What a lens is derived from, by `##` section title (number ignored). The spec's five are the
+# ones /wiki Phase 0 names; strategy.md's are the Disease, Category and Messaging.
+LENS_SPEC_SECTIONS = ("Company Overview", "ICP Search Behaviors", "Ecosystem & Communities",
+                      "Competitive Landscape", "Strategic Growth Vectors & GTM Motion")
+LENS_STRATEGY_SECTIONS = ("The Disease", "The Category", "Messaging")
 # Sweeps a term must be searched in, matching nothing, before `wiki-recall --yield`
 # proposes it as dead. An assumption, about a fortnight of daily sweeps.
 LENS_DEAD_SWEEPS = 4
 
 
-def _lens_doc_hash(path: Path, wanted: tuple[int, ...]) -> str | None:
+def _lens_doc_hash(path: Path, wanted: tuple[str, ...]) -> str | None:
     if not path.is_file():
         return None
+    keys = {section_key(w) for w in wanted}
     secs = split_sections(strip_frontmatter(path.read_text(encoding="utf-8")))
-    body = "\n".join(f"## {h}\n{t.strip()}" for i, (h, t) in enumerate(secs, start=1) if i in wanted)
+    body = "\n".join(f"## {h}\n{t.strip()}" for h, t in secs if section_key(h) in keys)
     return hashlib.sha256(body.encode()).hexdigest()[:12] if body else None
 
 
@@ -9885,15 +9911,15 @@ def _sc_run_static(site: Path) -> tuple[list[SCFinding], dict]:
 
 
 def _sc_strategy_buyers(strategy_md: Path) -> set[str] | None:
-    """The buyer ids strategy.md §8 holds: the slug of each `###` heading under `## 8.`, less
-    the queries table. None when there is no strategy.md, or its §8 is not Buyers yet."""
+    """The buyer ids strategy.md's Buyers section holds: the slug of each `###` heading under
+    it, less the queries table. None when there is no strategy.md or no Buyers section."""
     if not strategy_md.is_file():
         return None
-    for head, text in split_sections(strip_frontmatter(strategy_md.read_text(encoding="utf-8"))):
-        if re.match(r"8\.\s*Buyers\b", head, re.I):
-            return {heading_slug(ln[4:]) for ln in text.splitlines()
-                    if ln.startswith("### ") and "queries" not in ln.lower()}
-    return None
+    text = find_section(strip_frontmatter(strategy_md.read_text(encoding="utf-8")), "Buyers")
+    if text is None:
+        return None
+    return {heading_slug(ln[4:]) for ln in text.splitlines()
+            if ln.startswith("### ") and "queries" not in ln.lower()}
 
 
 def _sc_check_serves(site: Path, strategy_md: Path, out: list[SCFinding]) -> None:

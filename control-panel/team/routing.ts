@@ -12,17 +12,15 @@ import { MODES, type Mode } from "./thread-session.ts";
  * #hq is the one place the user needs to write. A message there goes to the
  * agent whose card fits it: named outright ("intel: ..."), or picked by a
  * small model from the enabled agents' card descriptions. Anything unclear,
- * and any goal or plan, goes to head-of-marketing, which was #hq's only
- * reader before. The agent channels still work for anyone who wants them.
+ * and any goal no single agent owns, goes to campaigns, which owns the plan and
+ * the schedule. The agent channels still work for anyone who wants them.
  *
  * The router answers who should do this, with which skill, and how: answer a
  * question, run a task, or work on a document with the user (thread-session.ts).
- * The agent it picks does the work: the user's message is the approval. Team-requests
- * (requests.ts) are a different thing, work an agent proposes from its own
- * findings that nobody asked for, so the router knows nothing about routes.
+ * The agent it picks does the work: the user's message is the approval.
  */
 
-export const DEFAULT_AGENT = "head-of-marketing";
+export const DEFAULT_AGENT = "campaigns";
 
 export interface Candidate {
   name: string;
@@ -76,7 +74,7 @@ export function skillDescription(name: string, root = REPO_ROOT, branch?: string
 }
 
 /**
- * "intel: ...", "@intel ...", "to intel: ...". Short names for head-of-marketing too.
+ * "intel: ...", "@intel ...", "to intel: ...".
  * The user sees display names ("Market Intel", "Strategy"), so "Market Intel: ..." and
  * "@Strategy ..." route the same way, longest name first.
  */
@@ -92,8 +90,7 @@ export function namedAgent(text: string, agents: string[], display: Record<strin
   const m = text.match(/^\s*(?:to\s+)?@?([a-z][a-z-]*)\s*[:,]\s*([\s\S]+)$/i) ?? text.match(/^\s*@([a-z][a-z-]*)\s+([\s\S]+)$/i);
   if (!m) return null;
   const said = m[1].toLowerCase();
-  const alias: Record<string, string> = { hom: DEFAULT_AGENT, head: DEFAULT_AGENT, cmo: DEFAULT_AGENT };
-  const agent = agents.includes(said) ? said : alias[said] && agents.includes(alias[said]) ? alias[said] : null;
+  const agent = agents.includes(said) ? said : null;
   return agent ? { agent, body: m[2].trim() } : null;
 }
 
@@ -115,7 +112,7 @@ export function routerPrompt(text: string, candidates: Candidate[]): string {
       : [
           "Pick the one agent that owns the work or the decision, even when it would use another agent's findings to do it.",
           "A message about a document, or a part of one, goes to the agent that owns it (its owns line, or the skill that keeps it), however the message is phrased: a goal, a plan or a request to work on it together.",
-          `Pick ${DEFAULT_AGENT} for a goal or priority no single agent owns, the operating plan, a question about the team, work that needs several agents to each do a part, or anything you are unsure of.`,
+          `Pick ${DEFAULT_AGENT} for a goal or priority no single agent owns, a campaign or the schedule, a question about the team, work that needs several agents to each do a part, or anything you are unsure of.`,
         ]),
     "Pick the skill that fits, or none when no skill does. Then the mode:",
     "- answer: a question to answer from what the company already has, changing no document.",
@@ -173,7 +170,7 @@ export async function routeHq(text: string, candidates: Candidate[], classify: C
 export async function routeTo(text: string, candidates: Candidate[], classify: Classify): Promise<Route> {
   const names = candidates.map((c) => c.name);
   const skillsOf = (a: string) => (candidates.find((c) => c.name === a)?.skills ?? []).map((k) => k.name);
-  const fallback: Route = { agent: DEFAULT_AGENT, why: "it plans and hands work to the right agent", how: "default", body: text, mode: DEFAULT_MODE };
+  const fallback: Route = { agent: DEFAULT_AGENT, why: "it owns the plan and the schedule", how: "default", body: text, mode: DEFAULT_MODE };
   if (!names.includes(DEFAULT_AGENT)) fallback.agent = names[0] ?? DEFAULT_AGENT;
   const picked = await pick(text, candidates, names, skillsOf, classify);
   return picked ? { ...picked, how: "model", body: text } : fallback;

@@ -1030,7 +1030,7 @@ export class SlackApprover implements Approver {
   async approveDiff(req: DiffRequest): Promise<Decision> {
     const id = randomUUID();
     const { rest } = splitReview(req.review);
-    const task = req.requestedBy?.task ?? req.task;
+    const task = req.task;
     // The check's verdict and what changes: built from the run, and again from a question's revision.
     const describe = (review: string, committed: string[]): Block[] => {
       const s = splitReview(review);
@@ -1044,7 +1044,7 @@ export class SlackApprover implements Approver {
       ];
     };
     const { ts, decided } = await this.card(id, copy.diffTitle(req.agent, clip(task, 100)), [
-      section(copy.diffAsked(req.agent, task.slice(0, 400), req.requestedBy?.from)),
+      section(copy.diffAsked(req.agent, task.slice(0, 400))),
       ...describe(req.review, req.committed),
       section(copy.diffThread),
       buttons(id, [
@@ -1054,7 +1054,7 @@ export class SlackApprover implements Approver {
         { label: "Ask", value: "ask" },
       ]),
     ], "reject", req.thread, [
-      `run ${req.runId} · $${req.costUsd.toFixed(2)} · ${req.credential} · lands on ${req.landsOn}${req.requestedBy ? ` · request ${req.requestedBy.id} · chain ${req.requestedBy.chain}` : ""}`,
+      `run ${req.runId} · $${req.costUsd.toFixed(2)} · ${req.credential} · lands on ${req.landsOn}`,
       `files: ${req.committed.join(", ")}`,
       req.dropped.length ? `not landing (outside what ${req.agent} owns): ${req.dropped.join(", ")}` : "",
       "```" + req.stat.slice(0, 2500) + "```",

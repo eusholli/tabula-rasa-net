@@ -57,8 +57,6 @@ const EXCEPTIONS = new Set(["brand:website/src/app/globals.css|web:website/"]);
 // Overlaps the areas refactor removes in P4. Each line here is a debt: delete it when the
 // cards stop nesting, and the check below fails until you do.
 const UNTIL_P4 = new Set([
-  "campaigns:research/{slug}/cmo/plans/|head-of-marketing:research/{slug}/cmo/",
-  "campaigns:research/{slug}/cmo/plans/|head-of-marketing:research/{slug}/cmo/plans/",
   "content:research/content/|intel:research/content/*/findings.md",
   "content:research/content/|intel:research/content/latest",
 ]);

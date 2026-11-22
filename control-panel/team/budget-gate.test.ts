@@ -77,7 +77,7 @@ async function main(): Promise<void> {
     return outcomes.shift() ?? { status: "nothing-to-land" };
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const make = () => new Team(roster as any, cards as any, approver as any, { run: run as any, readQueue: async () => null });
+  const make = () => new Team(roster as any, cards as any, approver as any, { run: run as any });
   let team = make();
   B.setTimezone("America/Los_Angeles");
 

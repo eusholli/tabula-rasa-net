@@ -59,8 +59,8 @@ repository cannot rebuild is small, and `remote.sh backup HOST` copies all of it
 `~/mkt-agents-backups/` on the Mac:
 
 - each `/srv/<slug>/.env`, the company's keys;
-- each `/srv/<slug>/control-panel/data/team/*.json*`: the routes you trusted, the team's cost log
-  and its request log;
+- each `/srv/<slug>/control-panel/data/team/*.json*`: the team's cost log and
+  its run state;
 - `/etc/mkt-agents/`, the ports, time zones and last good commits;
 - `/etc/caddy/users/`, the console logins;
 - `/home/deploy/.ssh/`, the deploy keys.
@@ -403,8 +403,8 @@ command as `deploy`:
      in `#hq` to apply it at once, which stops those runs. Changes to the agent cards or the
      roster restart the team too.
    - A run a restart stops lands nothing. The new process marks it `interrupted` in
-     `data/team/task-status.json` and names it in its start line in `#team-log`. A `queue.json`
-     row runs again by itself; a scheduled or ad-hoc run waits for you to ask again in `#hq`.
+     `data/team/task-status.json` and names it in its start line in `#team-log`. It waits for you to ask
+     again in `#hq`.
      `remote.sh env` and `remote.sh secret` restart the team without waiting, so run them when
      no card is open.
 5. Every service it restarted has to pass a check, including one restarted by a later sync

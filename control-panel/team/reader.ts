@@ -111,7 +111,6 @@ const FILE_NAMES: Array<[RegExp, string]> = [
   [/(^|\/)company_specification(\.reader)?\.md$/, "the company specification"],
   [/(^|\/)operating-plan\.md$/, "the marketing plan"],
   [/(^|\/)actions\.md$/, "the action list"],
-  [/(^|\/)queue\.json$/, "the task list"],
   [/(^|\/)kpi-targets\.json$/, "the scorecard targets"],
   [/(^|\/)assumption-ledger\.md$/, "the list of assumptions"],
   [/(^|\/)source-ledger\.md$/, "the list of sources"],

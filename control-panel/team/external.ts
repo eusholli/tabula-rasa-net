@@ -153,7 +153,7 @@ const reportSchema = {
         action: z.string().describe("What it should do, in one sentence the user can read."),
         why: z.string().describe("Why, in one short clause."),
         skill: z.string().optional().describe("The receiver's skill, when you know it."),
-        source: z.string().optional().describe("Repo path of the file that prompts it; the receiver reads it first. A step on a route waits in the receiving agent's inbox until the user starts or deletes it."),
+        source: z.string().optional().describe("Repo path of the file that prompts it, so whoever runs the step starts from it. A next step is a recommendation the user reads; it starts nothing."),
       }),
     )
     .optional(),

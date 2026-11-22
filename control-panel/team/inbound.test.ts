@@ -50,7 +50,6 @@ const main = async () => {
     },
     team: {
       status: () => "STATUS",
-      routesCommand: () => null,
       runCommand: async () => null,
       enqueue: (t: Task) => {
         queued.push(t);
@@ -161,7 +160,7 @@ const main = async () => {
     roster,
     cards,
     classify: async () => '{"agent": "strategist", "skill": "", "mode": "co-create", "why": "x"}',
-    team: { status: () => "", routesCommand: () => null, runCommand: async () => null, enqueue: (t: Task) => (handed.push(t), null) },
+    team: { status: () => "", runCommand: async () => null, enqueue: (t: Task) => (handed.push(t), null) },
     slack: () => ({ log: async () => {} }),
     shutdown: async () => {},
   });

@@ -1,56 +1,15 @@
-# cmo in the agent team: the queue, the budget and the week
+# cmo in the agent team: the budget and the week
 
 Loaded when `cmo` runs as the `head-of-marketing` agent (`.cline/agents/head-of-marketing.md`), or
-when a session writes `queue.json` or `budget.md` by hand. The roster, the run classes and the
-runtime are `.cline/shared/references/agent-team.md`; this file holds only the three things `cmo`
-writes for the team.
-
-## The queue, `cmo/queue.json`
-
-The Next sessions queue as data. The runtime (`control-panel/team/team.ts`, `tickQueue`) reads it
-from the approved branch and starts each row whose dependencies are done and whose agent is
-enabled. Write it in the same step as the briefing's action ledger (Phase 5) and in Week mode's
-Monday plan, and nowhere else.
-
-```json
-{
-  "written": "2026-11-02",
-  "from": "research/acme/cmo/2026-11-02.md",
-  "tasks": [
-    {"id": "2026-11-02-1", "agent": "comms", "skill": "comms", "mode": "Draft", "action": "X4",
-     "class": "C", "depends_on": [], "status": "queued", "run_id": null,
-     "task": "Draft the analyst briefing pack for the W5 list, held to the January embargo."},
-    {"id": "2026-11-02-2", "agent": "social", "skill": "social-ops", "mode": null, "action": "X4",
-     "class": "B", "depends_on": ["2026-11-02-1"], "status": "queued", "run_id": null,
-     "task": "Draft a LinkedIn post that points to the pack's public summary once it lands."}
-  ]
-}
-```
-
-The rules:
-
-1. **One row per run, in dependency order.** `agent` is a card name, and the row names only work
-   that card's `owns` covers; work in another agent's artifact is a row for that agent. When two
-   rows would write the same file, the later one depends on the earlier.
-2. **`id` is new for every row ever written.** The runtime keeps each row's status under its id in
-   its own state, outside git, so a reused id is read as already done. Use `<date>-<n>`.
-3. **`class` is the class of the work, not of the agent.** A row with no class runs as C. A row
-   that would spend, send or publish is C whatever its skill does by default.
-4. **`action` names the `actions.md` row it serves**, or `adhoc` for a direct request in an agent's
-   channel. `task` is one or two sentences the agent can act on without this briefing: what, for
-   which plan workstream, and the file it should produce.
-5. **The runtime moves status; you never do.** Write every new row as `queued` with `run_id: null`.
-   When you rewrite the file, keep the rows still queued that the new briefing still wants, drop the
-   rest, and carry no row that ran: its record is in the run log and in git.
-6. **The queue is not a plan.** A row for work outside the operating plan carries the same
-   `outside plan: <reason>` its action row does, and Plan mode, a launch plan or a strategy change
-   is a C row for `head-of-marketing` or `strategist` that every dependent row waits on.
+when a session writes `budget.md` by hand. The roster, the run classes and the
+runtime are `.cline/shared/references/agent-team.md`; this file holds what `cmo` writes for the
+team. The task queue, `cmo/queue.json`, was retired on 2026-11-22.
 
 ## The budget, `cmo/budget.md`
 
 One ledger for money the plan spends, across workstreams. `paid-media`'s `spend.json` and a
-`comms` entry fee are the sources; neither skill writes here. Their agent asks through a queue row
-or a run summary, and `cmo` adds the line in its next run.
+`comms` entry fee are the sources; neither skill writes here. Their agent names the line in a run
+summary, and `cmo` adds it in its next run.
 
 ```markdown
 ---
@@ -75,15 +34,12 @@ approval is the first item in the next briefing and the next Friday review.
 
 ## Week mode
 
-Two short dated files, Class B in a team run, so each lands on `team-approved` without a card.
+Short dated files, Class B in a team run, so each lands on `team-approved` without a card.
 Neither changes the operating plan, the action ledger's open rows or `kpi-targets.json`; anything
-that would is a C row in the queue.
+that would is a next step for the user.
 
-**Monday, `cmo/weeks/<date>-plan.md`.** Read the open rows of `actions.md`, the operating plan's
-milestones due inside 14 days, and the queue. Write: the milestones due and which rows serve them,
-the queue rows to run this week and which of them will come to the user as cards, and anything
-overdue with the reason it slipped. Add queue rows only for work an approved briefing already
-listed. Post the file's first section as the plan of the week.
+The Monday plan of the week was retired on 2026-11-22 with the task queue (`agent-team.md`,
+"Hand-offs").
 
 **Friday, `cmo/weeks/<date>-review.md`.** The runtime puts the week's numbers in the prompt (runs
 by outcome, cost by credential, cards by type, stopped runs). Write: what landed this week, with the

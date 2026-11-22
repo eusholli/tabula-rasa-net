@@ -22,7 +22,6 @@ import { externalServer, type HandoffHandler, type RunReport, type SaveHandler }
 import { agentIdFor, forReader, readerContext } from "./reader-context.ts";
 import { decide, mayWrite, type PolicyContext } from "./policy.ts";
 import { isDeniedHost, sandboxEnv, sandboxFor } from "./sandbox.ts";
-import { parseRequests, routesFrom, stripRequests, type AgentRequest, type Chain, type RawRequest } from "./requests.ts";
 import { activeAgent, type AgentCard, type Roster, type RunClass } from "./roster.ts";
 import { modelFor, modelForRun } from "./tiers.ts";
 import { harnessName, runStrands, type HarnessName } from "./harness/strands.ts";
@@ -51,7 +50,7 @@ import { holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type 
  */
 
 export interface Task {
-  /** queue.json row id, schedule entry id, or "adhoc-…". */
+  /** schedule entry id, or "adhoc-…". */
   id: string;
   agent: string;
   class: RunClass;
@@ -79,10 +78,6 @@ export interface Task {
   postTo?: string;
   /** The job's name in the post's heading, in the user's words: a schedule's title. */
   label?: string;
-  /** Set when another agent's request started this run. */
-  request?: AgentRequest;
-  /** The chain this run belongs to, so requests it raises extend it. */
-  chain?: Chain;
   /**
    * A turn of a thread's conversation (thread-session.ts). Without one, the run
    * is a task as before, and its thread still gets a session a reply can resume.
@@ -91,8 +86,7 @@ export interface Task {
   /** The agent that handed this request over (hand_off), so it cannot be handed on again. */
   handedFrom?: string;
   /**
-   * The person whose words started this turn, or the person at the head of the chain an agent's
-   * request belongs to. Absent for a schedule. Recorded on every landing commit (audit.ts).
+   * The person whose words started this turn. Absent for a schedule. Recorded on every landing commit (audit.ts).
    */
   requester?: Actor;
   /**
@@ -120,9 +114,9 @@ export interface SaveDoc {
   version?: { id: string; v: number };
 }
 
-/** Who a run is for: its own requester, or the person who started the chain its request came from. */
+/** Who a run is for: the person whose words started it. */
 export function requesterOf(t: Task): Actor | undefined {
-  return t.requester ?? t.request?.requester;
+  return t.requester;
 }
 
 /** Whose spend a run is, as the run log records it: the person's email wherever it is known. */
@@ -134,7 +128,7 @@ export function payerOf(t: Task): string {
 
 /** A card's opening line for this run: whose request it is, and in their words. */
 export function originOf(t: Task): CardOrigin {
-  return { requester: requesterOf(t), words: t.turn?.words || t.request?.task || t.task.slice(0, 400) };
+  return { requester: requesterOf(t), words: t.turn?.words || t.task.slice(0, 400) };
 }
 
 /** A card's decider as the record names them: their email when Slack has given it. */
@@ -143,10 +137,10 @@ export function deciderLabel(by: string): string {
   return label({ surface: "slack", slackId: by, email: emailOf(by) });
 }
 
-/** A finished run's request blocks, handed to the dispatcher; only work that landed or changed nothing raises any. */
+/** How a finished run ended, handed to the dispatcher. */
 export type Outcome = (
-  | { status: "landed"; sha: string; requests?: RawRequest[]; note?: string }
-  | { status: "nothing-to-land"; requests?: RawRequest[]; handoff?: { to: string; why: string } }
+  | { status: "landed"; sha: string; note?: string }
+  | { status: "nothing-to-land"; handoff?: { to: string; why: string } }
   | { status: "rejected" }
   | { status: "busy" }
   | { status: "usage-limit"; resetsAt?: number }
@@ -156,7 +150,7 @@ export type Outcome = (
   | { status: "conflict"; detail: string }
 ) & {
   costUsd?: number;
-  /** The thread the run's words went to, so requests it raised are reported there too. */
+  /** The thread the run's words went to. */
   thread?: ReplyTarget;
   /** What a conversation turn answered, so a question asked from a card can quote it there. */
   said?: string;
@@ -175,21 +169,14 @@ function runtimeContract(): string {
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
 }
 
-/**
- * Which next steps become suggestions in the receiver's inbox. A run the user started from a
- * suggestion suggests nothing more (runLead says so, and the team queues none of its steps).
- */
-function requestHelp(roster: Roster, agent: string): string {
-  const routes = routesFrom(roster.requests.routes, agent);
-  if (routes.length === 0) {
-    return "## Next steps\nNone of your next steps can queue work for another agent from this run, so leave out `source`; the user reads them as recommendations.";
-  }
-  return [
-    "## Next steps",
-    `A next step with a \`source\` waits in the receiving agent's inbox until the user starts or deletes it, on these routes only: ${routes.map((r) => `\`${r}\``).join(", ")} ("from->to" allows any of the receiver's skills). Any other next step is shown as text.`,
-    "The receiver reads the source file itself, so write what it needs into that file and keep the action short. Add `skill` when you know it, and say in `why` what the user gains.",
-    "Suggest only work worth the user's attention, at most one per run. Never suggest work to the agent that asked you.",
-  ].join("\n");
+/** Fixed for every run, so the system prompt stays the same across runs and its cache is shared. */
+const NEXT_STEPS_HELP =
+  "## Next steps\nNext steps are recommendations the user reads. None of them starts work for another agent: the user decides what runs next.";
+
+/** A ```team-request block old skill text may still write: never shown to the user. */
+const TEAM_REQUEST_FENCE = /```team-request[^\n]*\n[\s\S]*?```/g;
+export function stripTeamRequests(text: string): string {
+  return text.replace(TEAM_REQUEST_FENCE, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /**
@@ -201,9 +188,7 @@ export function runLead(t: Task, note?: string, resumed = false): string {
   const where = isWeb(t.replyTo) ? "on the control panel's Team page" : "in Slack";
   const asker = requesterOf(t);
   const named = asker && asker.surface !== "schedule" ? ` The person asking is ${label(asker)}.` : "";
-  const who = t.request
-    ? `${dn(t.request.from)} suggested this run and the user started it; your report goes to the user in the thread where that started. Next steps from this run are read as text only, so suggest none for another agent.`
-    : t.replyTo
+  const who = t.replyTo
       ? `The user asked for this ${where}, and your report goes to them in that thread.${named}`
       : `Nobody asked for this run: it is the regular job "${t.label ?? t.id}". Your report is posted in #${t.postTo ?? "hq"}, where the user reads it as if they had asked.`;
   // A resumed session loaded its skill on its first turn; asking again would load it again.
@@ -211,7 +196,7 @@ export function runLead(t: Task, note?: string, resumed = false): string {
   return [who, skill, note ?? ""].filter(Boolean).join("\n\n");
 }
 
-function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): string {
+function systemAppend(card: AgentCard, t: Task, cls: RunClass): string {
   const where = isWeb(t.replyTo) ? "on the control panel's Team page" : "in Slack";
   const talk = t.turn && t.turn.mode !== "task";
   return [
@@ -230,7 +215,7 @@ function systemAppend(card: AgentCard, t: Task, cls: RunClass, roster: Roster): 
     "## Your card",
     card.body,
     "",
-    requestHelp(roster, card.name),
+    NEXT_STEPS_HELP,
   ].join("\n");
 }
 
@@ -255,17 +240,6 @@ export function renderReport(r: RunReport): string {
   if (r.decisions_needed?.length) parts.push([copy.reportHeadingDecisions, ...r.decisions_needed.map((d) => `• ${d.trim()}`)].join("\n"));
   if (r.next_steps?.length) parts.push([copy.reportHeadingNext, ...r.next_steps.map((n) => `• *${dn(n.to)}*: ${n.action.trim()} (${n.why.trim()})`)].join("\n"));
   return parts.filter(Boolean).join("\n\n");
-}
-
-/**
- * Every next step for another agent, as a request the team checks against the routes. One that
- * names no file is prompted by the report's first document, or by nothing but the report.
- */
-export function requestsFromReport(r: RunReport | undefined): RawRequest[] {
-  const fallback = r?.documents?.find((d) => d.trim())?.trim() ?? "";
-  return (r?.next_steps ?? [])
-    .filter((n) => n.to?.trim() && n.action?.trim())
-    .map((n) => ({ to: n.to.trim(), task: n.action.trim(), why: n.why?.trim() || undefined, source: n.source?.trim() || fallback, skill: n.skill?.trim() || undefined, class: "C" }));
 }
 
 /** A markdown file the user would read as a document, rather than a working file. */
@@ -998,7 +972,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       handoffAsked = { to, why: why.trim() };
       return { ok: true, text: `Accepted. The thread goes to ${dn(to)} when you end your turn, with the user's message. End your turn now, saying nothing more.` };
     };
-    offeredHandoff = !!(turn?.userTurn && t.replyTo?.thread && !t.handedFrom && !t.request);
+    offeredHandoff = !!(turn?.userTurn && t.replyTo?.thread && !t.handedFrom);
     const go = async (prompt: string, resume: string | undefined) => {
       // A save already waiting on a card is a live fact of this conversation: the agent is told, so
       // it never asks for another "save it" while the card follows its changes.
@@ -1019,7 +993,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       wt: tree,
       ctx,
       skills,
-      append: systemAppend(card, t, t.class, roster),
+      append: systemAppend(card, t, t.class),
       ...pick(modelForRun(t.skill, t.mode, t.model)),
       ...("model" in choice && choice.model ? { model: choice.model } : {}),
       harness,
@@ -1059,12 +1033,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     const durationMs = Date.now() - started;
     const metrics = { costUsd: r.costUsd, turns: r.turns, tokens: r.tokens, durationMs };
     // The report is the close; free text is the fallback for a run that did not call it.
-    // team-request blocks still parse, so older skill text keeps working.
-    const parsed = parseRequests(r.text);
-    if (parsed.errors.length) await approver.log(`:warning: *${t.agent}* wrote a request the runtime could not read: ${parsed.errors.join("; ")}`);
-    const said = report ? renderReport(report) : stripRequests(r.text);
-    const all = [...requestsFromReport(report), ...parsed.requests];
-    const requests = all.length ? all : undefined;
+    const said = report ? renderReport(report) : stripTeamRequests(r.text);
     // A conversation turn ends with a plain reply; only a task is expected to close with the report.
     if (!report && r.ok && !talk) await approver.log(`:memo: *${t.agent}* run ${runId} closed without the report tool; its final text was sent instead.`);
 
@@ -1124,7 +1093,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         }
         await answer(wipHeld && commit.sha ? `${said}\n\n_${footer}_` : said);
         await deliverAll(listed, deliver, approver, t.agent);
-        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread, said };
+        return { status: "nothing-to-land", costUsd: r.costUsd, thread: conv.thread, said };
       }
       // An approver saves everything by agreement. Anyone else saves what is not on the exception
       // list (exceptions.ts) the same way; a protected file is pinned and goes to a card. With a card
@@ -1138,7 +1107,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         lastOutcome = "The user asked to save, and other work was being saved at that moment, so the changes are still held. They were told to say save again.";
         logRun({ ...base, ...metrics, status: "finished", detail: `conversation ${key}: save waited on a lock` });
         await answer(copy.saveWaiting);
-        return { status: "nothing-to-land" as const, requests, costUsd: r.costUsd, thread: conv.thread };
+        return { status: "nothing-to-land" as const, costUsd: r.costUsd, thread: conv.thread };
       };
       if (onCard) {
         const got = now.length ? await savePart((f) => now.includes(f), by, said, metrics) : null;
@@ -1147,7 +1116,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           lastOutcome = "The user asked to save while a save card waits, and nothing outside that card could be saved, so everything is still held.";
           logRun({ ...base, ...metrics, status: "finished", detail: `conversation ${key}: save beside a waiting card, nothing saved` });
           await answer(now.length ? copy.saveBesideCardFailed : copy.cardCoversIt);
-          return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+          return { status: "nothing-to-land", costUsd: r.costUsd, thread: conv.thread };
         }
         // A protected file changed outside the card joins it, to the same bar as any revision.
         const repin = here ? savePins.get(threadKey(here)) : undefined;
@@ -1158,11 +1127,11 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         lastOutcome = `The user asked to save while a save card waits. Everything the card does not cover was saved; the card's part still waits for an approver.${off ? " A new protected change could not join the card and is held here." : ""}`;
         await answer(`${got.rest.length ? copy.savedCardWaits(waits) : copy.savedAgreed}${note}${off}`);
         await offerSaved(got.saved, listed.filter((f) => now.includes(f)));
-        return got.landed.status === "landed" ? { ...got.landed, requests, costUsd: r.costUsd, thread: conv.thread } : got.landed;
+        return got.landed.status === "landed" ? { ...got.landed, costUsd: r.costUsd, thread: conv.thread } : got.landed;
       }
       if (now.length === pending.length) {
         const landed = await saveHeld(pending, said, metrics, listed, by, `on the user's word in the thread${approves ? "" : ", nothing on the exception list"}: "${(turn?.words ?? "").slice(0, 300)}". ${saveAsked}`);
-        return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd, thread: conv.thread } : landed;
+        return landed.status === "landed" ? { ...landed, costUsd: r.costUsd, thread: conv.thread } : landed;
       }
       {
         // Mixed: the routine part saves now, and only the protected part waits.
@@ -1214,7 +1183,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           words: first,
           wip,
         });
-        return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+        return { status: "nothing-to-land", costUsd: r.costUsd, thread: conv.thread };
       }
     }
     if (!commit.sha) {
@@ -1222,7 +1191,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       await approver.log(`:white_check_mark: *${t.agent}* (${t.class}) finished with no file changes. ${firstLine(said)}`);
       await answer(said);
       await deliverAll(listed, deliver, approver, t.agent);
-      return { status: "nothing-to-land", requests, costUsd: r.costUsd, thread: conv.thread };
+      return { status: "nothing-to-land", costUsd: r.costUsd, thread: conv.thread };
     }
 
     if (t.class !== "C") {
@@ -1230,7 +1199,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       lastOutcome = out.status === "landed" ? "Your changes were saved when the run finished." : "Your changes could not be saved.";
       await answer(`${said}\n\n_${landedNote(out)}_`);
       await deliverAll(listed, deliver, approver, t.agent);
-      return out.status === "landed" ? { ...out, requests, costUsd: r.costUsd, thread: conv.thread } : { ...out, thread: conv.thread };
+      return out.status === "landed" ? { ...out, costUsd: r.costUsd, thread: conv.thread } : { ...out, thread: conv.thread };
     }
 
     await answer(said);
@@ -1254,7 +1223,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const q = await go(copy.approverQuestionPrompt(who, question), sessionId);
       sessionId = q.sessionId ?? sessionId;
       extraCost += q.costUsd;
-      const reply = report ? renderReport(report) : stripRequests(q.text);
+      const reply = report ? renderReport(report) : stripTeamRequests(q.text);
       report = report ?? before;
       if (!q.ok) {
         if (elsewhere) await answer(copy.askFailed);
@@ -1309,7 +1278,6 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       costUsd: r.costUsd + review.costUsd,
       credential,
       landsOn: roster.approvedBranch,
-      requestedBy: t.request ? { from: t.request.from, id: t.request.id, chain: t.request.chain.id, task: t.request.task } : undefined,
       documents: shown.map((d) => d.offer),
       ask,
       thread: conv.thread,
@@ -1326,14 +1294,13 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       await approver.log(`:x: Rejected *${t.agent}*: ${t.task.slice(0, 120)}. Nothing landed.`);
       // On the panel the decision line has said it, with the reason.
       if (!isWeb(t.replyTo)) await answer(copy.rejected(deciderLabel(by), reason));
-      if (requests) await approver.log(`:x: ${requests.length} request(s) from *${t.agent}* dropped with its rejected run.`);
       return { status: "rejected", costUsd: r.costUsd + review.costUsd + extraCost, thread: conv.thread };
     }
     const landed = await landAndReport(t, wt, runId, base, metrics, commit, said, deps, deciderLabel(by));
     settle(landed.status === "landed" ? "agreed" : "rejected");
     lastOutcome = landed.status === "landed" ? "The user approved your changes and they were saved." : "The user approved your changes and they could not be saved.";
     await answer(landed.status === "landed" ? copy.approvedSaved(landed.note === copy.saved ? undefined : landed.note) : copy.approvedNotSaved(landedNote(landed)));
-    return landed.status === "landed" ? { ...landed, requests, costUsd: r.costUsd + review.costUsd + extraCost, thread: conv.thread } : { ...landed, thread: conv.thread };
+    return landed.status === "landed" ? { ...landed, costUsd: r.costUsd + review.costUsd + extraCost, thread: conv.thread } : { ...landed, thread: conv.thread };
   } catch (err) {
     outcome = "stopped";
     const msg = (err as Error).message;
@@ -1357,13 +1324,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       const documents = [...exported.values()].flatMap((e) => (e.version ? [{ id: e.version.id, title: e.version.title }] : []));
       await recordEnd(t.agent, { what: taskWords(t), outcome, report: outcome === "finished" ? report : undefined, documents });
       if (talk) await recordUnsaved(t.agent, key, taskWords(t), wipHeld);
-      // The thread's session, so a reply there resumes this conversation. A run another agent asked
-      // for answers in someone else's thread, and leaves that thread's session alone.
+      // The thread's session, so a reply there resumes this conversation.
       const to = conv.thread;
-      // A run another agent asked for takes the thread over once it has made a change, so a reply
-      // there reaches the agent that made it; it never takes over a thread whose owner holds changes.
-      const takeOver = !!t.request && !!to?.thread && !threadOwner(to)?.session?.wip;
-      if (to?.thread && sessionId && (!t.request || takeOver)) {
+      if (to?.thread && sessionId) {
         const prior = threadOwner(to)?.session;
         const session: Session = {
           key,
@@ -1378,7 +1341,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
           asks: wipHeld && asks.length ? asks : undefined,
           ...(totals ? { costUsd: totals.costUsd, tokens: totals.tokens } : {}),
         };
-        updateThread(to, t.agent, (o) => ({ ...o, ...(takeOver ? { agent: t.agent } : {}), task: o.task || t.task.slice(0, 1500), session }));
+        updateThread(to, t.agent, (o) => ({ ...o, task: o.task || t.task.slice(0, 1500), session }));
         if (turn && outcome === "finished" && harness === "claude-code" && compactsWhenIdle(credential, provider)) {
           const id = sessionId;
           scheduleIdleCompact(key, lastContext, lastCallAt, () => compactIdle({ key, to, sessionId: id, t, card, deps, credential, talk, handoff: offeredHandoff }));
@@ -1450,7 +1413,7 @@ async function compactIdle(o: {
       save: o.talk ? refused : undefined,
       handoff: o.handoff ? refused : undefined,
       skills: skillsIn(wt.dir, card.availableSkills),
-      append: systemAppend(card, t, t.class, roster),
+      append: systemAppend(card, t, t.class),
       ...pick(modelForRun(t.skill, t.mode, t.model)),
       credential,
       provider,
@@ -1618,7 +1581,6 @@ export function requestSave(
         ...t,
         id: `${t.id}-ask-${Date.now().toString(36)}`,
         replyTo: where,
-        request: undefined,
         approvedSave: undefined,
         requester: from ?? requesterOf(t),
         task: copy.approverQuestionPrompt(who, question),
@@ -1660,8 +1622,6 @@ export function requestSave(
           ...t,
           id: `${t.id}-save-${pinned.slice(0, 7)}`,
           replyTo: o.thread ?? t.replyTo,
-          // The save is the person's, not a reply to another agent's request.
-          request: undefined,
           requester: requesterOf(t),
           task: `Save the changes held in this conversation: ${summary}`,
           approvedSave: { pinned, summary, by: d.by, docs, files: scope },

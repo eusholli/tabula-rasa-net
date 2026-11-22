@@ -68,7 +68,7 @@ Otherwise, read the frontmatter of `research/<slug>/cmo/operating-plan.md`, if i
   what we intend, and against what competitors say on the same ground. Go to Site audit mode
   below. It is a one-off report, not a maintained file.
 - **Week mode** when an agent-team run asks for the Monday plan of the week or the Friday review.
-  It writes one short dated file under `cmo/weeks/` and the queue, per `references/team.md`, and
+  It writes one short dated file under `cmo/weeks/`, per `references/team.md`, and
   skips Phases 1 to 6.
 - **Review mode** otherwise, and whenever the user asks for a status briefing. Continue with the
   rest of this phase and Phases 1 to 6.
@@ -507,9 +507,7 @@ first use: one `open` row per approved action, with the next unused `X` ID, and 
 Phase 0 presented. Actions the user cut get no row. When a plan exists, also set
 `scorecard.json`'s `date` to today and update every `manual` objective's count, under
 `references/scorecard.md`. Apply the ledger's retention rule when it
-applies. In the same step, rewrite `research/<slug>/cmo/queue.json` from the Next sessions queue,
-one row per session, in the shape and under the rules in `references/team.md`; an agent-team run
-reads it, and an interactive session writes it too so the team picks up what the user defers. Hand the briefing, the ledger and any artifacts they cite to `content-review` for the
+applies. Hand the briefing, the ledger and any artifacts they cite to `content-review` for the
 commit.
 
 ## Phase 6: Handoff

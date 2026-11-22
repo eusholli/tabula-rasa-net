@@ -108,4 +108,3 @@ export const SITE_REPO: string | undefined = FM.site_repo || undefined;
 export const AGENTS_DIR = path.join(REPO_ROOT, ".cline", "agents");
 export const SKILLS_DIR = path.join(REPO_ROOT, ".cline", "skills");
 export const ROSTER_PATH = path.join(REPO_ROOT, "research", SLUG, "team", "roster.yaml");
-export const QUEUE_PATH = `research/${SLUG}/cmo/queue.json`;

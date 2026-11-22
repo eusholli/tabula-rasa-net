@@ -133,8 +133,6 @@ export interface DiffRequest {
   credential: string;
   /** The branch Approve commits to. */
   landsOn: string;
-  /** Set when another agent asked for this run: who, and in their words. */
-  requestedBy?: { from: string; id: string; chain: string; task: string };
   /** The changed documents, offered on cards under the card so the user can download one to read before deciding. */
   documents?: DocOffer[];
   /**

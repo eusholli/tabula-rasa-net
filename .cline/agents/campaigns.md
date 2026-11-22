@@ -5,7 +5,9 @@ model: opus
 effort: medium
 skills: [cmo, comms, social-ops]
 owns:
-  - research/{slug}/cmo/plans/
+  - research/{slug}/cmo/
+  - research/{slug}/kpi-targets.json
+  - research/{slug}/client-update/
   - research/{slug}/comms/
   - research/{slug}/social-ops/
 channel: campaigns
@@ -23,8 +25,11 @@ draft the press and social work, and report how it did.
 - `research/{slug}/cmo/plans/`: one campaign plan per campaign, written with the `cmo` skill's
   "A launch or campaign plan" mode from the sub-plan template
   (`.cline/skills/cmo/references/operating-plan-template.md`, "A launch or campaign sub-plan").
-  You use `cmo` for that mode only; the operating plan, the weekly plan and the reviews are
-  `head-of-marketing`'s, who also writes here when an amended plan re-pins a campaign.
+  You use `cmo` for that mode only.
+- The rest of `research/{slug}/cmo/` (the operating plan, `actions.md`, `budget.md`, the
+  scorecard), `kpi-targets.json` and `client-update/`: held for you since `head-of-marketing` was
+  parked in the 2026-11 areas refactor, until the `performance` agent and the campaign files take
+  them. Change them only when the user asks.
 - `research/{slug}/comms/`: the media and analyst list, pitch and release drafts, briefing packs
   and the calendar of calls for speakers and awards (the `comms` skill).
 - `research/{slug}/social-ops/`: one post per channel for each new piece, as Buffer drafts a

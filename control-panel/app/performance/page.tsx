@@ -37,7 +37,7 @@ export default async function PerformancePage() {
       <div className="space-y-section-sm">
         <h1 className="text-h2">Performance</h1>
         <div className="panel-empty p-6 text-small text-neutral-600">
-          No plan has been agreed yet. Ask the Head of Marketing in #hq on Slack
+          No plan has been agreed yet. Ask Campaigns in #hq on Slack
           to draw one up with you.
         </div>
       </div>

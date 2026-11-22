@@ -50,7 +50,7 @@ slack:
     ops: C00000000
 
 # The names the user sees for each agent, in Slack and on the panel. Every agent
-# has a default (head-of-marketing is "Head of Marketing", intel "Market Intel");
+# has a default (campaigns is "Campaigns", intel "Market Intel");
 # set one here only to change it. The user may also write these names to address
 # an agent: "Market Intel: ...".
 # display:
@@ -60,13 +60,12 @@ slack:
 # enabled is always here. Start with the vertical slice, uncomment more once it
 # runs cleanly, and give each agent you ask directly its channel under slack.channels.
 enabled:
-  - head-of-marketing
+  - campaigns
   - intel
   - content
   - ops
 #  - strategist
 #  - brand
-#  - campaigns
 #  - search
 #  - web
 # Parked: kept on disk, their work goes to campaigns. Switching one on is the user's call.
@@ -87,30 +86,6 @@ concurrency: 2
 # scheduled jobs, reset at its midnight. The amounts are set on the Ops page, not here.
 timezone: America/Los_Angeles
 
-# Agent-to-agent suggestions (agent-team.md, "Hand-offs"). A next step a run's
-# report recommends on one of the routes below, "from->to" (any of the
-# receiver's skills) or "from->to:skill", waits in the receiver's inbox on the
-# panel until someone presses Start or Delete, and goes after 14 days. Nothing
-# starts on its own. A step on no route stays text in the report. A route
-# naming a parked agent reaches its successor (comms -> campaigns). In #hq,
-# "routes" lists them. Every suggestion and what became of it is a line in
-# #team-log, and Class C work inside a started run still raises its own card.
-requests:
-  # Each route's receiver must be enabled. The first is on because content is;
-  # uncomment the others as you enable search, web, campaigns and strategist.
-  # Under site_repo, web stays off: search hands fixes over as change-request
-  # files instead, so leave search->web commented.
-  routes:
-    - intel->content:content-writer   # a finding becomes a brief, then a draft
-  #  - search->content                 # a search or answer-engine gap becomes a piece
-  #  - search->web                     # an audit fix becomes a site change proposal
-  #  - search->campaigns               # an earned mention or list placement to pursue
-  #  - intel->search                   # an answer-engine error becomes a GEO proposal
-  #  - intel->web                      # a buyer question becomes a site proposal
-  #  - intel->strategist               # a market shift becomes a strategy proposal
-  max_hops: 2          # a chain of requests stops after this many hand-offs
-  route_daily_cap: 3   # requests per route per day; the next is refused and logged
-
 # when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
 # Local time. A Mac asleep at the hour runs the job when it wakes.
 # class: A runs and logs a line, B runs and posts a summary, C waits for a card.
@@ -123,7 +98,7 @@ schedule:
     when: weekdays 07:00
     class: B
     skill: content-radar
-    task: Run today's content radar and write the findings. Name the agent that should act on each one, and raise a team-request to it where your card says to.
+    task: Run today's content radar and write the findings. Name the agent that should act on each one as a next step; the user decides what runs.
 
   - id: hygiene-weekly
     agent: ops
@@ -132,21 +107,8 @@ schedule:
     skill: update-check
     task: Run the weekly engine hygiene check and report what drifted. Change nothing that needs a decision.
 
-  - id: plan-of-week
-    agent: head-of-marketing
-    when: mon 08:00
-    class: B
-    skill: cmo
-    mode: Week
-    task: "Write this week's plan in Week mode (cmo/references/team.md) from the operating plan, the action ledger and the queue, and post it as the plan of the week."
-
-  - id: friday-review
-    agent: head-of-marketing
-    when: fri 16:00
-    class: B
-    skill: cmo
-    mode: Week
-    task: "Write the Friday review in Week mode (cmo/references/team.md). The runtime's numbers for the week: {week_stats}"
+  # The Monday plan and the Friday review left with head-of-marketing and the cmo skill in the
+  # 2026-11 areas refactor; the Friday entry returns as `performance review-week`.
 
   # Listening at midday, scripts only, so it costs no paid search. Draft replies
   # are for you to post; no agent posts in public.
@@ -190,12 +152,3 @@ schedule:
   #   skill: wiki
   #   task: Write this week's signal report (wiki skill, Phase 6) from gtm.py wiki-signals. If the vault is too thin to say anything new, say so in one line and name the sources that would fill it.
   #
-  # Once an operating plan is approved, the day after the AI-answer check:
-  # - id: cmo-review-monthly
-  #   title: Monthly marketing review
-  #   agent: head-of-marketing
-  #   when: monthly 3 08:00
-  #   class: B
-  #   skill: cmo
-  #   mode: Review
-  #   task: Write the monthly review in Review mode against the operating plan, update the scorecard's date and its hand-kept counts, and end with the ordered queue of what to run next.

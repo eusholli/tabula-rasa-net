@@ -46,21 +46,21 @@ the spec, and queue rows from `head-of-marketing`.
 
 ## Hand-offs
 
-Write the finding into your file first, then ask the agent that acts on it with a next step in
-your report, your file as its `source` (the run prompt gives your routes):
+Write the finding into your file first, then name the agent that acts on it as a next step in your
+report, your file as its `source`. A next step is a recommendation; the user decides what runs:
 
-- a content gap: the brief goes in your findings file, then a request to `content` with skill
+- a content gap: the brief goes in your findings file, then a next step to `content` with skill
   `content-writer`;
-- a buyer question the site does not answer: a request to `web`;
-- an answer engine getting us wrong: a request to `search`;
+- a buyer question the site does not answer: a next step to `web`;
+- an answer engine getting us wrong: a next step to `search`;
 - a company that changed (a launch, a new claim, a published benchmark): the fact on its wiki page,
-  then a request to `strategist` naming the company and the fact, which runs the re-test pass and
+  then a next step to `strategist` naming the company and the fact, which runs the re-test pass and
   re-places it on the market map. Say what changed, never where it should sit: "rival",
   "benchmark" and "adjacent" are the strategy's call, made against what we claim;
-- any other finding that argues a spec or strategy change: a request to `strategist` naming it.
+- any other finding that argues a spec or strategy change: a next step to `strategist` naming it.
 
-An earned-media action has no route: name it for `comms` in the findings file, and `head-of-marketing`'s
-weekly plan turns it into a queue row.
+An earned-media action goes in the findings file and as a next step to `campaigns`, which owns
+press and comms work while `comms` is parked.
 
 ## Live threads
 

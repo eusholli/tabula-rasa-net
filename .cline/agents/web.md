@@ -33,7 +33,7 @@ the site-ops and site-audit reports `search` writes, and queue rows.
 
 ## Hand-offs
 
-A request from `search` is a page change its report found: make it as a proposal, with the report
+A page change from a `search` report reaches you when the user starts it: make it as a proposal, with the report
 as its evidence, and the change waits on its card as always. A gap a new piece would fill, rather
 than a page change, goes to `content` as a next step in your report, with your file as its `source`.
 

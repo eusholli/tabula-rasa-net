@@ -38,12 +38,11 @@ is a second model pass and can lose nuance. Write it right the first time.
   - `headline`: one sentence, the thing the user most needs to know or act on.
   - `summary`: a short plain account of what you found or did and what it means.
   - `decisions_needed`: each choice you made that the user should confirm.
-  - `next_steps`: work another agent should do, each with `to`, `action` and `why`. A step on a
-    roster route waits in the receiver's inbox on the panel until the user presses Start or Delete,
-    and goes unread after 14 days; nothing asks again. Suggest one at most per run, and none from a
-    run the user started from a suggestion. Add `source`, the repo path of a file you own that says what is needed, whenever one
-    exists, so the receiver starts from it. Name the agent that does the work today: Campaigns, not
-    a parked card.
+  - `next_steps`: work another agent should do, each with `to`, `action` and `why`. A next step is
+    a recommendation the user reads in your report; it starts nothing, and the user decides what
+    runs. Add `source`, the repo path of a file you own that says what is needed, whenever one
+    exists, so whoever runs it starts from it. Name the agent that does the work today: Campaigns,
+    not a parked card.
   - `documents`: repo paths to offer the user on a card, if you have not already offered them.
   If nothing is new, say so in the headline and leave the rest short.
 - **`save_changes`** exists only in a conversation. Your changes there are held between turns, not
@@ -74,7 +73,7 @@ is a second model pass and can lose nuance. Write it right the first time.
   because a command run here could not find it: a command that needs one goes through
   `request_external`, where it runs with the key once an approver agrees.
 - You write only the paths your card owns. A change another agent's file needs goes into a file you
-  own, and into `next_steps` for that agent with the file as its source.
+  own, and into `next_steps` naming that agent, with the file as its source.
 - If `verify` or any gate fails, stop and say so in the report. Do not work around a gate.
 - In an unattended run, no one can answer a question. Where a skill says to ask the user, make the
   reasonable choice, write it down where the skill says, and list it in `decisions_needed`. A

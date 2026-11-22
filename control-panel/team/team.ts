@@ -4,35 +4,28 @@ import { randomUUID } from "node:crypto";
 import { isWeb, type Approver, type BudgetChoice, type ReplyTarget } from "./approver.ts";
 import { audit } from "./audit.ts";
 import { DROP, SAVE } from "./thread-session.ts";
-import { DATA_DIR, QUEUE_PATH, REPO_ROOT } from "./config.ts";
+import { DATA_DIR } from "./config.ts";
 import { copy, dn, placeOf } from "./copy.ts";
 import { registerThread, threadOwner, updateThread } from "./delivery.ts";
-import { agentIdFor } from "./reader-context.ts";
-import * as G from "./git.ts";
-import { checkRequest, nextChain, receiverChain, receiverTask, tag, type AgentRequest, type RawRequest } from "./requests.ts";
-import { activeAgent, type AgentCard, type Roster, type RunClass, type ScheduleEntry } from "./roster.ts";
-import { deciderLabel, originOf, payerOf, requesterOf, runTask, type Outcome, type Task } from "./runner.ts";
+import { activeAgent, type AgentCard, type Roster, type ScheduleEntry } from "./roster.ts";
+import { deciderLabel, originOf, payerOf, requesterOf, runTask, type Task } from "./runner.ts";
 import { isApprover, label } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { paidProvider } from "./auth.ts";
 import { configureCredit, paidRoute, refreshCredit, setPlanBackAt, writeSpend, type SpendFile } from "./credit.ts";
-import { taskWords, writeBoard, writeSuggestions } from "./status.ts";
-import { logRequest, openSuggestions, readRequests, readRuns, routeRaisedToday, sameTask, setTaskStatus, taskStatus, type Suggestion } from "./state.ts";
+import { taskWords, writeBoard } from "./status.ts";
+import { readRuns, setTaskStatus, taskStatus } from "./state.ts";
 import { approvesSlack } from "./approvers.ts";
 import { digestFor, digestText } from "./digest.ts";
 import * as B from "./budget.ts";
-
-/** How many suggestions one agent's inbox holds. A new one past it retires the oldest. */
-export const INBOX_CAP = 10;
 
 /**
  * The dispatcher: one queue of tasks, a concurrency limit from the roster, and
  * three sources that feed it.
  *
- *   the schedule in roster.yaml          (when a time comes round)
- *   cmo/queue.json on the approved branch (rows whose dependencies are done)
+ *   the schedule in roster.yaml (when a time comes round)
  *   Slack messages in #hq and agent channels
- *   suggestions one agent's finished run makes for another, once the user presses Start
+ *   the control panel's Team page
  *
  * A usage-limit result pauses the whole queue, because every other run would
  * hit the same limit, and asks the user what to do.
@@ -62,19 +55,15 @@ export class Team {
   private budgetTimer: NodeJS.Timeout | null = null;
 
   private run: typeof runTask;
-  private readQueue: () => Promise<string | null>;
-  /** What the panel's inbox file last showed, so an unchanged inbox is not gated and written again. */
-  private shownInbox = "";
 
   constructor(
     private roster: Roster,
     private cards: Map<string, AgentCard>,
     private approver: Approver,
-    /** Stand-ins for the tests: the runner, and the queue file on the approved branch. */
-    deps: { run?: typeof runTask; readQueue?: () => Promise<string | null> } = {},
+    /** A stand-in for the tests: the runner. */
+    deps: { run?: typeof runTask } = {},
   ) {
     this.run = deps.run ?? runTask;
-    this.readQueue = deps.readQueue ?? (() => G.showFile(REPO_ROOT, this.roster.approvedBranch, QUEUE_PATH));
   }
 
   enabled(agent: string): boolean {
@@ -186,7 +175,6 @@ export class Team {
       await this.approver.log(`:moneybag: *${t.agent}* continues at extra cost: the user approved it for this conversation.`);
     }
     setTaskStatus(t.id, "running");
-    if (t.request) await this.approver.log(`:arrow_forward: ${tag(t.request)} *${t.agent}* started.`);
     const out = await this.run(t, {
       roster: this.roster,
       cards: this.cards,
@@ -293,10 +281,7 @@ export class Team {
         await this.say(thread, copy.handedTo(t.agent, out.handoff.to, out.handoff.why));
       }
     }
-    if (t.request && out.status !== "busy" && out.status !== "usage-limit") await this.requestFinished(t.request, out);
     if (out.status !== "busy" && out.status !== "usage-limit") await this.nearBudget(t).catch((e) => console.error(`[team] budget: ${(e as Error).message}`));
-    // A run the user started from a suggestion suggests nothing more: its next steps stay text in its report.
-    if ((out.status === "landed" || out.status === "nothing-to-land") && out.requests?.length && !t.request) await this.submitRequests(t, out.requests);
     this.pump();
   }
 
@@ -561,154 +546,10 @@ export class Team {
     this.budgetTimer.unref?.();
   }
 
-  // ---- agent requests ------------------------------------------------------------
-
-  private async requestFinished(req: AgentRequest, out: Outcome): Promise<void> {
-    const cost = typeof out.costUsd === "number" ? ` ($${out.costUsd.toFixed(2)})` : "";
-    const detail = out.status === "stopped" ? out.reason : out.status === "conflict" ? out.detail : undefined;
-    logRequest({ event: "finished", id: req.id, chain: req.chain.id, hop: req.chain.hop, from: req.from, to: req.to, route: req.route, detail: `${out.status}${cost}${detail ? `: ${detail.slice(0, 300)}` : ""}` });
-    await this.approver.log(`:checkered_flag: ${tag(req)} *${req.to}* finished: ${out.status}${cost}.`);
-  }
-
-  /**
-   * The suggestions a finished run made. Each passes the guards or is refused; one on no roster route
-   * stays text in the report. The first that passes waits in the receiver's inbox, or counts against
-   * the same suggestion already waiting there, and the rest of the run's are dropped: one per run.
-   * Nothing reaches the user but the count on the panel. Every step is a line in requests.jsonl and
-   * in #team-log, in that order.
-   */
-  async submitRequests(from: Task, raws: RawRequest[]): Promise<void> {
-    const chain = nextChain(from.agent, from.id, from.chain);
-    let queued = false;
-    for (const given of raws) {
-      const raw = { ...given, to: this.resolve(agentIdFor(given.to)) };
-      const id = `r-${randomUUID().slice(0, 8)}`;
-      const base = { id, chain: chain.id, hop: chain.hop, from: from.agent, to: raw.to, skill: raw.skill, task: raw.task.slice(0, 500), source: raw.source };
-      const res = checkRequest(from.agent, raw, chain, {
-        settings: this.roster.requests,
-        enabled: (a) => this.enabled(a),
-        skillsOf: (a) => this.cards.get(a)?.availableSkills ?? [],
-        raisedToday: routeRaisedToday,
-      });
-      if (!res.ok) {
-        logRequest({ ...base, event: "refused", route: res.route, class: raw.class, detail: res.reason });
-        await this.approver.log(
-          res.off
-            ? `:information_source: [${chain.id} · ${id}] ${copy.suggestedForOff(from.agent, raw.to)}`
-            : `:no_entry: [${chain.id} · ${id}] *${from.agent}* suggested work for *${raw.to}*, refused: ${res.reason}.`,
-        );
-        continue;
-      }
-      if (res.offRoute) continue;
-      if (queued) {
-        logRequest({ ...base, event: "refused", route: res.route, class: res.class, detail: "one suggestion per run" });
-        continue;
-      }
-      queued = true;
-      const open = openSuggestions().filter((o) => this.resolve(o.to) === raw.to);
-      const same = open.find((o) => (o.skill ?? "") === (raw.skill ?? "") && ((!!raw.source && o.source === raw.source) || sameTask(o.task ?? "", raw.task)));
-      if (same) {
-        logRequest({ ...base, id: same.id, event: "merged", route: res.route, why: raw.why?.slice(0, 500), detail: `again from ${from.id}` });
-        await this.approver.log(`:heavy_plus_sign: [${same.chain} · ${same.id}] *${from.agent}* suggested it again for *${raw.to}*; it waits in the inbox as before.`);
-        continue;
-      }
-      const req: AgentRequest = { ...base, task: raw.task, why: raw.why, mode: raw.mode, class: res.class, route: res.route, chain, fromTask: from.id, requester: requesterOf(from) };
-      logRequest({ ...base, event: "raised", route: req.route, class: req.class, mode: req.mode, why: raw.why?.slice(0, 500), requester: label(req.requester) });
-      await this.approver.log(`:inbox_tray: ${tag(req)} *${req.from}* suggests work for *${req.to}*${req.skill ? ` (\`${req.skill}\`)` : ""}, Class ${req.class}: ${req.task.slice(0, 200)}${req.source ? ` (prompted by \`${req.source}\`)` : ""}`);
-      // Past the cap, the oldest goes, so the inbox never grows into a backlog.
-      for (const old of open.slice(0, Math.max(0, open.length + 1 - INBOX_CAP))) {
-        logRequest({ event: "expired", id: old.id, chain: old.chain, hop: old.hop, from: old.from, to: old.to, route: old.route, by: "expiry", detail: `past the inbox cap of ${INBOX_CAP}` });
-      }
-    }
-    await this.refreshInbox();
-  }
-
-  /**
-   * Start or Delete, pressed on the panel by `email`. Start opens the conversation `thread` the panel
-   * chose and runs the suggestion there, as a request the user approved. Returns the words to show.
-   */
-  async actOnSuggestion(id: string, act: "start" | "delete", email: string, thread?: ReplyTarget): Promise<string> {
-    if (!isApprover({ surface: "web", email }, this.roster.approvers, emailOf)) return copy.suggestionNotAllowed;
-    const s = openSuggestions().find((o) => o.id === id);
-    if (!s) return copy.suggestionGone;
-    const base = { id: s.id, chain: s.chain, hop: s.hop, from: s.from, to: s.to, route: s.route, by: email };
-    if (act === "delete") {
-      logRequest({ ...base, event: "deleted" });
-      await this.approver.log(`:wastebasket: [${s.chain} · ${s.id}] ${email} deleted *${s.from}*'s suggestion for *${s.to}*.`);
-      await this.refreshInbox();
-      return "";
-    }
-    const req = this.requestOf(s, email, thread);
-    logRequest({ ...base, event: "started" });
-    await this.approver.log(`:arrow_forward: ${tag(req)} ${email} started *${req.from}*'s suggestion for *${req.to}*.`);
-    if (thread) registerThread(thread, { agent: req.to, task: req.task });
-    await this.startRequest(req);
-    await this.refreshInbox();
-    return copy.suggestionStarted(req.from, req.to, req.task.slice(0, 200));
-  }
-
-  /** The request a waiting suggestion stands for, rebuilt from its raised record. */
-  private requestOf(s: Suggestion, email: string, thread?: ReplyTarget): AgentRequest {
-    return {
-      id: s.id,
-      from: s.from,
-      to: this.resolve(s.to),
-      skill: s.skill,
-      mode: s.mode,
-      task: s.task ?? "",
-      why: s.why,
-      class: (s.class ?? "C") as RunClass,
-      source: s.source ?? "",
-      route: s.route ?? `${s.from}->${s.to}`,
-      chain: { id: s.chain, hop: s.hop, members: [s.from] },
-      fromTask: "",
-      replyTo: thread,
-      // The person who pressed Start is the one the run works for.
-      requester: { surface: "web", email },
-    };
-  }
-
-  /** Writes the panel's inbox file when what is waiting has changed, so an age-out shows within a tick. */
-  async refreshInbox(now = Date.now()): Promise<void> {
-    const open = openSuggestions(now);
-    const key = JSON.stringify(open.map((o) => [o.id, this.resolve(o.to), o.count, o.last]));
-    if (key === this.shownInbox) return;
-    const by: Record<string, Suggestion[]> = {};
-    for (const o of open) (by[this.resolve(o.to)] ??= []).push(o);
-    await writeSuggestions(by);
-    this.shownInbox = key;
-  }
-
-  private async startRequest(req: AgentRequest): Promise<void> {
-    const err = this.enqueue({
-      id: `req-${req.id}`,
-      agent: req.to,
-      class: req.class,
-      skill: req.skill,
-      mode: req.mode,
-      task: receiverTask(req),
-      request: req,
-      chain: receiverChain(req),
-      replyTo: req.replyTo,
-      requester: req.requester,
-    });
-    if (err) {
-      await this.approver.log(`:warning: ${tag(req)} could not start: ${err}`);
-      await this.say(req.replyTo, copy.handoffCouldNotStart(req.from, req.to));
-    }
-  }
-
   /** A line in a run's conversation, when it has one. */
   private async say(thread: ReplyTarget | undefined, text: string): Promise<void> {
     if (!thread) return;
     await this.approver.reply(thread, text).catch((e) => console.error(`[team] reply failed: ${(e as Error).message}`));
-  }
-
-  /** "routes" in #hq: the hand-offs between agents and how many each carried today. Null for any other text. */
-  routesCommand(text: string): string | null {
-    if (!/^routes$/i.test(text.trim())) return null;
-    const rows = this.roster.requests.routes.map((r) => `• ${copy.routeRow(r, routeRaisedToday(r), this.roster.requests.routeDailyCap)} (\`${r}\`)`);
-    return rows.length ? `*Hand-offs between agents*\n${rows.join("\n")}` : copy.routesNone;
   }
 
   // ---- schedule ------------------------------------------------------------
@@ -723,7 +564,7 @@ export class Team {
     }
   }
 
-  /** Check the schedule, the task board and the inbox's age-outs every 30 seconds. */
+  /** Check the schedule every 30 seconds. */
   start(): void {
     void this.resumeBudgets().catch((e) => console.error(`[team] budgets: ${(e as Error).message}`));
     this.armReset();
@@ -734,8 +575,6 @@ export class Team {
     credit.unref();
     const tick = () => {
       this.tickSchedule(new Date());
-      void this.tickQueue();
-      void this.refreshInbox().catch((e) => console.error(`[team] inbox: ${(e as Error).message}`));
     };
     tick();
     this.timer = setInterval(tick, 30_000);
@@ -799,68 +638,11 @@ export class Team {
     );
   }
 
-  /** A schedule entry's task with its placeholders filled: the week's numbers and what is in hand now. */
+  /** A schedule entry's task with its placeholder filled: the week's numbers and what is in hand now. */
   private fill(task: string): string {
-    let out = task;
-    if (out.includes("{week_stats}")) out = out.replaceAll("{week_stats}", `${weekStats()}\nThe team right now:\n${this.liveState()}`);
-    // Suggestions wait in each agent's inbox for the user and are never re-asked; an older roster's placeholder reads as none.
-    if (out.includes("{open_steps}")) out = out.replaceAll("{open_steps}", "none");
-    return out;
+    if (!task.includes("{week_stats}")) return task;
+    return task.replaceAll("{week_stats}", `${weekStats()}\nThe team right now:\n${this.liveState()}`);
   }
-
-  /** Rows of cmo/queue.json, read from the approved branch, whose dependencies are done. */
-  async tickQueue(): Promise<void> {
-    const raw = await this.readQueue();
-    if (!raw) return;
-    let rows: QueueRow[];
-    try {
-      const parsed = JSON.parse(raw) as QueueRow[] | { tasks: QueueRow[] };
-      rows = Array.isArray(parsed) ? parsed : parsed.tasks ?? [];
-    } catch {
-      return;
-    }
-    const st = taskStatus();
-    for (const r of rows) {
-      if (!r.id || !r.agent) continue;
-      const current = st[r.id]?.status ?? r.status ?? "queued";
-      // An interrupted row died with a previous process before it landed, so it runs again.
-      if (current !== "queued" && current !== "interrupted") continue;
-      const deps = r.depends_on ?? [];
-      if (!deps.every((d) => st[d]?.status === "done" || rows.find((x) => x.id === d)?.status === "done")) continue;
-      if (!this.enabled(this.resolve(r.agent))) continue;
-      // A row the plan holds to a later date waits for it, so a January embargo is not drafted in November.
-      if (r.not_before && r.not_before > localDate(new Date())) continue;
-      setTaskStatus(r.id, "queued");
-      this.enqueue({
-        id: r.id,
-        agent: r.agent,
-        class: (r.class ?? "C") as RunClass,
-        skill: r.skill,
-        mode: r.mode,
-        // A row may ask for the quality tier; it can never lower a run below it (tiers.ts).
-        model: r.model ?? r.effort,
-        label: "from this week's plan",
-        task: r.task ?? `Run ${r.skill ?? "your skill"}${r.mode ? ` in ${r.mode} mode` : ""} for action ${r.action ?? "adhoc"} in cmo/actions.md.`,
-      });
-    }
-  }
-}
-
-interface QueueRow {
-  id: string;
-  agent: string;
-  skill?: string;
-  mode?: string;
-  action?: string;
-  class?: string;
-  depends_on?: string[];
-  status?: string;
-  task?: string;
-  /** "quality" or a model or effort name; only ever raises a run's tier. */
-  model?: string;
-  effort?: string;
-  /** YYYY-MM-DD: the row does not start before this local date. */
-  not_before?: string;
 }
 
 /** Two replies go to the same conversation. */
@@ -870,11 +652,6 @@ function sameThread(a: ReplyTarget | undefined, b: ReplyTarget | undefined): boo
 
 function uniqueThreads(ts: ReplyTarget[]): ReplyTarget[] {
   return ts.filter((t, i) => ts.findIndex((u) => sameThread(t, u)) === i);
-}
-
-function localDate(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -912,22 +689,8 @@ export function weekStats(): string {
     `Runs this week by outcome: ${JSON.stringify(byStatus)}`,
     `Estimated cost: subscription $${cost("subscription").toFixed(2)} (no extra charge), ${paidProvider() === "openrouter" ? "OpenRouter" : "API"} $${cost("api").toFixed(2)}`,
     `Cards by type: ${JSON.stringify(cards)}${Object.entries(cards).some(([, n]) => n > 5) ? " (a type above 5 is a candidate to move into a hook or a lower class)" : ""}`,
-    `Agent requests by route: ${requestStats()}`,
     `Stopped runs: ${done.filter((r) => r.status === "stopped" || r.status === "error").map((r) => `${r.agent}: ${r.detail ?? ""}`).join("; ") || "none"}`,
   ].join("\n");
-}
-
-/** This week's suggestions per route: raised, merged, refused, started, deleted, expired. */
-function requestStats(): string {
-  const recs = readRequests(Date.now() - 7 * 86_400_000);
-  const by: Record<string, Record<string, number>> = {};
-  for (const r of recs) {
-    if (r.event === "finished") continue;
-    const k = r.route ?? `${r.from}->${r.to} (no route)`;
-    by[k] ??= {};
-    by[k][r.event] = (by[k][r.event] ?? 0) + 1;
-  }
-  return Object.keys(by).length ? JSON.stringify(by) : "none";
 }
 
 /** A scheduled job's name for the user: its title, or its id in words. */

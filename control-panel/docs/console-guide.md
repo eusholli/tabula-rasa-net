@@ -51,7 +51,7 @@ you have not opened yet. An answer that arrives while you are in another app cou
 conversation is open in the panel's window. Opening the conversation clears it. The number counts from the day you
 install, and it works with notifications on or off.
 
-Two commands work here: `status`, for what the team is doing, and `routes`, for who handles what.
+One command works here: `status`, for what the team is doing.
 `restart` and `run` work only in Slack, where the operator is.
 
 ## Archiving a conversation

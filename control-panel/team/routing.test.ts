@@ -10,13 +10,13 @@ function check(name: string, ok: boolean, detail = ""): void {
   }
 }
 
-const agents = ["head-of-marketing", "intel", "content", "strategist"];
+const agents = ["campaigns", "intel", "content", "strategist"];
 const cands = agents.map((name) => ({ name, description: `${name} card`, skills: name === "strategist" ? [{ name: "strategy", description: "the strategy" }, { name: "company-spec", description: "the spec" }] : [] }));
 const skillsOf = (a: string) => (cands.find((c) => c.name === a)?.skills ?? []).map((k) => k.name);
 
 check("a name and colon routes", namedAgent("intel: what is HN saying?", agents)?.agent === "intel");
 check("an @name routes", namedAgent("@strategist review the category", agents)?.body === "review the category");
-check("hom is head-of-marketing", namedAgent("hom: plan the week", agents)?.agent === "head-of-marketing");
+check("the old head-of-marketing shorthands are not names", ["hom", "head", "cmo"].every((n) => namedAgent(`${n}: plan the week`, agents) === null));
 check("a disabled agent's name is not a route", namedAgent("web: fix the page", agents) === null);
 check("an ordinary sentence with a colon is not a name", namedAgent("Question: what changed?", agents) === null);
 
@@ -46,12 +46,12 @@ const main = async () => {
   const picked = await routeHq("What are buyers saying about agent audits?", cands, stub('{"agent":"intel","mode":"answer","why":"listening"}'));
   check("the model picks", picked.agent === "intel" && picked.how === "model" && picked.mode === "answer" && picked.body.startsWith("What"), JSON.stringify(picked));
   const junk = await routeHq("hmm", cands, stub("not json"));
-  check("a bad answer is head-of-marketing, in a conversation", junk.agent === "head-of-marketing" && junk.how === "default" && junk.mode === "co-create");
+  check("a bad answer is campaigns, in a conversation", junk.agent === "campaigns" && junk.how === "default" && junk.mode === "co-create");
   check("a real skill's description is read, without its refusals", /strategy/i.test(skillDescription("strategy")) && !/DO NOT USE/.test(skillDescription("strategy")));
   const thrown = await routeHq("hmm", cands, async () => {
     throw new Error("down");
   });
-  check("a failed call is head-of-marketing", thrown.agent === "head-of-marketing");
+  check("a failed call is campaigns", thrown.agent === "campaigns");
   console.log(failed ? `routing: ${failed} failed` : "routing: all pass");
   process.exit(failed ? 1 : 0);
 };
@@ -59,12 +59,12 @@ void main();
 
 // Display names route like ids, since the user only ever sees the display name.
 {
-  const shown = { intel: "Market Intel", strategist: "Strategy", "head-of-marketing": "Head of Marketing", content: "Content" };
-  const ids = ["intel", "strategist", "head-of-marketing", "content"];
+  const shown = { intel: "Market Intel", strategist: "Strategy", campaigns: "Campaigns", content: "Content" };
+  const ids = ["intel", "strategist", "campaigns", "content"];
   const a = namedAgent("Market Intel: what is HN saying?", ids, shown);
   if (a?.agent !== "intel" || a.body !== "what is HN saying?") throw new Error(`display name with colon: ${JSON.stringify(a)}`);
   if (namedAgent("@Strategy review the category", ids, shown)?.agent !== "strategist") throw new Error("@display name");
-  if (namedAgent("head of marketing, plan the week", ids, shown)?.agent !== "head-of-marketing") throw new Error("display name, any case");
+  if (namedAgent("campaigns, plan the week", ids, shown)?.agent !== "campaigns") throw new Error("display name, any case");
   if (namedAgent("Strategy is what we lack. Thoughts?", ids, shown) !== null) throw new Error("a sentence starting with a display name is not a name");
   if (namedAgent("Search: fix the page", ids, { ...shown, search: "Search" }) !== null) throw new Error("a disabled agent's display name is not a route");
   console.log("routing: display names pass");

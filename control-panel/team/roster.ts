@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { AGENTS_DIR, REPO_ROOT, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
-import { normaliseRoute, validRoute, type RequestSettings } from "./requests.ts";
 
 /**
  * Two inputs, kept apart on purpose.
@@ -97,8 +96,6 @@ export interface Roster {
    */
   timezone?: string;
   schedule: ScheduleEntry[];
-  /** Agent-to-agent suggestions (requests.ts): the routes they may travel, and the guards on them. */
-  requests: RequestSettings;
 }
 
 /** Where each day's budgets reset when the roster names no timezone. Decided 2026-11-18 (D3). */
@@ -117,7 +114,6 @@ const DEFAULT_ROSTER: Roster = {
   caps: { apiPerRunUsd: 2, maxTurns: 80 },
   concurrency: 2,
   schedule: [],
-  requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
 };
 
 function splitFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
@@ -215,7 +211,8 @@ interface RawRoster {
   concurrency?: number;
   timezone?: string;
   schedule?: Record<string, unknown>[];
-  requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
+  /** Agent-to-agent suggestions, retired 2026-11: an older roster's block is read and ignored. */
+  requests?: unknown;
 }
 
 export function loadRoster(file = ROSTER_PATH): Roster {
@@ -271,17 +268,6 @@ export function loadRoster(file = ROSTER_PATH): Roster {
       postTo: s.post_to ? String(s.post_to) : undefined,
       title: s.title ? String(s.title) : undefined,
     })),
-    requests: requestSettings(raw.requests),
   };
 }
 
-function requestSettings(raw: RawRoster["requests"]): RequestSettings {
-  const routes = asStrings(raw?.routes).map(normaliseRoute);
-  const bad = routes.filter((r) => !validRoute(r));
-  if (bad.length) throw new Error(`roster: requests.routes has entries that are not "from->to" or "from->to:skill": ${bad.join(", ")}`);
-  return {
-    routes,
-    maxHops: Number(raw?.max_hops ?? DEFAULT_ROSTER.requests.maxHops),
-    routeDailyCap: Number(raw?.route_daily_cap ?? DEFAULT_ROSTER.requests.routeDailyCap),
-  };
-}

@@ -89,7 +89,7 @@ have fired, and Phase 6 writes them into the briefing's Next sessions queue in d
 ## What may run without you: three classes, all inside a session
 
 Amended 2026-10-31: the user adopted an agent team (`agent-team.md`). Its runtime may start Class A
-and B runs on a schedule or from the task queue, and it brings every Class C run to Slack as an
+and B runs on a schedule, and it brings every Class C run to Slack as an
 approval card. The classes below are unchanged and the team uses them as its autonomy rules. The
 paragraph that follows records the doctrine for sessions a person starts.
 

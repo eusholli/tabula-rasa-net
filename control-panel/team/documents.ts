@@ -323,8 +323,8 @@ export function setStatus(id: string, status: DocStatus, v?: number): void {
 const STANDING: { rel: () => string; agent: string; area: string; title: string; note: string }[] = [
   {
     rel: () => path.join("research", SLUG, "cmo", "operating-plan.md"),
-    agent: "head-of-marketing",
-    area: "Head of Marketing",
+    agent: "campaigns",
+    area: "Campaigns",
     title: "Marketing plan",
     note: "The plan as agreed, with any changes from the latest review.",
   },

@@ -41,8 +41,7 @@ Architecture invariants (do not undo):
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
-   document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
-   one too, and so are the Ops page's agent harness switch and its daily budgets, a `budget`
+   document and `data/team/web/inbox/` for a Team page message (the Ops page's agent harness switch and its daily budgets, a `budget`
    message the runtime applies only for an approver, `team.ts` `budgetFromPanel`, and so is an
    approver's inline decision, a `decide` message the runtime applies only for an approver and
    only for a card waiting in that conversation, `slack.ts` `decideFromPanel`), each written by rename and read
@@ -54,9 +53,8 @@ Architecture invariants (do not undo):
    document offers, through `team/web.ts` (the runtime's web surface) and `team/surfaces.ts`, which
    sends each reply to the surface that owns the thread. Web conversations stay on the web and
    Slack conversations stay in Slack; scheduled posts stay in Slack. Every web conversation is
-   visible to everyone with panel access. From the web only `status` and `routes` work; `restart`
-   and `run` stay in Slack. Agent suggestions never reach Slack: they wait in each agent's inbox
-   (`data/team/status/suggestions.json`, the runtime's), and only an approver's Start runs one. Who is speaking comes only from `server/identity.ts`:
+   visible to everyone with panel access. From the web only `status` works; `restart`
+   and `run` stay in Slack. Who is speaking comes only from `server/identity.ts`:
    on a server, Caddy's basic-auth login (an email) arrives as `X-Panel-User` beside
    `X-Panel-Proof`, a secret team runs cannot read (`deploy/write-site.sh`), and the panel trusts the
    login only beside that proof, because a team run can reach loopback ports. With

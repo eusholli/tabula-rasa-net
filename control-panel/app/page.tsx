@@ -6,7 +6,6 @@ import { scorecard } from "@/server/state/scorecard";
 import {
   areas,
   plain,
-  suggestions,
   waiting,
   words,
   type WaitingItem,
@@ -26,7 +25,6 @@ const KIND: Record<WaitingItem["kind"], string> = {
 export default function Home() {
   const wait = waiting();
   const team = areas();
-  const inbox = suggestions();
   const card = scorecard();
 
   return (
@@ -156,14 +154,6 @@ export default function Home() {
                     <p className="font-mono-data text-micro text-neutral-600">
                       Next: {next.title}, {whenLabel(next.next)}
                     </p>
-                  )}
-                  {(inbox[a.agent]?.length ?? 0) > 0 && (
-                    <Link
-                      href={`/areas/${a.slug}#suggested`}
-                      className="relative z-10 inline-block text-small underline hover:text-primary"
-                    >
-                      {inbox[a.agent].length} suggested
-                    </Link>
                   )}
                 </div>
               );

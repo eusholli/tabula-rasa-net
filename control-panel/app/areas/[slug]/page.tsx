@@ -1,27 +1,22 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { InlineMd } from "@/components/InlineMd";
-import { SuggestionActions } from "@/components/team/SuggestionActions";
-import { panelUser } from "@/server/identity";
 import { agoLabel, whenLabel } from "@/lib/when";
 import { library } from "@/server/state/documents";
-import { isApprover } from "@/server/state/web";
 import {
   areaBySlug,
   offAgents,
   offNote,
   plain,
-  suggestions,
   words,
   type StatusReport,
 } from "@/server/state/team";
 
 export const dynamic = "force-dynamic";
 
-// One area of the team: its latest report, what it needs from the user, the work other agents
-// suggested for it, what it recommends next, its documents, its schedule and its earlier reports.
+// One area of the team: its latest report, what it needs from the user,
+// what it recommends next, its documents, its schedule and its earlier reports.
 
 const OUTCOME = {
   finished: "finished",
@@ -58,9 +53,7 @@ export default async function AreaPage({
   const s = area.status;
   const r = s?.report;
   const docs = library().filter((d) => d.agent === area.agent);
-  const inbox = suggestions()[area.agent] ?? [];
   const off = offAgents();
-  const approver = isApprover(panelUser(await headers()));
 
   return (
     <div className="space-y-section-sm">
@@ -114,35 +107,6 @@ export default async function AreaPage({
           </ul>
           <p className="text-micro text-neutral-600">
             Answer in the conversation the report came in, on the Team page or in Slack.
-          </p>
-        </section>
-      )}
-
-      {inbox.length > 0 && (
-        <section id="suggested" className="panel space-y-3 p-5">
-          <h2 className="micro-label">Suggested work</h2>
-          <ul className="space-y-4">
-            {inbox.map((x) => (
-              <li key={x.id} className="space-y-1 text-small">
-                <div>
-                  <InlineMd text={plain(x.task)} />
-                </div>
-                {x.why && (
-                  <div className="text-neutral-600">
-                    <InlineMd text={plain(x.why)} />
-                  </div>
-                )}
-                <div className="font-mono-data text-micro text-neutral-600">
-                  From {x.fromName}, {agoLabel(x.last)}
-                  {x.count > 1 ? `, suggested ${x.count} times` : ""}
-                  {x.source ? ` · reads ${x.source}` : ""}
-                </div>
-                {approver && <SuggestionActions id={x.id} />}
-              </li>
-            ))}
-          </ul>
-          <p className="text-micro text-neutral-600">
-            Nothing here runs until someone presses Start. A suggestion nobody acts on goes after 14 days.
           </p>
         </section>
       )}

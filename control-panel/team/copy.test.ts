@@ -1,4 +1,4 @@
-import { copy, routeWords } from "./copy.ts";
+import { copy } from "./copy.ts";
 import { DEFAULT_NAMES, findLeaks } from "./reader.ts";
 
 /**
@@ -56,7 +56,6 @@ const args: Record<string, unknown[]> = {
   saveCardButtons: ["colleague@example.com"],
   followUp: ["intel"],
   handedTo: ["head-of-marketing", "strategist", "it owns the strategy"],
-  suggestedForOff: ["strategist", "web"],
   idleAsk: ["strategist"],
   renameTip: ["Strategy"],
   switchedOff: ["web"],
@@ -75,8 +74,6 @@ const args: Record<string, unknown[]> = {
   approvedNotSaved: [copy.clash],
   pausedUntil: ["3 Nov, 14:00"],
   handoffCouldNotStart: ["intel", "content"],
-  routeRow: ["search->head-of-marketing", 1, 3],
-  suggestionStarted: ["intel", "content", task],
   jobUnknown: ["weekly report"],
   jobStarted: ["search", true],
   waitingOnYou: ["in #approvals", "Strategy has changes ready for you: the strategy"],
@@ -112,10 +109,6 @@ for (const [k, text] of Object.entries(samples)) {
     console.error(`FAIL: copy.${k} leaks ${leaks.map((l) => `${l.kind} "${l.text}"`).join(", ")}\n  ${text}`);
     failed++;
   }
-}
-if (routeWords("intel->content:content-writer") !== "Market Intel asking Content") {
-  console.error(`FAIL: routeWords gave "${routeWords("intel->content:content-writer")}"`);
-  failed++;
 }
 if (failed) {
   console.error(`copy: ${failed} failed`);

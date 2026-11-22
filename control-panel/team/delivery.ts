@@ -11,8 +11,7 @@ import type { Actor } from "./identity.ts";
  * a run can be silent.
  *
  *   a person asked in a thread       -> that thread
- *   another agent's request          -> the thread the chain started in, labelled
- *   a schedule, a queue row          -> a new post in #hq (or the entry's post_to
+ *   a schedule                       -> a new post in #hq (or the entry's post_to
  *                                       channel), headed by the agent and the job
  *
  * #team-log is the record and is written separately; this is the conversation.
@@ -23,12 +22,11 @@ import type { Actor } from "./identity.ts";
 export interface Deliverable {
   agent: string;
   id: string;
-  /** The job's name: a schedule id or a queue row. Defaults to the id. */
+  /** The job's name: a schedule entry's title. Defaults to the id. */
   label?: string;
   task: string;
   replyTo?: ReplyTarget;
   postTo?: string;
-  request?: { id: string; from: string };
 }
 
 export type Destination =
@@ -36,9 +34,8 @@ export type Destination =
   | { kind: "post"; channel: string; heading: string };
 
 export function destinationFor(t: Deliverable): Destination {
-  const asked = t.request ? `*${dn(t.agent)}*, at *${dn(t.request.from)}*'s suggestion` : undefined;
-  if (t.replyTo) return { kind: "thread", to: t.replyTo, heading: asked };
-  return { kind: "post", channel: t.postTo ?? "hq", heading: asked ?? `*${dn(t.agent)}*${t.label ? ` · ${t.label}` : ""}` };
+  if (t.replyTo) return { kind: "thread", to: t.replyTo };
+  return { kind: "post", channel: t.postTo ?? "hq", heading: `*${dn(t.agent)}*${t.label ? ` · ${t.label}` : ""}` };
 }
 
 /**

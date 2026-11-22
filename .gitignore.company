@@ -9,6 +9,9 @@
 # secrets
 .env
 
+# the team's sandbox uv cache (control-panel/team/sandbox.ts), kept outside the console's build root
+/.cache/
+
 # gtm.py intermediates — always regenerable from company.md, never worth versioning
 research/.cache/
 research/*/work/

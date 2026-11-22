@@ -9,6 +9,9 @@
 # secrets
 .env
 
+# the team's sandbox uv cache (control-panel/team/sandbox.ts), kept outside the console's build root
+/.cache/
+
 # company-instance data — this is the generic template repo; no company's data is ever committed here
 company.md
 company.pdf

@@ -99,7 +99,20 @@ export const MODEL_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHR
  * cache (~/.cache/uv), which approved commands use outside the sandbox: a
  * package a run planted here can never reach a command that holds the keys.
  */
-export const SANDBOX_UV_CACHE = path.join(DATA_DIR, "sandbox-uv-cache");
+export const SANDBOX_UV_CACHE = process.env.TEAM_DATA_DIR
+  ? path.join(DATA_DIR, "sandbox-uv-cache")
+  : path.join(REPO_ROOT, ".cache", "team-sandbox-uv");
+
+/**
+ * Where the cache lived before 2026-11-22: control-panel/data/team/, inside the console's
+ * Turbopack root. server/paths.ts names data/team, so the console build walked the cache too; at
+ * 1.1 GB it exhausted the server's memory, and on a Mac its uv symlinks crash the build. The
+ * cache sits at the repo root now, outside that root, and the old one is removed.
+ */
+export function dropOldUvCache(): void {
+  if (process.env.TEAM_DATA_DIR) return;
+  fs.rmSync(path.join(DATA_DIR, "sandbox-uv-cache"), { recursive: true, force: true });
+}
 
 /**
  * The query's environment: the run's, with uv pointed at the sandbox's own cache. TEAM_SANDBOX

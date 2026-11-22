@@ -81,7 +81,7 @@ an approval cycle. What survives here is a standing preference, not a page bluep
      prose. -->
 
 **The owned terms are carried down from `company.md`'s Messaging section "Terms we own", never invented here.** A
-term is a positioning decision, argued against evidence in a `strategy` session and recorded there.
+term is a positioning decision, argued against evidence in a `company` session and recorded there.
 If a term seems to be missing, the fix is a strategy session, not a row added here. Copy the term,
 the meaning and the variants verbatim; this section adds only the last column, which is about copy
 rather than position.

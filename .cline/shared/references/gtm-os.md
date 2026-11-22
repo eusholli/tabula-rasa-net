@@ -25,7 +25,7 @@ downstream changes.
 | Cockpit | the CRM for records; the control panel's `/campaigns/outbound` page for signals, enrichment and pipeline | `accounts --push` (every company past the signal check, with its stage), the count-only `runs.json`, the attribution fields and `pipeline.json` |
 | Execute | a sequencer for email; a person for LinkedIn and X; an ad account for audiences | messaging blocks and batch review sheets; a company-list audience export |
 | Response | the sequencer's CRM sync, with reply categories set in the CRM | counts per category, through the pull |
-| Context loop | an `outbound` or `strategy` session | a new contract version and a decision record, made by hand on evidence |
+| Context loop | an `outbound` or `company` session | a new contract version and a decision record, made by hand on evidence |
 
 ## Five rules
 
@@ -214,7 +214,7 @@ The loop that makes this worth building, and the one an eager session skips. `ca
 `pipeline.json` and flags a segment or signal whose conversion runs away from what the weights
 predicted. A rate divides by `accounts_contacted`, never by `accounts_attributed`, which since
 the push also counts companies nobody has written to. Re-tuning then happens in an `outbound` session (weights inside a committed segment) or
-a `strategy` session (a segment added, dropped or redefined), and always produces three things: an
+a `company` session (a segment added, dropped or redefined), and always produces three things: an
 edited `icp-rules.yaml`, a new contract version from `icp-contract`, and a decision record whose
 id the rules' `decision` key names. Compare conversion only within one contract version; a
-version change restarts the count, the same way a spine change restarts `geo-audit`'s trend.
+version change restarts the count, the same way a spine change restarts the `web-measure` Answers trend.

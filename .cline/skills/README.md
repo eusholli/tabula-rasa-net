@@ -112,12 +112,11 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
   PEP 723 floors, the template upstream remote) for drift and reports proposals, never
   auto-upgrading.
 
-## Retired stubs
+## Retired skills
 
-`cmo`, `company-spec`, `strategy`, `content-writer`, `content-interviewer`, `content-review`,
-`website-review`, `site-ops`, `site-audit` and `geo-audit` remain as short stubs that name their
-successor, so an old thread or trailer still resolves. `client-update` was removed outright. The
-stubs go in the last refactor phase.
+The 2026-11 areas refactor removed `cmo`, `company-spec`, `strategy`, `content-writer`,
+`content-interviewer`, `content-review`, `website-review`, `site-ops`, `site-audit`, `geo-audit` and
+`client-update`. Each entry above names the skill that took its work.
 
 ## What runs on a schedule
 

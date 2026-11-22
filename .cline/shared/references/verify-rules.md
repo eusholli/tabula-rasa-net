@@ -76,7 +76,7 @@ a document, not just that `verify` runs.
   here that fails on a hard tier without being universal, and the reason is that the company wrote
   it against its own category's real copy rather than inheriting it
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
-  it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
+  it was derived from: `derived_from` on a published `content` piece, on
   `campaigns`'s campaign plan (pinning `company.md`) and on each launch or campaign plan (pinning the
   campaign plan), and `spec_ref` plus `strategy_ref` on `brand-contract.md`. No document pins
   the site: the site is the statement of record and answers to nothing, so what these fields track

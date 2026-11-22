@@ -106,7 +106,7 @@ not a score. The shape, each part held to the rules that already govern the site
 7. FAQ, through the existing `AnswerSnippetBlock`/`FAQ` pattern.
 
 Nothing on it is invented. A missing fact is a question for the user, not a gap to fill. Whether
-the page changes what answer engines say is measured, not assumed: `geo-audit`'s `entity` probes
+the page changes what answer engines say is measured, not assumed: `web-measure` Answers mode's `entity` probes
 read what each engine says about the company against the key facts.
 
 ## Analytics & measurement
@@ -147,6 +147,6 @@ company's privacy posture:
   personal data (when that is the case). A stale "no analytics" claim on a site that runs
   analytics is a defect on par with a broken page.
 - **Search Console is not analytics.** Verify the property and submit the sitemap
-  regardless of which analytics stack ships. Once the site is public, `site-ops` launch
+  regardless of which analytics stack ships. Once the site is public, `web-measure` Operate mode's launch
   mode does the rest: API access to Search Console and Bing, IndexNow on deploy, the
   `Engaged` quality event, and the daily pull behind its weekly report.

@@ -47,7 +47,7 @@ const main = async () => {
   check("the model picks", picked.agent === "intel" && picked.how === "model" && picked.mode === "answer" && picked.body.startsWith("What"), JSON.stringify(picked));
   const junk = await routeHq("hmm", cands, stub("not json"));
   check("a bad answer is campaigns, in a conversation", junk.agent === "campaigns" && junk.how === "default" && junk.mode === "co-create");
-  check("a real skill's description is read, without its refusals", /strategy/i.test(skillDescription("strategy")) && !/DO NOT USE/.test(skillDescription("strategy")));
+  check("a real skill's description is read, without its refusals", /company\.md/i.test(skillDescription("company")) && !/DO NOT USE/.test(skillDescription("company")));
   const thrown = await routeHq("hmm", cands, async () => {
     throw new Error("down");
   });

@@ -27,17 +27,17 @@ never a gate.
 
 ## What this skill decides
 
-`company.md` holds the one story (§6) and the buyers (§8). The site is the execution of them, and
+`company.md` holds the one story (§1 and §2) and the buyers (§7). The site is the execution of them, and
 every execution choice is decided here, in a website session, not in a strategy one: the headline
 and the fold, the order of a page, which argument holds which page and for which buyer, the emotion
 a page carries, the ask, the fix-first page and how a stealth site is built (whether there is a
-stealth phase at all is strategy §3's). Those choices are meant to change as the work goes, and
+stealth phase at all is `company.md` §3's). Those choices are meant to change as the work goes, and
 none of them flows back into `company.md`.
 
 One thing does. A page that makes a claim, leads on a pillar or uses a term `company.md` has not
-decided, or speaks to a buyer §8 does not hold, has left the guardrails. Do the work, then say in one
+decided, or speaks to a buyer §7 does not hold, has left the guardrails. Do the work, then say in one
 line: "strategy change, or page choice?" The user answers. A strategy change is made under
-`strategy`'s rules, in this session if the user says go.
+`company`'s rules, in this session if the user says go.
 
 **Record a choice when its reason is worth keeping.** "The customer result sits above the fold because
 a visitor who reads nothing else still sees what changed for someone like them" is a record; a
@@ -75,9 +75,9 @@ Only when the change demands it:
 
 | Trigger | Pull |
 |---|---|
-| A new page, or restructuring an existing one | `.cline/shared/references/design-composition.md` |
+| A new page, or restructuring an existing one | `.cline/shared/references/design-system.md` §7 and §8 |
 | A page's structure, fold or ask changes | the active records for that route in `research/<slug>/website/decisions/` |
-| A page serves a buyer | that buyer's profile in `company.md` §7, via `uv run $G spec --sections 8 --file company.md` |
+| A page serves a buyer | that buyer's profile in `company.md` §7, via `uv run $G spec --sections 7 --file company.md` |
 | The change asserts or moves a claim | `company.md` §1–§2, via `uv run $G spec`. A figure stays a literal in the copy: `site-read` reads literals and drops an imported value, so `llms.txt` would lose it. `claims-sweep` lists every copy when `company.md` retires a figure |
 | A claim needs evidence behind it | `company.md` §N, via `uv run $G spec` |
 | Colour, type or spacing | `website/src/app/globals.css` — it is the token contract |
@@ -137,7 +137,7 @@ rewritten from the tree. Run this after any copy, heading, route or CTA change.
 
 **5. Record and report.** Write a decision record for any choice worth its reason (above). Then, in
 plain language: what changed, what it now says, any concern in one line each, and the "strategy
-change, or page choice?" line if a page left the guardrails. Hand off to `website-review` for the
+change, or page choice?" line if a page left the guardrails. Hand off to `review` for the
 walkthrough and the commit; it commits the decision records with the page change they explain.
 Never auto-commit.
 

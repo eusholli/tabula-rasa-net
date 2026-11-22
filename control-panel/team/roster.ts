@@ -168,6 +168,25 @@ export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR, onB
 }
 
 /**
+ * Cards deleted in the 2026-11 areas refactor, each with the agent that does its work now and the
+ * Slack channel it held. An old queue row, thread trailer, roster line or channel naming one still
+ * reaches the successor, with no card left on disk.
+ */
+export const RETIRED: Record<string, { successor: string; channel: string }> = {
+  "head-of-marketing": { successor: "campaigns", channel: "head-of-marketing" },
+  strategist: { successor: "company", channel: "strategist" },
+  search: { successor: "web", channel: "seo" },
+  comms: { successor: "campaigns", channel: "comms" },
+  social: { successor: "campaigns", channel: "social" },
+  demand: { successor: "campaigns", channel: "demand" },
+};
+
+/** The retired card that held a Slack channel, if one did. */
+export function retiredByChannel(channel: string): string | undefined {
+  return Object.entries(RETIRED).find(([, r]) => r.channel === channel)?.[0];
+}
+
+/**
  * The agent that does an agent's work now. An enabled agent does its own; a
  * switched-off one with a successor hands it on, so an old queue row, request,
  * thread or channel that names "comms" reaches Campaigns. Anything else comes
@@ -178,7 +197,7 @@ export function activeAgent(id: string, cards: Map<string, AgentCard>, enabled: 
   for (let hop = 0; hop < 4; hop++) {
     // A parked card left in `enabled` still hands its work on: it owns nothing at run time.
     if (enabled.includes(a) && cards.has(a) && !cards.get(a)!.parked) return a;
-    const next = cards.get(a)?.successor;
+    const next = cards.get(a)?.successor ?? (cards.has(a) ? undefined : RETIRED[a]?.successor);
     if (!next) break;
     a = next;
   }

@@ -34,8 +34,8 @@ doing anything else.
 
 ## Phase 0: Preconditions and routing
 
-1. Hard-require `company.md` with an ICP section. No ICP, no rules: route to `strategy`.
-2. A request to add, drop or redefine a segment is a `strategy` decision. Say so in one line,
+1. Hard-require `company.md` with an ICP section. No ICP, no rules: route to `company`.
+2. A request to add, drop or redefine a segment is a `company` decision. Say so in one line,
    and carry on with what this skill owns once `company.md` names it.
 3. Read the bounded state: `uv run $G icp-contract --check` (rules, tags, the decision behind
    the version, staleness) and, when `gtm-os/pipeline.json` exists, `uv run $G pipeline-digest`.
@@ -91,8 +91,9 @@ Walk the user through it; the engine holds no vendor credential apart from the C
 1. **CRM.** `uv run $G pipeline-pull --setup` creates the attribution fields. Then a CRM workflow
    copies `icp_contract_version`, `icp_segment`, `source_signal` and `outbound_channel` from the
    company to each new deal.
-2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit and the Caddy
-   route from `control-panel/docs/deployment.md`. Check with
+2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit, which runs
+   `uv run $G score-serve` on loopback (`--host`, `--port`, default 8790), and the Caddy route from
+   `control-panel/docs/deployment.md`. Check with
    `curl -H "Authorization: Bearer $SCORE_API_TOKEN" https://<host>/score/health`.
 3. **Enrichment.** Write `gtm-os/enrich.yaml`: one question per contract field, phrased the
    way the rule means it, and `skip:` for a field no public page states in a checkable form. Run
@@ -102,8 +103,8 @@ Walk the user through it; the engine holds no vendor credential apart from the C
 4. **Sending domain and sequencer.** A separate domain, warmed, SPF, DKIM and DMARC set; a
    sequencer whose replies sync to the CRM. CAN-SPAM: postal address, opt-out, suppression list.
 5. **The timers.** `pipeline-pull --publish` daily, and `pipeline-pull --raw-only` with a `git
-   fetch origin` hourly, from the deployment doc. The second feeds the panel's `/outbound` grid,
-   which is why the console sits behind basic auth before any company reaches it.
+   fetch origin` hourly, from the deployment doc. The second feeds the panel's `/campaigns/outbound`
+   grid, which is why the console sits behind basic auth before any company reaches it.
 
 Budget, who works replies and who books meetings are not marketing calls. Where the user is not
 the person who owns them, make the setup on a stated working assumption and log the dependency in
@@ -166,7 +167,9 @@ emails or phone numbers, so this skill does not build it.
 
 Run when `campaigns` queues one or the user asks why a segment or signal is or is not converting.
 
-1. `uv run $G pipeline-digest`, and compare within one contract version only.
+1. `uv run $G pipeline-digest`, and compare within one contract version only. `uv run $G funnel`
+   puts the outbound counts beside site, social, email and paid ones, by owner and never summed
+   (`--json`, or `--write` for `gtm-os/funnel.json`).
 2. Name the divergence in numbers: a signal producing deals at twice the rate its weight implies,
    a required gate that blocks accounts that then arrive inbound, a segment with replies and no
    deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
@@ -178,5 +181,5 @@ Run when `campaigns` queues one or the user asks why a segment or signal is or i
 ## Handoff
 
 Report in two or three lines: what changed, the contract version now, and the next step owed
-(a batch to approve, a re-tune, a `strategy` decision), offering to take it now in this session. Leave everything uncommitted for
+(a batch to approve, a re-tune, a `company` decision), offering to take it now in this session. Leave everything uncommitted for
 `review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.

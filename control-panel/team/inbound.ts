@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "./config.ts";
 import { git } from "./git.ts";
-import { activeAgent, type AgentCard, type Roster } from "./roster.ts";
+import { activeAgent, retiredByChannel, type AgentCard, type Roster } from "./roster.ts";
 import { copy, dn } from "./copy.ts";
 import { noteSaid, registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { attachedText, inspectReturned, returnTask, type Returned } from "./returns.ts";
@@ -215,7 +215,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       // A live card wins a channel over a parked one that kept its name (company over strategist in
       // #strategist); a parked card alone in its channel still hands on to its successor.
       const inChannel = [...d.cards.values()].filter((c) => c.channel === m.channelName);
-      const byChannel = (inChannel.find((c) => !c.parked) ?? inChannel[0])?.name;
+      const byChannel = (inChannel.find((c) => !c.parked) ?? inChannel[0])?.name ?? retiredByChannel(m.channelName);
       const own = docOwner ?? (open || !byChannel ? undefined : activeAgent(byChannel, d.cards, d.roster.enabled));
       if (!open && !own) return null;
       const asked = matched ? `The user sent back an edited copy of "${matched.entry.title}". ${body}` : routeText;

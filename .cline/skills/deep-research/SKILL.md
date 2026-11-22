@@ -149,7 +149,7 @@ on a wall. A finding the user accepts is added here, citing the publisher, with
 parked for another session.
 
 **Beyond that row, this skill edits no document.** Changing what a document claims is argued
-with the user under `company`'s or `strategy`'s rules. If a finding contradicts something the
+with the user under `company`'s rules. If a finding contradicts something the
 spec currently asserts, that is a finding in its own right: raise it with the user and, on their
 go, load `company`'s `SKILL.md` and argue it in this session. Never a quiet correction.
 

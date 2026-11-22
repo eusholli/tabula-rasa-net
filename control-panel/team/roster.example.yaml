@@ -54,7 +54,7 @@ slack:
 # set one here only to change it. The user may also write these names to address
 # an agent: "Market Intel: ...".
 # display:
-#   strategist: Strategy
+#   company: Company
 
 # Every agent card in .cline/agents/, one line each, so the list of what can be
 # enabled is always here. Start with the vertical slice, uncomment more once it
@@ -68,11 +68,10 @@ enabled:
   - ops
 #  - brand
 #  - web
-# Parked: kept on disk, their work goes to their successor (strategist to company, search to web,
-# the rest to campaigns). Listing one keeps an old thread or job reaching that successor.
-#  - comms
-#  - social
-#  - demand
+# Parked: kept on disk, its work goes to campaigns. Listing it keeps an old thread or job reaching
+# campaigns. The cards retired in the 2026-11 areas refactor (strategist, search, comms, social,
+# demand, head-of-marketing) are gone; an old roster that still lists one hands its work on
+# (RETIRED in roster.ts).
 #  - enablement
 
 caps:

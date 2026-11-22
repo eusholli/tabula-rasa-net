@@ -366,8 +366,8 @@ Cite claims inline: [[2026-05-12-some-source]].
 Where they talk (blog, X, LinkedIn, conference circuit, standards body), how often,
 and whether the signal justifies the attention. This section feeds watchlist.md.
 Facts only: whether a company is a rival, a benchmark or adjacent to us is a placement against
-the strategy, and lives in `research/<slug>/strategy/market-map.md`, which `strategy` re-places
-when the company or the strategy moves. Name the fact that would matter ("ships change history"),
+the strategy, and lives in `research/<slug>/intel/market-map.md`, which `intel` re-places
+when the company or `company.md` moves. Name the fact that would matter ("ships change history"),
 not the verdict it would earn.
 
 ## Source trail
@@ -476,7 +476,7 @@ of what the wiki once needed to know.
 The one output the whole vault exists to produce, and the only page a reader outside the
 vault is expected to open. The dated file under `signals/` is the archive; `gtm.py
 wiki-signals --promote` copies the newest one to `signal-report.md` at the vault root,
-which is what `campaigns`, `strategy` and `company` read.
+which is what `campaigns` and `company` read.
 
 Both flows end here: the manual one and the expert one write the same page to the same
 template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
@@ -543,9 +543,8 @@ A manual run writes it when something was borderline.
 Implications for `company.md`'s Category and Messaging sections and the spec's Assumption Ledger,
 phrased as proposed
 changes with the ledger IDs they touch. A company that moved is named as "<company> changed: <the
-fact>", never as a placement ("move X to direct"): the `strategy` skill's re-test pass re-places it
-on the market map. This report proposes. `strategy` and
-`company` dispose, under their own rules, argued with the user, in the session that reads
+fact>", never as a placement ("move X to direct"): the market map's next re-test re-places it.
+This report proposes. `company` and the market map's owner dispose, under their own rules, argued with the user, in the session that reads
 the report if the user says go. Nothing under the wiki's rules edits either document.
 
 ## Source Ledger

@@ -373,11 +373,13 @@ rules in its own honesty section, which is part of the output and never trimmed 
 
 ## Plausible AI-referral layer
 
-When `PLAUSIBLE_API_KEY` is set, every sweep also pulls the last 30 days of human click-throughs
-from AI assistants from the Plausible Stats API (`POST https://plausible.io/api/v2/query`,
-filtered to Plausible's "AI Assistants" channel: ChatGPT, Claude, Perplexity, Gemini, Copilot and
-others), broken down by source and entry page plus the conversion goal's count from that segment,
-and appends a summary row to `ai-referral-report.json`. `--plausible-only` runs just this pull;
+Every sweep also records the last 30 days of human click-throughs from AI assistants
+(Plausible's "AI Assistants" channel: ChatGPT, Claude, Perplexity, Gemini, Copilot and others),
+broken down by source and entry page, as a summary row in `ai-referral-report.json`. The sweep
+makes no Plausible call: it reads the `ai_30d` block from site-ops' newest daily pull
+(`research/<slug>/site-ops/<domain>/data/plausible/<date>.json`, written by `site_ops.py pull`,
+the one Plausible client) and records it with `(site-ops <date>)` in `filter_mode`. With no pull
+for the domain the layer is skipped with a notice. `--plausible-only` records just this row;
 `--no-plausible` skips it. This is the real-world counterpart of the synthetic sweep: the sweep
 samples what models say, Plausible shows what buyers clicked. The channel also covers Microsoft
 Copilot, giving the one engine the sweep can never automate a passive data source.
@@ -388,16 +390,7 @@ absence of visibility; report emptiness as a finding, per house rules. (2) JavaS
 sees no AI crawlers (GPTBot/ClaudeBot never execute it), so "what the models are reading" still
 needs server-side logs (Vercel access logs, a manual check). (3) Plausible flags the Stats API
 as a Business-plan feature; create the key in account settings under API Keys, and the site entry
-plus (for goal attribution) a conversion goal must exist first. `PLAUSIBLE_GOAL` names the goal;
-when it is unset, the goal query is skipped. `PLAUSIBLE_SITE_ID` defaults to the target domain. If the API rejects the
-`visit:channel` filter, the script falls back to filtering `visit:source` against a built-in list
-of known AI referrers and records the fallback in the report row.
-
-When the domain has a `site-ops` configuration (`research/<slug>/site-ops/<domain>/site.json`),
-the layer makes no Plausible call. It reads the `ai_30d` block from site-ops' newest daily pull
-and records it with `(site-ops <date>)` in `filter_mode`. site-ops owns every Plausible pull for a
-site it runs, so the AI-referral number is computed once; the goal attribution query is skipped on
-that path.
+must exist first. `PLAUSIBLE_SITE_ID` defaults to the target domain.
 
 ## Reporting back
 

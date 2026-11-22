@@ -51,5 +51,5 @@ name in plain text in the post file and add the tag in Buffer before approving.
 | `utm_campaign` | the post file's `campaign:`, or its file name without the date |
 
 Existing `utm_` parameters on a link are replaced; other query parameters stay. Links to any
-other domain are left exactly as written. `site-ops` pulls Plausible visitors by `utm_source` and
+other domain are left exactly as written. `web-measure` pulls Plausible visitors by `utm_source` and
 `utm_campaign`, and `report` here shows the newest week beside each post's Buffer results.

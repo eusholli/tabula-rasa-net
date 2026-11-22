@@ -1,5 +1,5 @@
 import { SLUG } from "./config.ts";
-import { loadCards, parseCard, type AgentCard } from "./roster.ts";
+import { activeAgent, loadCards, parseCard, RETIRED, retiredByChannel, type AgentCard } from "./roster.ts";
 
 /**
  * Each path has one owner. The runtime settles a nested claim by the longest match and a
@@ -58,6 +58,17 @@ const EXCEPTIONS = new Set(["brand:website/src/app/globals.css|web:website/"]);
 // cards stop nesting, and the check below fails until you do.
 const real = overlaps([...loadCards().values()].map((c) => ({ ...c, owns: c.owns.map((o) => o.replace(`research/${SLUG}/`, "research/{slug}/")) })));
 for (const o of real) check("no two live cards own the same path", EXCEPTIONS.has(o), o);
+
+// A card deleted in the areas refactor still hands its work on, by id and by channel.
+const live = new Map(["company", "campaigns", "web"].map((n) => [n, card(n, [])]));
+const on = ["company", "campaigns", "web"];
+check("a retired id reaches its successor", activeAgent("strategist", live, on) === "company" && activeAgent("search", live, on) === "web" && activeAgent("head-of-marketing", live, on) === "campaigns" && activeAgent("comms", live, on) === "campaigns");
+check("a retired channel names its card", retiredByChannel("seo") === "search" && retiredByChannel("demand") === "demand" && retiredByChannel("hq") === undefined);
+const disk = loadCards();
+for (const [id, r] of Object.entries(RETIRED)) {
+  check("a retired card is gone from disk", !disk.has(id), id);
+  check("a retired card's successor has a card", disk.has(r.successor), `${id} -> ${r.successor}`);
+}
 
 if (failed) {
   console.error(`roster.test.ts: ${failed} failed`);

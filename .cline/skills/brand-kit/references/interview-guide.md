@@ -92,7 +92,7 @@ first time a committed position gets rendered at the size a stranger reads it, a
 first moment the position can be shown to fail. That no longer reopens anything: a brand session
 has no authority over a claim. Name the contradiction before the user chooses, leave the wording
 as it is, report it as an edit `company.md` owes, and offer to make that edit now by loading
-`strategy`'s `SKILL.md` in this session; a `strategy` session is the next step only if the user
+`company`'s `SKILL.md` in this session; a `company` session is the next step only if the user
 defers it. Reopening the claim under the brand kit's own rules was retired on
 2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
 precedence rule exists to stop.
@@ -296,7 +296,7 @@ never a silently invented answer.
    *Did this room change something `company.md` had committed?* Name each one. That no longer
    happens under this document's rules: it cannot change a claim, so a contradiction is reported
    as an edit `company.md` owes, and the user chooses whether to make it now, by loading
-   `strategy`'s `SKILL.md` in this session, or to defer it to a `strategy` session. Precedence has not moved:
+   `company`'s `SKILL.md` in this session, or to defer it to a `company` session. Precedence has not moved:
    when the room empties, this document and the strategy may not disagree about what the company
    claims.
 

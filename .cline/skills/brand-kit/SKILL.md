@@ -29,7 +29,7 @@ brand session that finds itself writing a string has crossed a line: say what th
 
 Nor does `company.md` hold copy. It holds claims and the constraints a rendering must satisfy. If an
 interview in this room finds page copy sitting in `company.md`, that is drift to be removed in a
-`strategy` session, not a decision to distil.
+`company` session, not a decision to distil.
 
 **What the contract holds, and what it does not.** Decisions and open decisions, and nothing else. A
 question nobody has answered yet lives in the open-decisions table with the cost of each option. The
@@ -89,15 +89,15 @@ record which model ran the interview, so a later reader knows how hard the argum
   from the domain.
 - `company.md` is expected. If it is missing, warn once: the messaging section will be built from
   the spec alone, which means positioning gets decided here rather than where it belongs. Offer to
-  stop and run `strategy` first. If the user chooses to continue, every messaging decision carries
+  stop and run `company` first. If the user chooses to continue, every messaging decision carries
   `[Assumption]` and lands in the open-decisions table.
 - Where `brand-contract.md` and `company.md` disagree, `company.md` wins and this document gets
   corrected. Never the reverse. A brand session has no authority over what the company claims, and
   its own falsifiers firing does not license an exception. When a render exposes a contradiction
   between a committed claim and what a page can honestly say, say it out loud and leave the page
-  alone. Then ask the user whether to settle the claim now: on their go, load `strategy`'s
+  alone. Then ask the user whether to settle the claim now: on their go, load `company`'s
   `SKILL.md` and decide it in this session, under its rules, which is where the authority over the
-  claim sits. Name a `strategy` session as the next step only if they choose to defer it.
+  claim sits. Name a `company` session as the next step only if they choose to defer it.
 - **Read what the site says**, with `uv run .cline/shared/scripts/gtm.py site-read --site website`.
   About 3KB, and it is the company's statement of record: the voice this contract describes is the
   voice already shipping. Where the contract and the site disagree on how something sounds, the site
@@ -190,7 +190,7 @@ provenance and confidence, fonts, voice descriptors with their quotes, the live-
 a warnings block naming every degraded capability. Report an empty channel as a finding. Zero
 discoverable colours is a fact about the site, not a hole to fill.
 
-No `verify` gate here, for the same reason `geo-audit`'s report has none: hex codes, file paths and
+No `verify` gate here, for the same reason `web-measure`'s Answers report has none: hex codes, file paths and
 font names are structured data, and `verify`'s untagged-statistic and Source Ledger checks are built
 for citation-ledger prose. Tested rather than assumed: run against these documents it reports slop
 on the CSS word `elevated` and untagged statistics on bare values like `60px` and `12%`, all four
@@ -242,7 +242,7 @@ the same idea shipping across four pieces over six months.
 **Gate 3, the divergence check.** The contract pins the documents it was derived from in its
 frontmatter (`strategy_ref`, `spec_ref`), and `gtm.py verify` warns when a pin no longer matches.
 Re-pin every ref this session moved past, and for any committed claim this room found it cannot
-render, offer to settle it now under `strategy`'s rules (the bullet above). A brand kit that is
+render, offer to settle it now under `company`'s rules (the bullet above). A brand kit that is
 internally perfect and two versions behind the strategy is the failure mode, and so is any session,
 of any skill, that sees the stale pin and leaves it for a brand-kit session: reconcile it where it
 is found.

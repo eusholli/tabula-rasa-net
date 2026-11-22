@@ -128,7 +128,7 @@ Each file passes these gates before it exports, and `check` runs the same ones:
 3. A brief with budget, currency, kill criterion and a `derived_from` pin, for the same platform.
 
 `export` writes the upload file with every ad's status `Paused` and the landing page tagged
-`utm_source=<platform>`, `utm_medium=paid`, `utm_campaign=<campaign>`, so `site-ops` can say which
+`utm_source=<platform>`, `utm_medium=paid`, `utm_campaign=<campaign>`, so `web-measure` can say which
 campaign sent which visitor. The Google file uses Google Ads Editor's CSV columns; check them
 against a fresh Editor export before the first upload, because Google has renamed them before. The
 LinkedIn file lists each variant's fields for entry in Campaign Manager.
@@ -162,7 +162,7 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
    over budget or past its kill criterion.
 3. A flagged kill criterion goes to the user as a recommendation to pause, with the numbers. The
    user pauses it in the platform; this skill changes nothing there.
-4. Conversions the platform reports are its own count. Signups the site recorded are `site-ops`'
+4. Conversions the platform reports are its own count. Signups the site recorded are `web-measure`'s
    number, and pipeline is `outbound`'s. Report each by its owner and never add them.
 
 ## Rules

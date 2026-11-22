@@ -71,7 +71,7 @@ user's inbox or CRM, never in the repo.
 
 Fit names the buyer from `company.md` the audience holds. Cost names any entry fee or sponsorship;
 a nonzero cost is a spend, so it goes to the user as Class C before anything is drafted for it,
-and once approved, `head-of-marketing` adds it to `campaigns/budget.md`.
+and once approved, `campaigns` adds it to `campaigns/budget.md`.
 Status runs `watching`, `drafting`, `submitted`, `accepted`, `declined`, `missed`.
 
 The scheduled check (Class A) reads the table and reports every deadline inside 30 days whose

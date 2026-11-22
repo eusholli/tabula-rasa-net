@@ -33,12 +33,12 @@ nests inside the other's (`roster.test.ts` fails on any overlap).
 | `performance` | `performance` | `kpi-targets.json`, `reports/` |
 | `ops` | `review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | nothing: the run log, and the landing of approved work on `team-approved` |
 
-Parked cards keep their file and own nothing at run time: `strategist` (successor `company`),
-`search` (successor `web`), `head-of-marketing`, `social`, `comms`, `demand` and `enablement`
-(successor `campaigns`). A parked card is never enabled. Anything that names it, a scheduled job,
-a thread or a Slack channel, reaches its successor instead (`activeAgent` in
-`control-panel/team/roster.ts`), so the old channels keep working. Un-parking one is a card edit
-and a roster line, on the user's word. The parked stubs go in the last refactor phase.
+`enablement` is the one parked card: it keeps its file, owns nothing at run time, is never
+enabled, and its work reaches `campaigns`. The cards the areas refactor retired are gone from disk:
+`strategist` (now `company`), `search` (now `web`), and `head-of-marketing`, `social`, `comms` and
+`demand` (now `campaigns`). A scheduled job, thread, roster line or Slack channel that names one
+reaches its successor (`RETIRED` and `activeAgent` in `control-panel/team/roster.ts`), so the old
+channels keep working. Un-parking `enablement` is a card edit and a roster line, on the user's word.
 
 On 2026-11-22, in the areas refactor, the user also retired the coordination layer: the task
 queue (`cmo/queue.json`) and the agent-to-agent suggestions are gone, and a run's next steps are

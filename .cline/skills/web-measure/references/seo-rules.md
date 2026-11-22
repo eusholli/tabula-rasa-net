@@ -1,6 +1,6 @@
 # SEO and GEO rules for a live-site audit
 
-Loaded by `site-audit` before it writes a report. Each rule names what `gtm.py site-audit` checks,
+Loaded by `web-measure` Audit mode before it writes a report. Each rule names what `gtm.py site-audit` checks,
 why it earns a place, and where the evidence comes from. A rule backed only by vendor or secondary
 coverage says so. A report that leans on such a rule tags the claim `[Inferred]`.
 

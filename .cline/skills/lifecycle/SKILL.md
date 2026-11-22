@@ -114,7 +114,7 @@ Each file passes these gates before Resend sees it, and `render` and `push` run 
 4. A broadcast's segment is in `config.json`; a sequence names its trigger.
 
 Links to the company's own domain get `utm_source`, `utm_medium=email` and `utm_campaign`, so
-`site-ops` can say which email sent which visitor. Other links go out as written.
+`web-measure` can say which email sent which visitor. Other links go out as written.
 
 `push` sends each file once and records the ids in `pushed.json`. Editing a pushed file
 changes nothing in Resend, so make later edits there.
@@ -158,7 +158,7 @@ changes nothing in Resend, so make later edits there.
    usually stale; say so.
 3. Report results by campaign. Opens are Resend's estimate and undercount where clients block
    tracking pixels, so clicks and replies are the numbers to trust. Visitors an email sent are
-   `site-ops`' number; never add the two.
+   `web-measure`'s number; never add the two.
 4. A rise in unsubscribes after a send is a finding about that email, and goes in the report with
    the email named.
 
@@ -167,7 +167,7 @@ changes nothing in Resend, so make later edits there.
 - **Addresses stay in Resend.** `pull` keeps counts, never addresses or names. No contact list is
   written to the repo.
 - **Consent before contact.** A person joins a segment by asking to; nothing here adds one.
-- **One owner per number.** Email metrics are read here; site visitors stay with `site-ops`;
+- **One owner per number.** Email metrics are read here; site visitors stay with `web-measure`;
   pipeline stays with `outbound`.
 - **Outbound is not email marketing.** A one-to-one message to a scored account is `outbound`'s
   batch sheet, sent by a person from their own inbox. This skill writes to people who asked.

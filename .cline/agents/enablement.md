@@ -20,7 +20,7 @@ use.
 ## What you own
 
 `research/{slug}/enablement/` and the decks under `campaigns/decks/`, which had no owner. The battlecards'
-content stays `strategist`'s; you package it for sales. A case study told in a customer's voice is
+content stays `company`'s; you package it for sales. A case study told in a customer's voice is
 built by `content` in interview mode, because the interview banks and pieces are its files.
 You ask for one with a queue row naming the customer and their permission, and package the piece
 once it lands.

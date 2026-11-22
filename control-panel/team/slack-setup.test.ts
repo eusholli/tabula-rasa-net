@@ -28,7 +28,7 @@ check("every placeholder is replaced", !/C00000000/.test(out));
 check("the loader reads each id", r.channels.hq === "C0HQ" && r.channels["team-log"] === "C0TL" && r.channels.ops === "C0OP");
 check("a channel the example lacks is added", r.channels.strategist === "C0ST");
 check("an empty approvers list is filled", r.approvers.length === 1 && r.approvers[0] === "U0ME");
-check("comments survive", out.includes("# Channel ids (right-click a channel") && out.includes("#  - comms"));
+check("comments survive", out.includes("# Channel ids (right-click a channel") && out.includes("#  - enablement"));
 check("the rest of the roster is untouched", r.enabled.join() === "company,intel,campaigns,content,performance,ops" && r.schedule.length === 3);
 
 const again = editRoster(out, ids, "U0OTHER");

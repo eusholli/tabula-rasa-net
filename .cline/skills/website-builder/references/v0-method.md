@@ -118,7 +118,7 @@ an unspecified surface gets invented rather than left out.
 
 Moved. The craft floors live in `.cline/shared/references/design-floor.md`, one home shared by
 `brand-kit` and `website-builder`, and its §8 carries the named reflex list this section used to
-hold in prose. Composing a new page is `design-composition.md`; the token contract and the primitive
+hold in prose. Composing a new page is `design-system.md` §7 and §8; the token contract and the primitive
 vocabulary are `design-system.md`; the file layout is `site-architecture.md`. §1's precedence is
 unchanged, except that `design-floor.md` is now what layer 2 means.
 

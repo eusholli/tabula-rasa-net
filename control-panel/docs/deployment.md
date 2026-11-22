@@ -204,7 +204,7 @@ public https, with no key (`.cline/shared/references/site-repo.md`).
 ### Keys: the rest come from the Mac
 
 `add-company.sh` asks only for the keys the services need to start. Every other key the skills
-read (Serper, Plausible, Search Console, Bing Webmaster, the answer engines for `geo-audit`,
+read (Serper, Plausible, Search Console, Bing Webmaster, the answer engines for `web-measure`,
 Pangram, Manus, Buffer, the CRM) stays in the company's clone on the Mac until someone copies it.
 Each script runs without its key and reports no signal, so a box that was never given
 `SERPER_API_KEY` looks like a quiet market. Three things close that gap:

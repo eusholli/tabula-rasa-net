@@ -13,8 +13,9 @@ layers, all matrix/key gated:
   * belief probes: multi-turn persona conversations (matrix "probes") appended to
     belief-report.json. The constraint follow-up turns show which vendor the model
     routes a buyer to once real requirements land.
-  * Plausible AI-referral pull (PLAUSIBLE_API_KEY): human click-throughs from AI
-    assistants (Plausible's "AI Assistants" channel) appended to
+  * Plausible AI-referral layer: human click-throughs from AI assistants (Plausible's
+    "AI Assistants" channel), read from site-ops' newest Plausible pull for the domain
+    (site_ops.py pull, the one Plausible client) and appended to
     ai-referral-report.json. Lower bound only: zero-click consumption and AI crawlers
     are invisible to JS analytics (SKILL.md "Plausible AI-referral layer").
 
@@ -24,7 +25,7 @@ whatever engines remain, never aborting the whole sweep over one missing key. Mi
 Copilot has no public API for the consumer product and is never dispatched here; the
 Plausible AI channel covers Copilot referrals passively.
 
-Bulk I/O (provider calls, Plausible pulls, raw JSON payloads) stays inside this script,
+Bulk I/O (provider calls, raw JSON payloads) stays inside this script,
 per the project rules' "bulk I/O never in the model's context" invariant
 (AGENTS.md). Full raw responses go to a gitignored sidecar
 (<output dir>/raw/<run>.json) for later belief reading at zero re-call cost; only a
@@ -77,8 +78,8 @@ Per-engine API key / model-override env vars:
   perplexity: PERPLEXITY_API_KEY  (model override: PERPLEXITY_MODEL, a provider/model
                                    id such as "perplexity/sonar" or an Agent API preset
                                    name such as "low"; default perplexity/sonar)
-Plausible:    PLAUSIBLE_API_KEY   (site override: PLAUSIBLE_SITE_ID, default = target
-                                   domain; goal: PLAUSIBLE_GOAL, unset = goal query skipped)
+Plausible:    no key here: site_ops.py pulls it (site override: PLAUSIBLE_SITE_ID,
+                                   default = target domain)
 """
 from __future__ import annotations
 
@@ -675,96 +676,6 @@ def run_probes(client: httpx.Client, active: list[ResolvedEngine], probes: list[
 # zero-click answer consumption leaves no referral; (2) JS-only tracking sees no AI
 # crawlers (GPTBot etc.), so "what the models are reading" still needs server logs.
 
-AI_REFERRER_SOURCES = [
-    "chatgpt.com", "chat.openai.com", "perplexity.ai", "claude.ai", "gemini.google.com",
-    "copilot.microsoft.com", "chat.mistral.ai", "mistral.ai", "meta.ai", "grok.com",
-    "you.com", "phind.com", "deepseek.com", "chat.deepseek.com",
-]
-PLAUSIBLE_API = "https://plausible.io/api/v2/query"
-PLAUSIBLE_METRICS = ["visitors", "visits", "pageviews", "bounce_rate", "visit_duration"]
-
-
-def plausible_query(client: httpx.Client, api_key: str, site_id: str, body: dict) -> dict:
-    resp = client.post(PLAUSIBLE_API,
-                       headers={"Authorization": f"Bearer {api_key}",
-                                "Content-Type": "application/json"},
-                       json={"site_id": site_id, **body})
-    resp.raise_for_status()
-    return resp.json()
-
-
-def plausible_rows(resp: dict, metrics: list[str]) -> list[dict]:
-    # Assumption: each result row's "metrics" array is ordered like the requested
-    # "metrics" list (Plausible v2 response structure).
-    rows = []
-    for r in resp.get("results") or []:
-        dims = r.get("dimensions") or []
-        row = dict(zip(metrics, r.get("metrics") or []))
-        if dims:
-            row["label"] = dims[0]
-        rows.append(row)
-    return rows
-
-
-def pull_plausible(client: httpx.Client, api_key: str, site_id: str,
-                   goal: str | None) -> dict:
-    channel_filter = ["is", "visit:channel", ["AI Assistants"]]
-
-    def run(filters: list, dimensions: list[str],
-            metrics: list[str] = PLAUSIBLE_METRICS) -> dict:
-        body: dict = {"metrics": metrics, "date_range": "30d", "filters": filters}
-        if dimensions:
-            body["dimensions"] = dimensions
-        return plausible_query(client, api_key, site_id, body)
-
-    filters = [channel_filter]
-    mode = "channel:AI Assistants"
-    try:
-        by_source = plausible_rows(run(filters, ["visit:source"]), PLAUSIBLE_METRICS)
-    except httpx.HTTPStatusError as e:
-        if e.response.status_code != 400:
-            raise
-        # Older/plan-limited API without visit:channel: fall back to a source list.
-        filters = [["is", "visit:source", AI_REFERRER_SOURCES]]
-        mode = "source-list fallback"
-        by_source = plausible_rows(run(filters, ["visit:source"]), PLAUSIBLE_METRICS)
-
-    totals = plausible_rows(run(filters, []), PLAUSIBLE_METRICS)
-    entry_pages = plausible_rows(run(filters, ["visit:entry_page"]), PLAUSIBLE_METRICS)
-    by_source.sort(key=lambda r: -(r.get("visitors") or 0))
-    entry_pages.sort(key=lambda r: -(r.get("visitors") or 0))
-
-    goal_row = None
-    if goal:
-        try:
-            g = plausible_query(client, api_key, site_id,
-                                {"metrics": ["events", "visitors"], "date_range": "30d",
-                                 "filters": filters + [["is", "event:goal", [goal]]]})
-            rows = plausible_rows(g, ["events", "visitors"])
-            goal_row = {"goal": goal,
-                        **(rows[0] if rows else {"events": 0, "visitors": 0})}
-        except httpx.HTTPStatusError:
-            goal_row = {"goal": goal,
-                        "error": "goal query rejected (goal created in Plausible?)"}
-
-    total_visits = (totals[0].get("visits") if totals else 0) or 0
-    return {
-        "timestamp": now_iso(),
-        "site_id": site_id,
-        "date_range": "30d",
-        "filter_mode": mode,
-        "totals": totals[0] if totals else {},
-        "by_source": by_source[:10],
-        "top_entry_pages": entry_pages[:10],
-        "goal_conversion": goal_row,
-        "note": ("Lower bound: zero-click AI answers leave no referral, and JS analytics "
-                 "sees no AI crawlers. Absence of referrals is not absence of visibility."
-                 if total_visits == 0 else
-                 "Human click-throughs from AI assistants only; crawlers and zero-click "
-                 "consumption are invisible to this layer."),
-    }
-
-
 def site_ops_ai_block(site_id: str) -> dict | None:
     """The AI Assistants block from site-ops' newest Plausible pull for this domain, or
     None. site-ops owns every Plausible pull once a site has a site.json, so the sweep
@@ -799,35 +710,22 @@ def site_ops_ai_block(site_id: str) -> dict | None:
 
 def plausible_main(args: argparse.Namespace, referral_path: Path,
                    digest_only: bool = False):
-    """Returns a digest value when digest_only, else an exit code. Never raises:
-    a Plausible failure must not fail the sweep."""
+    """Returns a digest value when digest_only, else an exit code. Never raises: a
+    missing pull must not fail the sweep. site_ops.py is the one Plausible client; this
+    layer only reads the AI Assistants block its newest pull wrote."""
     d = (os.environ.get("PLAUSIBLE_SITE_ID") or args.domain
          or os.environ.get("GEO_AUDIT_TARGET_DOMAIN") or "").lower().removeprefix("www.")
-    entry = site_ops_ai_block(d) if d else None
-    if entry:
-        return plausible_record(entry, referral_path, digest_only)
-    api_key = os.environ.get("PLAUSIBLE_API_KEY")
-    if not api_key:
-        if not digest_only:
-            print("SKIP plausible: PLAUSIBLE_API_KEY not set", file=sys.stderr)
-        return "skipped (PLAUSIBLE_API_KEY not set)" if digest_only else 0
-    site_id = os.environ.get("PLAUSIBLE_SITE_ID")
-    if not site_id:
-        d = args.domain or os.environ.get("GEO_AUDIT_TARGET_DOMAIN") or ""
-        site_id = d.lower().removeprefix("www.")
-    if not site_id:
+    if not d:
         msg = "skipped (no site id: set PLAUSIBLE_SITE_ID or pass --domain)"
         if not digest_only:
             print(f"SKIP plausible: {msg}", file=sys.stderr)
         return msg if digest_only else 1
-    goal = os.environ.get("PLAUSIBLE_GOAL")  # unset: goal attribution query is skipped
-    client = httpx.Client(timeout=30.0)
-    try:
-        entry = pull_plausible(client, api_key, site_id, goal)
-    except Exception as e:
-        msg = f"error ({type(e).__name__}: {e})"
-        print(f"PLAUSIBLE ERROR: {e}", file=sys.stderr)
-        return msg if digest_only else 1
+    entry = site_ops_ai_block(d)
+    if not entry:
+        msg = f"skipped (no site-ops Plausible pull for {d}: run site_ops.py pull --domain {d})"
+        if not digest_only:
+            print(f"SKIP plausible: {msg}", file=sys.stderr)
+        return msg if digest_only else 0
     return plausible_record(entry, referral_path, digest_only)
 
 
@@ -1395,9 +1293,9 @@ def main() -> int:
     ap.add_argument("--summarize", action="store_true",
                      help="read --output and print the trend digest; no API calls")
     ap.add_argument("--plausible-only", action="store_true",
-                     help="run only the Plausible AI-referral pull; no LLM calls")
+                     help="record only the AI-referral block from site-ops' Plausible pull; no LLM calls")
     ap.add_argument("--no-plausible", action="store_true",
-                     help="skip the Plausible pull even if PLAUSIBLE_API_KEY is set")
+                     help="skip the AI-referral layer")
     ap.add_argument("--belief-output", type=Path, default=None)
     ap.add_argument("--ai-referral-output", type=Path, default=None)
     ap.add_argument("--raw-dir", type=Path, default=None)

@@ -47,7 +47,7 @@ Ground rules:
   will replace it.
 - **The message comes from `company.md`.** The film tells the company's committed story; it does
   not change it. When the film needs a line the strategy does not support, say so in one line and
-  offer a `strategy` session. The user decides whether to go ahead without one.
+  offer a `company` session. The user decides whether to go ahead without one.
 - **Captions are deliverable prose.** Every on-screen line passes `gtm.py verify` and the writing
   rules in `AGENTS.md`, the same as a web page.
 - **Published audio is licensed or original.** A temp track is fine for review and is labelled temp

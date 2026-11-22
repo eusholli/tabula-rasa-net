@@ -75,12 +75,13 @@ export default function CampaignsPage() {
                     <dd>{c.channels.join("; ")}</dd>
                   </>
                 )}
-                {(c.serves ?? []).length > 0 && (
+                {(c.serves ?? []).some((id) => goal.has(id)) && (
                   <>
                     <dt className="text-neutral-600">Moves</dt>
                     <dd>
                       {(c.serves ?? [])
-                        .map((id) => goal.get(id) ?? id)
+                        .map((id) => goal.get(id))
+                        .filter(Boolean)
                         .join("; ")}
                     </dd>
                   </>

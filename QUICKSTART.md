@@ -25,8 +25,8 @@ the work. Nothing is saved, spent, sent or published until you say so.
 You need Node 20 or later, `uv`, `pandoc` and `typst` (`brew install pandoc typst`), and a clone
 set up as `README.md`, "Create a company instance", describes.
 
-1. Write the company specification first. Every agent reads it. In a Claude Code session in
-   the repo, run `/company-spec` and answer its interview. Commit the result.
+1. Write `company.md` first. Every agent reads it. In a Claude Code session in the repo, run
+   `/company` and answer its interview. Commit the result.
 2. Make a Slack workspace for the company. One workspace per company keeps things simple.
 3. Make the Slack app. At api.slack.com/apps choose Create New App, From a manifest, and paste
    [`control-panel/team/slack-manifest.yaml`](control-panel/team/slack-manifest.yaml). Install it.
@@ -90,11 +90,11 @@ agent named is the one that will answer.
 
 | Step | Ask in `#hq` | Agent | What you get |
 |---|---|---|---|
-| 1 | "Let's write the strategy" | Strategy | `strategy.md`, agreed with you section by section |
+| 1 | "Let's agree what we are testing" | Company | `company.md` section 9: the objectives, each with a target and a kill criterion |
 | 2 | "Set up the brand contract" | Brand | the voice, words and look every piece follows |
-| 3 | "Agree the operating plan" | Head of Marketing | the plan, its objectives and targets, and the Scorecard page |
-| 4 | "Start a campaign for the first play" | Campaigns | a campaign plan tied to one strategy play |
-| 5 | nothing: it runs on its own | Market Intel | the daily radar of what buyers and competitors say |
+| 3 | "Agree the campaign plan" | Campaigns | the plan's channels, workstreams and calendar |
+| 4 | "Start a campaign for the first objective" | Campaigns | one campaign bundle: theme, pieces, channels, dates, target and stop rule |
+| 5 | nothing: it runs on its own | Intel | the daily radar of what buyers and competitors say |
 | 6 | "Draft a post from the top radar finding" | Content | a draft, offered on a card as Word or PDF |
 
 The first three are conversations: the agent asks, you answer, and it writes only what you agree.
@@ -105,7 +105,7 @@ more agents only when these run cleanly: uncomment the agent under `enabled` in 
 ## Part 4. Every day
 
 1. Write in `#hq`, in plain words. You never need to pick an agent. To pick one yourself,
-   start with its name: `strategist: ...`. A direct message to the app works the same as `#hq`.
+   start with its name: `company: ...`. A direct message to the app works the same as `#hq`.
 2. Reply in the thread. A thread is one conversation: the agent remembers it, even days later.
 3. Say "yes, save it" when a document is how you want it, or "drop" to throw the changes away.
 4. Decide the cards in `#approvals`. Approve, Reject, or Ask to question it first. A card nobody
@@ -126,10 +126,10 @@ Start a job with `b:` to let it save without asking. Spending, sending and publi
 
 | When | What happens | What you do |
 |---|---|---|
-| Monday morning | Head of Marketing posts the plan of the week | read it; reply to change it |
-| Weekdays | Market Intel posts the radar | reply under a finding to act on it |
-| Friday afternoon | Head of Marketing posts the review of the week | read it; it feeds Monday's plan |
-| Monthly, once you add the job | the marketing review against the plan (`cmo-review-monthly` in the example roster) | agree what runs next |
+| Weekdays | Intel posts the radar | reply under a finding to act on it |
+| Friday afternoon | Performance posts the week in numbers, with the Performance page behind it | read it; ask Campaigns to change the plan if a figure argues for it |
+| Monthly | Web runs the search and AI-answer audit | pick the fixes worth making |
+| Quarterly | Company reviews what we are testing | agree what stays, what goes, and what replaces it |
 
 On a Mac, approved work waits on the `team-approved` branch. Bring it into `main` when you choose:
 

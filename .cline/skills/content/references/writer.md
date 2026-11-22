@@ -80,7 +80,7 @@ citation form and the file's whole shape:
   founder or the team is internal, carries no `audience` key, and keeps inline `[S#]` tags. If the
   answer is not obvious, ask. Getting this wrong is the failure named at the top of this file.
 - Which pillar does the piece serve, and which persona hears it?
-- Which buyer query does it answer (spec §4, or the queries we must win in `company.md`'s Buyers section)? And which buyer does it
+- Which buyer query does it answer (the queries we must win in `company.md` §7, or `intel/competitors.md` §3's query map)? And which buyer does it
 serve: `company`, or a buyer id from §8?
 - What answers that query today? Read the rows whose `query_text` matches it in
   `research/<slug>/geo-audit/citation-report.json` (their `extracted_urls` and `answer_excerpt`

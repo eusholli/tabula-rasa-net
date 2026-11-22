@@ -2,9 +2,8 @@
 
 # GEO audit
 
-Turns the manual "ask ChatGPT/Claude/Perplexity and eyeball it" check that
-`company.md` §4 describes into a repeatable, logged sweep: generate a matrix of buyer
-queries from the spec, run them directly against native web-search-enabled provider APIs (Anthropic,
+Turns the manual "ask ChatGPT/Claude/Perplexity and eyeball it" check into a repeatable, logged
+sweep: generate a matrix of buyer queries from `company.md` and the intel files, run them directly against native web-search-enabled provider APIs (Anthropic,
 OpenAI, Google Gemini, Perplexity Sonar — each independently optional by API key; Microsoft Copilot
 has no public API and stays a manual check) with the query's region applied where the engine supports
 it, check whether the company's own domain gets cited, and append every result to a growing
@@ -29,7 +28,7 @@ report shape the control panel reads.
 ## Phase 1 — Ingest context
 
 **If `company.md` does not exist, stop and route the user to `company`.** An
-audit of a company with no spec spends API budget on queries nobody can act on. Only when the user
+audit of a company with no `company.md` spends API budget on queries nobody can act on. Only when the user
 explicitly asks for a dry run of the pipeline, generate a clearly-labelled mock version with
 placeholder data for every input below (mark every value as `MOCK` so a real run is never confused
 with test output), use `slug: mock-company`, and skip the command below, which would fail on the
@@ -38,18 +37,18 @@ missing file.
 Otherwise read the frontmatter and the sections this audit acts on, not the file whole:
 
 ```bash
-uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 3 4 7
+uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 5 7 --file company.md
+uv run .cline/shared/scripts/gtm.py spec --sections 1 3 --file research/<slug>/intel/competitors.md
 ```
 
 `--frontmatter` is what carries the `slug:` field, the same field
-`.cline/shared/scripts/gtm.py` keys every other command's output path on. Four sections, which between them
-supply every input below: company overview and the brand's own name variants (§1), market and audience for
-the regions (§3), ICP search behaviours and the query map for the terms, personas and funnel stages
-(§4), and the competitive landscape for the competitor table (§7). Nothing below reads §2, §5, §6,
-§8 or §9, and the evidence ledgers now live in `research/<slug>/company/`, which no part of a citation
-audit opens. If an input turns out to be missing,
-`uv run .cline/shared/scripts/gtm.py recall <terms>` names the file and line that holds it: read
-those lines, not another whole document.
+`.cline/shared/scripts/gtm.py` keys every other command's output path on. Between them these
+supply every input below: the brand's own name and category (`company.md` §1), the segments and
+regions (§5), the buyers and the queries we must win (§7), the competitive landscape for the
+competitor table (`competitors.md` §1) and the ICP search behaviours and query map (`competitors.md`
+§3). The evidence ledgers live in `research/<slug>/company/`, which no part of a citation audit
+opens. If an input turns out to be missing, `uv run .cline/shared/scripts/gtm.py recall <terms>`
+names the file and line that holds it: read those lines, not another whole document.
 
 In the instance this was measured on, that is about 15KB against the 63KB the whole file cost before
 the 2026-09-27 split, and §7 alone is 6.7KB of it. The competitor table and the query map are what
@@ -57,16 +56,14 @@ this audit measures against, so they are not the place to save further bytes.
 
 Extract the four query dimensions (search terms, personas, stages, regions) and the three
 scoring inputs (what the site says, brand aliases, competitors). These rules are outcome-based, not a rigid parser tied to one company's
-exact headings — a spec revision or a different company's spec will phrase things differently:
+exact headings — a revision or a different company's document will phrase things differently:
 
 - **Search terms.** If `company.md` exists at repo root, the "queries we must win" table in its §7
   Buyers (`spec --sections 7 --file company.md`)
   supersedes everything below — those are the committed queries to win; pull them verbatim.
-  Otherwise prefer an explicit buyer-question / search-behavior table if the spec has one
-  (§4's "AI-search query map" and "Tracked metric" sections are exactly this — their verbatim
-  questions are hand-authored, higher-signal than anything synthesized, and should be pulled in as-is
-  in Phase 2 rather than only used as a seed). If neither exists, derive candidate terms from the
-  company's stated product category and core differentiation claims.
+  Otherwise use the search behaviours in `competitors.md` §3, verbatim where a buyer's own
+  question is quoted. If neither exists, derive candidate terms from the company's stated
+  category and core differentiation claims.
 - **What the site actually says.** Run `uv run .cline/shared/scripts/gtm.py site-read --site
   website` and read the digest, about 3KB. The site is the company's statement of record, so its
   headings and claims are what an engine has to work from, and a query the site gives an engine
@@ -77,7 +74,7 @@ exact headings — a spec revision or a different company's spec will phrase thi
 - **Brand aliases.** The name variants a model might use in prose (e.g. "Acme-Corp", "Acme Corp",
   "AcmeCorp"). They drive mention scoring in Phase 4; if absent, the matrix defaults to the target
   domain.
-- **Competitor table.** Name, text aliases and domains per competitor, from the spec's
+- **Competitor table.** Name, text aliases and domains per competitor, from `intel/competitors.md`'s
   competitive section and/or `research/<slug>/work/discover.json`. Powers competitor-mention
   scoring and the share-of-citation digest.
 - **ICP personas.** From an ICP/persona/segment table, or the row labels of a persona × funnel-stage
@@ -85,13 +82,13 @@ exact headings — a spec revision or a different company's spec will phrase thi
 - **Pipeline stages.** From the column labels of a persona × funnel-stage matrix if present (e.g.
   Problem-aware / Evaluating / Justifying / Deciding). If no such matrix exists, default to a generic
   Awareness / Evaluation / Decision set — and flag it in the digest as a default, not something
-  derived from the spec.
+  derived from `company.md`.
 - **Target regions.** From explicit sales-territory, market or customer-geography signals (regional
   sales leadership, named customer countries, a stated market-focus section). Resolve any broad
   multi-country label (APAC, EMEA, CALA, etc.) to a small representative set of ISO 3166-1 alpha-2
   country codes rather than treating it as one opaque string — each engine's localization (where
   supported, see Phase 3) takes a single country per call, so a region label that silently collapses
-  to one arbitrary country loses coverage. If the spec has no geographic signal at all, default to
+  to one arbitrary country loses coverage. If `company.md` has no geographic signal at all, default to
   the company's HQ country plus one generic global fallback, flagged as a default.
 
 ## Phase 2 — Generate the query matrix
@@ -99,10 +96,10 @@ exact headings — a spec revision or a different company's spec will phrase thi
 Combine the four extracted dimensions into natural-language questions, e.g.:
 *"What are the best [Search Term] solutions for [ICP Persona] evaluating options in [Region]?"*
 
-Fold in any verbatim spec-authored queries found in Phase 1 alongside the synthesized ones.
+Fold in any verbatim hand-authored queries found in Phase 1 alongside the synthesized ones.
 
 Tag every query with its role via an optional `"kind"` field. The **trend spine** is the fixed set
-of verbatim tracked queries (the queries we must win in company.md's Buyers section plus the spec's own tracked-metric
+of verbatim tracked queries (the queries we must win in company.md's Buyers section plus `competitors.md` §3's tracked-metric
 questions) that runs identically every sweep and is the only legitimate basis for trend claims.
 The **exploration set** (the synthesized persona × stage × region matrix) may rotate freely.
 Entries without `"kind"` default to `"exploration"`. This split exists because single-run citation
@@ -135,7 +132,7 @@ reports both the raw requested count ((queries + probe turns) × requested engin
 count ((queries + probe turns) × engines that actually have a key configured — see Phase 3's skip
 behavior). The **active** count is
 what matters for the budget: if it exceeds 40, stop and get explicit confirmation to proceed, or
-narrow scope (fewer terms/personas/regions, or restrict to the spec's own verbatim tracked queries)
+narrow scope (fewer terms/personas/regions, or restrict to the verbatim queries we must win)
 — these are paid, rate-limited APIs; never fire an unbounded cartesian product silently.
 
 ## Phase 3 — Localize and execute via native provider APIs
@@ -241,7 +238,7 @@ Resolve the target company domain and pass it explicitly via `--domain` (or leav
 `run_audit.py`'s own `GEO_AUDIT_TARGET_DOMAIN` env-var fallback), in this order: a user-supplied
 `--domain` argument wins if given; otherwise the env var; otherwise — since the script hard-fails
 with neither — resolve it yourself from the most-cited Tier-A (first-party/vendor) domain in the
-spec's own Source Ledger and pass it explicitly as `--domain`.
+Source Ledger (`research/<slug>/company/source-ledger.md`) and pass it explicitly as `--domain`.
 
 Match citations by normalized registrable domain (strip scheme, `www.`, and path/query) rather than
 exact string equality, since a cited URL is almost always a deep link into a subpage, not the bare
@@ -413,7 +410,7 @@ output file paths. Add the belief-probe routing outcomes per persona (which vend
 hands a constrained buyer to in the final turn, with the framing excerpts worth quoting) and the
 Plausible highlights with the lower-bound caveat. Call out explicitly any dimension that fell back
 to a default (Phase 1) rather than
-being derived from the spec, any query where zero citations is ambiguous per the Phase 3 caveat, and
+being derived from `company.md`, any query where zero citations is ambiguous per the Phase 3 caveat, and
 remind the user that Microsoft Copilot is never included in this automated sweep — it stays a manual
 check against copilot.microsoft.com (its referrals do show up passively in the Plausible layer).
 Read single-run changes as sampling noise per the Reading trends section: trends come only from the

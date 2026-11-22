@@ -1,6 +1,6 @@
 ---
 name: wiki
-description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources and that this skill ingests, cross-references and keeps current. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, produce or refresh the signal report, run an unattended expert sweep-and-file pass, lint it, or asks who to follow or what is being discussed in the category. Maintains source pages, people and companies to follow, and theme pages tracking the latest discussions, ranked against the focus company's interest lens — and produces the signal report, the vault's one output: what the market is saying now and whether that changed direction. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
+description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources and that this skill ingests, cross-references and keeps current. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, produce or refresh the signal report, run an unattended expert sweep-and-file pass, lint it, or asks who to follow or what is being discussed in the category. Maintains source pages, people and companies to follow, and theme pages tracking the latest discussions, ranked against the focus company's interest lens — and produces the signal report, the vault's one output: what the market is saying now and whether that changed direction. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (web-measure)."
 compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
 metadata:
   author: eusholli
@@ -88,13 +88,14 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
    `concepts/`, `analyses/`, `questions/`, `signals/`, `work/`; seed `index.md`, `log.md`,
    `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
-3. **Derive the interest lens** from spec §1 (category), §4 (ICP queries), §5
-   (communities, media, analysts), §7 (competitors), §8 (vectors), and `company.md`
-   §1/§3 when present. Write `work/lens.json` (schema: wiki-schema.md) and render the
+3. **Derive the interest lens** from `company.md`'s Positioning (the category), Messaging,
+   ICP segments and Buyers (the queries we must win), plus `research/<slug>/intel/competitors.md`:
+   its Competitive Landscape (§1), ICP Search Behaviors (§3) and Ecosystem & Communities (§4,
+   the communities, media and analysts). Write `work/lens.json` (schema: wiki-schema.md) and render the
    human version into `overview.md`'s Interest lens section. The lens is what makes the
    wiki this company's research base rather than a generic clip dump.
-4. Seed `companies/` with a stub page per §7 competitor, and `watchlist.md` from §5's
-   media/analysts plus §7's set. Stubs are thin by design; ingests flesh them out.
+4. Seed `companies/` with a stub page per competitor in `competitors.md` §1, and `watchlist.md`
+   from its §4 media and analysts plus the §1 set. Stubs are thin by design; ingests flesh them out.
 5. Append the `bootstrap` entry to `log.md`, then tell the user: open
    `research/<slug>/wiki/` as an Obsidian vault, drop sources into `raw/` (the Obsidian
    Web Clipper browser extension is the fast path), and say "ingest" when ready. Offer to
@@ -105,8 +106,8 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 - **Lens staleness.** `wiki-sweep` refuses to run on a stale lens (exit 2) and
   `wiki-signals` prints the check into its bundle, so the answer arrives without being
   asked for: the lens is stale when a source in its
-  `derived_from` hashes moved (spec §1/4/5/7/8, `company.md` §1/3/6, the site, the theme
-  pages), and the check names which. A lens with no hashes falls back to the spec's
+  `derived_from` hashes moved (`company.md`'s four lens sections, the site, the theme pages),
+  and the check names which. A lens with no hashes falls back to `company.md`'s
   `last_reviewed` date. `uv run $G wiki-recall --yield` prints the check without sweeping.
   When it is stale, **refresh the lens before anything else runs in the session**,
   re-deriving from the source named. A stale lens skews

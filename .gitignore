@@ -10,6 +10,8 @@
 .env
 
 # company-instance data — this is the generic template repo; no company's data is ever committed here
+company.md
+company.pdf
 company_specification.md
 company_specification.pdf
 strategy.md

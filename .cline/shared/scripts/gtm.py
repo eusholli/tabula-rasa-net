@@ -2767,7 +2767,7 @@ def load_lexicon(paths: Paths) -> dict:
     """Read voice.lexicon out of this company's brand-kit.json, or return empty.
 
     Globbed rather than resolved through the slug: a clone whose
-    company_specification.md is half-filled still gets the check. Absent file, absent key, unparseable JSON or a status
+    company.md is half-filled still gets the check. Absent file, absent key, unparseable JSON or a status
     that is not "specified" all mean no lexicon rules run at all -- a template
     clone with no brand kit sees no behaviour change.
     """

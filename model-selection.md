@@ -76,7 +76,7 @@ four runs.
 
 On 2026-11-17 the user chose to ship the Strands agent harness as a switch on the control panel's Ops
 page, scoped to the public-web research skills (`STRANDS_SKILLS`: content-radar, deep-research, wiki
-ingest, geo-audit), with the model picked from OpenRouter's catalogue. The switch is off by default
+ingest, geo-audit, now `web-measure` Answers mode), with the model picked from OpenRouter's catalogue. The switch is off by default
 and the evidence above still stands: no Strands run has passed the truth bar yet. The user decides
 whether to turn it on; a repeatable benchmark of agent harness and model on industry research, scored for
 truth and depth, is how we find out whether it should stay on. If Strands on any model fails the
@@ -88,17 +88,16 @@ candidate for the switch.
 
 ## Recommendation
 
-Run all twenty-three skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
-`content-writer` is not one of them: its prose quality is enforced by the two-pass edit audit
-and the verify gate, not by model tier [Inferred]. The review skills (`website-review`,
-`content-review`) also stay on the default: success there is plain-language clarity and an honest
+Run all seventeen live skills on **Claude Sonnet 5 at `--thinking medium`**. Deviate in four places;
+`content` write mode is not one of them: its prose quality is enforced by the two-pass edit audit
+and the verify gate, not by model tier [Inferred]. The `review` skill also stays on the default: success there is plain-language clarity and an honest
 flags list, both available at medium [Inferred].
 
-1. **Judgment sessions** (`strategy`, heavy `company-spec` reconciliation debates, and
-   `content-interviewer`, whose editing pass decides whether a bylined piece reads as its author's): Claude Opus 5
+1. **Judgment sessions** (`company` sessions that change positioning, messaging or what we are
+   testing, a `campaigns` Plan-mode session, and `content` interview mode, whose editing pass decides whether a bylined piece reads as its author's): Claude Opus 5
    at `--thinking high`. These sessions are short and infrequent, the model's judgment is the
    deliverable, and a positioning mistake costs more than the token premium.
-2. **Mechanical sessions** (`update-check`, routine `geo-audit` summary reads): DeepSeek
+2. **Mechanical sessions** (`update-check`, routine `web-measure` Answers summary reads): DeepSeek
    v4-flash at `--thinking low`, with Qwen3-Coder-Flash or Claude Haiku 4.5 as equivalents. No
    prose quality is required, so the cheapest reliable model wins.
 3. **`website-builder` stuck loops**: after two failed build/fix cycles on the same error,
@@ -132,7 +131,7 @@ This repo is engineered so a mid-tier model succeeds:
    silent document rot. You are buying first-time-right rate, not correctness insurance.
 3. **Skills are debate sessions with a human in the loop.** Strategic misjudgments get caught in
    conversation, so paying premium prices as judgment insurance is redundant except where the
-   judgment itself is the product (`strategy`).
+   judgment itself is the product (`company`).
 
 ## Prices, verified 2026-07-25
 
@@ -160,31 +159,27 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 | Skill | Default model | Effort | Escalation / budget option | Why |
 |---|---|---|---|---|
 | update-check | DeepSeek v4-flash | low | Qwen3-Coder-Flash, Haiku 4.5 | Mechanical digest reading |
-| enablement | Sonnet 5 | medium | Opus 5 high for a case study or a launch kit, where a customer's words or a launch's claims are at stake | Shortening decided material into seller-ready files; no script, every file `verify`-gated against the message house |
+| enablement (parked) | Sonnet 5 | medium | Opus 5 high for a case study or a launch kit, where a customer's words or a launch's claims are at stake | Shortening decided material into seller-ready files; no script, every file `verify`-gated against the message house |
 | comms | Sonnet 5 | medium | Opus 5 high for a press release or an analyst briefing pack, where the company speaks on the record | Short drafts against the message house and a small list; no script, every draft `verify`-gated as external copy |
-| geo-audit | Sonnet 5 | low/medium | Qwen3-Coder-Flash for `--summarize` reads | Scripts make the API calls; the model reads JSON and argues noise vs trend |
-| site-audit | Sonnet 5 | medium | none | `gtm.py site-audit` fetches and checks every page; the model reads a digest of about 3KB, weighs each finding against `seo-rules.md` and ranks at most seven fixes |
-| site-ops | Sonnet 5 | medium | none | `site_ops.py` makes every API call; the model reads a digest of a few KB and ranks changes. Launch mode is a checklist walk |
+| web-measure | Sonnet 5 | medium | Qwen3-Coder-Flash for Answers-mode `--summarize` reads | `site_ops.py`, `gtm.py site-audit` and `run_audit.py` make every fetch and API call; the model reads a digest of a few KB, argues noise against trend, and ranks at most seven fixes against `seo-rules.md` |
 | social-ops | Sonnet 5 | low | none | `social_ops.py` fetches feeds, gates posts and calls Buffer; feed posts come from templates with no model call. A session writes at most a few short posts and reads a small digest |
 | brand-kit `extract` | Sonnet 5 | medium | Kimi K2.7 Code | Extraction plus screenshot reading; vision required |
 | brand-kit `init` / `import` | Opus 5 | high | none | An adversarial interview is only as good as the model's willingness to argue; a cheaper model agrees, and the output is a brand indistinguishable from every other generated one. The skill states this requirement before it starts |
 | brand-kit `reference` | Opus 5 | high | none | The carry/change split is an argument about which of another company's decisions transfer to a different reader, and a cheap model carries everything. An empty change list is a failed run |
-| content-radar | Sonnet 5 | medium | none | Findings, not drafts: the judgment is ranking gaps against the message house and the plan, and every brief it writes has to survive content-writer's gate |
-| content-writer | Sonnet 5 | medium | Opus 5 high for a flagship piece the category argument rests on | One finished piece against the message house, every claim tied to the ledger. Prose must pass the style gate, and cheap models cost more in retry loops |
-| content-interviewer | Opus 5 | high | none | The assemble-and-edit pass decides whether a bylined piece reads as its author's; a weaker editor rewrites more and the model-word budget fails. The interview itself needs judgment about which follow-up a reader needs |
-| content-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | Reads a bounded `gtm.py changes` digest and explains it to a non-developer. Judgment is in the flagging, not the prose |
-| website-review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | The `website/` sibling of content-review, same shape: bounded digest in, visitor-visible themes out |
+| content-radar | Sonnet 5 | medium | none | Findings, not drafts: the judgment is ranking gaps against the message house and the plan, and every brief it writes has to survive `content`'s gate |
+| content (write mode) | Sonnet 5 | medium | Opus 5 high for a flagship piece the category argument rests on | One finished piece against the message house, every claim tied to the ledger. Prose must pass the style gate, and cheap models cost more in retry loops |
+| content (interview mode) | Opus 5 | high | none | The assemble-and-edit pass decides whether a bylined piece reads as its author's; a weaker editor rewrites more and the model-word budget fails. The interview itself needs judgment about which follow-up a reader needs |
+| review | Sonnet 5 | low/medium | Haiku 4.5 when the diff is small | Reads a bounded `gtm.py changes` digest and explains it to a non-developer, in Content or Site scope. Judgment is in the flagging, not the prose |
 | wiki | Sonnet 5 | medium | Opus 5 high for the signal report when it argues a change of market direction; Haiku 4.5 for a mechanical `expert` sweep | Bulk ingest is deterministic in `gtm.py`; the model ranks against the lens and writes the one gated page. Expert mode runs the whole loop unattended, so the ranking has to hold up without a reviewer |
 | deep-research | Sonnet 5 | medium | none | The model writes the brief and decides what happens to each finding; the research runs outside it and the corroboration is deterministic in `gtm.py`. A stronger model would not make the external agent cheaper or the quote check stricter |
-| cmo | Sonnet 5 | medium | Opus 5 high for a Plan-mode session; Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate. A Plan-mode session writes the plan every later review is measured against, so it gets the strategy skill's model |
-| paid-media | Sonnet 5 | medium | Opus 5 high for a first brief, where the budget and the kill criterion are being set | `paid_media.py` gates, exports and reads spend with no network; the model writes short ad variants against the message house and reads a small digest |
+| campaigns | Sonnet 5 | medium | Opus 5 high for a Plan-mode session; Qwen3.7-Max for a second opinion | Cross-artifact synthesis and debate. A Plan-mode session writes the plan every later review is measured against |
+| performance | Sonnet 5 | medium | none | The scripts pull every figure; the model reads a small digest against `company.md` section 9 and writes a short dated report with every figure sourced |
+| paid-media (parked) | Sonnet 5 | medium | Opus 5 high for a first brief, where the budget and the kill criterion are being set | `paid_media.py` gates, exports and reads spend with no network; the model writes short ad variants against the message house and reads a small digest |
 | lifecycle | Sonnet 5 | medium | Opus 5 high for a first nurture sequence, where the Messaging section is being turned into a reader's path for the first time | `lifecycle.py` gates, renders and calls Resend; the model writes a few short emails against the message house and reads a small digest |
 | outbound | Sonnet 5 | medium | Opus 5 high when re-tuning a weight on pipeline evidence | Rules and messaging blocks against the committed ICP and message house; the scoring itself is deterministic code, so the model writes drafts and reads counts, never scores |
-| client-update | Sonnet 5 | medium | Opus 5 high when the news is bad and the framing matters | Short outward-facing prose under a format constraint; the ledger diff is mechanical, the honesty is not |
-| company-spec | Sonnet 5 | medium (high for reconciliation) | Opus 5 high | Surgical edits to a long living document, evidence-tag discipline |
-| strategy | Opus 5 | high | Qwen3.7-Max as cross-vendor challenger | The decision of record; judgment is the product |
+| company | Sonnet 5 | medium | Opus 5 high when a session changes positioning, messaging, the ICP or what we are testing; Qwen3.7-Max as cross-vendor challenger | Surgical edits to the decision of record, evidence-tag discipline; where the judgment is the product, it gets the strongest model |
 | video | Opus 5.5 | high | none; a cheaper model is a false economy here | The session is the user's producer and director: it argues the story, pitches ideas on every round and builds the picture, and the craft shows in the build as much as in the script. A cheap-draft process on Sonnet medium produced films that passed every check with no story in them; the strongest film built on this engine came from Opus high in a long collaborative loop [Inferred]. Render time is separate from model cost: Cycles plates, motion blur and 60 fps are opt-in per film |
-| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the twenty-three: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `site-audit` digest rather than the site, so an iterate run stays cheap |
+| website-builder | Sonnet 5 | medium | Opus 5 high for a from-scratch scaffold, where the design brief is being interpreted for the first time; Kimi K3 when stuck or context-starved; K2.7 Code as budget | Highest token volume of the skills: build, lint and Playwright loops on pinned Next 16. Reconciliation reads a bounded `web-measure` Audit digest rather than the site, so an iterate run stays cheap |
 
 ## Deviation rules
 
@@ -199,11 +194,11 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
    For mechanical passes there is no prose to degrade, so the saving is real; for deliverable
    English it is not.
 4. **Data residency.** If the managed company has data-protection obligations (an EU company,
-   for example), remember that `company_specification.md` contains strategy internals. Qwen
+   for example), remember that `company.md` contains strategy internals. Qwen
    runs on Alibaba Cloud's international scope (Singapore; Frankfurt for some models) and Kimi
-   is Moonshot AI (Beijing) [S8][S5]. Keep spec and strategy sessions on a provider whose data
+   is Moonshot AI (Beijing) [S8][S5]. Keep `company` sessions on a provider whose data
    terms you have reviewed. The budget providers are fine for public-web-derived artifacts:
-   brand-kit, geo-audit summaries, dependency digests.
+   brand-kit, web-measure summaries, dependency digests.
 5. **Cross-vendor second opinions.** For strategy debates, a challenger run on Qwen3.7-Max
    carries the lowest flagship-class output price in the table above and reduces single-vendor
    blind spots [S8][S10].
@@ -225,15 +220,15 @@ Per million tokens, USD. "Cache" is the cache-hit/read price where the provider 
 
 1. **ClinePass flat rate.** $9.99 per month for 2-5x the API-rate usage on selected open coding models [S11]. It caps spend if usage concentrates on the mechanical tier; you give up Claude's prose quality and Anthropic's prompt cache.
 2. **Gemini Flash band.** Gemini 3.6 Flash, 3.5 Flash and 3.5 Flash-Lite target the same budget band as Haiku, with a free tier for light use [S12][S13]. Google's pricing table would not render for extraction on 2026-07-25, so verify the numbers before committing.
-3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the twenty-three skills, because the gates define quality here [Inferred].
+3. **All-Opus.** Simplest mental model and best raw quality, at roughly 2.5x the Sonnet input cost for no measurable gain on most of the skills, because the gates define quality here [Inferred].
 4. **Multi-model config directories.** Cline supports per-model `--config` directories (`~/.cline-opus`, `~/.cline-deepseek`, and so on) so switching is one flag. The Cline docs' reference pattern matches this note: cheap model for summaries, Sonnet for execution, Opus at high thinking for planning [S9][S10].
 
 ## Cost levers bigger than model choice
 
 1. **Honor the architecture.** The most expensive habit available is pasting cache pages or full
    JSON reports into context instead of reading digests. The measured 23.7x reduction from the first harvest dwarfs any per-token price difference between these models [Inferred] (AGENTS.md).
-2. **Use the prompt cache.** Spec-debate sessions re-read the same long documents; Anthropic cache reads bill at 10% of the input price, and Kimi and Qwen publish similar discounts [S1][S5][S8]. One long session beats five fresh ones for `company-spec` work.
-3. **Watch `geo-audit`'s external spend.** Its provider web-search calls carry their own tool fees: OpenAI web search is $10 per 1k calls plus content tokens, and Gemini grounding is $14 per 1k queries after the free allowance [S4][S12]. On a full persona/stage/region matrix those fees can exceed the Cline session's own token cost. The matrix size is the knob.
+2. **Use the prompt cache.** `company` debate sessions re-read the same long documents; Anthropic cache reads bill at 10% of the input price, and Kimi and Qwen publish similar discounts [S1][S5][S8]. One long session beats five fresh ones for `company-spec` work.
+3. **Watch `web-measure` Answers mode's external spend.** Its provider web-search calls carry their own tool fees: OpenAI web search is $10 per 1k calls plus content tokens, and Gemini grounding is $14 per 1k queries after the free allowance [S4][S12]. On a full persona/stage/region matrix those fees can exceed the Cline session's own token cost. The matrix size is the knob.
 
 4. **`deep-research` spends money the token budget never sees.** A Manus run is 200-1,000 credits against the plan allowance, and `manus-1.6-max` costs four to eight times the default profile. No model choice here changes that number; the brief does, which is why the skill spends a phase writing it and requires `--go` before dispatching (.cline/shared/references/deep-research.md).
 

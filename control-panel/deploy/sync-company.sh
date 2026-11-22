@@ -194,6 +194,10 @@ build() {  # the console's Next.js build, into the spare directory; switches onl
   # routes of the commit it was built from. A route this push deletes would fail the check, so they
   # go first. The running console never reads them.
   rm -rf "${CP:?}/$(live_dist)/types" "${CP:?}/$(live_dist)/dev/types" "${CP:?}/.next/types"
+  # The team's sandbox uv cache lived in data/team/ before 2026-11-22. server/paths.ts names that
+  # directory, so the build walked the cache, and at 1.1 GB it ran the box out of memory. The team
+  # keeps it at the repo root now (team/sandbox.ts); the old one is only a cache, so it goes.
+  rm -rf "${CP:?}/data/team/sandbox-uv-cache"
   as_deploy_in "$CP" "NEXT_DIST_DIR=$next npm run build" || return 1
   if grep -q '^NEXT_DIST_DIR=' "$CONF"; then sed -i "s/^NEXT_DIST_DIR=.*/NEXT_DIST_DIR=$next/" "$CONF"
   else echo "NEXT_DIST_DIR=$next" >> "$CONF"; fi

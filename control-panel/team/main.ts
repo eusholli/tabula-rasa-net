@@ -16,7 +16,7 @@ import { pruneOutbox } from "./outbox.ts";
 import { readerContext, setDisplayNames } from "./reader-context.ts";
 import { modelClassifier } from "./routing.ts";
 import { askIdle, holdTurn, keyOf, releaseTurn, wipBranch } from "./thread-session.ts";
-import { missingCredentials } from "./sandbox.ts";
+import { dropOldUvCache, missingCredentials } from "./sandbox.ts";
 import { SlackApprover } from "./slack.ts";
 import { Surfaces } from "./surfaces.ts";
 import { newThreadId, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
@@ -254,6 +254,7 @@ async function main(): Promise<void> {
   }
   void standing().catch((e) => console.error(`[team] library: ${(e as Error).message}`));
 
+  dropOldUvCache();
   const on = roster.enabled.filter((a) => cards.has(a));
   console.log(`[team] up: ${on.length} agents (${on.join(", ")}), approved branch ${roster.approvedBranch}, credentials ${JSON.stringify(creds)}, paid route ${paidProvider()}`);
   const gone = missingCredentials(s);

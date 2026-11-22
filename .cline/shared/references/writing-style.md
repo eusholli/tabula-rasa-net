@@ -25,8 +25,7 @@ Two rules of application follow.
    function side.
 2. Before adding a rule or extending a list, ask what it changes in the reader's belief
    or decision. Rules that survive the question stay. Rules that only polish the
-   surface stay prompt-level or go. See `.cline/shared/references/first-principles.md`
-   for the full method.
+   surface stay prompt-level or go.
 
 ### Considered and refused: ASD-STE100
 

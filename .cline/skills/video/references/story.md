@@ -1,9 +1,8 @@
 # The story: Play Bigger, told as a film
 
 Loaded before Phase 2. A film without tension is a list of claims, and a viewer stops watching a
-list. Play Bigger already gives the company its story: `strategy.md` holds the disease, the false
-cures, the category, the cure and the stakes, and `.cline/shared/references/category-design.md`
-holds the framework behind them. This file turns those sections into a film's arc and gives the
+list. Play Bigger already gives the company its story: `company.md` holds the disease, the
+category and the cure (section 1) and the false cures (section 4). This file turns those sections into a film's arc and gives the
 tests and the moves a producer uses to make the arc grip.
 
 ## The arc
@@ -51,7 +50,7 @@ Run these on the outline and on every script draft, and tell the user which ones
    stop working. If deleting the evidence breaks it, the film is a pile of proof with no point; if
    deleting the value changes nothing, the value was never in it.
 
-Every picture traces to a line in `strategy.md`, the brief or a file the user supplied. A picture
+Every picture traces to a line in `company.md`, the brief or a file the user supplied. A picture
 that traces to nothing is decoration, and a viewer reads decoration as filler.
 
 ## The producer's moves

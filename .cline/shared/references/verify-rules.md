@@ -10,7 +10,7 @@ a document, not just that `verify` runs.
 
 `verify` fails the build on:
 
-- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[B#]`, `[Inferred]` or `[Assumption]` on
+- an **untagged statistic** — a number with no `[S#]`, `[A#]`, `[Inferred]` or `[Assumption]` on
   the line
   (`AGENTS.md` gotcha 1). The check runs per physical line, not per sentence: a wrapped paragraph
   whose number lands on one line and whose tag lands on the next fails, so keep each number and its
@@ -19,10 +19,8 @@ a document, not just that `verify` runs.
   body (`AGENTS.md` gotcha 5): harmless for tagging, but a bare `---` rule in a section body makes
   `verify` attribute a problem to the wrong `##` heading, so leave them out
 - a **dangling citation** — `[S#]` that resolves to no Source Ledger row, or `[A#]` that resolves
-  to no Assumption Ledger row, or `[B#]` that resolves to no row of the document's own bets table
-- an **incomplete bet** — a bets-table row missing its signal to watch or what changes if it never
-  appears, or whose `By` is not a `YYYY-MM-DD` date. A bet past its date warns rather than fails:
-  it is due a decision, not wrong (`evidence-rules.md`, "A bet is judged by a signal")
+  to no Assumption Ledger row (the `[B#]` bet tag was retired in the 2026-11 areas refactor,
+  never having been used)
 - a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
   heading the document does not have. Fires only on a document with numbered `##` headings, which
   is the spec, `strategy.md` and most external pieces. Cutting a section is the healthiest edit
@@ -240,24 +238,15 @@ would swallow the text between them.
 
 ## Retention gates
 
-Further retention gates fire **only against the two living documents a session debates with the
-user**, `company_specification.md` and `strategy.md` (a one-off draft under `research/content/`
-has no Review History and no budget to enforce). Against the spec: the document is over its
-6,000-word **prose** budget; `last_reviewed` is more than 120 days old; a live assumption has
-gone more than 180 days without renewal; or a still-cited source was retrieved more than 365
-days ago. Against `strategy.md`, one gate, and it **warns rather than fails**: the document is
-over a 4,150-word prose budget. That asymmetry is deliberate (2026-09-14). The spec is the
-evidence twin, so an over-budget spec means unread evidence and the check has to bite; the
-strategy is a decision sheet a human reads, so an overage is a readability signal, and failing a
-commit over it pushes a session into shaving prose to pass, which is the failure the spec's own
-budget message warns against. `strategy.decision_log_rows` and the 24-row Decision Log window
-that used to be checked here were retired in the same change: `strategy.md` records decisions,
-never its own history, and the old rows are frozen in
-`research/<slug>/strategy/decision-log-archive.md` with nothing reading them. The `derived_from`
-staleness warning that
-used to live here is gone, replaced by the cross-document pin check above, which reads the same
-field on every document that carries one instead of only on `strategy.md` and only in one
-direction.
+Further retention gates fire **only against the living document a session debates with the
+user**, `company.md` (`company_specification.md` in a clone that has not moved; a one-off draft
+under `research/content/` has no Review History and no budget to enforce): the document is over
+its 6,000-word **prose** budget (`COMPANY_WORD_BUDGET`); `last_reviewed` is more than 120 days
+old; a live assumption has gone more than 180 days without renewal; or a still-cited source was
+retrieved more than 365 days ago. `strategy.md`'s advisory 4,150-word budget went with
+`strategy.md` in the 2026-11 areas refactor, when its sections joined `company.md`. The
+`derived_from` staleness warning that used to live here is gone, replaced by the cross-document
+pin check above, which reads the same field on every document that carries one.
 
 The word budget counts **prose only** (`prose_words` in `gtm.py`): tables, fenced code,
 frontmatter, URLs and `[S#]`/`[A#]`/`[Inferred]`/`[Assumption]` tags are excluded. The budget

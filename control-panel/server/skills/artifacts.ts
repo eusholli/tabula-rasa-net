@@ -179,9 +179,6 @@ export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean 
   put("spec.assumptions_due_renewal", h.assumptions_due_renewal, "count");
   put("spec.review_history_rows", h.review_history_rows, "count");
   if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
-  if (h.strategy) {
-    put("strategy.word_count", h.strategy.prose_word_count, "words");
-  }
 
   return { keys, skipped: false };
 }

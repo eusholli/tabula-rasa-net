@@ -22,6 +22,9 @@ compounds instead of being re-derived on every query. The vault lives at
   `signal-report.md`, `watchlist.md`. The skill owns these entirely.
 - **The schema** — `.cline/shared/references/wiki-schema.md`. **Load it before writing any
   page.** It co-evolves with use; propose changes when a convention fights the work.
+- **The competitor method** — `.cline/shared/references/competitive-analysis.md`: the five
+  tiers, conceding where a rival is better, and the battlecard shape. Load it before writing a
+  `companies/` page, `research/<slug>/intel/competitors.md` or a battlecard.
 
 Two repo invariants apply with a wiki accent:
 

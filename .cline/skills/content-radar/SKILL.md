@@ -116,6 +116,8 @@ ingestion**. Press releases, conference talks, interviews and video content alwa
 web search/fetch gap-fill (whatever web fetch/search and browser tools the client provides:
 Cline: `fetch_web_content`; Claude Code: `WebFetch`; other clients: their equivalent, whatever it
 is named); the scripts cannot reach them.
+A finding about a competitor follows `.cline/shared/references/competitive-analysis.md`
+(tier it, and concede where it is better).
 Grade every source per `.cline/shared/references/evidence-rules.md`: Tier D SEO mills
 (wiseguyreports, marketresearchfuture, giiresearch, "Top 10 X in 2026" listicles) fabricate
 "recent developments" and are never citable.

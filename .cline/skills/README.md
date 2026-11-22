@@ -1,20 +1,17 @@
 # The skills: what each one owns, and where its output lands
 
-`mkt-agents` is a host for twenty-four skills that share one engine. Each skill's `SKILL.md`
+`mkt-agents` is a host for twenty-three skills that share one engine. Each skill's `SKILL.md`
 (`.cline/skills/<name>/SKILL.md`) is the canonical detail: phases, flags, gates, output shape.
 This file is only the map: what each skill owns and where its output lands. Read it when you
 need to know which skill to reach for; a session already inside a skill does not need it.
 
-- **`company-spec`** maintains `company_specification.md`, the living strategic digital twin,
-  debated with the user session over session and never regenerated from scratch.
-- **`strategy`** turns the spec's evidence into `strategy.md`, nine decision sections built on the
-  Play Bigger category framework (the disease, the false cures, the category, the cure, positioning,
-  messaging, the stakes, the buyers, validation), plus a tenth since 2026-11-03 listing the plays,
-  each with the competitors it is fought against, that `cmo` plans against and
-  `website-builder`, `content-radar`, `content-writer` and `geo-audit` execute against. It records
-  decisions as they stand, edited in place with git as the history, and keeps
-  `research/<slug>/strategy/market-map.md`, which places every company the wiki follows as a rival,
-  a benchmark, adjacent or ignored, and is re-placed when the company or the strategy moves.
+- **`company`** keeps `company.md`, the one company document: positioning, messaging and the
+  Terms we own, pricing and the stop rule, the ICP and anti-ICP, the buyers and the queries we
+  must win, and what we are testing now. Edited in place with git as the history; its ledgers,
+  decision log, open questions and decks are in `research/<slug>/company/`. It replaced
+  `company-spec` and `strategy` in the 2026-11 areas refactor; both remain as retired stubs that
+  point here. The market map, `competitors.md` and the battlecards moved to
+  `research/<slug>/intel/`.
 - **`content-radar`** sweeps press, earned media and competitor and own-site changes against
   the spec, `strategy.md` and the wiki's signal report, and writes one ranked findings file:
   each gap is a brief for `content-writer` or an earned-media action for `cmo`. It drafts

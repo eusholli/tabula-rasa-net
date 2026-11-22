@@ -67,7 +67,7 @@ export function companyDoc(): string {
     const p = path.join(REPO_ROOT, name);
     if (fs.existsSync(p)) return p;
   }
-  return path.join(REPO_ROOT, "company_specification.md");
+  return path.join(REPO_ROOT, "company.md");
 }
 
 function specFrontmatter(): Record<string, string> {

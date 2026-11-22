@@ -1,6 +1,6 @@
 # The outbound loop: what the engine owns, what it rents, and the lines it does not cross
 
-Loaded by the `outbound` skill every session, by `cmo` Review mode when `pipeline.json` exists,
+Loaded by the `outbound` skill every session, by `campaigns` Review mode when `pipeline.json` exists,
 and by anyone wiring Clay, a CRM or a sequencer to the engine. The skill's `SKILL.md` is the
 phase-by-phase detail; this file is the doctrine and the wiring.
 
@@ -201,16 +201,16 @@ tracked file; the same timer runs `git fetch origin` so the panel sees the lates
 `pipeline.json` on their refs without the checkout moving. Daily, `pipeline-pull --publish`. It is deterministic, makes no model call, and qualifies
 on the same grounds as `wiki-scan` and the transcript collector. It commits `pipeline.json` to a
 `pipeline-data` branch with git plumbing against a private index, so HEAD, the working tree and
-the operator's index never move, and the branch only ever changes that one file. A `cmo` or
+the operator's index never move, and the branch only ever changes that one file. A `campaigns` or
 `outbound` session merges the branch when it reads the numbers. On a host running the timer, do
 not also run the pull by hand on `main`: two writers of one file is a merge conflict waiting.
 
 `pipeline-digest --slack` is not on the timer. The 2026-08-08 decision against scheduled report
-generation stands; the digest runs from `cmo` Review mode or by hand.
+generation stands; the digest runs from `campaigns` Review mode or by hand.
 
 ## Re-tuning the ICP
 
-The loop that makes this worth building, and the one an eager session skips. `cmo` Review reads
+The loop that makes this worth building, and the one an eager session skips. `campaigns` Review reads
 `pipeline.json` and flags a segment or signal whose conversion runs away from what the weights
 predicted. A rate divides by `accounts_contacted`, never by `accounts_attributed`, which since
 the push also counts companies nobody has written to. Re-tuning then happens in an `outbound` session (weights inside a committed segment) or

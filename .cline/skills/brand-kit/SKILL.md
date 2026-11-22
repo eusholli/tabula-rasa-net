@@ -27,8 +27,8 @@ button label, not a slug. Those live in the site, which is the company's stateme
 brand session that finds itself writing a string has crossed a line: say what the string should
 *sound like* and hand the string itself to a build session.
 
-Nor does `strategy.md` hold copy. It holds claims and the constraints a rendering must satisfy. If an
-interview in this room finds page copy sitting in `strategy.md`, that is drift to be removed in a
+Nor does `company.md` hold copy. It holds claims and the constraints a rendering must satisfy. If an
+interview in this room finds page copy sitting in `company.md`, that is drift to be removed in a
 `strategy` session, not a decision to distil.
 
 **What the contract holds, and what it does not.** Decisions and open decisions, and nothing else. A
@@ -82,16 +82,16 @@ record which model ran the interview, so a later reader knows how hard the argum
 
 **3. Read the evidence.**
 
-- `company_specification.md` is **required** for `init`, `import` and `reference`. Without it there is no ICP,
+- `company.md` is **required** for `init`, `import` and `reference`. Without it there is no ICP,
   no differentiation and no proof, and the interview has nothing to argue from. Hard-fail with:
-  *"No `company_specification.md`. Run `company-spec` first: the brand argues from the company's
+  *"No `company.md`. Run `company` first: the brand argues from the company's
   evidence, and there is none here yet."* `extract` still runs without it, under a slug derived
   from the domain.
-- `strategy.md` is expected. If it is missing, warn once: the messaging section will be built from
+- `company.md` is expected. If it is missing, warn once: the messaging section will be built from
   the spec alone, which means positioning gets decided here rather than where it belongs. Offer to
   stop and run `strategy` first. If the user chooses to continue, every messaging decision carries
   `[Assumption]` and lands in the open-decisions table.
-- Where `brand-contract.md` and `strategy.md` disagree, `strategy.md` wins and this document gets
+- Where `brand-contract.md` and `company.md` disagree, `company.md` wins and this document gets
   corrected. Never the reverse. A brand session has no authority over what the company claims, and
   its own falsifiers firing does not license an exception. When a render exposes a contradiction
   between a committed claim and what a page can honestly say, say it out loud and leave the page
@@ -122,9 +122,9 @@ uncaptioned table.
 its target is always the URL the user named, never the `website:` field, which is our own site.
 
 1. A URL or domain in the user's request wins.
-2. Otherwise `company_specification.md`'s `website:` frontmatter field.
+2. Otherwise `company.md`'s `website:` frontmatter field.
 3. Otherwise hard-fail: *"No target URL: give one explicitly, or add `website:` to
-   `company_specification.md`'s frontmatter."*
+   `company.md`'s frontmatter."*
 
 No mock fallback in any mode. Inventing a placeholder palette is the colour equivalent of inventing
 a statistic, and `evidence-rules.md` bans it for the same reason.
@@ -180,7 +180,7 @@ guessing. Write the descriptors per `.cline/shared/references/writing-style.md`:
 not a mood. Quotes stay verbatim, dashes and all. **Choose samples for how they sound, never for
 what they claim:** a sample carrying a figure or a product claim gets replaced by another sentence
 from the same page. The brand kit is not where a claim lives, and a quoted figure sits in it
-unchanged long after `strategy.md` retires it.
+unchanged long after `company.md` retires it.
 
 ### Output
 
@@ -206,8 +206,8 @@ section covers only what surrounds it.
 
 1. Run `extract` if the company has any web presence at all, even a landing page. Something
    observed beats something imagined, and the extraction is the interview's opening position.
-2. Pre-fill every answer the repo already holds. `company_specification.md` gives the ICP, the
-   differentiation and the proof. `strategy.md` gives the category, the positioning and the message
+2. Pre-fill every answer the repo already holds. `company.md` gives the ICP, the
+   differentiation and the proof. `company.md` gives the category, the positioning and the message
    house. The user should never be asked a question this repo can answer: asking one wastes the
    attention needed for the questions only they can answer.
 3. Copy `references/brand-kit-spec-template.md` into `research/<slug>/brand-kit/brand-contract.md`.
@@ -231,7 +231,7 @@ token, so a hole found here costs a question and a hole found later costs a rebu
 values into `globals.css` itself: it is the contract, and a value written only into a document is a
 value nothing enforces.
 
-**Gate 2, the lexicon is complete.** §2.3 carries every term `strategy.md`'s Messaging section
+**Gate 2, the lexicon is complete.** §2.3 carries every term `company.md`'s Messaging section
 "Terms we own" decided, with its variants column filled, and every retired row that is a term rather
 than a claim; §2.4 carries the reader's nouns or says in writing that there are none. The owned
 terms are carried down from the strategy; **the refused list is decided here**. Both tables project
@@ -248,12 +248,12 @@ of any skill, that sees the stale pin and leaves it for a brand-kit session: rec
 is found.
 
 **Re-running `init` against an existing contract is a revisit, not a rebuild** — the same doctrine
-`company-spec` follows: debated forward, never regenerated, over a short ranked agenda instead of a
+`company` follows: debated forward, never regenerated, over a short ranked agenda instead of a
 section-by-section rebuild.
 
 **Build the agenda.** Not every section: two to five live issues, ranked by what it costs to be
 wrong about them, drawn from what actually moved since the contract's `last_reviewed` — a
-`site-read` drift from what the contract claims the voice sounds like, a `strategy.md` Messaging or
+`site-read` drift from what the contract claims the voice sounds like, a `company.md` Messaging or
 positioning change the lexicon or refused list has not caught up with, an unresolved open-decisions
 row, a `contrast.py --strict` failure, a `design-check` warning against a token this contract
 defines. A section nothing has disturbed does not appear.
@@ -279,7 +279,7 @@ than manufacturing a debate to justify the session.
 2. **What the contract currently says**, stated in full, in plain language. Never by section
    number: "the contract says our tone is confident but never clinical" — never "§2.3 already
    covers this."
-3. **The strongest case that it is wrong or stale**: a `site-read` drift, a `strategy.md` change,
+3. **The strongest case that it is wrong or stale**: a `site-read` drift, a `company.md` change,
    a contrast failure, a competitor's visual move the interview never priced in.
 4. **A recommendation and one question.** Then wait.
 
@@ -451,6 +451,6 @@ contract found it cannot render honestly, then the file paths. Close with the on
 that most needs a human: usually a logo that needs a designer and a trademark search, or a claim
 with no artifact behind it.
 
-Every mode leaves its files uncommitted. Name `content-review` for what landed under
-`research/<slug>/`, and `website-review` as well when this session changed `globals.css` or
+Every mode leaves its files uncommitted. Name `review` for what landed under
+`research/<slug>/`, and `review` as well when this session changed `globals.css` or
 anything else under `website/`.

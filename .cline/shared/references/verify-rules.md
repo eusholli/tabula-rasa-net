@@ -23,11 +23,11 @@ a document, not just that `verify` runs.
   never having been used)
 - a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
   heading the document does not have. Fires only on a document with numbered `##` headings, which
-  is the spec, `strategy.md` and most external pieces. Cutting a section is the healthiest edit
+  is the spec, `company.md` and most external pieces. Cutting a section is the healthiest edit
   there is and the one that breaks a document from the inside: the sequence gains a hole and every
   cross-reference to the cut section points at nothing, while every individual line stays well
   formed, so nothing else here can see it. Cross-document references are written `§N` and are
-  deliberately not matched, so citing the spec's §4 from `strategy.md` stays legal
+  deliberately not matched, so citing another document's §4 from `company.md` stays legal
 - **the spec's append-only tail back in the document.** The Source Ledger, Assumption Ledger,
   Decision Log, Quarantine and Review History were split out of `company_specification.md` on
   2026-09-27 into `research/<slug>/spec/` (`SPEC_TAIL_SECTIONS` in `gtm.py`; the tree is in
@@ -44,7 +44,7 @@ a document, not just that `verify` runs.
   read the Quarantine's bullets and the Decision Log's prose intro. A smaller file does not buy a
   weaker gate. Three checks read the document alone, each because it is about this file rather than
   about the record: the prose budget, the numbered-section sequence, and the guard itself
-- an Execution Plan with **no kill criteria** (structural check; `company_specification.md` has no
+- an Execution Plan with **no kill criteria** (structural check; `company.md` has no
   such heading, so this can't fire against it — it still applies to anything that does have one)
 - a Risks section left at its `_(not generated)_` scaffold placeholder. Note the narrow shape: the
   check catches a section nobody filled in, not a section filled in thinly
@@ -64,7 +64,7 @@ a document, not just that `verify` runs.
 - a **refused term** from this company's lexicon, and a **warning** on a near-synonym standing in
   for a term it owns. The register lives in `research/<slug>/brand-kit/brand-kit.json` under
   `voice.lexicon`, owned by `brand-contract.md` §2.3: the owned terms are carried down from
-  `strategy.md`'s Messaging section, while the refused list is a voice decision made in
+  `company.md`'s Messaging section, while the refused list is a voice decision made in
   `brand-kit` and recorded there rather than in the strategy (changed 2026-09-14, when the
   strategy stopped narrating its retired vocabulary). It is per-company and opt-in by file
   existence, exactly like
@@ -77,8 +77,8 @@ a document, not just that `verify` runs.
   it against its own category's real copy rather than inheriting it
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
   it was derived from: `derived_from` on `strategy.md`, on a published `content-writer` piece, on
-  `cmo`'s operating plan (pinning `strategy.md`) and on each launch or campaign plan (pinning the
-  operating plan), and `spec_ref` plus `strategy_ref` on `brand-contract.md`. No document pins
+  `campaigns`'s campaign plan (pinning `company.md`) and on each launch or campaign plan (pinning the
+  campaign plan), and `spec_ref` plus `strategy_ref` on `brand-contract.md`. No document pins
   the site: the site is the statement of record and answers to nothing, so what these fields track
   is the chain of documents behind it, not a loop. A stale pin is the cheap mechanical signal that
   a downstream document was decided against a version of an upstream one that has since moved, and
@@ -88,7 +88,7 @@ a document, not just that `verify` runs.
   is compared on the version alone; a date-only pin is compared on the date. The version is the
   better signal because the owning session moves it only when content a downstream document
   relies on changes, while `last_reviewed` moves on every edit: comparing dates made each trim of
-  the spec stale `strategy.md`, which then needed an edit of its own, and that is how a one-way
+  the spec stale `company.md`, which then needed an edit of its own, and that is how a one-way
   chain started to behave like a loop. `gtm.py migrate --apply` adds the version to every
   date-only pin that is still current. The spec pins nothing, and must not. A
   warning rather than a failure, deliberately: whether to reconcile now or defer is the user's
@@ -176,13 +176,13 @@ table with integer ids, and three checks change:
   the medium boundary and what does not, is `.cline/shared/references/design-floor.md` §6
 
 Nothing above changes for a document with no `audience` key, which is every document in the repo
-except a `content-writer` piece written for publication. The gate exists because the prose rule it
+except a `content` piece written for publication. The gate exists because the prose rule it
 replaced was unenforced: `content-writer` v1.0 shipped a whitepaper carrying internal tags and our
 own proof gaps in the body, and no check could see it.
 
 ## A bylined piece keeps its author's words (`voice: author`)
 
-A piece written by `content-interviewer` is built from its author's spoken answers, and it declares
+A piece written by `content` (interview mode) is built from its author's spoken answers, and it declares
 `voice: author` in its frontmatter. Rewording the author to pass a house rule is the one edit such a
 piece cannot take, because it raises the model-written share the piece exists to keep low, and a
 detector reads whose wording carries a text. So the author may keep a term a rule bans, listed under
@@ -239,7 +239,7 @@ would swallow the text between them.
 ## Retention gates
 
 Further retention gates fire **only against the living document a session debates with the
-user**, `company.md` (`company_specification.md` in a clone that has not moved; a one-off draft
+user**, `company.md` (`strategy.md` in a clone that has not moved; a one-off draft
 under `research/content/` has no Review History and no budget to enforce): the document is over
 its 6,000-word **prose** budget (`COMPANY_WORD_BUDGET`); `last_reviewed` is more than 120 days
 old; a live assumption has gone more than 180 days without renewal; or a still-cited source was
@@ -263,7 +263,7 @@ rather than in one blocking session.
 ## The records tier: caps, anchors and one row window
 
 Two documents are rendered from decision records rather than edited in place:
-`research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/cmo/operating-plan.md`, since
+`research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/campaigns/plan.md`, since
 2026-09-27. `strategy.md` was the first, from 2026-09-21, and left the tier on 2026-11-09: it is
 edited in place, git is its history, and its records are frozen under `strategy/archive/`. One record per decision under that document's `decisions/` directory, and the
 document is what the `active` ones render to, so its size follows the number of live decisions rather
@@ -287,7 +287,7 @@ session into shaving prose to pass.
   and the mechanism has no effect — which is exactly what happened for the six days after the
   strategy caps were set, when three sections sat over cap and not one record had ever been demoted.
 
-One row window, on the operating plan alone: **the Amendment Log over twelve rows** warns, the same
+One row window, on the campaign plan alone: **the Amendment Log over twelve rows** warns, the same
 window and the same reason as the spec's Review History. The log is append-only by name and two of
 its words are prose, so no prose cap will ever see it grow. Moving the older rows to
 `research/<slug>/cmo/amendment-log-archive.md` is a hand edit: `migrate` owns the spec's retention
@@ -300,11 +300,11 @@ A subtlety worth knowing before trusting a cap. The records path measures a sect
 heading, so the `## `-only split folded every open decision into §5.8: 770 words where the next
 largest capped section held 409. A cap set on that number would have told a session to demote a
 texture decision to make room for growth in the open questions list. The real figure is 507. The
-spec and `strategy.md` carry no mid-document `# ` heading, so `section_word_breakdown` keeps its own
+spec and `company.md` carry no mid-document `# ` heading, so `section_word_breakdown` keeps its own
 behaviour and `validate`'s trim map is unchanged.
 
 Caps cannot bind a table, and in the instance that set them the tables were most of two of the
-three documents: `operating-plan.md` measured 59% table by word count and `strategy.md` 60%, against
+three documents: `operating-plan.md` measured 59% table by word count and `company.md` 60%, against
 `brand-contract.md`'s 27%. Where that holds, the action ledger, the calendar and the message house
 grow unwatched by this mechanism. So does any heading no cap names, which `records` now lists with
 its word count rather than dropping in silence.

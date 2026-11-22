@@ -65,7 +65,7 @@ LINKEDIN_COLUMNS = ["Campaign", "Ad name", "Status", "Introductory text", "Headl
 
 URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
 TAG_RE = re.compile(r" ?`?\[(?:(?:S|A)\d+(?:[,;\s]+(?:S|A)\d+)*|Inferred|Assumption)\]`?")
-# A channel name in the operating plan's Channels table that admits paid work. A bare
+# A channel name in the campaign plan's Channels table that admits paid work. A bare
 # "LinkedIn" row is organic posting and admits nothing here.
 PAID_CHANNEL_RE = re.compile(r"\b(paid|ads|ad spend|advertising|sponsored|ppc|search ads)\b", re.I)
 EMAIL_CELL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", re.I)
@@ -94,8 +94,9 @@ def find_root() -> Path:
 
 
 def spec_slug(root: Path) -> str | None:
-    spec = root / "company_specification.md"
-    if not spec.exists():
+    # company.md since the 2026-11 areas refactor; the old name is read only as a fallback.
+    spec = next((p for p in (root / "company.md", root / "company_specification.md") if p.exists()), None)
+    if spec is None:
         return None
     m = re.search(r"^slug:\s*(\S+)", spec.read_text(), re.M)
     return m.group(1) if m else None
@@ -104,7 +105,7 @@ def spec_slug(root: Path) -> str | None:
 def home(root: Path, slug: str | None = None) -> Path:
     slug = slug or spec_slug(root)
     if not slug:
-        sys.exit("error: no slug in company_specification.md; pass --slug")
+        sys.exit("error: no slug in company.md; pass --slug")
     return root / "research" / slug / "paid-media"
 
 
@@ -279,19 +280,19 @@ def brief_problems(brief_path: Path, brief: dict) -> list[str]:
 
 
 def plan_admits_paid(d: Path) -> tuple[bool, str]:
-    """The operating plan's Channels table decides whether this company buys ads at all."""
-    plan = d.parent / "cmo" / "operating-plan.md"
+    """The campaign plan's Channels table decides whether this company buys ads at all."""
+    plan = d.parent / "campaigns" / "plan.md"
     if not plan.exists():
-        return False, "no operating plan at cmo/operating-plan.md"
+        return False, "no campaign plan at campaigns/plan.md"
     m = re.search(r"^## Channels\s*$(.*?)(?=^## |\Z)", plan.read_text(), re.M | re.S)
     if not m:
-        return False, "the operating plan has no ## Channels section"
+        return False, "the campaign plan has no ## Channels section"
     rows = [l for l in m.group(1).splitlines() if l.startswith("|") and not re.match(r"^\|\s*:?-", l)]
     for row in rows[1:]:
         name = row.strip("|").split("|")[0]
         if PAID_CHANNEL_RE.search(name):
             return True, name.strip()
-    return False, "the operating plan's Channels table has no paid or ads row"
+    return False, "the campaign plan's Channels table has no paid or ads row"
 
 
 # --- commands -----------------------------------------------------------------------------
@@ -315,7 +316,7 @@ def cmd_export(args, root: Path) -> int:
     path = Path(args.file).resolve()
     ok, why = plan_admits_paid(d)
     if not ok:
-        print(f"export refused: {why}. A cmo Plan-mode session admits paid media; until then, write and check.")
+        print(f"export refused: {why}. A campaigns Plan-mode session admits paid media; until then, write and check.")
         return 1
     meta, ads, problems, warnings = gate(root, d, path, run_verify=not args.no_verify)
     campaign, platform = meta.get("campaign", ""), meta.get("platform", "")

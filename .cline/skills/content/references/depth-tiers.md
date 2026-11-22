@@ -58,12 +58,12 @@ on the company's own posts. The working hypotheses:
 - H4 `[Assumption]`. Specifics only the author has (a meeting, a customer, a number) raise both
   reading and the detector's human score.
 
-Each published piece gets a metrics record (`SKILL.md`, Phase 7). `cmo` reads them; after six to ten
+Each published piece gets a metrics record (`SKILL.md`, Phase 7). `campaigns` reads them; after six to ten
 pieces it sets the length and series defaults from the company's own data.
 
 ## The map file
 
 `map.md` in the interview directory: the series title, then one row per piece with its tier, the
 concepts it covers, its primary venue and promotion posts (`distribution.md`), its target query if
-it has one, and its order of publication. Any conflict with the operating plan's `## Channels` is
+it has one, and its order of publication. Any conflict with the campaign plan's `## Channels` is
 stated in one line under the table.

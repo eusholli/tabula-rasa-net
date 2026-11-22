@@ -56,14 +56,8 @@ check("a parked card claims nothing", overlaps([card("a", ["website/"]), card("b
 const EXCEPTIONS = new Set(["brand:website/src/app/globals.css|web:website/"]);
 // Overlaps the areas refactor removes in P4. Each line here is a debt: delete it when the
 // cards stop nesting, and the check below fails until you do.
-const UNTIL_P4 = new Set([
-  "content:research/content/|intel:research/content/*/findings.md",
-  "content:research/content/|intel:research/content/latest",
-]);
-
 const real = overlaps([...loadCards().values()].map((c) => ({ ...c, owns: c.owns.map((o) => o.replace(`research/${SLUG}/`, "research/{slug}/")) })));
-for (const o of real) check("no two live cards own the same path", EXCEPTIONS.has(o) || UNTIL_P4.has(o), o);
-for (const o of UNTIL_P4) check("a fixed overlap leaves the list", real.includes(o), o);
+for (const o of real) check("no two live cards own the same path", EXCEPTIONS.has(o), o);
 
 if (failed) {
   console.error(`roster.test.ts: ${failed} failed`);

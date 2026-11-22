@@ -60,15 +60,16 @@ slack:
 # enabled is always here. Start with the vertical slice, uncomment more once it
 # runs cleanly, and give each agent you ask directly its channel under slack.channels.
 enabled:
-  - campaigns
+  - company
   - intel
+  - campaigns
   - content
+  - performance
   - ops
-#  - strategist
 #  - brand
-#  - search
 #  - web
-# Parked: kept on disk, their work goes to campaigns. Switching one on is the user's call.
+# Parked: kept on disk, their work goes to their successor (strategist to company, search to web,
+# the rest to campaigns). Listing one keeps an old thread or job reaching that successor.
 #  - comms
 #  - social
 #  - demand
@@ -107,8 +108,13 @@ schedule:
     skill: update-check
     task: Run the weekly engine hygiene check and report what drifted. Change nothing that needs a decision.
 
-  # The Monday plan and the Friday review left with head-of-marketing and the cmo skill in the
-  # 2026-11 areas refactor; the Friday entry returns as `performance review-week`.
+  - id: review-weekly
+    title: The week in numbers
+    agent: performance
+    when: fri 16:00
+    class: B
+    skill: performance
+    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report, and post one plain summary: what moved, what did not, and any kill criterion within reach. Change no target."
 
   # Listening at midday, scripts only, so it costs no paid search. Draft replies
   # are for you to post; no agent posts in public.
@@ -119,29 +125,29 @@ schedule:
   #   skill: content-radar
   #   task: "Midday pass, scripts only: run gtm.py voices and gtm.py wiki-scan, nothing paid. Find conversations from the last day where a buyer asks something we can answer well, add each to today's findings under Live threads with a draft reply for me to post, and list them in your closing message. If nothing is worth answering, say so in one line."
 
-  # Search and answer-engine reporting, once search is enabled and the site is live.
+  # Search and answer-engine reporting, once web is enabled and the site is live.
   # It runs the same on a site built here and on one in its own repository.
   # - id: site-ops-weekly
-  #   agent: search
+  #   agent: web
   #   when: mon 07:15
   #   class: B
-  #   skill: site-ops
-  #   task: Write this week's site-ops report and its ranked improvement plan from the latest pull.
+  #   skill: web-measure
+  #   task: Operate mode: write this week's site-ops report and its ranked improvement plan from the latest pull.
   #
   # - id: site-audit-monthly
-  #   agent: search
+  #   agent: web
   #   when: monthly 1 07:45
   #   class: B
-  #   skill: site-audit
-  #   task: Run gtm.py site-audit, write the audit report and its fix list, and hand off each item the way the skill says.
+  #   skill: web-measure
+  #   task: Audit mode: run gtm.py site-audit, write the audit report and its fix list, and hand off each item the way the skill says.
   #
   # The spine calls paid search APIs, so it waits for a card.
   # - id: geo-spine-monthly
-  #   agent: search
+  #   agent: web
   #   when: monthly 2 08:00
   #   class: C
-  #   skill: geo-audit
-  #   task: Run the monthly geo-audit spine sweep and summarise the trend against last month.
+  #   skill: web-measure
+  #   task: Answers mode: run the monthly geo-audit spine sweep and summarise the trend against last month.
   #
   # Once the wiki has sources in it:
   # - id: signal-weekly

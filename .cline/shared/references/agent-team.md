@@ -16,37 +16,37 @@ another agent can now start one, and the decision of record still waits for the 
 
 ## The roster
 
-The user is the CEO of the team. They set goals, which `cmo` turns into operating-plan objectives in
-Plan mode, and they approve every Class C action. Each agent below has a card in
+The user is the CEO of the team. They set what we are testing, which `company` writes into
+`company.md` section 9, and they approve every Class C action. Each agent below has a card in
 `.cline/agents/<role>.md` naming the skills it may load, the artifacts it owns, its KPIs and its
-model.
+model. Since the 2026-11 areas refactor there is one agent per area, and no two own a path that
+nests inside the other's (`roster.test.ts` fails on any overlap).
 
 | Agent | Skills it runs | Owns (single writer) |
 |---|---|---|
-| `intel` | `wiki`, `content-radar`, `deep-research`, `company-spec` harvest and diff | `wiki/`, content-radar findings, `deep-research/` |
-| `strategist` | `strategy`, `company-spec` | `strategy.md`, `company_specification.md`, the ledgers' hygiene |
+| `company` | `company` | `company.md`, `company/` (the ledgers' hygiene, the decision log, decks) |
+| `intel` | `wiki`, `content-radar`, `deep-research` | `wiki/`, `intel/` (market map, competitors, battlecards, `radar/`), `deep-research/` |
 | `brand` | `brand-kit` | `brand-kit/`, `website/src/app/globals.css` (a change request under `site_repo`) |
-| `content` | `content-writer`, `content-interviewer`, `video` | `research/content/`, `authors/`, `video/` |
-| `web` | `website-builder` | `website/`, the site's decision records |
-| `search` | `site-ops`, `geo-audit`, `site-audit` | `site-ops/`, `geo-audit/`, `site-audit/` |
-| `campaigns` | `cmo` (campaign plans only), `comms`, `social-ops` | `cmo/` (held from `head-of-marketing` until P4), `kpi-targets.json`, `client-update/`, `comms/`, `social-ops/` |
-| `ops` | `content-review`, `website-review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | the run log, the landing of approved work on `team-approved` |
+| `web` | `website-builder`, `web-measure` | the repo's `website/`; `website/` (notes and decision records), `site-ops/`, `geo-audit/`, `site-audit/` |
+| `campaigns` | `campaigns`, `social-ops`, `comms`, `lifecycle`, `outbound` | `campaigns/`, `social-ops/`, `comms/`, `lifecycle/`, `gtm-os/`, `paid-media/`, `enablement/` |
+| `content` | `content`, `video` | `research/content/`, `authors/`, `video/` |
+| `performance` | `performance` | `kpi-targets.json`, `reports/` |
+| `ops` | `review`, `update-check`, `pipeline-pull`, `gtm.py funnel` | nothing: the run log, and the landing of approved work on `team-approved` |
 
-On 2026-11-03 the user cut the line-up to eight specialists, one per area they track, plus `ops`,
-which has no voice in Slack. Four cards are parked rather than deleted: `social` and `comms` with
-`successor: campaigns`, and `demand` (`outbound`, `lifecycle`, `paid-media`, `gtm-os/`) and
-`enablement` (`enablement/`, `battlecards/` packaging) with the same successor. A parked card keeps
-its file and its skills, owns nothing at run time, and is never enabled. Anything that names it, a
-scheduled job, a thread or a channel, reaches its successor instead
-(`activeAgent` in `control-panel/team/roster.ts`). Un-parking one is a card edit and a roster line, on the user's word.
+Parked cards keep their file and own nothing at run time: `strategist` (successor `company`),
+`search` (successor `web`), `head-of-marketing`, `social`, `comms`, `demand` and `enablement`
+(successor `campaigns`). A parked card is never enabled. Anything that names it, a scheduled job,
+a thread or a Slack channel, reaches its successor instead (`activeAgent` in
+`control-panel/team/roster.ts`), so the old channels keep working. Un-parking one is a card edit
+and a roster line, on the user's word. The parked stubs go in the last refactor phase.
 
-On 2026-11-22, in the areas refactor, the user retired the coordination layer: `head-of-marketing`
-is parked with `successor: campaigns`, the task queue (`cmo/queue.json`) and the agent-to-agent
-suggestions are gone, and a run's next steps are recommendations the user reads. Campaigns own the
-schedule; the Friday review returns as the `performance` agent's job.
+On 2026-11-22, in the areas refactor, the user also retired the coordination layer: the task
+queue (`cmo/queue.json`) and the agent-to-agent suggestions are gone, and a run's next steps are
+recommendations the user reads. Campaigns own the schedule; the Friday review is the
+`performance` agent's job.
 
 Paths are under `research/<slug>/` unless they name a repo-root file. The Source and Assumption
-Ledgers stay shared registers: any agent appends with `gtm.py ledger-add`, and only `strategist`
+Ledgers stay shared registers: any agent appends with `gtm.py ledger-add`, and only `company`
 edits existing rows. Two runs that start together both see the same highest ID, so both write the
 next one. At landing the runtime gives the later run's new rows the next free IDs after what
 landed first, moves that run's own tags to match, and maps a row whose source already landed onto
@@ -127,8 +127,8 @@ path, command, branch, run id, class, plan code, source tag or agent id.
 What a run is told about all this is `runtime-contract.md`, which the runtime appends to every run in
 place of this file.
 
-Publishing, sending, enabling spend, committing to `main`, and any edit to `strategy.md`,
-`company_specification.md` or `brand-contract.md` made outside a conversation are Class C without
+Publishing, sending, enabling spend, committing to `main`, and any edit to `company.md`,
+`company.md` or `brand-contract.md` made outside a conversation are Class C without
 exception. A Class C card names what the action changes outside the repo, and nothing changes there
 until the user approves it.
 
@@ -171,8 +171,8 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
 - Only an approver lands work by agreement. The runtime judges the author of the message that
   started the turn, against `slack.approvers`, emails or member ids (an empty list means everyone, as before; an email
   Slack cannot find approves nothing in Slack, never everyone). **The save gate** applies the
-  exception list (`team/exceptions.ts`): `strategy.md`, `company_specification.md`, `website/`
-  (blog posts included), `brand-kit/`, the operating plan and `kpi-targets.json`, with their reader
+  exception list (`team/exceptions.ts`): `company.md`, `website/`
+  (blog posts included), `brand-kit/`, the campaign plan and `kpi-targets.json`, with their reader
   copies. A non-approver's "save it" saves everything else at once (`Approved-by: none (within
   budget)`); ledger rows and drafts under `research/content/` are free. When the held work
   touches the list, the routine part lands first and only the protected part stays held (`git.ts`
@@ -306,7 +306,7 @@ move into a hook or a lower class, on the user's decision.
    and to the run's conversation with the output, and the agent does not retry or guess past it. The user decides what
    happens next.
 5. A run never acts on a stale decision. If `verify` reports a stale `derived_from` pin on the plan
-   or on `strategy.md`, execution runs wait until the user settles the stale decision.
+   or on `company.md`, execution runs wait until the user settles the stale decision.
 
 ## Hand-offs
 
@@ -331,11 +331,11 @@ the user reads.
 
 | When | Who | What |
 |---|---|---|
-| Daily | `intel`, `search`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's inbox and a `gtm.py diff` (Class A and B) |
+| Daily | `intel`, `web`, `ops` | the existing launchd pulls, plus a wiki ingest of the day's inbox and a `gtm.py diff` (Class A and B) |
 | Thursday | `intel` | the weekly market-signals report from the wiki |
-| Friday | `performance` (from P4) | weekly review and one Slack summary in `#hq` |
-| Monthly | `search` | site-audit and the geo-audit spine |
-| Quarterly | `strategist` | the `company.md` revisit, all Class C |
+| Friday | `performance` | weekly review and one Slack summary in `#hq` |
+| Monthly | `web` | `web-measure` Audit mode and the Answers spine |
+| Quarterly | `company` | the `company.md` revisit, all Class C |
 
 The instance's `research/<slug>/team/roster.yaml` holds the times, the Slack channel IDs, which
 agents are enabled and the spend caps. It is company data and never goes upstream.

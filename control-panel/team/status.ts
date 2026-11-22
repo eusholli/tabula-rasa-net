@@ -27,13 +27,16 @@ const HISTORY = 10;
 
 /** What each area is for, in the user's words. Phase 5's cards can override it through the roster. */
 export const DEFAULT_AREAS: Record<string, string> = {
-  strategist: "The company profile and the strategy",
+  company: "The company document: positioning, buyers, pricing and what we are testing now",
   brand: "The brand: voice, colours and type",
-  web: "The website",
-  search: "How the site does in search and in AI answers",
+  web: "The website, and how it does in search and in AI answers",
   intel: "What the market, competitors and buyers are saying",
   content: "Articles and posts, drafted for you to approve",
-  campaigns: "Campaigns, press and social posts: what goes out, when, and how it did",
+  campaigns: "Campaigns, press, social and email: what goes out, when, and how it did",
+  performance: "The week in numbers: visitors, search and each campaign's results",
+  // Parked ids, so an old run still reads as its area.
+  strategist: "The company document",
+  search: "How the site does in search and in AI answers",
   comms: "Media, analyst and influencer outreach",
   social: "Social posts",
   demand: "Demand generation",

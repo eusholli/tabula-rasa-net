@@ -4,8 +4,7 @@ description: Communications. PR, analyst relations, events and speaking. Keeps t
 model: opus
 effort: medium
 skills: [comms]
-owns:
-  - research/{slug}/comms/
+owns: []
 channel: comms
 parked: true
 successor: campaigns
@@ -26,8 +25,8 @@ the calendar of calls for speakers and awards. Coverage you win goes into the So
 
 ## Inputs
 
-Earned-media actions in content-radar findings, `strategy.md`'s positioning and Messaging, and the
-operating plan's workstreams.
+Earned-media actions in content-radar findings, `company.md`'s positioning and Messaging, and the
+campaign plan's workstreams.
 
 ## Actions by class
 

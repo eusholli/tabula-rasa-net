@@ -74,7 +74,7 @@ gives; a briefing shown first would shape it.
 
 - One question per message. Show the id (`Q3`) and the question, nothing else. No preamble.
 - Save every answer **verbatim** before anything else:
-  `uv run .cline/skills/content-interviewer/interview.py record <dir> Q3 < transcript`.
+  `uv run .cline/skills/content/interview.py record <dir> Q3 < transcript`.
   Never correct, trim or reword a transcript. The archive comes first.
 - If an answer looks garbled, ask the author to repeat that part. Don't guess at it.
 - The author can say "next" or "skip" at any time; move on without comment.

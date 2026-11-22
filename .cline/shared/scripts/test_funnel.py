@@ -34,7 +34,7 @@ def put(p: Path, text: str) -> None:
 with tempfile.TemporaryDirectory() as t:
     root = Path(t)
     o = root / "research" / "acme"
-    put(root / "company_specification.md", "---\nslug: acme\n---\n")
+    put(root / "company.md", "---\nslug: acme\n---\n")
     # social-ops writes campaign: from the entry title; a post without it falls back to the slugged stem.
     put(o / "social-ops/x.org/posts/2026-11-01-entry-9.md", "---\ncampaign: entry-nine\n---\n\nx\n")
     put(o / "social-ops/x.org/posts/2026-11-02-Second_Post.md", "---\n---\n\nx\n")

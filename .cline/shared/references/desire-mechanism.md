@@ -1,6 +1,6 @@
 # Desire, mechanism, and the message that carries them
 
-Load this with a `company` session on Positioning or Messaging, `content-writer` Phases 2-4
+Load this with a `company` session on Positioning or Messaging, `content` Phases 2-4
 and `brand-kit` interview Phase B. It covers what happens between
 positioning value and published copy: how a product attribute becomes a desire the
 buyer already feels, how the mechanism that delivers it gets stated plainly, and
@@ -120,7 +120,7 @@ Inventing urgency is clickbait. The line between them is evidence, enforced by
 - Concede-first still applies. A cost-of-inaction paragraph in a piece that
   concedes nothing about the alternative reads as pressure. The same paragraph
   beside an honest concession reads as candour.
-- Voice and lexicon win. `strategy.md`'s Messaging section and the brand kit
+- Voice and lexicon win. `company.md`'s Messaging section and the brand kit
   `voice.lexicon` decide register per company. A fear frame that violates voice
   fails for that company even when the evidence holds.
 

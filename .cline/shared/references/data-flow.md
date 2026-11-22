@@ -20,36 +20,39 @@ research/<slug>/company/     ← its append-only tail, tracked: source-ledger.md
                                ledgers and `gtm.py spec --sections "<name>"` prints one
 research/<slug>/work/        ← intermediates (gitignored): facts.json, discover.json,
                                harvest-index.json, blocked.jsonl, spec-health.json
-research/content/<date>/     ← content-radar findings + content-writer and content-interviewer
-                               pieces, <slug>.metrics.json once published; latest/ symlinks it
-research/<slug>/authors/<author>/ ← content-interviewer: profile.md, and interviews/<date>-<subject>/
+research/content/<date>/     ← content pieces (write and interview mode), <slug>.metrics.json
+                               once published
+research/<slug>/authors/<author>/ ← content interview mode: profile.md, and interviews/<date>-<subject>/
                                (brief.json, map.md, answers.jsonl append-only, draft.md, edit.md,
                                gates.json). Every answers.jsonl under one author is their bank
 research/<slug>/intel/       ← Intelligence: competitors.md (the landscape and the differentiator
                                as assessed), market-map.md (every company the wiki follows placed
                                against company.md: rival, benchmark, adjacent, ignore), and
                                battlecards/<competitor>.md, one concede-first dossier each, pinned
-                               to company.md with spec_ref and citing its ledger
+                               to company.md with spec_ref and citing its ledger, and
+                               radar/<date>/findings.md from content-radar, radar/latest the newest
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
                                interviews/<date>.md, and the frozen archives;
                                decisions/<id>.md from 2026-09-27, the records §2 and §5 render
                                from
-research/<slug>/geo-audit/   ← citation-report.json, calibration/<date>/
-research/<slug>/site-ops/<domain>/  ← site-ops, one per live site: site.json, data/<source>/<date>.json
+research/<slug>/geo-audit/   ← web-measure Answers mode: citation-report.json, calibration/<date>/
+research/<slug>/site-audit/  ← web-measure Audit mode: reports/<date>-audit.md, requests/
+research/<slug>/site-ops/<domain>/  ← web-measure Operate mode, one per live site: site.json, data/<source>/<date>.json
                                from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md
 research/<slug>/social-ops/<domain>/  ← social-ops, one per site: site.json, templates/, posts/,
                                data/posts/<date>.json, state.json (feed entries drafted, Buffer
                                ids, tracked), work/ (run.log, ignored)
-research/<slug>/website/     ← dated notes and dated <date>-site-audit.md reports. Nothing here
+research/<slug>/website/     ← dated notes and web-measure Claims mode's <date>-site-audit.md. Nothing here
                                describes the site: the site describes itself.
                                decisions/<id>.md from 2026-10-17, written by website-builder:
                                why a page is built as it is (fold, order, ask), one per choice
 research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fetched by us
-research/<slug>/cmo/         ← operating-plan.md, plans/<date>-<name>.md, <date>.md, actions.md,
-                               budget.md, weeks/<date>-plan.md
-                               and weeks/<date>-review.md (Week mode);
-                               decisions/<id>.md from 2026-09-27, keyed by heading slug rather
-                               than by number, since the plan's sections carry no numbers
+research/<slug>/campaigns/   ← campaigns: plan.md (the campaign plan, amended in place),
+                               <id>/campaign.md (one bundle per campaign; the id is the join key
+                               with a post's campaign: and utm_campaign), budget.md,
+                               decision-log.md (append-only), plans/ and proposals/ (dated), and
+                               decks/. Replaced cmo/ in the 2026-11 areas refactor
+research/<slug>/reports/     ← performance: <date>-week.md, the Friday review
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
                                icp-contract.json, signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
@@ -76,23 +79,22 @@ research/<slug>/paid-media/   ← paid-media: briefs/ (budget and kill criterion
 research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
                                (sales summaries of research/<slug>/battlecards/), case-studies/,
                                launch-kits/, references.md (permission per customer, no contact
-                               details); each file pins company.md with derived_from. The decks in
-                               cmo/decks/ belong to enablement too
+                               details); each file pins company.md with derived_from. Parked
+                               under campaigns
 research/<slug>/comms/        ← comms: list.md (media and analyst list, no contact details),
                                calendar.md (calls for speakers, awards), pitches/, releases/,
                                briefings/, coverage.md (each row's Source Ledger ID); drafts pin
                                company.md with derived_from and are audience: external
-research/<slug>/client-update/<date>.{md,txt}    ← the gated record + paste-ready client copy
 research/<slug>/video/<film>/ ← video: notebook.md, script/draft-<n>.md, brief.md, shotlist.md,
                                captions.json, storyboard.html, delivery.md, the HyperFrames
                                source (index.html, compositions/, assets/), blender/<shot>.py;
                                reviews/ and out/ renders ignored
-research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by cmo/
-                               company/content-radar
+research/<slug>/wiki/        ← Obsidian vault; signal-report.md is THE output, read by
+                               company, campaigns and content-radar
 <any doc>.reader.md            ← generated by `gtm.py render-refs`: [S#] as named links, untracked,
                                never edited or gated; the source file stays canonical;
                                `render-refs --stale` (the post-merge hook) refreshes them after a pull
-research/<slug>/kpi-targets.json  ← shared targets: control-panel seed + `cmo` flags
+research/<slug>/kpi-targets.json  ← performance: the targets the Performance page flags against
         │
         ▼
 website/                     ← the company's statement of record. Next.js App Router + Tailwind 4
@@ -103,12 +105,12 @@ control-panel/               ← status dashboard over the artifacts (Next.js, r
                                the only thing here that calls a model. See 04-control-panel.md
 ```
 
-There is no `work/sections/*.md` + assemble step and no dated `gtm-strategy.md`/
+There is no `work/sections/*.md` + assemble step and no dated `gtm-company.md`/
 `competitive-snapshot.md`/`battlecards.md` output. That pattern belonged to the retired one-shot
 report pipeline. The per-competitor files under `intel/battlecards/` are living documents edited in
 place, split out so a session that reads `company.md` whole does not pay for every dossier. The
 `company` skill edits `company.md` **in place**; `content-radar` writes dated findings and briefs
-and `content-writer` writes finished, verify-gated pieces to `research/content/<date>/`, all citing
+to `intel/radar/<date>/` and `content` writes finished, verify-gated pieces to `research/content/<date>/`, all citing
 back into the company ledger.
 
 ## The first coupling: every citation resolves against a Source Ledger
@@ -124,7 +126,7 @@ rename: `gtm.py validate` moves it and rewrites the Appendices table when the fr
 stops matching, which is what the bootstrap does immediately after `init`, and `migrate` does
 the same for a repo that has already drifted. A document with its own embedded `## Source Ledger` (a signal report, a client update)
 still resolves against that table and numbers from S1 independently. A `content-radar` findings
-file, a `content-writer` piece or a battlecard has no ledger of its own, so its
+file, a `content` piece or a battlecard has no ledger of its own, so its
 citations fall back to the spec's.
 
 **When you discover a new source mid-session, add it to the ledger before citing it
@@ -165,7 +167,7 @@ rival now makes too is raised in one line, never edited in. Before the 2026-11 a
 evidence and the decisions sat in two documents that pinned each other, and each strategy change
 produced a spec edit that staled the strategy's own pin. A session that finds a problem in a
 neighbouring document raises it with the user before fixing it under that document's own rules,
-never quietly under its own. `cmo`'s operating plan sits below `company.md` on the same terms: it
+never quietly under its own. The campaign plan, `campaigns/plan.md`, sits below `company.md` on the same terms: it
 executes, and a plan that needs a change of direction says so rather than making the change.
 `gtm-os/icp-rules.yaml` sits below `company.md` too: it turns the ICP table into weights, and a
 segment it adds or redefines is a `company` decision first.

@@ -47,7 +47,7 @@ export const STRANDS_SKILLS = new Set<string>([
   "content-radar",
   "deep-research",
   "wiki:ingest",
-  "geo-audit",
+  "web-measure:answers",
 ]);
 
 export function modelFor(tier: Tier, env: Record<string, string> = settings()): ModelChoice {

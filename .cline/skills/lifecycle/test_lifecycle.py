@@ -45,7 +45,7 @@ BODY = ("We shipped the review queue this week. Read how it works at https://exa
 with tempfile.TemporaryDirectory() as t:
     root = Path(t).resolve()
     (root / "research" / "acme" / "cmo").mkdir(parents=True)
-    (root / "company_specification.md").write_text("---\nslug: acme\n---\n")
+    (root / "company.md").write_text("---\nslug: acme\n---\n")
     d = root / "research" / "acme" / "lifecycle"
     (d / "emails").mkdir(parents=True)
     (d / "sequences").mkdir(parents=True)

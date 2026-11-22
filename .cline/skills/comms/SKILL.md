@@ -1,6 +1,6 @@
 ---
 name: comms
-description: "PR, analyst relations, events and speaking: keep the media and analyst list (tier, beat, route, last touch), draft pitches, releases and analyst briefing packs from strategy.md's Messaging, keep the calendar of calls for speakers and awards, and log the coverage the company wins into the Source Ledger. Acts on the earned-media actions content-radar finds and cmo approves. Sends nothing: every pitch, briefing request and submission is a file a person sends. Use when the user wants a press or analyst list, a pitch, a press release, a briefing pack, an embargo plan, a talk submission, an awards entry, or coverage logged. DO NOT USE FOR: finding the earned-media openings (content-radar), the company's own blog pieces (content-writer), positioning or messaging decisions (strategy), customer quotes or case studies (enablement), social posts (social-ops)."
+description: "PR, analyst relations, events and speaking: keep the media and analyst list (tier, beat, route, last touch), draft pitches, releases and analyst briefing packs from company.md's Messaging, keep the calendar of calls for speakers and awards, and log the coverage the company wins into the Source Ledger. Acts on the earned-media actions content-radar finds and cmo approves. Sends nothing: every pitch, briefing request and submission is a file a person sends. Use when the user wants a press or analyst list, a pitch, a press release, a briefing pack, an embargo plan, a talk submission, an awards entry, or coverage logged. DO NOT USE FOR: finding the earned-media openings (content-radar), the company's own blog pieces (content-writer), positioning or messaging decisions (strategy), customer quotes or case studies (enablement), social posts (social-ops)."
 compatibility: "Requires uv (Python 3.11+) for gtm.py verify and ledger-add. No key and no script of its own: every output is a Markdown file under research/<slug>/comms/."
 metadata:
   author: eusholli
@@ -11,17 +11,17 @@ metadata:
 
 A journalist, an analyst and a programme committee each decide in under a minute whether a company
 is worth their time, and they remember who wasted it. This skill keeps the short list of people
-whose attention the operating plan needs, writes what goes to each of them, and keeps the dates.
+whose attention the campaign plan needs, writes what goes to each of them, and keeps the dates.
 A person sends every word of it.
 
-It decides nothing about what the company says. The argument is `strategy.md`'s, the openings come
-from `content-radar`'s earned-media actions once `cmo` has approved them into its action ledger, and
-the timing is the operating plan's. When the plan holds the argument back, as a stealth plan does,
+It decides nothing about what the company says. The argument is `company.md`'s, the openings come
+from `content-radar`'s earned-media actions once `campaigns` has approved them into its action ledger, and
+the timing is the campaign plan's. When the plan holds the argument back, as a stealth plan does,
 this skill prepares under embargo and publishes nothing.
 
 ```bash
 G=".cline/shared/scripts/gtm.py"
-uv run $G spec --file strategy.md --sections 5 6 --frontmatter     # Positioning, Messaging, the version to pin
+uv run $G spec --file company.md --sections 1 2 --frontmatter     # Positioning, Messaging, the version to pin
 uv run $G verify --file research/<slug>/comms/<file>.md            # every gated file, every edit
 uv run $G ledger-add <url> --tier B --kind "trade press"           # coverage won, before it is cited
 ```
@@ -69,9 +69,9 @@ user's inbox or CRM, never in the repo.
 | Example Summit | call for speakers | 2026-11-30 | 2027-03-12 | VP Engineering audience, platform track | none | Geoff | drafting |
 ```
 
-Fit names the buyer from `strategy.md` the audience holds. Cost names any entry fee or sponsorship;
+Fit names the buyer from `company.md` the audience holds. Cost names any entry fee or sponsorship;
 a nonzero cost is a spend, so it goes to the user as Class C before anything is drafted for it,
-and once approved, `head-of-marketing` adds it to `cmo/budget.md`.
+and once approved, `head-of-marketing` adds it to `campaigns/budget.md`.
 Status runs `watching`, `drafting`, `submitted`, `accepted`, `declined`, `missed`.
 
 The scheduled check (Class A) reads the table and reports every deadline inside 30 days whose
@@ -109,9 +109,9 @@ the analyst's view on.
 1. **Nothing leaves from here.** A pitch sent, a briefing booked, a submission made, a release
    distributed: each is a person's act, and in an agent-team run each is Class C. This skill writes
    the file and says it is ready.
-2. **No new claims.** A sentence that `strategy.md`, the spec or a battlecard does not support is
+2. **No new claims.** A sentence that `company.md`, the spec or a battlecard does not support is
    cut or raised to its owner. A figure carries its tag on the same line, as in any gated file.
-3. **Embargo is the plan's call.** When the operating plan holds an argument back, every draft
+3. **Embargo is the plan's call.** When the campaign plan holds an argument back, every draft
    carrying it names the embargo date, and no draft goes to anyone outside the briefing list the
    plan names. A session never moves an embargo.
 4. **Quotes are agreed, never written.** A spokesperson's quote is the user's words or words the
@@ -130,7 +130,7 @@ the analyst's view on.
 
 ### List
 
-1. Read the plan's workstream for analysts, press or events, and `strategy.md`'s Buyers, by section.
+1. Read the plan's workstream for analysts, press or events, and `company.md`'s Buyers, by section.
 2. Find candidates from what already exists: the spec's Source Ledger (who covered the competitors),
    the wiki, `content-radar`'s findings, and a web search for who writes on the category. Run
    bulk fetching through `gtm.py harvest`, never page by page in context.
@@ -140,7 +140,7 @@ the analyst's view on.
 ### Draft
 
 1. Read the row in `list.md`, the opening the draft answers (an action-ledger row, a radar finding
-   or the user's word), and the `strategy.md` sections it draws on. Load `writing-style.md`.
+   or the user's word), and the `company.md` sections it draws on. Load `writing-style.md`.
 2. Write the file in the shape above; `verify --file` until it passes, then `render-refs`.
 3. Say what is ready, for whom, and what the person sending it should check, such as a date or an
    embargo.
@@ -157,7 +157,7 @@ the analyst's view on.
    then a row to `coverage.md`: date, outlet, headline, link, kind, ledger ID, and the list row it
    came from.
 2. Update that row's status and last touch in `list.md`.
-3. Name the piece to `cmo` as a result for the action-ledger row it closes.
+3. Name the piece to `campaigns` as a result for the action-ledger row it closes.
 
 ### Review (monthly)
 

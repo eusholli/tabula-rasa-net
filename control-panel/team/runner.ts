@@ -1768,11 +1768,13 @@ async function explainDiff(
   paths?: string[],
 ): Promise<{ text: string; costUsd: number }> {
   const site = card.owns.some((o) => o.startsWith("website/"));
-  const skill = site ? "website-review" : "content-review";
+  const skill = "review";
+  const scope = site ? "Site scope" : "Content scope";
   const diff = await G.diffText(wt.dir, base, undefined, paths);
   const r = await runQuery({
     prompt: [
       `The ${t.agent} agent finished this task: ${t.task}`,
+      `Use the review skill in explain mode, ${scope}.`,
       "The agent's own summary is what the user reads about the substance. Yours is the factual check beside it, and you never restate, reframe or argue the agent's position or the company's strategy.",
       "Start with exactly these two lines, each one sentence, no bold:",
       "Verdict: whether verify passes on the changed documents, and any fault you found (an unsourced line, a broken link, a file outside the request).",

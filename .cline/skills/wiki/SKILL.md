@@ -43,14 +43,14 @@ Two repo invariants apply with a wiki accent:
    `evidence-rules.md` (a Tier B report of a study is citable as it stands).
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
-product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,
-`company-spec`, `content-radar` and `client-update` read, and a vault that files sources for a month without
+product. `research/<slug>/wiki/signal-report.md` is what `company`, `campaigns`,
+`content-radar` and `performance` read, and a vault that files sources for a month without
 producing one has done no work those skills can use. Phase 6 is not the optional tidy-up at
 the end of a session. It is the reason the other phases run.
 
 **The vault is the loop's Sense stage.** In `.cline/shared/references/marketing-loop.md` this
 skill owns sensing, and with it the community and X channels. While a vault exists,
-`content-radar` and `company-spec` read the signal report and `gtm.py wiki-find` instead of
+`content-radar` and `company` read the signal report and `gtm.py wiki-find` instead of
 re-mining `voices`. So a community signal nobody filed here is one the rest of the engine
 never sees: sweep for it here.
 
@@ -62,8 +62,8 @@ scheduled job and it is deliberately not a skill run; the no-cron doctrine other
 stands. Unattended ingest happens in expert mode, in a session the user started, not on a
 timer.
 
-Requires `company_specification.md` at the repo root: the interest lens is derived from
-it. If it is missing, stop and point the user at the `company-spec` skill first.
+Requires `company.md` at the repo root: the interest lens is derived from
+it. If it is missing, stop and point the user at the `company` skill first.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -79,17 +79,17 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 ### Bootstrap (vault does not exist — first run)
 
 1. Read the spec sections the lens is derived from, not the file whole:
-   `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 4 5 7 8` —
-   `--frontmatter` carries the `slug:` the vault path is keyed on, then the five step 3 names, and
-   nothing else. Plus `strategy.md` §1 and §3 if present. The vault's job is to watch the outside
-   world, so the spec's evidence ledgers are not part of the lens: a source cited from the vault is
+   `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 2 5 7 --file company.md`:
+   `--frontmatter` carries the `slug:` the vault path is keyed on, then Positioning, Messaging,
+   ICP segments and Buyers, and nothing else. The vault's job is to watch the outside
+   world, so the evidence ledgers are not part of the lens: a source cited from the vault is
    appended to the ledger, never read out of it.
 2. Load `.cline/shared/references/wiki-schema.md` and create the skeleton it defines:
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
    `concepts/`, `analyses/`, `questions/`, `signals/`, `work/`; seed `index.md`, `log.md`,
    `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
 3. **Derive the interest lens** from spec §1 (category), §4 (ICP queries), §5
-   (communities, media, analysts), §7 (competitors), §8 (vectors), and `strategy.md`
+   (communities, media, analysts), §7 (competitors), §8 (vectors), and `company.md`
    §1/§3 when present. Write `work/lens.json` (schema: wiki-schema.md) and render the
    human version into `overview.md`'s Interest lens section. The lens is what makes the
    wiki this company's research base rather than a generic clip dump.
@@ -105,7 +105,7 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 - **Lens staleness.** `wiki-sweep` refuses to run on a stale lens (exit 2) and
   `wiki-signals` prints the check into its bundle, so the answer arrives without being
   asked for: the lens is stale when a source in its
-  `derived_from` hashes moved (spec §1/4/5/7/8, `strategy.md` §1/3/6, the site, the theme
+  `derived_from` hashes moved (spec §1/4/5/7/8, `company.md` §1/3/6, the site, the theme
   pages), and the check names which. A lens with no hashes falls back to the spec's
   `last_reviewed` date. `uv run $G wiki-recall --yield` prints the check without sweeping.
   When it is stale, **refresh the lens before anything else runs in the session**,
@@ -457,12 +457,12 @@ any signal that missed the evidence bar. If nothing was marginal, write that.
 
 **Hard stops, not negotiable.** Expert mode:
 - writes nothing outside `research/<slug>/wiki/`;
-- never edits `strategy.md` or `company_specification.md`, and never touches the spec's
+- never edits `company.md`, and never touches the spec's
   ledgers. The report proposes; those skills dispose, argued with the user under their own
   rules, after the expert run and in the same session if the user says go;
 - never resolves a contradiction or closes a question;
 - never deletes a page;
-- never commits. `content-review` commits the vault as it does for every writing skill,
+- never commits. `review` commits the vault as it does for every writing skill,
   and the working tree plus `## Check these` is what the user reviews.
 
 Report back the same way an attended run does, plus: how many candidates were

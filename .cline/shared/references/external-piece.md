@@ -1,13 +1,13 @@
 # The external piece: references, shape, appendix and gate
 
-Loaded by every skill that files a piece for a reader outside the company: `content-writer`, which
-drafts it, and `content-interviewer`, which builds it from the author's own answers. The front half
+Loaded by every skill that files a piece for a reader outside the company: `content`, which
+drafts it, and `content` (interview mode), which builds it from the author's own answers. The front half
 of the two skills differs completely. This back half is the same for both, so it lives once, here.
 
 ## The two rules
 
-**The reader has no access to this repo.** Not to `company_specification.md`, not to its Source
-Ledger, not to `strategy.md`, not to the skill names or the file paths. Anything that only resolves
+**The reader has no access to this repo.** Not to `company.md`, not to its Source
+Ledger, not to `company.md`, not to the skill names or the file paths. Anything that only resolves
 inside this repository is invisible to them, and a citation that resolves to nothing is worse than
 no citation.
 
@@ -20,7 +20,7 @@ the detail goes to the appendix.
 ## Evidence and references
 
 Grade every source per `evidence-rules.md`; Tier D is never citable. Any source not already in the
-spec's Source Ledger, `research/<slug>/spec/source-ledger.md`, is appended there **before** it is
+spec's Source Ledger, `research/<slug>/company/source-ledger.md`, is appended there **before** it is
 cited, whatever the audience: the ledger is the company's evidence base and every claim still
 resolves against it. Look in this order and stop at the first hit: the ledger, the wiki's source
 pages, `research/.cache/pages/` (grep it, never re-fetch), and only then the web.
@@ -180,10 +180,10 @@ status: draft               # draft | review | shipped
 version: 1
 persona: <ICP segment>
 pillar: <message-house pillar it serves>
-serves: <company, or a buyer id from strategy.md §8 Buyers>
-target_query: <buyer query from §4 or from strategy.md's queries we must win>
+serves: <company, or a buyer id from company.md §7 Buyers>
+target_query: <buyer query from §4 or from company.md's queries we must win>
 venue: <primary venue from distribution.md>
-derived_from: company_specification.md @ <spec last_reviewed> (v<spec version>)
+derived_from: company.md @ <spec last_reviewed> (v<spec version>)
 internal_record: <slug>.proof.md
 ---
 

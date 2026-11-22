@@ -4,8 +4,7 @@ description: Drafts the site's social posts in Buffer from new pieces and site c
 model: opus
 effort: medium
 skills: [social-ops]
-owns:
-  - research/{slug}/social-ops/
+owns: []
 channel: social
 parked: true
 successor: campaigns

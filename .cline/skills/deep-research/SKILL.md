@@ -56,9 +56,8 @@ different expensive route, and never pretend the deep-research option exists.
 
 A vague brief is where the money goes. Spend the time here.
 
-Read only what the brief needs. `uv run $G spec --sections 4 7` prints exact sections; do not read
-`company_specification.md` whole. If `strategy.md` bears on the question, read the section that
-does.
+Read only what the brief needs. `uv run $G spec --sections 4 7 --file company.md` prints exact sections; do not read
+`company.md` whole.
 
 Then establish three things with the user, in conversation:
 
@@ -143,16 +142,16 @@ through the same checks, so the three groups stand, but the user should know whe
 ## Phase 5 — Disposition
 
 Take the corroborated findings to the user one at a time. For each, the question is whether it
-earns a Source Ledger row in `research/<slug>/spec/source-ledger.md`, with its tier graded by our
+earns a Source Ledger row in `research/<slug>/company/source-ledger.md`, with its tier graded by our
 own rules: customer-confirmed beats independent trade press beats vendor first-party beats a logo
 on a wall. A finding the user accepts is added here, citing the publisher, with
 `uv run $G ledger-add <url> --tier <A|B|C>`; the ledger is a shared register, so it is never
 parked for another session.
 
 **Beyond that row, this skill edits no document.** Changing what a document claims is argued
-with the user under `company-spec`'s or `strategy`'s rules. If a finding contradicts something the
+with the user under `company`'s or `strategy`'s rules. If a finding contradicts something the
 spec currently asserts, that is a finding in its own right: raise it with the user and, on their
-go, load `company-spec`'s `SKILL.md` and argue it in this session. Never a quiet correction.
+go, load `company`'s `SKILL.md` and argue it in this session. Never a quiet correction.
 
 Optionally hand the corroborated findings to the research vault:
 
@@ -165,7 +164,7 @@ still reach the vault only through `gtm.py wiki-inbox --pick`, which refetches e
 Nothing from a deep-research run enters `work/chatter/`: `wiki-signals` ranks on distinct authors,
 and these rows have none.
 
-Finally: `research/<slug>/deep-research/` falls under `content-review`'s remit, so offer that skill
+Finally: `research/<slug>/deep-research/` falls under `review`'s remit, so offer that skill
 for the commit rather than committing here.
 
 ## Re-scoring costs nothing

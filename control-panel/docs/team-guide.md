@@ -393,7 +393,7 @@ anchors:
 challengers:
   - { harness: strands, model: deepseek/deepseek-v4.1-flash-1017 }
 cases:
-  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/content/*/findings.md", task: "Run today's content radar and write the findings." }
+  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/<slug>/intel/radar/*/findings.md", task: "Run today's content radar and write the findings." }
 ```
 
 Pick challengers from `npm run bench -- --catalogue [words]`, which lists the OpenRouter models that

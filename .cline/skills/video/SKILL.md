@@ -1,6 +1,6 @@
 ---
 name: video
-description: "Act as the user's producer and director for a code-rendered film (HyperFrames, with Blender for 3D hero shots): pull out what they want to make, pitch concepts, build the story on the Play Bigger narrative from strategy.md, write and revise the script with them, prove the signature moments in motion, build the full cut with sound, polish it against a timing and caption gate, and deliver the MP4. Use when the user asks to make, cut, re-render or revise a video, film, trailer, launch film, product reel or animated explainer, to brainstorm or edit a film script, or to see the last cut. Writes to research/<slug>/video/<film>/. DO NOT USE FOR: changing the company's committed message in strategy.md (strategy), written content pieces (content-writer), placing a finished film on the site (website-builder), or the brand's colours and type (brand-kit)."
+description: "Act as the user's producer and director for a code-rendered film (HyperFrames, with Blender for 3D hero shots): pull out what they want to make, pitch concepts, build the story on the Play Bigger narrative from company.md, write and revise the script with them, prove the signature moments in motion, build the full cut with sound, polish it against a timing and caption gate, and deliver the MP4. Use when the user asks to make, cut, re-render or revise a video, film, trailer, launch film, product reel or animated explainer, to brainstorm or edit a film script, or to see the last cut. Writes to research/<slug>/video/<film>/. DO NOT USE FOR: changing the company's committed message in company.md (strategy), written content pieces (content-writer), placing a finished film on the site (website-builder), or the brand's colours and type (brand-kit)."
 compatibility: "Requires Node 22+, ffmpeg and ffprobe, uv (Python 3.11+) and git. HyperFrames runs through npx at a version pinned per film and brings its own headless Chrome. Blender (tested on 5.2.2) is optional, for 3D hero shots (BLENDER_BIN). A voiceover needs OPENAI_API_KEY in .env; everything else runs offline."
 metadata:
   author: eusholli
@@ -45,7 +45,7 @@ Ground rules:
   that invented product output is allowed, for a product not yet built or a screen not yet designed.
   Then the brief's Real assets section marks each invented item, the date of the ruling and what
   will replace it.
-- **The message comes from `strategy.md`.** The film tells the company's committed story; it does
+- **The message comes from `company.md`.** The film tells the company's committed story; it does
   not change it. When the film needs a line the strategy does not support, say so in one line and
   offer a `strategy` session. The user decides whether to go ahead without one.
 - **Captions are deliverable prose.** Every on-screen line passes `gtm.py verify` and the writing
@@ -56,7 +56,7 @@ Ground rules:
   the draft number and says the source is uncommitted. No `.bak` copies of source files. `out/` keeps
   the last three full renders.
 
-The company slug comes from the `slug:` frontmatter in `company_specification.md`. Load
+The company slug comes from the `slug:` frontmatter in `company.md`. Load
 `references/story.md` and `references/house-rules.md` before Phase 2, so the concepts are pitched
 inside the picture rules, and
 `references/production-files.md` when writing any of the production files. Load
@@ -143,7 +143,7 @@ liked the earlier film, it is the bar the new one has to clear.
 ## Phase 1. Discovery
 
 1. Read what the company has already decided:
-   `uv run .cline/shared/scripts/gtm.py spec --file strategy.md --sections 1 2 3 4 6 7` for the
+   `uv run .cline/shared/scripts/gtm.py spec --file company.md --sections 1 2 4` for the
    disease, the false cures, the category, the cure, the messaging and the stakes. Read the brand
    from `research/<slug>/brand-kit/brand-kit.json` and `brand-contract.md`, and the site through
    `gtm.py site-read --site website`.
@@ -335,7 +335,7 @@ when `plates.json` lists none. Without Docker, say in the delivery note that it 
 the pinned version. Read the digest, then export a poster frame
 (`npm run hf -- snapshot --at <s> --no-end --describe false`, moved to `out/poster.png`), and
 prune `out/` to the last three full renders. Redraw `storyboard.html` from the final frames. When the user wants the source committed, offer
-`content-review` for it rather than committing here, and give it the draft number for the commit
+`review` for it rather than committing here, and give it the draft number for the commit
 message.
 
 Write `delivery.md`: the render path, the length, the draft number and whether its source is

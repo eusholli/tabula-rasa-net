@@ -9,7 +9,7 @@ This repo runs the marketing operations and content production around the site.
 
 ## The declaration
 
-One line in the frontmatter of `company_specification.md`:
+One line in the frontmatter of `company.md`:
 
 ```yaml
 site_repo: https://github.com/<owner>/<site>.git
@@ -42,7 +42,7 @@ says that site changes live in the other repository.
 ## What moves to the site repository
 
 Every change to a file under `website/`: pages, components, copy, the design tokens in
-`globals.css`, blog posts, and the IndexNow key file `site-ops init` asks for under `public/`. `website-builder` and `website-review` stand down here. `brand-kit`
+`globals.css`, blog posts, and the IndexNow key file `site-ops init` asks for under `public/`. `website-builder` and `review` stand down here. `brand-kit`
 still extracts and documents the brand but does not write `globals.css`. Rule 2 of
 `02-website.md` still holds: the live site is the truth about what the company says, read with
 `site-read`.
@@ -53,7 +53,7 @@ agent's card owns.
 
 ## Blog posts: draft here, publish there
 
-`content-writer` and `content-interviewer` finish a post in the site's blog format (frontmatter and
+`content`, in write and interview mode, finishes a post in the site's blog format (frontmatter and
 body exactly as `website-builder/references/blog.md` describes, or as the site repository's own
 blog guide says when it differs) as `<slug>.blog.md`, beside the piece's gated file. The user, or a session opened in
 the site repository, copies it into that repository's `content/blog/` and ships it through that

@@ -51,7 +51,7 @@ currency: USD
 kill_metric: cost_per_conversion
 kill_above: 80
 kill_after_spend: 300
-derived_from: strategy.md @ 2026-10-30 (v33)
+derived_from: company.md @ 2026-10-30 (v33)
 ---
 
 Why this campaign, for whom, and what would stop it.
@@ -95,11 +95,11 @@ intro: One queue for every pull request an agent opens.
 
 with tempfile.TemporaryDirectory() as t:
     root = Path(t).resolve()
-    (root / "company_specification.md").write_text("---\nslug: acme\n---\n")
+    (root / "company.md").write_text("---\nslug: acme\n---\n")
     d = root / "research" / "acme" / "paid-media"
     for sub in ("briefs", "ads"):
         (d / sub).mkdir(parents=True)
-    (root / "research" / "acme" / "cmo").mkdir(parents=True)
+    (root / "research" / "acme" / "campaigns").mkdir(parents=True)
     os.chdir(root)
 
     g = d / "ads" / "rsa-1.md"
@@ -146,7 +146,7 @@ with tempfile.TemporaryDirectory() as t:
     check("brief without kill_metric held", any("kill_metric" in p for p in P.brief_problems(*P.brief_for(d, "nokill"))))
 
     # The plan gate: no plan, an organic LinkedIn row, then a paid row.
-    plan = root / "research" / "acme" / "cmo" / "operating-plan.md"
+    plan = root / "research" / "acme" / "campaigns" / "plan.md"
     args = argparse.Namespace(slug=None, file=str(g), no_verify=True)
     check("export refused without a plan", P.cmd_export(args, root) == 1 and not (d / "out").exists())
     plan.write_text("# Plan\n\n## Channels\n\n| Channel | Why |\n|---|---|\n| LinkedIn | reach |\n| Email to the list | owned |\n\n## Next\n")

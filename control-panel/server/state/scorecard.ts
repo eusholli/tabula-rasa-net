@@ -3,11 +3,13 @@ import path from "node:path";
 import { paths } from "@/server/paths";
 import { latestMetrics } from "@/server/state/metrics";
 
-// The scorecard: the operating plan's objectives, each with where it stands now. The
-// objectives and workstreams come from research/<slug>/cmo/scorecard.json, which the
-// head of marketing writes from the approved plan and updates at each review; the
-// numbers come from the files that measure them, read here so each has its real date.
-// Nothing here invents a target: an objective whose figure is not set yet says when it will be.
+// The scorecard: what we are testing now, each objective with where it stands, and the campaigns
+// that move them. The objectives are company.md's "What we are testing now" table; the campaigns
+// are research/<slug>/campaigns/<id>/campaign.md, one per campaign, its frontmatter in the
+// user's words; the plan's dates are research/<slug>/campaigns/plan.md's frontmatter. The
+// numbers come from the files that measure them, read here so each has its real date. A clone
+// still on research/<slug>/cmo/scorecard.json reads that instead. Nothing here invents a
+// target: an objective whose figure is not set yet says when it will be.
 
 export interface Point {
   /** The last day the figure covers. */
@@ -49,6 +51,8 @@ export interface CampaignView {
   serves?: string[];
   status: "planned" | "live" | "ended";
   result?: string;
+  /** The result that would make us stop. */
+  stop?: string;
 }
 
 export interface Scorecard {
@@ -290,8 +294,137 @@ function view(o: RawObjective): ObjectiveView {
   return base;
 }
 
+/** A flat YAML frontmatter block: `key: value`, quoted strings and `[a, "b"]` lists. */
+export function frontmatter(text: string): Record<string, string | string[]> {
+  const m = /^---\n([\s\S]*?)\n---/.exec(text);
+  const out: Record<string, string | string[]> = {};
+  if (!m) return out;
+  const unquote = (v: string) => {
+    const t = v.trim();
+    if (t.startsWith('"')) {
+      try {
+        return JSON.parse(t) as string;
+      } catch {
+        return t.slice(1, -1);
+      }
+    }
+    return t.replace(/^'(.*)'$/, "$1");
+  };
+  for (const line of m[1].split("\n")) {
+    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const v = kv[2].trim();
+    if (v.startsWith("[") && v.endsWith("]")) {
+      const inner = v.slice(1, -1).trim();
+      out[kv[1]] = inner
+        ? (inner.match(/"(?:[^"\\]|\\.)*"|[^,]+/g) ?? []).map(unquote).filter(Boolean)
+        : [];
+    } else {
+      out[kv[1]] = unquote(v);
+    }
+  }
+  return out;
+}
+
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+
+/** Evidence tags and code marks stay in the gated file; a reader sees the words. */
+function plain(cell: string): string {
+  return cell
+    .replace(/\s*`?\[(?:S\d+|A\d+|Inferred|Assumption)\]`?/g, "")
+    .replace(/`/g, "")
+    .trim();
+}
+
+/** The objectives table under company.md's "What we are testing now": ID | Objective | Measure | Baseline | Target | By. */
+export function companyObjectives(text: string): RawObjective[] {
+  const start = text.search(/^## (?:\d+\.\s*)?What we are testing now\s*$/m);
+  if (start < 0) return [];
+  const rest = text.slice(start);
+  const next = rest.slice(3).search(/^## /m);
+  const section = next < 0 ? rest : rest.slice(0, next + 3);
+  const out: RawObjective[] = [];
+  for (const line of section.split("\n")) {
+    const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+    if (cells.length < 6 || !/^O\d+$/.test(cells[0])) continue;
+    const manual = /^manual\b[^:]*:\s*/i.exec(cells[2]);
+    const measure = plain(manual ? cells[2].slice(manual[0].length) : cells[2]);
+    out.push({
+      id: cells[0],
+      name: plain(cells[1]),
+      measure: measure.charAt(0).toUpperCase() + measure.slice(1),
+      source: manual ? "manual" : "",
+      baseline: plain(cells[3]),
+      target: plain(cells[4]),
+      by: plain(cells[5]),
+    });
+  }
+  return out;
+}
+
+function readText(file: string): string | null {
+  try {
+    return fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** One campaign per research/<slug>/campaigns/<id>/campaign.md. */
+export function campaignFiles(dir = paths.campaigns): CampaignView[] {
+  let ids: string[] = [];
+  try {
+    ids = fs.readdirSync(/*turbopackIgnore: true*/ dir);
+  } catch {
+    return [];
+  }
+  const out: CampaignView[] = [];
+  for (const id of ids.sort()) {
+    const text = readText(path.join(/*turbopackIgnore: true*/ dir, id, "campaign.md"));
+    if (!text) continue;
+    const f = frontmatter(text);
+    const status = str(f.status);
+    out.push({
+      id: str(f.id) || id,
+      name: str(f.name),
+      play: str(f.play) || undefined,
+      owner: str(f.owner) || undefined,
+      from: str(f.from),
+      to: str(f.to),
+      serves: Array.isArray(f.serves) ? f.serves : undefined,
+      status: status === "live" || status === "ended" ? status : "planned",
+      result: str(f.result) || undefined,
+      stop: str(f.stop) || undefined,
+    });
+  }
+  return out;
+}
+
+function fromAreas(): RawScorecard | null {
+  const company = readText(paths.spec);
+  const objectives = company ? companyObjectives(company) : [];
+  const campaigns = campaignFiles();
+  if (!objectives.length && !campaigns.length) return null;
+  const planText = readText(path.join(/*turbopackIgnore: true*/ paths.campaigns, "plan.md"));
+  const f = planText ? frontmatter(planText) : {};
+  const horizon = str(f.horizon);
+  return {
+    date: str(f.last_reviewed) || str(f.approved),
+    plan: {
+      version: Number(str(f.version)) || 0,
+      approved: str(f.approved),
+      // "2026-09-24 to 2026-12-23" ends on its last date.
+      horizon: horizon.match(/\d{4}-\d{2}-\d{2}/g)?.at(-1) ?? horizon,
+      nextReview: str(f.next_review) || undefined,
+    },
+    objectives,
+    campaigns,
+    workstreams: [],
+  };
+}
+
 export function scorecard(): Scorecard | null {
-  const raw = readJson<RawScorecard>(paths.scorecard);
+  const raw = fromAreas() ?? readJson<RawScorecard>(paths.scorecard);
   if (!raw?.objectives) return null;
   return {
     date: raw.date,

@@ -106,7 +106,7 @@ Each file passes three gates before it leaves:
    `site.json` and copies the example template. A feed names its channels; there is no default,
    because a template post speaks for the site and belongs on its page, not on a person's
    profile. Choose channel keys that say whose voice the
-   account is, such as `site-linkedin` and `founder-x`: the operating plan's `## Channels` section
+   account is, such as `site-linkedin` and `founder-x`: the campaign plan's `## Channels` section
    names which accounts post for which site, and the keys should match it.
 3. **Templates.** Edit `templates/feed-post.md`, or add one per feed and name it in `site.json`.
    A template is the post text with `{title}`, `{link}`, `{summary}` and `{date}` filled from the
@@ -128,7 +128,7 @@ Each file passes three gates before it leaves:
    digest, by campaign. A post's impressions are Buffer's number and its visitors are Plausible's;
    never add the two.
 4. A new canonical piece or page gets its post written in the session that ships it
-   (`content-writer` Phase 6, `content-interviewer` Phase 7). That post goes into `posts/` and
+   (`content` write mode Phase 6, interview mode Phase 7). That post goes into `posts/` and
    `push` sends it; nothing else here writes one.
 
 ## Rules

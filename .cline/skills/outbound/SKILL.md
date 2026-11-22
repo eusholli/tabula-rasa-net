@@ -34,9 +34,9 @@ doing anything else.
 
 ## Phase 0: Preconditions and routing
 
-1. Hard-require `strategy.md` with an ICP section. No ICP, no rules: route to `strategy`.
+1. Hard-require `company.md` with an ICP section. No ICP, no rules: route to `strategy`.
 2. A request to add, drop or redefine a segment is a `strategy` decision. Say so in one line,
-   and carry on with what this skill owns once `strategy.md` names it.
+   and carry on with what this skill owns once `company.md` names it.
 3. Read the bounded state: `uv run $G icp-contract --check` (rules, tags, the decision behind
    the version, staleness) and, when `gtm-os/pipeline.json` exists, `uv run $G pipeline-digest`.
    If `origin/pipeline-data` exists, merge it first: `git fetch origin && git merge
@@ -48,8 +48,8 @@ doing anything else.
 
 ## Rules mode: the ICP as a contract
 
-Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `strategy.md`'s ICP and anti-ICP
-tables, which sit under The Stakes: `uv run $G spec --file strategy.md --sections 7`.
+Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `company.md`'s ICP and anti-ICP
+sections: `uv run $G spec --file company.md --sections 5 6`.
 
 - One segment per column of the strategy table, `strategy_column` naming the column exactly, so
   `--check` can hold the two in step. `priority` follows the order strategy works them in.
@@ -112,13 +112,13 @@ the session's open-questions file for that person's review.
 ## Messaging mode: blocks per segment and channel
 
 One file per segment and channel: `research/<slug>/gtm-os/messaging/<segment>-<channel>.md`.
-Built from `strategy.md`'s Messaging section and the brand contract's voice, and written for one
+Built from `company.md`'s Messaging section and the brand contract's voice, and written for one
 reader at one company. Each block holds:
 
-- `serves:`, the `strategy.md` §8 buyer the block is written for;
+- `serves:`, the `company.md` §7 buyer the block is written for;
 - the trigger line, keyed to a `signals.yaml` id: what we saw and why it matters to them;
 - the problem in the buyer's words (`gtm.py voices` and the wiki's signal report);
-- the one claim, at the proof status `strategy.md` gives it, and no stronger;
+- the one claim, at the proof status `company.md` gives it, and no stronger;
 - one ask, small: a reply, not a meeting;
 - for email, a sequence of at most three touches, each under 90 words; for LinkedIn and X, a
   connection note and one follow-up, written to be sent by hand and edited before sending.
@@ -164,19 +164,19 @@ emails or phone numbers, so this skill does not build it.
 
 ## Re-tune mode: closing the context loop
 
-Run when `cmo` queues one or the user asks why a segment or signal is or is not converting.
+Run when `campaigns` queues one or the user asks why a segment or signal is or is not converting.
 
 1. `uv run $G pipeline-digest`, and compare within one contract version only.
 2. Name the divergence in numbers: a signal producing deals at twice the rate its weight implies,
    a required gate that blocks accounts that then arrive inbound, a segment with replies and no
    deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
-3. Edit `icp-rules.yaml`, record the decision (a commit to `strategy.md` for a change of
+3. Edit `icp-rules.yaml`, record the decision (a commit to `company.md` for a change of
    segment, a dated decision-log row for a weight), set `decision` to its id, recompile.
 4. Where the evidence moves an assumption, propose the Assumption Ledger change and, on the
-   user's go, apply it in this session under `company-spec`'s rules.
+   user's go, apply it in this session under `company`'s rules.
 
 ## Handoff
 
 Report in two or three lines: what changed, the contract version now, and the next step owed
 (a batch to approve, a re-tune, a `strategy` decision), offering to take it now in this session. Leave everything uncommitted for
-`content-review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.
+`review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.

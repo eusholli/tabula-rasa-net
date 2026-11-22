@@ -18,7 +18,7 @@ const exec = promisify(execFile);
 export function isGated(rel: string): boolean {
   if (!/\.md$/i.test(rel)) return false;
   if (rel === "company.md" || rel === "company_specification.md" || rel === "strategy.md") return true;
-  if (/^research\/[^/]+\/(company|intel|strategy|spec|brand-kit|cmo|battlecards)\/.+\.md$/.test(rel)) return !/\/work\//.test(rel);
+  if (/^research\/[^/]+\/(company|intel|strategy|spec|brand-kit|campaigns|cmo|battlecards)\/.+\.md$/.test(rel)) return !/\/work\//.test(rel);
   if (/^research\/content\/[^/]+\/[^/]+\.md$/.test(rel)) return true;
   return false;
 }

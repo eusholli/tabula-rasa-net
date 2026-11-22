@@ -63,13 +63,14 @@ export const paths = {
   siteOps: research("site-ops"),
   // Each post social-ops sent through Buffer, and its metrics: research/<slug>/social-ops/<domain>/.
   socialOps: research("social-ops"),
-  // content-radar's dated sweeps are not per company: research/content/<date>/, with a latest link.
-  contentDir: path.join(REPO_ROOT, "research", "content"),
+  // content-radar's dated sweeps: research/<slug>/intel/radar/<date>/, with a latest link.
+  contentDir: research("intel", "radar"),
   scorecard: research("cmo", "scorecard.json"),
-  operatingPlan: research("cmo", "operating-plan.md"),
+  campaigns: research("campaigns"),
+  operatingPlan: research("campaigns", "plan.md"),
   // What the team runtime writes for the panel (control-panel/team/status.ts), read-only here.
   teamStatus: process.env.TEAM_STATUS_DIR ?? path.join(process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team"), "status"),
   gtmScript: path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py"),
-  geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "geo-audit", "run_audit.py"),
+  geoAuditScript: path.join(REPO_ROOT, ".cline", "skills", "web-measure", "run_audit.py"),
   brandKitScript: path.join(REPO_ROOT, ".cline", "skills", "brand-kit", "extract_brand.py"),
 };

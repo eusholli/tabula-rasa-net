@@ -8,7 +8,7 @@ Two rule files are scoped and load on demand. Read `.clinerules/02-website.md` b
 
 ## What this repo is
 
-`mkt-agents` is not an application. It hosts **twenty-three manually-invoked skills that share one
+`mkt-agents` is not an application. It hosts **seventeen manually-invoked skills, two parked, that share one
 engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the canonical
 detail; `.cline/skills/README.md` is the roster of what each owns and where its output lands, read
 when you need to pick a skill.
@@ -25,7 +25,7 @@ work; several skills ship scripts of their own, and each names them in its `SKIL
 **One doctrine binds every skill that writes a document or a page: the user decides.** A request is
 the approval, and a session raises a concern in one line and carries on rather than gating on it.
 `.clinerules/02-website.md` states it in full for the site, and each skill for its own document.
-`content-review` and `website-review` report and commit; neither approves.
+The `review` skill reports and commits; it never approves.
 
 **What a session finds out of date, it fixes there.** A stale pin, a retired figure, a document
 behind the one it derives from: the session that finds it fixes it, loading the owning skill's
@@ -134,12 +134,9 @@ Company voice for public copy: `company.md`'s Messaging section decides what we 
 voice descriptors decide how it sounds, these rules decide how clean the prose is. Review every prose
 output against these rules before delivering.
 
-Three bounded carve-outs, whose full terms are in `writing-style.md`, "Carve-outs":
+Two bounded carve-outs, whose full terms are in `writing-style.md`, "Carve-outs":
 
-- `client-update` writes Axios Smart Brevity, so its fixed signposts (`smart-brevity.md` names
-  them) are allowed as bolded lead-ins in `research/<slug>/client-update/` output and nowhere else;
-  every other rule still applies, `verify` still gates the file, and decorative bold stays banned.
-- A `content-interviewer` piece (`voice: author`) turns a rule that would change the author's
+- A `content` interview-mode piece (`voice: author`) turns a rule that would change the author's
   wording into a flag the author resolves; person and tense are applied as an edit.
 - A blog post file under `website/content/blog/` carries skim bold and one verbatim pull quote,
   within the budget in `website-builder/references/blog.md`, "Emphasis".

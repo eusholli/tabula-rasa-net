@@ -114,7 +114,7 @@ assert.equal(fixMechanical("(`site-ops` weekly report)", ctx), "(weekly website 
 assert.equal(fixMechanical("which fits assumption A6.", ctx), "which fits the assumption that media, analysts and influencers amplify a weekly sourced update.");
 assert.equal(fixMechanical("Strategy bet A6, unproven.", ctx), "Strategy bet the assumption that media, analysts and influencers amplify a weekly sourced update, unproven.");
 assert.equal(fixMechanical("Proposed by `cmo` in Plan mode.", ctx), "Proposed by the Head of Marketing in Plan mode.");
-assert.equal(fixMechanical("First `cmo` Review briefing", ctx), "First marketing plan Review briefing");
+assert.equal(fixMechanical("First `cmo` Review briefing", ctx), "First campaign plan Review briefing");
 // The live documents, when this is a company clone: every line of the briefing passes
 // the rules plus the strip with no path, tag, command or branch left.
 const root = path.resolve(import.meta.dirname, "../..");

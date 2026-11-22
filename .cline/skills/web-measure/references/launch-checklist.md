@@ -71,6 +71,6 @@ and its `geo-seo-and-analytics.md` reference, which has the full Plausible insta
 2. `site_ops.py submit-sitemap --site <domain>`.
 3. Re-run Plausible's installation check in its dashboard.
 4. `site_ops.py pull --site <domain> --since <launch date>` for the baseline.
-5. `bash .cline/skills/site-ops/install-schedule.sh install <domain>` for the daily pull.
+5. `bash .cline/skills/web-measure/install-schedule.sh install <domain>` for the daily pull.
 6. Push one content change to the site and read the `indexnow` workflow's log: it should list that
    page and the listing pages, and get HTTP 200 or 202. A code-only push should submit nothing.

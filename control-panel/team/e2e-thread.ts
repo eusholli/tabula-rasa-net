@@ -44,13 +44,13 @@ const deps = { roster, cards: loadCards(), approver: approver as never, verify: 
 const to = { channel: "hq", thread: "1700000000.000001" };
 const key = "te2e1";
 const file = `research/${SLUG}/company/e2e-note.md`;
-registerThread(to, { agent: "strategist", task: "e2e" });
+registerThread(to, { agent: "company", task: "e2e" });
 
 let failed = 0;
 const check = (n: string, ok: boolean, d = "") => { if (!ok) { failed++; console.error(`FAIL ${n} ${d}`); } else console.log(`ok   ${n}`); };
 
 try {
-  const o1 = await runTask({ id: "e2e-1", agent: "strategist", class: "C", replyTo: to, task: `The user asked you directly: "Create the file ${file} with the single line 'hello from the thread'. Then use AskUserQuestion to ask me whether to save it, with the options Save and Keep editing. Do not save it yet."`, turn: { key, mode: "co-create", userTurn: true, words: "create it" } } as never, deps as never);
+  const o1 = await runTask({ id: "e2e-1", agent: "company", class: "C", replyTo: to, task: `The user asked you directly: "Create the file ${file} with the single line 'hello from the thread'. Then use AskUserQuestion to ask me whether to save it, with the options Save and Keep editing. Do not save it yet."`, turn: { key, mode: "co-create", userTurn: true, words: "create it" } } as never, deps as never);
   const s1 = threadOwner(to)?.session;
   check("turn 1 holds, nothing landed", o1.status === "nothing-to-land", JSON.stringify(o1));
   check("turn 1 recorded a session", !!s1?.id && s1.wip === true, JSON.stringify(s1));
@@ -58,7 +58,7 @@ try {
   check("not on the approved branch", (await G.showFile(REPO_ROOT, "team-approved-e2e", file)) === null);
   check("question posted with buttons", log.some((l) => l.startsWith("ASK ") && /Save/.test(l)), log.filter((l) => l.startsWith("ASK")).join("\n"));
 
-  const o2 = await runTask({ id: "e2e-2", agent: "strategist", class: "C", replyTo: to, task: `The user replied in the thread: "Save"`, turn: { key, resume: s1?.id, mode: "co-create", userTurn: true, words: "Save" } } as never, deps as never);
+  const o2 = await runTask({ id: "e2e-2", agent: "company", class: "C", replyTo: to, task: `The user replied in the thread: "Save"`, turn: { key, resume: s1?.id, mode: "co-create", userTurn: true, words: "Save" } } as never, deps as never);
   const s2 = threadOwner(to)?.session;
   check("turn 2 landed", o2.status === "landed", JSON.stringify(o2));
   check("verify ran on the gated draft", verified.includes(file), verified.join());

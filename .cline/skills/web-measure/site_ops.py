@@ -20,10 +20,10 @@ serves any site on any stack.
   indexnow        POST URLs to IndexNow (manual fallback; the site's CI is the primary path)
 
 Usage:
-  uv run .cline/skills/site-ops/site_ops.py init --domain example.org --repo ../example
-  uv run .cline/skills/site-ops/site_ops.py check [--site example.org]
-  uv run .cline/skills/site-ops/site_ops.py pull [--source gsc bing] [--since 2026-10-21]
-  uv run .cline/skills/site-ops/site_ops.py report [--weeks 1] [--json]
+  uv run .cline/skills/web-measure/site_ops.py init --domain example.org --repo ../example
+  uv run .cline/skills/web-measure/site_ops.py check [--site example.org]
+  uv run .cline/skills/web-measure/site_ops.py pull [--source gsc bing] [--since 2026-10-21]
+  uv run .cline/skills/web-measure/site_ops.py report [--weeks 1] [--json]
 
 Keys (repo-root .env, all optional, each source skipped with a notice when absent):
   GSC_SERVICE_ACCOUNT_FILE   path to a Google service-account JSON key
@@ -78,8 +78,9 @@ def find_root() -> Path:
 
 
 def spec_slug(root: Path) -> str | None:
-    spec = root / "company_specification.md"
-    if not spec.exists():
+    # company.md since the 2026-11 areas refactor; the old name is read only as a fallback.
+    spec = next((p for p in (root / "company.md", root / "company_specification.md") if p.exists()), None)
+    if spec is None:
         return None
     m = re.search(r"^slug:\s*(\S+)", spec.read_text(), re.M)
     return m.group(1) if m else None
@@ -132,7 +133,7 @@ def log(d: Path, msg: str) -> None:
 # --- init -----------------------------------------------------------------------------
 
 CHECKLIST = """\
-Launch checklist for {domain} (full detail: .cline/skills/site-ops/references/launch-checklist.md)
+Launch checklist for {domain} (full detail: .cline/skills/web-measure/references/launch-checklist.md)
 
 Accounts and keys (you, once):
   1. Plausible: Business plan; add {domain}; copy the pa-<hash>.js script URL; create a
@@ -156,17 +157,17 @@ Site repo ({repo}), under its own AGENTS.md and skills:
      file and the workflow are not removed.
 
 Then:
-  10. uv run .cline/skills/site-ops/site_ops.py check --site {domain}
-  11. uv run .cline/skills/site-ops/site_ops.py submit-sitemap --site {domain}
-  12. uv run .cline/skills/site-ops/site_ops.py pull --site {domain} --since <launch date>
-  13. bash .cline/skills/site-ops/install-schedule.sh install {domain}
+  10. uv run .cline/skills/web-measure/site_ops.py check --site {domain}
+  11. uv run .cline/skills/web-measure/site_ops.py submit-sitemap --site {domain}
+  12. uv run .cline/skills/web-measure/site_ops.py pull --site {domain} --since <launch date>
+  13. bash .cline/skills/web-measure/install-schedule.sh install {domain}
 """
 
 
 def cmd_init(args, root: Path) -> int:
     slug = args.slug or spec_slug(root)
     if not slug:
-        sys.exit("error: no slug: pass --slug or add slug: to company_specification.md")
+        sys.exit("error: no slug: pass --slug or add slug: to company.md")
     domain = args.domain.lower().removeprefix("https://").removeprefix("http://") \
         .removeprefix("www.").rstrip("/")
     d = root / "research" / slug / "site-ops" / domain

@@ -129,7 +129,7 @@ The share of words in `[AI]`-marked sentences starts at **15%** (`own-words.md`)
 `edit.md`, then:
 
 ```bash
-I=.cline/skills/content-interviewer/interview.py
+I=.cline/skills/content/interview.py
 uv run $I gates <dir> <dir>/edit.md     # writes edit_marked.md and gates.json; exits 1 on failure
 ```
 

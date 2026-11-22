@@ -14,8 +14,7 @@ the session and distilled into the route's one-sentence `purpose` in `website/sr
 
 1. **Who opens this, in what moment, to decide what.** Not a persona label. A moment: "a network
    architect, midway through a vendor shortlist, deciding whether to spend an hour on a demo."
-   `company_specification.md` §3 and `strategy.md`'s The Stakes and Buyers sections
-   already carry the ICP and the buying
+   `company.md`'s ICP segments and Buyers sections (§5 and §7) already carry the ICP and the buying
    committee, so this costs the session nothing beyond reading them.
 2. **The strongest answer the evidence supports.** One sentence, in the company's own words. If it
    cannot be written in one sentence, the page has more than one job and should be more than one

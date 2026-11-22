@@ -34,9 +34,9 @@ Architecture invariants (do not undo):
    `flagFor`, freshness bands) and the cmo skill read the same file, so displayed flags and
    advised flags are identical by construction. Never hardcode targets or bands in app code
    (the fallbacks in `server/state/targetsFile.ts` and the seed exist only to keep a fresh
-   template bootable). `cmo` may write an `objective` key on a target, naming the operating-plan
-   objective it measures; the panel ignores the key until it groups by it. The operating plan
-   under `research/<slug>/cmo/` is displayed here, never edited: it changes only in a `cmo`
+   template bootable). `campaigns` may write an `objective` key on a target, naming the operating-plan
+   objective it measures; the panel ignores the key until it groups by it. The campaign plan
+   under `research/<slug>/campaigns/` is displayed here, never edited: it changes only in a `campaigns`
    Plan-mode session.
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
@@ -155,7 +155,7 @@ Architecture invariants (do not undo):
    on it. `GET /api/team/held/<token>` serves a file the team shared in a web thread, confined to
    the runtime's outbox by real path. The user never sees a source path, an agent id or a rejected
    version. The library also holds standing documents, ones the user agreed outside a run (the
-   operating plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
+   campaign plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
    the source changes, each version already agreed.
 10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
    the CEO reads this panel with no access to the system behind it. Home, Areas, Performance,
@@ -169,7 +169,7 @@ Architecture invariants (do not undo):
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
-   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
+   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and `research/<slug>/campaigns/scorecard.json`, which `campaigns` writes in
    the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. The

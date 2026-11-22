@@ -73,7 +73,7 @@ export interface Roster {
   publishWebsite: "main" | "branch";
   /** Slack channel IDs by name: hq, approvals, ops-log (or its old name team-log), and one per agent. */
   channels: Record<string, string>;
-  /** The name the user sees for each agent ("strategist" -> "Strategy"). reader.ts has the defaults. */
+  /** The name the user sees for each agent ("intel" -> "Market Intel"). reader.ts has the defaults. */
   display: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
   approvers: string[];

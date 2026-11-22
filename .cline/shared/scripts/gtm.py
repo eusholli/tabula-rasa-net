@@ -20,11 +20,11 @@ greps the cache when it genuinely needs a detail.
             figures one model asserts and the other does not; no model call
   migrate   idempotent housekeeping for a pre-day-1000 spec (--dry-run default, --apply to write)
   diff      what changed since the last run
-  changes   list uncommitted changes as a bounded digest (content-review / website-review)
-  records   the records tier for brand-contract.md and cmo/operating-plan.md:
+  changes   list uncommitted changes as a bounded digest (the review skill)
+  records   the records tier for brand-contract.md:
             section caps, load a section, write a record, demote it, promote it back
-            (strategy left the tier 2026-11-09: strategy.md is the state, git its history)
-  claims-sweep list live lines still carrying a figure strategy.md has retired (--strict exits 1)
+            (strategy left the tier 2026-11-09, the operating plan 2026-11-22)
+  claims-sweep list live lines still carrying a figure company.md has retired (--strict exits 1)
   render-refs write <name>.reader.md with [S#] turned into named links (--refs names ids for chat,
             --export prints the body a .docx/.pdf export carries, --ledgers prints both ledgers as JSON,
             --stale re-renders every reader copy whose source is newer)
@@ -1423,13 +1423,8 @@ COMPANY_WORD_BUDGET = 6000  # day-1000 plan step 6: past this many PROSE words (
 BRAND_SECTION_CAPS = {"2.1": 200, "2.2": 350, "2.3": 450, "2.4": 150,
                       "5.1": 150, "5.2": 400, "5.3": 300, "5.4": 250,
                       "5.5": 200, "5.6": 150, "5.7": 250, "5.8": 550}
-# operating-plan.md has prose headings rather than numbered ones, so its sections are keyed
-# by a slug of the heading. A rename shows up as an unknown key rather than silently losing
-# the cap, which is what the report prints at the bottom.
-CMO_SECTION_CAPS = {"the-sequence": 500, "objectives": 250, "channels": 200,
-                    "execution-plan": 150, "calendar": 150,
-                    "review-cadence-and-amendment-triggers": 200, "risks": 300,
-                    "amendment-log": 150}
+# The operating plan left the records tier on 2026-11-22, when it became
+# research/<slug>/campaigns/plan.md and its decision records one campaigns/decision-log.md.
 # Measured 2026-09-27 on one company's documents, and it decides what a cap can do: there,
 # operating-plan.md held 1,407 prose words against 2,039 table words, and strategy.md 3,636
 # against 5,503. A prose cap cannot see a table, by design (`prose_words`), so wherever that
@@ -1462,8 +1457,6 @@ RECORD_DOCS: dict[str, RecordDoc] = {
                        "research/{slug}/brand-kit/brand-contract.md",
                        "research/{slug}/brand-kit/decisions",
                        BRAND_SECTION_CAPS, r"\s*(\d+\.\d+)"),
-    "cmo": RecordDoc("cmo", "operating-plan.md", "research/{slug}/cmo/operating-plan.md",
-                     "research/{slug}/cmo/decisions", CMO_SECTION_CAPS, None),
 }
 
 
@@ -1927,7 +1920,7 @@ def cmd_records(args, paths: Paths) -> None:
         print("company.md is not in the records tier: edit it in place, run verify, and commit "
               "with the user's words in the message, so git is its history. The old strategy "
               "records are frozen under research/<slug>/company/archive/. "
-              "`records --doc brand|cmo` still works.")
+              "`records --doc brand` still works.")
         return
     cfg = RECORD_DOCS[args.doc]
     records = load_records(cfg, paths)
@@ -2088,7 +2081,6 @@ def cmd_spec(args, paths: Paths) -> None:
     if paths.spec_md.exists() and target.resolve() == paths.spec_md.resolve():
         # The append-only tail lives beside the spec, so asking for it by name still works.
         # This is how a session that genuinely needs a ledger gets one, and pays for it then:
-        # client-update asks for four of these sections every run.
         tail = read_spec_tail(paths.spec_md, parse_spec_md(paths.spec_md).slug)
         if tail:
             body = body.rstrip() + "\n\n" + tail + "\n"
@@ -3085,8 +3077,7 @@ def cmd_claims_sweep(args, paths: Paths) -> None:
 
 # The frontmatter fields a document uses to pin the document it was derived from:
 # strategy.md pins the spec with `derived_from`, brand-contract.md pins both strategy and
-# the spec, cmo's operating plan pins strategy and each launch or campaign plan pins the
-# operating plan. Mapped below to the skill that owns each referenced document, because the
+# the spec, and the campaign plan (campaigns/plan.md) pins company.md. Mapped below to the skill that owns each referenced document, because the
 # useful half of a staleness warning is which session has to run to clear it.
 #
 # No document pins the site. The site is the statement of record and answers to nothing, so
@@ -3100,7 +3091,7 @@ DOC_OWNERS = {
     "strategy.md": "strategy",
     "company.md": "company",
     "brand-contract.md": "brand-kit",
-    "operating-plan.md": "cmo",
+    "plan.md": "campaigns",
 }
 
 
@@ -3125,10 +3116,10 @@ def doc_version(fm: dict) -> str:
 
 def resolve_ref_target(name: str, target: Path, paths: Paths) -> "Path | None":
     """Find the file a ref field names: beside the referring document first, then the
-    repo root, then this company's brand-kit and cmo directories. Four places, because
-    that is where the five referenced documents actually live."""
+    repo root, then this company's brand-kit and campaigns directories. Four places, because
+    that is where the referenced documents actually live."""
     for cand in (target.parent / name, paths.root / name, paths.out / "brand-kit" / name,
-                 paths.out / "cmo" / name):
+                 paths.out / "campaigns" / name):
         if cand.is_file():
             return cand
     return None
@@ -3925,12 +3916,12 @@ def cmd_verify(args, paths: Paths) -> None:
                 warnings.append(f"{status} decision record {r['id']} is still rendered: its "
                                 f"anchor \"{anchor}\" is in {record_cfg.label}")
 
-    # 5d. The operating plan's Amendment Log is append-only by name, and 2 of its 182 words
+    # 5d. The campaign plan's Amendment Log is append-only by name, and 2 of its 182 words
     #     are prose, so no prose cap will ever see it grow. Same window as the spec's Review
     #     History, and the same reason: an append-only table in a document four skills read
     #     is the growth the 2026-09-27 split removed from the spec. Moving the rows is a hand
     #     edit here -- `migrate` owns the spec's policy, not this document's.
-    if record_cfg and record_cfg.key == "cmo":
+    if target.name == "plan.md" and target.parent.name == "campaigns":
         for head, text in split_sections(strip_frontmatter(doc)):
             if heading_slug(head) != "amendment-log":
                 continue
@@ -3939,7 +3930,7 @@ def cmd_verify(args, paths: Paths) -> None:
                 warnings.append(
                     f"Amendment Log is {rows} rows, over the {AMENDMENT_LOG_WINDOW}-row "
                     f"window by {rows - AMENDMENT_LOG_WINDOW} -- move the oldest rows to "
-                    f"research/{paths.slug}/cmo/amendment-log-archive.md, the way the spec's "
+                    f"research/{paths.slug}/campaigns/amendment-log-archive.md, the way the spec's "
                     f"Review History is windowed"
                 )
     # 6b. Cross-document freshness (generalises the strategy-only derived_from check
@@ -8217,8 +8208,8 @@ def recall_tier(rel: str) -> tuple[int, str]:
     # to the dated tier instead, which is where strategy interviews already sat.
     if name == "brand-contract.md" or "/brand-kit/decisions/" in rel:
         return (30, "the brand contract and its decision records")
-    if name == "operating-plan.md" or "/cmo/decisions/" in rel or "/cmo/plans/" in rel:
-        return (40, "the operating plan and its campaign plans")
+    if "/campaigns/" in rel and (name in ("plan.md", "decision-log.md", "campaign.md") or "/campaigns/plans/" in rel):
+        return (40, "the campaign plan, its decisions and its campaigns")
     if "/wiki/raw/" in rel or "/wiki/inbox/" in rel:
         # The ingest queue is not the vault. `wiki/SKILL.md` is explicit that raw/ holds
         # unprocessed source material that has not been through the vault's own gate, so a
@@ -10141,7 +10132,7 @@ def cmd_seo_check(args, paths: Paths) -> None:
 # what only a live fetch can answer: whether the answer engines' crawlers are let in, which schema
 # types each page declares, whether the trust pages a new domain is judged on exist, and which
 # generated pages say almost nothing their siblings do not. The thresholds and the evidence behind
-# each rule are .cline/skills/site-audit/references/seo-rules.md.
+# each rule are .cline/skills/web-measure/references/seo-rules.md.
 
 SA_UA = "Mozilla/5.0 (compatible; gtm-site-audit/1.0; +https://github.com/) audit-bot"
 
@@ -10536,7 +10527,7 @@ def cmd_site_audit(args, paths: Paths) -> None:
         spec_domain = ""
     domain = (args.domain or spec_domain).replace("https://", "").replace("http://", "").strip("/")
     if not domain:
-        die("no domain: pass --domain or set website: in company_specification.md")
+        die("no domain: pass --domain or set website: in company.md")
     origin = _sa_origin(paths, domain)
     sitemap, source = _sa_sitemap_urls(paths, domain, origin, args.sitemap)
     if not sitemap:
@@ -15678,15 +15669,15 @@ def main() -> None:
     ap.add_argument("--root", default=None, help="project root (default: auto-detect)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("init", help="scaffold company_specification.md")
+    p = sub.add_parser("init", help="scaffold company.md")
     p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_init)
 
-    p = sub.add_parser("validate", help="parse company_specification.md, flag gaps")
+    p = sub.add_parser("validate", help="parse company.md, flag gaps")
     p.set_defaults(fn=cmd_validate)
 
     p = sub.add_parser("spec", help="print exact spec sections instead of the whole file")
-    p.add_argument("--file", help="file to read (default: company_specification.md)")
+    p.add_argument("--file", help="file to read (default: company.md)")
     p.add_argument("--sections", nargs="*",
                    help="section numbers or name fragments; omit to list all sections")
     p.add_argument("--frontmatter", action="store_true",
@@ -15709,12 +15700,12 @@ def main() -> None:
     p.set_defaults(fn=cmd_ledger_add)
 
     p = sub.add_parser("records",
-                       help="the records tier for brand-contract.md and the operating plan: "
+                       help="the records tier for brand-contract.md: "
                             "section caps, load, new, demote, promote")
     p.add_argument("--doc", choices=sorted(RECORD_DOCS), default=None,
-                   help="which document's records: brand or cmo")
+                   help="which document's records: brand")
     p.add_argument("--section", help="print the active records for one section, and what each "
-                                     "one replaced (brand 2.1-5.8, cmo a slug)")
+                                     "one replaced (brand 2.1-5.8)")
     p.add_argument("--new", metavar="ID", help="write a new record; the body is read from stdin "
                                               "and --section is required")
     p.add_argument("--anchor", help="with --new: the phrase the record renders as in the "
@@ -15748,7 +15739,7 @@ def main() -> None:
     p.set_defaults(fn=cmd_voices)
 
     p = sub.add_parser("verify", help="citation gate; exits 1 on failure")
-    p.add_argument("--file", help="file to check (default: company_specification.md)")
+    p.add_argument("--file", help="file to check (default: company.md)")
     p.add_argument("--links", action="store_true", help="also check every source URL is live")
     p.add_argument("--record", action="store_true",
                    help="on a pass, write the advisory notes into the frontmatter as verify_warnings")
@@ -15793,7 +15784,7 @@ def main() -> None:
     p = sub.add_parser("changes",
                        help="list uncommitted changes as a bounded digest (review skills)")
     p.add_argument("--path", nargs="*",
-                   help="only paths under these prefixes, e.g. website, research, company_specification.md")
+                   help="only paths under these prefixes, e.g. website, research, company.md")
     p.set_defaults(fn=cmd_changes)
 
     p = sub.add_parser("site-sync",

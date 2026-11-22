@@ -18,7 +18,7 @@ What is NOT in this document, and must not be added to it:
   Colour, type, spacing, radius values   website/src/app/globals.css IS the contract. Write the
                                          values there. A value written only here is a value
                                          nothing enforces, and design-check reads the CSS.
-  Positioning, category, pillars         strategy.md decides those. Point at it, never restate it.
+  Positioning, category, pillars         company.md decides those. Point at it, never restate it.
   Routes, sections, headings, copy       the site decides those, and website-builder changes them
                                          at the user's request (.clinerules/02-website.md rule 2).
 -->
@@ -30,8 +30,8 @@ version: 0.1
 last_reviewed: <YYYY-MM-DD>
 status: <draft | specified>
 source_mode: <init | import-git | import-url>
-strategy_ref: strategy.md <YYYY-MM-DD> (v<strategy version>)
-spec_ref: company_specification.md <YYYY-MM-DD> (v<spec version>)
+strategy_ref: company.md <YYYY-MM-DD> (v<company.md version>)
+spec_ref: company.md <YYYY-MM-DD> (v<spec version>)
 ---
 
 # <Company> brand contract
@@ -42,7 +42,7 @@ Everything a build can express is already expressed. Colour, type, spacing, radi
 component vocabulary live in `website/src/app/globals.css`, which is the token contract itself
 rather than a transcription of one, and `uv run .cline/shared/scripts/gtm.py design-check --site
 website` fails a build that reaches past it. Positioning, the category and the messaging pillars are
-`strategy.md`'s decisions and are read there. This document adds the two things neither can carry.
+`company.md`'s decisions and are read there. This document adds the two things neither can carry.
 
 **The site is the truth** (`.clinerules/02-website.md` rule 2). Where a page and this document
 disagree, the page is right and this document gets corrected, in the session that finds it, without
@@ -80,7 +80,7 @@ an approval cycle. What survives here is a standing preference, not a page bluep
      eight named roles; before this table, language was the only axis with nothing behind the
      prose. -->
 
-**The owned terms are carried down from `strategy.md`'s Messaging section "Terms we own", never invented here.** A
+**The owned terms are carried down from `company.md`'s Messaging section "Terms we own", never invented here.** A
 term is a positioning decision, argued against evidence in a `strategy` session and recorded there.
 If a term seems to be missing, the fix is a strategy session, not a row added here. Copy the term,
 the meaning and the variants verbatim; this section adds only the last column, which is about copy

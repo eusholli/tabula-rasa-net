@@ -29,7 +29,7 @@ Three questions before writing a memory. Any yes means it is not a memory.
    `git rev-list --count origin/main..main`; open PRs are `gh pr list`; a file size is `wc -c`; what
    the site says is `gtm.py site-read`; what is uncommitted is `gtm.py changes`; a stale cross-
    document pin is `gtm.py verify`.
-2. **Does an artifact already own it?** `company_specification.md`, `strategy.md`, a strategy
+2. **Does an artifact already own it?** `company.md`, a strategy
    decision record, a battlecard, the wiki, a dated file under `research/`. Then it goes there, and
    the artifact is the record.
 3. **Did it change a rule or a skill?** Then the lesson belongs in that file, which is also what
@@ -44,7 +44,7 @@ and delete the memory in the same change.
 Company state is never a memory. A company session's continuity lives in its artifacts, which is
 where the precedence order and the gates already reach. **What the company knows is not in
 `memory/` and never was**: it is the spec, the strategy, the decision records, the brand contract,
-the operating plan, the wiki and the battlecards, and `uv run .cline/shared/scripts/gtm.py recall
+the campaign plan, the wiki and the battlecards, and `uv run .cline/shared/scripts/gtm.py recall
 <terms>` is how a session finds which of them already says something, returning a path, a line and
 a heading to read rather than a paragraph to quote (`.cline/shared/references/recall.md`). That
 distinction is the one this directory exists to hold: `memory/` is how to work with the user, and

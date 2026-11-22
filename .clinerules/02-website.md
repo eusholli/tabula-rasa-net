@@ -20,7 +20,7 @@ writes it. `.cline/shared/references/site-repo.md` says what still runs here and
 ## The site is the source of truth, and the user is the author
 
 `website/` is the only artifact in this repo a buyer ever sees, and it is the company's statement of
-record: what every human and every bot understands about us. The spec, `strategy.md`, the brand
+record: what every human and every bot understands about us. The spec, `company.md`, the brand
 contract and the research vault describe it. They do not govern it. Five rules, and they bind every
 client, not just `website-builder`.
 
@@ -32,14 +32,14 @@ see it and change it. Iteration on a page is how this site improves, not an exce
 **2. The site is the truth about what we say.** Where the site and a document disagree on what the
 company says in public, the site is right. Never quietly rewrite a page to match a document. No
 document transcribes the site: what the site says is read out of the site, with
-`uv run $G site-read --site website`, which costs about 3KB and cannot go stale. `strategy.md` is not
+`uv run $G site-read --site website`, which costs about 3KB and cannot go stale. `company.md` is not
 a description of the site. It holds the one story and the buyers, and the site is one execution of
 them, so a page worded, ordered or pitched differently corrects nothing in it. A page that leaves its
 guardrails (a claim, pillar or term it has not decided, a buyer it does not hold) gets one line,
 "strategy change, or page choice?", and the user answers.
 
 **3. Concerns are flagged, never enforced.** A session that notices something, whether a claim
-drifting from `strategy.md`, a page whose argument no longer lands, a link into a 404, a sentence a
+drifting from `company.md`, a page whose argument no longer lands, a link into a 404, a sentence a
 security reviewer would stop on, or two routes that duplicate each other, says so in one line, beside
 the work it did, and lets the user decide. A concern never becomes a gate, a blocked commit, or a
 question asked before the work. The one exception is rule 4.
@@ -60,16 +60,16 @@ read the route manifest rather than keeping lists of their own.
 
 | Document | What it is |
 |---|---|
-| `strategy.md` | the one story and the buyers: category, positioning, messaging (§6), who we sell to (§8). Read it for the claims a page may make and the buyer it serves, never for copy |
+| `company.md` | the one story and the buyers: category, positioning, messaging (§6), who we sell to (§8). Read it for the claims a page may make and the buyer it serves, never for copy |
 | `research/<slug>/website/decisions/` | why the site is built as it is: the fold, page order, which argument holds which page, the ask per buyer. `website-builder` writes one record per choice worth its reason |
-| `company_specification.md` | the evidence: ICP, competitors, objections, the Source Ledger |
+| `company.md` | the evidence: ICP, competitors, objections, the Source Ledger |
 | `research/<slug>/brand-kit/brand-contract.md` | how it sounds and what it looks like: voice, lexicon, visual direction |
 | `website/src/app/globals.css` | the colour, type and spacing contract. Not a transcription of anything: the values live here |
 | `website/src/lib/routes.ts` | the routes and one sentence of purpose each. The only list of routes on the site |
 | `.cline/shared/references/site-architecture.md` | how the tree is laid out, and which rules `design-check` enforces |
 
 Copy written *for* the site, meaning page metadata, `llms.txt`, structured data and alt text, is
-drawn from the shipped pages and the brand contract rather than from `strategy.md`. `strategy.md` holds no
+drawn from the shipped pages and the brand contract rather than from `company.md`, which holds no
 page strings, routes or nav items, so a string found in it is drift to be removed rather than a
 decision to obey.
 

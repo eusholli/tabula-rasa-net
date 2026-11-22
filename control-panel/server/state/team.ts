@@ -89,7 +89,7 @@ export function offAgents(): { agent: string; name: string }[] {
 /** The skill to run on the Mac for an agent that is off here. */
 const MAC_SKILL: Record<string, string> = {
   web: "website-builder",
-  search: "site-audit",
+  search: "web-measure",
   social: "social-ops",
   demand: "outbound",
   enablement: "enablement",

@@ -1,7 +1,7 @@
 # The company blog: one contract between the content skills and the site
 
 Loaded when a session adds the blog to a site, publishes a post to it, or changes how posts render.
-The content skills (`content-writer`, `content-interviewer`) write and gate a piece under
+The `content` skill's two modes write and gate a piece under
 `research/content/<date>/`; this file is how that piece becomes a page, and it is the same in every
 clone so the gates and the content skills can rely on it. The visual shape stays the company's: the
 sections are composed from the existing primitives, and nothing here adds one.
@@ -38,7 +38,7 @@ cover: /blog/<slug>/cover.png
 first_published:         # optional, for a piece that went out elsewhere first
   venue: LinkedIn
   url: https://www.linkedin.com/pulse/...
-serves: company          # a buyer id from strategy.md section 8, or company
+serves: company          # a buyer id from company.md section 7, or company
 source: research/content/<date>/<slug>.md
 ---
 ```

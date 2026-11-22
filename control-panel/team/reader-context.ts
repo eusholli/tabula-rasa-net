@@ -20,8 +20,7 @@ const exec = promisify(execFile);
 const GTM = path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py");
 
 const files = () => [
-  path.join(REPO_ROOT, "research", SLUG, "cmo", "operating-plan.md"),
-  path.join(REPO_ROOT, "research", SLUG, "cmo", "actions.md"),
+  path.join(REPO_ROOT, "research", SLUG, "campaigns", "plan.md"),
   ...["company", "spec"].flatMap((d) => [
     path.join(REPO_ROOT, "research", SLUG, d, "source-ledger.md"),
     path.join(REPO_ROOT, "research", SLUG, d, "assumption-ledger.md"),
@@ -78,8 +77,8 @@ function read(f: string): string | null {
 export async function readerContext(): Promise<ReaderContext> {
   const key = mtimes();
   if (cached?.key === key) return cached.ctx;
-  const [plan, actions] = files();
-  const ctx: ReaderContext = { names: { ...DEFAULT_NAMES, ...display }, codes: codesFrom(read(plan), read(actions)) };
+  const plan = files()[0];
+  const ctx: ReaderContext = { names: { ...DEFAULT_NAMES, ...display }, codes: codesFrom(read(plan), read(companyDoc())) };
   try {
     const { stdout } = await exec("uv", ["run", GTM, "render-refs", "--ledgers"], { cwd: REPO_ROOT, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
     const l = JSON.parse(stdout) as { sources: ReaderContext["sources"]; assumptions: ReaderContext["assumptions"] };

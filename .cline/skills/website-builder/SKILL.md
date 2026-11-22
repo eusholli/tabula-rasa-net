@@ -27,14 +27,14 @@ never a gate.
 
 ## What this skill decides
 
-`strategy.md` holds the one story (§6) and the buyers (§8). The site is the execution of them, and
+`company.md` holds the one story (§6) and the buyers (§8). The site is the execution of them, and
 every execution choice is decided here, in a website session, not in a strategy one: the headline
 and the fold, the order of a page, which argument holds which page and for which buyer, the emotion
 a page carries, the ask, the fix-first page and how a stealth site is built (whether there is a
 stealth phase at all is strategy §3's). Those choices are meant to change as the work goes, and
-none of them flows back into `strategy.md`.
+none of them flows back into `company.md`.
 
-One thing does. A page that makes a claim, leads on a pillar or uses a term `strategy.md` has not
+One thing does. A page that makes a claim, leads on a pillar or uses a term `company.md` has not
 decided, or speaks to a buyer §8 does not hold, has left the guardrails. Do the work, then say in one
 line: "strategy change, or page choice?" The user answers. A strategy change is made under
 `strategy`'s rules, in this session if the user says go.
@@ -77,9 +77,9 @@ Only when the change demands it:
 |---|---|
 | A new page, or restructuring an existing one | `.cline/shared/references/design-composition.md` |
 | A page's structure, fold or ask changes | the active records for that route in `research/<slug>/website/decisions/` |
-| A page serves a buyer | that buyer's profile in `strategy.md` §8, via `uv run $G spec --sections 8 --file strategy.md` |
-| The change asserts or moves a claim | `strategy.md` §5–§6, via `uv run $G spec`. A figure stays a literal in the copy: `site-read` reads literals and drops an imported value, so `llms.txt` would lose it. `claims-sweep` lists every copy when `strategy.md` retires a figure |
-| A claim needs evidence behind it | `company_specification.md` §N, via `uv run $G spec` |
+| A page serves a buyer | that buyer's profile in `company.md` §7, via `uv run $G spec --sections 8 --file company.md` |
+| The change asserts or moves a claim | `company.md` §1–§2, via `uv run $G spec`. A figure stays a literal in the copy: `site-read` reads literals and drops an imported value, so `llms.txt` would lose it. `claims-sweep` lists every copy when `company.md` retires a figure |
+| A claim needs evidence behind it | `company.md` §N, via `uv run $G spec` |
 | Colour, type or spacing | `website/src/app/globals.css` — it is the token contract |
 | A new page, or JSON-LD, `llms.txt`, sitemap, metadata, analytics | `references/geo-seo-and-analytics.md` |
 | Adding the blog, publishing a post, or changing how posts render | `references/blog.md` |
@@ -103,7 +103,7 @@ Read nothing else. A document that describes the site is not an input to changin
   there disappears on the next copy. Change the value in `globals.css`.
 - **A route belongs in `src/lib/routes.ts` and nowhere else.** The header, the footer, `sitemap.ts`,
   `robots.ts` and `llms.txt` all read it. Each route names who it `serves`: `company` for a page that
-  renders the one story to everyone, as the home page does, or a buyer id from `strategy.md` §8.
+  renders the one story to everyone, as the home page does, or a buyer id from `company.md` §7.
   `seo-check` warns on a route with none, or one naming a buyer §8 does not hold.
 
 Copy follows `.cline/shared/references/writing-style.md` and `brand-contract.md` §2's voice and
@@ -185,7 +185,7 @@ abstract. "Any feedback?" gets "looks good".
   open question gets a shrug.
 - Ask the questions that decide a site's shape. Which page actively damages trust today, and goes
   first? Which pages exist to be cited by answer engines, and which to convert people? Confusing the
-  two produces pages that do neither. Which of `strategy.md` §8's queries we must win has no page to
+  two produces pages that do neither. Which of `company.md` §7's queries we must win has no page to
   land on? Does each buyer reach a page that serves them, and is its ask the one the sales motion
   wants?
 - Where the user asks for something the brand contract rules out (a sixth hue, a claim that invents
@@ -224,7 +224,7 @@ Rare, and the only path that reads more than this file. Build it the way v0 buil
 Scaffold `vercel.json` and `website/DEPLOYMENT.md` documenting that no database is needed, and the
 branch-per-environment deploy: each branch gets a preview deployment where the team looks while
 pages are being written, and production deploys the main branch. Nothing in the source changes
-between the two. When `strategy.md` calls for a
+between the two. When `company.md` calls for a
 stealth launch, also write the four indexing-control files for the blocked state per
 `references/geo-seo-and-analytics.md`'s stealth-launch bullet, and document the launch-day
 file-by-file revert in `DEPLOYMENT.md` — a code change, not an env var.

@@ -29,7 +29,7 @@ export default async function PerformancePage() {
   }
   const card = scorecard();
   const plan = library().find((d) =>
-    /operating plan|marketing plan/i.test(d.title),
+    /operating plan|marketing plan|campaign plan/i.test(d.title),
   );
 
   if (!card) {
@@ -174,6 +174,13 @@ export default async function PerformancePage() {
                       <span className="text-neutral-600"> · </span>
                     </>
                   )}
+                  {c.owner && (
+                    <>
+                      <span className="text-neutral-600">Who: </span>
+                      {c.owner}
+                      <span className="text-neutral-600"> · </span>
+                    </>
+                  )}
                   <span className="text-neutral-600">
                     From {longDate(c.from)} to {longDate(c.to)}
                   </span>
@@ -188,6 +195,9 @@ export default async function PerformancePage() {
                   </div>
                 )}
                 {c.result && <p className="text-small">{c.result}</p>}
+                {c.stop && (
+                  <p className="text-small text-neutral-600">{c.stop}</p>
+                )}
                 {site?.campaigns.has(c.id) && (
                   <div className="text-small">
                     <span className="text-neutral-600">
@@ -229,6 +239,7 @@ export default async function PerformancePage() {
         )}
       </section>
 
+      {card.workstreams.length > 0 && (
       <section className="space-y-4">
         <h2 className="micro-label">The work that moves them</h2>
         <div className="space-y-3">
@@ -257,6 +268,7 @@ export default async function PerformancePage() {
           ))}
         </div>
       </section>
+      )}
 
       <p className="font-mono-data text-micro text-neutral-600">
         Plan as of {longDate(card.date)}. Site and post figures refresh each day.

@@ -8,8 +8,8 @@
 # costs nothing: the next pull back-fills every day since the newest file.
 #
 # Usage:
-#   bash .cline/skills/site-ops/install-schedule.sh install <domain> [repo-root]
-#   bash .cline/skills/site-ops/install-schedule.sh uninstall <domain>
+#   bash .cline/skills/web-measure/install-schedule.sh install <domain> [repo-root]
+#   bash .cline/skills/web-measure/install-schedule.sh uninstall <domain>
 set -euo pipefail
 
 ACTION="${1:-}"
@@ -45,7 +45,7 @@ cat > "$PLIST" <<EOF
   <array>
     <string>$UV</string>
     <string>run</string>
-    <string>$ROOT/.cline/skills/site-ops/site_ops.py</string>
+    <string>$ROOT/.cline/skills/web-measure/site_ops.py</string>
     <string>pull</string>
     <string>--site</string>
     <string>$DOMAIN</string>
@@ -63,4 +63,4 @@ launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load -w "$PLIST"
 echo "installed $LABEL: runs 06:30 local, logs to $LOG"
 echo "fire once now with: launchctl start $LABEL"
-echo "remove with: bash .cline/skills/site-ops/install-schedule.sh uninstall $DOMAIN"
+echo "remove with: bash .cline/skills/web-measure/install-schedule.sh uninstall $DOMAIN"

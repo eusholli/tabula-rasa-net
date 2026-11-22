@@ -76,8 +76,9 @@ def find_root() -> Path:
 
 
 def spec_slug(root: Path) -> str | None:
-    spec = root / "company_specification.md"
-    if not spec.exists():
+    # company.md since the 2026-11 areas refactor; the old name is read only as a fallback.
+    spec = next((p for p in (root / "company.md", root / "company_specification.md") if p.exists()), None)
+    if spec is None:
         return None
     m = re.search(r"^slug:\s*(\S+)", spec.read_text(), re.M)
     return m.group(1) if m else None
@@ -187,7 +188,7 @@ def create_draft(channel_id: str, text: str, due: str | None) -> str:
 def cmd_init(args, root: Path) -> int:
     slug = args.slug or spec_slug(root)
     if not slug:
-        sys.exit("error: no slug: pass --slug or add slug: to company_specification.md")
+        sys.exit("error: no slug: pass --slug or add slug: to company.md")
     domain = args.domain.lower().removeprefix("https://").removeprefix("http://") \
         .removeprefix("www.").rstrip("/")
     d = root / "research" / slug / "social-ops" / domain

@@ -4,10 +4,7 @@ description: Demand generation. Runs outbound account sourcing and scoring, life
 model: opus
 effort: medium
 skills: [outbound, lifecycle, paid-media]
-owns:
-  - research/{slug}/gtm-os/
-  - research/{slug}/lifecycle/
-  - research/{slug}/paid-media/
+owns: []
 channel: demand
 parked: true
 successor: campaigns
@@ -25,11 +22,11 @@ budget or an audience.
 
 `gtm-os/` (ICP rules, signal registry, messaging blocks, batch sheets), `lifecycle/` and
 `paid-media/`. Spend you import is named in your run summary, and `head-of-marketing` adds it
-to `cmo/budget.md`; you never write `cmo/`.
+to `campaigns/budget.md`; you never write `cmo/`.
 
 ## Inputs
 
-`strategy.md`'s Buyers and Messaging, the operating plan's Channels, `pipeline.json` from the daily
+`company.md`'s Buyers and Messaging, the campaign plan's Channels, `pipeline.json` from the daily
 `pipeline-pull`, and queue rows. `lifecycle` and `paid-media` run only for a channel the approved
 plan admits.
 

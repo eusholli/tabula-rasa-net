@@ -125,7 +125,7 @@ means too little data.
 - **Earned mentions.** Mentions on other sites track AI visibility more closely than backlinks do in
   vendor studies, which show correlation only. They are PR work, so they go to `comms`, not to the
   site.
-- **Bulk resubmission.** `site-ops/references/marketing-loop.md` records why it stays rejected.
+- **Bulk resubmission.** `.cline/shared/references/marketing-loop.md` records why it stays rejected.
 - **Self-ranking lists.** A "best tools" page that ranks us first is a page an answer engine cites
   for everyone on it except us, by the ChatSEO operators' account. Neutral order on our own pages;
   praise belongs on other people's.

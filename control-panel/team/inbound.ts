@@ -212,7 +212,10 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
             .join("\n");
       note = matched ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v) : copy.followUp(agent);
     } else {
-      const byChannel = [...d.cards.values()].find((c) => c.channel === m.channelName)?.name;
+      // A live card wins a channel over a parked one that kept its name (company over strategist in
+      // #strategist); a parked card alone in its channel still hands on to its successor.
+      const inChannel = [...d.cards.values()].filter((c) => c.channel === m.channelName);
+      const byChannel = (inChannel.find((c) => !c.parked) ?? inChannel[0])?.name;
       const own = docOwner ?? (open || !byChannel ? undefined : activeAgent(byChannel, d.cards, d.roster.enabled));
       if (!open && !own) return null;
       const asked = matched ? `The user sent back an edited copy of "${matched.entry.title}". ${body}` : routeText;
@@ -227,7 +230,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       note = matched
         ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v)
         : open && !own
-          ? `${copy.onIt(agent, route.how === "model" ? route.why : undefined)} ${copy.renameTip(dn("strategist"))}`
+          ? `${copy.onIt(agent, route.how === "model" ? route.why : undefined)} ${copy.renameTip(dn("company"))}`
           : copy.onIt(agent);
     }
     // One turn at a time: a reply while the last one runs, or waits on its card, would only queue in silence.

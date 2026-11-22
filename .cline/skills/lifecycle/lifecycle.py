@@ -76,8 +76,9 @@ def find_root() -> Path:
 
 
 def spec_slug(root: Path) -> str | None:
-    spec = root / "company_specification.md"
-    if not spec.exists():
+    # company.md since the 2026-11 areas refactor; the old name is read only as a fallback.
+    spec = next((p for p in (root / "company.md", root / "company_specification.md") if p.exists()), None)
+    if spec is None:
         return None
     m = re.search(r"^slug:\s*(\S+)", spec.read_text(), re.M)
     return m.group(1) if m else None
@@ -86,7 +87,7 @@ def spec_slug(root: Path) -> str | None:
 def home(root: Path, slug: str | None = None) -> Path:
     slug = slug or spec_slug(root)
     if not slug:
-        sys.exit("error: no slug in company_specification.md; pass --slug")
+        sys.exit("error: no slug in company.md; pass --slug")
     return root / "research" / slug / "lifecycle"
 
 

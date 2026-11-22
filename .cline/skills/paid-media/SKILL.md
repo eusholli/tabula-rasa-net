@@ -1,6 +1,6 @@
 ---
 name: paid-media
-description: "Plan, write and gate a company's paid advertising on LinkedIn and Google Search: a campaign brief per test tied to the operating plan, with budget and the result that stops it; ad copy variants checked against verify and each platform's length limits; upload files with every ad paused and the landing page UTM-tagged; and a spend record read from the platforms' campaign reports, with each brief's kill criterion checked. Audiences come from outbound's scored company list. Idle until the operating plan's Channels table admits paid media. Creates nothing in a platform and spends nothing: a person uploads, sets the budget and turns a campaign on. Use when the user wants a paid campaign, ad copy, a LinkedIn or Google Ads test, an ads budget, or to see what ads cost and returned. DO NOT USE FOR: the target account list itself (outbound), organic social posts (social-ops), email (lifecycle), the landing page (website-builder), site traffic (site-ops), deciding whether to buy ads at all (cmo)."
+description: "Plan, write and gate a company's paid advertising on LinkedIn and Google Search: a campaign brief per test tied to the campaign plan, with budget and the result that stops it; ad copy variants checked against verify and each platform's length limits; upload files with every ad paused and the landing page UTM-tagged; and a spend record read from the platforms' campaign reports, with each brief's kill criterion checked. Audiences come from outbound's scored company list. Idle until the campaign plan's Channels table admits paid media. Creates nothing in a platform and spends nothing: a person uploads, sets the budget and turns a campaign on. Use when the user wants a paid campaign, ad copy, a LinkedIn or Google Ads test, an ads budget, or to see what ads cost and returned. DO NOT USE FOR: the target account list itself (outbound), organic social posts (social-ops), email (lifecycle), the landing page (website-builder), site traffic (performance), deciding whether to buy ads at all (campaigns)."
 compatibility: "Requires uv (Python 3.11+). No key, no network and no .env: paid_media.py only reads and writes files, so it runs the same in a sandbox."
 metadata:
   author: eusholli
@@ -8,6 +8,9 @@ metadata:
 ---
 
 # paid-media
+
+> Parked in the 2026-11 areas refactor, under the `campaigns` area. Nothing schedules it; a campaign
+> that needs it raises that as a decision for the user.
 
 Paid media is the one channel where a mistake costs money by the hour, and where two hands on the
 same campaign undo each other. This skill writes everything a campaign needs and checks it; a person
@@ -36,11 +39,11 @@ ignored).
 
 ## The plan gate
 
-**This skill is idle unless the operating plan admits paid media.** `export` reads the `## Channels`
-table in `research/<slug>/cmo/operating-plan.md` and refuses unless a row's channel name says paid,
+**This skill is idle unless the campaign plan admits paid media.** `export` reads the `## Channels`
+table in `research/<slug>/campaigns/plan.md` and refuses unless a row's channel name says paid,
 ads, advertising, sponsored, PPC or search ads. A row that says only "LinkedIn" is organic posting
 and admits nothing here. A session may still write briefs and ad files and run `check` while the
-gate is shut, and says in one line that nothing exports until a `cmo` Plan-mode session adds the row.
+gate is shut, and says in one line that nothing exports until a `campaigns` Plan-mode session adds the row.
 
 ## The brief
 
@@ -58,7 +61,7 @@ currency: USD
 kill_metric: cost_per_conversion      # cpc, cpm, cost_per_conversion or ctr_below
 kill_above: 80                        # for ctr_below, the CTR in percent it must stay above
 kill_after_spend: 300                 # judge only after this much is spent
-derived_from: strategy.md @ 2026-10-30 (v33)
+derived_from: company.md @ <last_reviewed> (v<version>)
 ---
 
 Why this campaign, which plan workstream it serves, what result would make us run it again.
@@ -134,8 +137,8 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
 
 ### Plan (once per campaign)
 
-1. Read the plan's Channels row and the workstream it serves, and `strategy.md`'s Buyers and
-   Messaging, by section (`gtm.py spec --file strategy.md --sections 5 6 --frontmatter`).
+1. Read the plan's Channels row and the workstream it serves, and `company.md`'s Buyers and
+   Messaging, by section (`gtm.py spec --file company.md --sections 2 7 --frontmatter`).
 2. For LinkedIn, ask `outbound` for the audience file if it is not there. LinkedIn will not serve a list that
    matches too few members; when it says so, tell the user rather than widening the list.
 3. Write the brief. The budget and the kill criterion are the user's numbers: propose them with a
@@ -145,7 +148,7 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
 
 1. Load `writing-style.md`. Write two or three variants that differ in one thing (the problem
    named, the proof, the ask), so the test can say which one worked.
-2. Use `strategy.md`'s words for the buyer and the problem. No claim the strategy, spec or a
+2. Use `company.md`'s words for the buyer and the problem. No claim `company.md` or a
    battlecard does not support, and no competitor named in an ad.
 3. `check` until it passes, then `export` once the plan admits paid media.
 4. Tell the user what to upload, where, at what budget, and what the kill criterion is.
@@ -170,9 +173,9 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
   asks through a queue row, so two agents never fight over one budget.
 - **Every campaign stops on a number.** No brief without a kill criterion and a spend floor to
   judge it at.
-- **Spend reaches `cmo/budget.md` through `head-of-marketing`.** After each `import`, the run
-  summary names the campaign, the period and the total from `spend.json`, and `cmo` adds the line
-  (`cmo/references/team.md`). This skill never writes `cmo/`.
+- **Spend reaches `campaigns/budget.md` through `campaigns`.** After each `import`, the run
+  summary names the campaign, the period and the total from `spend.json`, and `campaigns` adds the line
+  (`campaigns/references/budget.md`). This skill never writes `campaigns/`.
 - **No people in the repo.** Audience files stay under `gtm-os/raw/`, reports keep campaign totals,
   and nothing here holds a name, email or job title.
 - **Earned and paid stay apart.** A sponsored article or paid award entry is `comms`' call to raise

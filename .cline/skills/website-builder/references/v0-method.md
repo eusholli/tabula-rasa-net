@@ -110,7 +110,7 @@ Constraints:
 ```
 
 Filled from: the site design spec's section list for the surface, the spec's ICP for who and the
-moment, the `strategy.md` §8 buyer the page serves and the active website decision records for the outcome, and the brand kit spec for tone and constraints. Vercel
+moment, the `company.md` §7 buyer the page serves and the active website decision records for the outcome, and the brand kit spec for tone and constraints. Vercel
 reports that specificity here cut generation time and output size measurably; the mechanism is that
 an unspecified surface gets invented rather than left out.
 

@@ -110,7 +110,7 @@ Constraints:
 ```
 
 Filled from: the site design spec's section list for the surface, the spec's ICP for who and the
-moment, the `strategy.md` §8 buyer the page serves and the active website decision records for the outcome, and the brand kit spec for tone and constraints. Vercel
+moment, the `company.md` §7 buyer the page serves and the active website decision records for the outcome, and the brand kit spec for tone and constraints. Vercel
 reports that specificity here cut generation time and output size measurably; the mechanism is that
 an unspecified surface gets invented rather than left out.
 
@@ -118,7 +118,7 @@ an unspecified surface gets invented rather than left out.
 
 Moved. The craft floors live in `.cline/shared/references/design-floor.md`, one home shared by
 `brand-kit` and `website-builder`, and its §8 carries the named reflex list this section used to
-hold in prose. Composing a new page is `design-composition.md`; the token contract and the primitive
+hold in prose. Composing a new page is `design-system.md` §7 and §8; the token contract and the primitive
 vocabulary are `design-system.md`; the file layout is `site-architecture.md`. §1's precedence is
 unchanged, except that `design-floor.md` is now what layer 2 means.
 

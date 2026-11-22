@@ -8,13 +8,13 @@ Two rule files are scoped and load on demand. Read `.clinerules/02-website.md` b
 
 ## What this repo is
 
-`mkt-agents` is not an application. It hosts **twenty-four manually-invoked skills that share one
+`mkt-agents` is not an application. It hosts **seventeen manually-invoked skills, two parked, that share one
 engine**, built permanently around a single focus company. Each skill's `SKILL.md` is the canonical
 detail; `.cline/skills/README.md` is the roster of what each owns and where its output lands, read
 when you need to pick a skill.
 
 The company's website is its **statement of record**: a document that disagrees with the site is the
-document that gets corrected. `strategy.md` is the exception. It holds the one story and the buyers
+document that gets corrected. `company.md` is the exception. It holds the one story and the buyers
 every channel executes, so only a page leaving its claims, pillars, terms or buyers sends a question
 back. `.clinerules/02-website.md` holds that rule and the four beside it.
 
@@ -25,7 +25,7 @@ work; several skills ship scripts of their own, and each names them in its `SKIL
 **One doctrine binds every skill that writes a document or a page: the user decides.** A request is
 the approval, and a session raises a concern in one line and carries on rather than gating on it.
 `.clinerules/02-website.md` states it in full for the site, and each skill for its own document.
-`content-review` and `website-review` report and commit; neither approves.
+The `review` skill reports and commits; it never approves.
 
 **What a session finds out of date, it fixes there.** A stale pin, a retired figure, a document
 behind the one it derives from: the session that finds it fixes it, loading the owning skill's
@@ -61,14 +61,14 @@ stale cross-document pin, and (with `--links`) a dead source URL. A document dec
 
 ## Evidence rules (non-negotiable)
 
-Four tags (`[S#]` sourced, `[Inferred]` reasoned, `[Assumption]` unvalidated, `[B#]` a bet judged
-by a dated signal), four source tiers A-D (never cite Tier D), bottom-up TAM only, and the
+Three tags (`[S#]` sourced, `[Inferred]` reasoned, `[Assumption]` unvalidated, tracked as `[A#]`
+when worth revisiting), four source tiers A-D (never cite Tier D), bottom-up TAM only, and the
 "silence is data" rule for an empty channel.
 The full rules are `.cline/shared/references/evidence-rules.md`. An external research agent (the
 `deep-research` skill) proposes findings and never writes a Source Ledger row itself: `gtm.py`
 re-fetches and quote-checks everything first (`.cline/shared/references/deep-research.md`).
 The two ledgers are shared registers: any skill writing a gated document adds the row it cites with
-`gtm.py ledger-add`, in its own session, and never parks evidence for a `company-spec` session,
+`gtm.py ledger-add`, in its own session, and never parks evidence for a `company` session,
 which owns the ledgers' hygiene rather than the right to append.
 
 `.cline/shared/references/data-flow.md` has the artifact tree, what writes each path, and the
@@ -85,7 +85,7 @@ result that would make you stop (`writing-style.md`, "The four that get skipped"
 
 ## Writing style: global prose rules
 
-Applies to all deliverable prose: `company_specification.md`, `strategy.md`, research documents and
+Applies to all deliverable prose: `company.md`, research documents and
 drafts, website copy, commit messages. Not casual chat, code or technical terms. The full system is
 `.cline/shared/references/writing-style.md`; rules 1 to 10 below match its numbering, and rule 11
 here is the reader-citation rule, not that file's rule 11. The short version, always on:
@@ -122,7 +122,7 @@ House rules:
     "we read the data and concluded", "the market rewards" becomes "buyers pay". Preserve
     signs of real writing: odd specific detail, mixed feelings, varied sentence length,
     genuine asides. Over-editing is the same failure as slop.
-11. **A reader never sees a bare `[S#]`, `[A#]` or `[B#]`.** Those tags are the machine form that
+11. **A reader never sees a bare `[S#]` or `[A#]`.** Those tags are the machine form that
     `verify` resolves. In chat, and in any report or document a person reads (a bespoke
     report included), name the source and link it, as `[HN post](url)`, two or three links
     to a claim at most. Get names and links with `gtm.py render-refs [file] --refs S1 S2`.
@@ -130,16 +130,13 @@ House rules:
     `<name>.reader.md`, beside it. An `[A#]` reads "unvalidated assumption: ...", never as
     a bare fact.
 
-Company voice for public copy: `strategy.md`'s Messaging section decides what we say, the brand-kit
+Company voice for public copy: `company.md`'s Messaging section decides what we say, the brand-kit
 voice descriptors decide how it sounds, these rules decide how clean the prose is. Review every prose
 output against these rules before delivering.
 
-Three bounded carve-outs, whose full terms are in `writing-style.md`, "Carve-outs":
+Two bounded carve-outs, whose full terms are in `writing-style.md`, "Carve-outs":
 
-- `client-update` writes Axios Smart Brevity, so its fixed signposts (`smart-brevity.md` names
-  them) are allowed as bolded lead-ins in `research/<slug>/client-update/` output and nowhere else;
-  every other rule still applies, `verify` still gates the file, and decorative bold stays banned.
-- A `content-interviewer` piece (`voice: author`) turns a rule that would change the author's
+- A `content` interview-mode piece (`voice: author`) turns a rule that would change the author's
   wording into a flag the author resolves; person and tense are applied as an edit.
 - A blog post file under `website/content/blog/` carries skim bold and one verbatim pull quote,
   within the budget in `website-builder/references/blog.md`, "Emphasis".
@@ -164,7 +161,7 @@ reads this file.
 
 **Memory stores what no command can produce.** Before writing one, ask three questions; any yes
 means it is not a memory: can a command produce it; does an artifact already own it
-(`company_specification.md`, `strategy.md`, a decision record, the wiki, a dated file under
+(`company.md`, a decision record, the wiki, a dated file under
 `research/`); did it change a rule or a skill, in which case the lesson belongs in that file, which
 also travels upstream. Company state is never a memory: a company session's continuity is its
 artifacts.
@@ -225,22 +222,22 @@ One CLI shared across the skills. `uv` installs deps from PEP 723 inline metadat
 ```bash
 G=".cline/shared/scripts/gtm.py"
 
-uv run $G verify --links                      # THE GATE. exits 1 on failure; default company_specification.md, --file <doc>
+uv run $G verify --links                      # THE GATE. exits 1 on failure; default company.md, --file <doc>
 uv run $G design-check --site website         # THE SECOND GATE. exits 1 when the build left the vocabulary
 uv run $G seo-check --site website            # THE THIRD GATE. exits 1 when a link or index entry leads nowhere
 uv run $G memory-check                        # THE FOURTH GATE. exits 1 when memory/ drifts from what reads it
-uv run $G validate                            # parse company_specification.md -> work/facts.json, list gaps
-uv run $G spec --sections <n> <n>             # print exact sections (--file strategy.md, --frontmatter)
+uv run $G validate                            # parse company.md -> work/facts.json, list gaps
+uv run $G spec --sections <n> <n>             # print sections by title or number (--file <doc>, --frontmatter)
 uv run $G site-read --site website            # what the site says in public, ~3KB
 uv run $G recall pricing procurement          # lens-ranked search across every artifact, by precedence
 uv run $G wiki-find "verification gate"       # lens-ranked search across the wiki
 uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints the digest
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G ledger-add <wiki-page|url>          # add a Source (or --assumption) Ledger row, deduped
-uv run $G render-refs strategy.md             # write the reader copy; --refs S1 S2 names them in chat
+uv run $G render-refs company.md              # write the reader copy; --refs S1 S2 names them in chat
 uv run $G deep-research "<brief>" --expect 6  # PLAN ONLY, spends nothing; --go dispatches and corroborates
 uv run $G keys-check                          # each .env credential ok/missing/invalid; no values printed
-uv run $G init                                # scaffold company_specification.md (company-spec bootstrap only)
+uv run $G init                                # scaffold company.md (company bootstrap only)
 ```
 
 `spec`, `site-read`, `wiki-find` and `recall` exist so a skill pulls the one section, page or digest

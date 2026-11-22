@@ -2,12 +2,12 @@
 
 Status dashboard, document library and Team page for the marketing skill team. Sibling to `website/` (the public
 marketing site); completely separate trust boundary, local-first, no public deploy. Company
-name, slug and website are read from `company_specification.md` frontmatter at runtime
+name, slug and website are read from `company.md` frontmatter at runtime
 (env overrides: `COMPANY_SLUG`, `COMPANY_WEBSITE`, `MKT_AGENTS_ROOT`).
 
 **The dashboard itself only displays status and makes no LLM calls.** Analysis and execution
-happen in Cline sessions; the `/cmo` skill advises on next steps from the same artifacts and
-targets shown here, and the other skills do the work.
+happen in skill sessions and the team runtime; the `performance` skill reads the same targets
+shown here and posts the weekly summary.
 
 `/team` is the one conversation surface, and it is the agent team's, the same as Slack `#hq`. A
 person writes, the team runtime (`team/`, a sibling service and the only thing here that holds a
@@ -19,19 +19,17 @@ they log in with (Caddy on a server, `PANEL_USER_EMAIL` in `.env.local` on the M
 `docs/console-guide.md` for how to use it, `docs/team-guide.md` for the team and
 `docs/deployment.md` for production.
 
-- **Latest CMO briefing**: an executive summary of the newest briefing the cmo skill wrote
-  (flag counts, the status table, the top recommended actions), parsed deterministically
-  from `research/<slug>/cmo/<date>.md`, never LLM-generated; the panel makes no LLM calls.
-  The full report lives at `/cmo`, with past briefings via `?date=YYYY-MM-DD`.
-- **Key performance flags**: GEO citation rates per engine and overall, brand mention rate,
-  spec/strategy freshness. Flag language: 🟢 on track / 🟡 watch / 🔴 alert / 🔵 target met.
-  Each card drills down to `/kpis/<key>` (current value, target, flag rule, history).
-- **Artifact status**: per-area freshness and key facts (GEO audit, brand kit, content sweeps,
-  website audits, CMO briefings), computed straight from the files on every poll. Each
-  card drills down to `/artifacts/<id>` (per-engine rates and metric history, palette/voice,
-  sweep contents, proof-ledger metadata).
-- **Sync**: the dashboard re-imports artifacts into the metrics projection on every read
-  (idempotent file-signature gate); the "Sync now" button forces the same import on demand.
+- **Home**: what waits on you, approvals and asks.
+- **Performance**: the plan's objectives from `company.md` section 9, the site's last seven days
+  (site-ops' Plausible and Search Console pulls), the share of AI answers that cite the site
+  (geo-audit's citation report, through the metrics projection) and each campaign's posts
+  (social-ops' Buffer pull).
+- **Campaigns**: each bundle under `research/<slug>/campaigns/<id>/campaign.md` in the plan's
+  words; `/campaigns/outbound` is the outbound loop from signal to deal.
+- **Documents** and **Team**: the library, the conversations, and one page per area of the team
+  at `/team/area/<slug>`.
+- **Admin** (`/ops`): spend, daily budgets, the agent harness switch and "Sync now", which forces
+  the idempotent import the Performance page runs on every read.
 
 ## Stack
 
@@ -54,7 +52,7 @@ npm run dev                # http://localhost:3100
 `npm run dev` and `npm run start` first run `db:setup`, which is `db:migrate` then `db:seed`
 (targets from `research/<slug>/kpi-targets.json`). Both are idempotent, so a fresh clone, a
 deleted `data/control.db` and a schema change pulled from upstream all come up without a manual
-step. The first dashboard poll runs the artifact sync; `npm run import:artifacts` runs it by hand.
+step. The first Performance read runs the artifact sync; `npm run import:artifacts` runs it by hand.
 
 Set `CONTROL_PANEL_TOKEN` to require `Authorization: Bearer <token>` on the one mutating
 route (`POST /api/sync`) for non-localhost hosts. Leave it unset behind a reverse proxy that forwards the public
@@ -73,16 +71,16 @@ Without it the Team page is read-only. The dashboard pages work without either.
 ## How it fits together
 
 ```
-app/            overview page, /cmo briefing viewer, /artifacts/[id] and /kpis/[key]
-                drill-downs, /team and /team/[id], API routes (dashboard, sync,
-                documents, team messages, threads and held files)
-server/state/   read services: kpis, metrics, artifactStatus, artifactDetails,
-                briefing (cmo briefing parser), targetsFile, team (status store),
-                documents (library), web (Team page conversations and inbox)
+app/            home, /performance, /campaigns and /campaigns/outbound, /documents,
+                /team, /team/[id] and /team/area/[slug], /ops (Admin), API routes
+                (sync, spend, documents, team messages, threads and held files)
+server/state/   read services: metrics, scorecard (plan, campaigns, site week),
+                social, outbound, targetsFile, team (status store), documents
+                (library), web (Team page conversations and inbox)
 server/identity.ts  who is asking: the proven Caddy login, or PANEL_USER_EMAIL on the Mac
-server/skills/  artifacts.ts (geo-audit -> metrics parser) + import.ts (the sync)
+server/skills/  artifacts.ts (geo-audit and pipeline -> metrics) + import.ts (the sync)
 server/db/      Drizzle schema, client (WAL), migrate + seed scripts
-components/     StatusBadge, KpiCard, ArtifactCard, BriefingView, InlineMd, team/*
+components/     StatusBadge, InlineMd, Trend, outbound/*, team/*
 team/           the agent team runtime: Slack, the web surface, runs, cards. The
                 only process with a key. Never imported by the Next.js app.
 ```

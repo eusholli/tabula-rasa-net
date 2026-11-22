@@ -7,7 +7,7 @@ import { flagFor } from "./metrics";
 import { readTargetsFile } from "./targetsFile";
 import type { PerfFlag } from "../db/schema";
 
-// Read-only view of the outbound loop for /outbound. Three sources, none written here:
+// Read-only view of the outbound loop for /campaigns/outbound. Three sources, none written here:
 //
 //  - raw/last-companies.json: the CRM's companies as the last pull saw them. Ignored by git and
 //    refreshed hourly on the host by `pipeline-pull --raw-only`; the only file that names

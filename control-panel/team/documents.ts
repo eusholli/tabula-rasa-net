@@ -317,15 +317,15 @@ export function setStatus(id: string, status: DocStatus, v?: number): void {
 
 /**
  * Documents the user agreed outside a run, kept in the library as the source changes.
- * The operating plan is the one today: the scorecard links to it, and it changes only
+ * The campaign plan is the one today: the Performance page links to it, and it changes only
  * at a review the user takes part in, so each new version arrives already agreed.
  */
 const STANDING: { rel: () => string; agent: string; area: string; title: string; note: string }[] = [
   {
-    rel: () => path.join("research", SLUG, "cmo", "operating-plan.md"),
-    agent: "head-of-marketing",
-    area: "Head of Marketing",
-    title: "Marketing plan",
+    rel: () => path.join("research", SLUG, "campaigns", "plan.md"),
+    agent: "campaigns",
+    area: "Campaigns",
+    title: "Campaign plan",
     note: "The plan as agreed, with any changes from the latest review.",
   },
 ];

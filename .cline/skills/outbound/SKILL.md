@@ -1,6 +1,6 @@
 ---
 name: outbound
-description: "Own the engine's half of lead generation: the ICP as versioned scoring rules, the signal registry, messaging blocks per segment and channel, batch review sheets a person approves before anything is sent, ad-audience company lists, and re-tuning the rules on pipeline evidence. The engine sources accounts from signals, enriches them (each value checked against its source page) or takes a Clay or vendor export, scores them and reads pipeline results back; a rented CRM and sequencer hold people and send. Use when the user asks to set up or change outbound, prospecting, lead scoring, the ICP rules, a Clay or CRM integration, a cold email or LinkedIn sequence, an outbound batch, ad audiences from a target list, or why pipeline is or is not converting by segment or signal. DO NOT USE FOR: deciding who the ICP is or adding a segment (strategy), public content (content-writer; social derivatives of posts are out of scope), or the loop-wide status read (cmo, which reads this skill's counts)."
+description: "Own the engine's half of lead generation: the ICP as versioned scoring rules, the signal registry, messaging blocks per segment and channel, batch review sheets a person approves before anything is sent, ad-audience company lists, and re-tuning the rules on pipeline evidence. The engine sources accounts from signals, enriches them (each value checked against its source page) or takes a Clay or vendor export, scores them and reads pipeline results back; a rented CRM and sequencer hold people and send. Use when the user asks to set up or change outbound, prospecting, lead scoring, the ICP rules, a Clay or CRM integration, a cold email or LinkedIn sequence, an outbound batch, ad audiences from a target list, or why pipeline is or is not converting by segment or signal. DO NOT USE FOR: deciding who the ICP is or adding a segment (company), public content (content; social derivatives of posts are out of scope), or the loop-wide status read (performance, which reads this skill's counts)."
 compatibility: "Requires uv (Python 3.11+). Scoring and rules need no keys. Enrichment needs MANUS_API_KEY. The pull needs ATTIO_API_KEY; the endpoint needs SCORE_API_TOKEN; the digest's Slack post needs SLACK_WEBHOOK_URL. Execution runs in rented tools the user operates."
 metadata:
   author: eusholli
@@ -34,9 +34,9 @@ doing anything else.
 
 ## Phase 0: Preconditions and routing
 
-1. Hard-require `strategy.md` with an ICP section. No ICP, no rules: route to `strategy`.
-2. A request to add, drop or redefine a segment is a `strategy` decision. Say so in one line,
-   and carry on with what this skill owns once `strategy.md` names it.
+1. Hard-require `company.md` with an ICP section. No ICP, no rules: route to `company`.
+2. A request to add, drop or redefine a segment is a `company` decision. Say so in one line,
+   and carry on with what this skill owns once `company.md` names it.
 3. Read the bounded state: `uv run $G icp-contract --check` (rules, tags, the decision behind
    the version, staleness) and, when `gtm-os/pipeline.json` exists, `uv run $G pipeline-digest`.
    If `origin/pipeline-data` exists, merge it first: `git fetch origin && git merge
@@ -48,8 +48,8 @@ doing anything else.
 
 ## Rules mode: the ICP as a contract
 
-Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `strategy.md`'s ICP and anti-ICP
-tables, which sit under The Stakes: `uv run $G spec --file strategy.md --sections 7`.
+Write or edit `research/<slug>/gtm-os/icp-rules.yaml` from `company.md`'s ICP and anti-ICP
+sections: `uv run $G spec --file company.md --sections 5 6`.
 
 - One segment per column of the strategy table, `strategy_column` naming the column exactly, so
   `--check` can hold the two in step. `priority` follows the order strategy works them in.
@@ -91,8 +91,9 @@ Walk the user through it; the engine holds no vendor credential apart from the C
 1. **CRM.** `uv run $G pipeline-pull --setup` creates the attribution fields. Then a CRM workflow
    copies `icp_contract_version`, `icp_segment`, `source_signal` and `outbound_channel` from the
    company to each new deal.
-2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit and the Caddy
-   route from `control-panel/docs/deployment.md`. Check with
+2. **Endpoint.** On the host: `SCORE_API_TOKEN` in `.env`, the `mkt-score@` unit, which runs
+   `uv run $G score-serve` on loopback (`--host`, `--port`, default 8790), and the Caddy route from
+   `control-panel/docs/deployment.md`. Check with
    `curl -H "Authorization: Bearer $SCORE_API_TOKEN" https://<host>/score/health`.
 3. **Enrichment.** Write `gtm-os/enrich.yaml`: one question per contract field, phrased the
    way the rule means it, and `skip:` for a field no public page states in a checkable form. Run
@@ -102,8 +103,8 @@ Walk the user through it; the engine holds no vendor credential apart from the C
 4. **Sending domain and sequencer.** A separate domain, warmed, SPF, DKIM and DMARC set; a
    sequencer whose replies sync to the CRM. CAN-SPAM: postal address, opt-out, suppression list.
 5. **The timers.** `pipeline-pull --publish` daily, and `pipeline-pull --raw-only` with a `git
-   fetch origin` hourly, from the deployment doc. The second feeds the panel's `/outbound` grid,
-   which is why the console sits behind basic auth before any company reaches it.
+   fetch origin` hourly, from the deployment doc. The second feeds the panel's `/campaigns/outbound`
+   grid, which is why the console sits behind basic auth before any company reaches it.
 
 Budget, who works replies and who books meetings are not marketing calls. Where the user is not
 the person who owns them, make the setup on a stated working assumption and log the dependency in
@@ -112,13 +113,13 @@ the session's open-questions file for that person's review.
 ## Messaging mode: blocks per segment and channel
 
 One file per segment and channel: `research/<slug>/gtm-os/messaging/<segment>-<channel>.md`.
-Built from `strategy.md`'s Messaging section and the brand contract's voice, and written for one
+Built from `company.md`'s Messaging section and the brand contract's voice, and written for one
 reader at one company. Each block holds:
 
-- `serves:`, the `strategy.md` §8 buyer the block is written for;
+- `serves:`, the `company.md` §7 buyer the block is written for;
 - the trigger line, keyed to a `signals.yaml` id: what we saw and why it matters to them;
 - the problem in the buyer's words (`gtm.py voices` and the wiki's signal report);
-- the one claim, at the proof status `strategy.md` gives it, and no stronger;
+- the one claim, at the proof status `company.md` gives it, and no stronger;
 - one ask, small: a reply, not a meeting;
 - for email, a sequence of at most three touches, each under 90 words; for LinkedIn and X, a
   connection note and one follow-up, written to be sent by hand and edited before sending.
@@ -164,19 +165,21 @@ emails or phone numbers, so this skill does not build it.
 
 ## Re-tune mode: closing the context loop
 
-Run when `cmo` queues one or the user asks why a segment or signal is or is not converting.
+Run when `campaigns` queues one or the user asks why a segment or signal is or is not converting.
 
-1. `uv run $G pipeline-digest`, and compare within one contract version only.
+1. `uv run $G pipeline-digest`, and compare within one contract version only. `uv run $G funnel`
+   puts the outbound counts beside site, social, email and paid ones, by owner and never summed
+   (`--json`, or `--write` for `gtm-os/funnel.json`).
 2. Name the divergence in numbers: a signal producing deals at twice the rate its weight implies,
    a required gate that blocks accounts that then arrive inbound, a segment with replies and no
    deals. Fewer than about twenty accounts in a cell is noise; say so and wait.
-3. Edit `icp-rules.yaml`, record the decision (a commit to `strategy.md` for a change of
+3. Edit `icp-rules.yaml`, record the decision (a commit to `company.md` for a change of
    segment, a dated decision-log row for a weight), set `decision` to its id, recompile.
 4. Where the evidence moves an assumption, propose the Assumption Ledger change and, on the
-   user's go, apply it in this session under `company-spec`'s rules.
+   user's go, apply it in this session under `company`'s rules.
 
 ## Handoff
 
 Report in two or three lines: what changed, the contract version now, and the next step owed
-(a batch to approve, a re-tune, a `strategy` decision), offering to take it now in this session. Leave everything uncommitted for
-`content-review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.
+(a batch to approve, a re-tune, a `company` decision), offering to take it now in this session. Leave everything uncommitted for
+`review`, which confirms nothing under `gtm-os/raw/` is staged before it commits.

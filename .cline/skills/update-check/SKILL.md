@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules and HyperFrames video references (pinned GitHub commits), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs geo-audit pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (content-review, website-review)."
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules and HyperFrames video references (pinned GitHub commits), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs web-measure's Answers mode pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -40,7 +40,7 @@ web fetch tool) and record only name, current, latest, drift yes/no.
   offers and confirm the id `run_audit.py`'s `ENGINES` table pins still resolves. A
   provider with no key is "not installed", not drift. This one is easy to skip and
   expensive to skip: a retired id makes that engine fail at run time while the others
-  still answer, so a `geo-audit` run looks partial rather than broken.
+  still answer, so a `web-measure` Answers run looks partial rather than broken.
 - **doc-page:** fetch the recorded `url` with a web fetch tool, extract the block named in
   the entry's `check` field, and diff it against the upstream section of `local_copy`.
 

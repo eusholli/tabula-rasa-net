@@ -96,7 +96,7 @@
         "https://learn.microsoft.com/en-us/bingwebmaster/",
         "https://www.indexnow.org/documentation"
       ],
-      "local_copy": ".cline/skills/site-ops/site_ops.py",
+      "local_copy": ".cline/skills/web-measure/site_ops.py",
       "synced_date": "2026-10-28",
       "check": "Fetch each url and look for a changed endpoint, metric or dimension name site_ops.py sends (Plausible v2 query fields, scroll_depth, visit:channel; Search Analytics and URL Inspection request shapes; Bing GetQueryStats, GetPageStats, GetRankAndTrafficStats, GetCrawlIssues; the IndexNow POST body). Also note whether Bing AI Performance or the Search Console generative-AI report has gained an API, which would retire the inbox/ manual export.",
       "on_drift": "Report only. A changed field is a site_ops.py fix run against `site_ops.py check` and one `pull`."
@@ -212,7 +212,7 @@
       "name": "geo-audit provider models",
       "type": "provider-models",
       "current": "anthropic=claude-haiku-4-5-20251001, openai=gpt-4.1, google=gemini-3.5-flash, perplexity=perplexity/sonar (Agent API; the Sonar-era id sonar-pro retires with Sonar on 2026-09-27)",
-      "manifest": ".cline/skills/geo-audit/run_audit.py (ENGINES table)",
+      "manifest": ".cline/skills/web-measure/run_audit.py (ENGINES table)",
       "pinned_date": "2026-09",
       "check": "For each provider whose key is set in .env, list the models the API offers and confirm the pinned id still resolves: Anthropic GET https://api.anthropic.com/v1/models, OpenAI GET https://api.openai.com/v1/models, Google GET https://generativelanguage.googleapis.com/v1beta/models, Perplexity GET https://api.perplexity.ai/v1/models with `Authorization: Bearer $PERPLEXITY_API_KEY` (OpenAI List Models format; this endpoint appeared with the Agent API, replacing the earlier 'Perplexity publishes no list endpoint' note). A provider with no key in .env is 'not installed', not drift. Note PERPLEXITY_MODEL may also be set to a preset name, which this check cannot verify, since presets are not model ids.",
       "on_drift": "Report only. A retired or superseded model id makes that engine fail at run time while the others still answer, so the run looks partial rather than broken. On approval, bump the id in run_audit.py's ENGINES table and its dated comment, then re-run geo-audit --plan-only to confirm every keyed engine still resolves. Never change a model id mid-trend without noting it in the citation report, since a model change breaks trend comparability."

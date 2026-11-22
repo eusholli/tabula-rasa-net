@@ -42,7 +42,7 @@ Write `research/<slug>/brand-kit/references/<name>.md`. Three lists, all three m
 | List | Every row states |
 |---|---|
 | Carry across | the idea, what in the capture evidences it, **the contract token or type role it lands on**, and why it suits our reader |
-| Change | what the reference does, what we do instead, and the `strategy.md` or spec line that decides it |
+| Change | what the reference does, what we do instead, and the `company.md` or spec line that decides it |
 | Cannot extract | the spacing ramp, the type scale, motion, and whatever the fetch missed |
 
 **An empty Change list means the analysis failed, and it is rejected and rerun.** This is the

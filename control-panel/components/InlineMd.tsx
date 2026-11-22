@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
-// Renders the small inline-markdown subset that appears inside briefing prose:
-// **bold**, `code`, [label](url). Block structure (tables, lists, paragraphs)
-// is handled by the parser in server/state/briefing.ts; this keeps the panel
-// dependency-free. Briefing markdown is local, verify-gated content.
+// Renders the small inline-markdown subset that appears inside the team's reports:
+// **bold**, `code`, [label](url). No block structure (tables, lists, paragraphs);
+// this keeps the panel dependency-free. The text is local, written by the team.
 const TOKEN = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g;
 
 export function InlineMd({ text }: { text: string }) {

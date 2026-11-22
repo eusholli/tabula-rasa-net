@@ -89,7 +89,7 @@ export function offAgents(): { agent: string; name: string }[] {
 /** The skill to run on the Mac for an agent that is off here. */
 const MAC_SKILL: Record<string, string> = {
   web: "website-builder",
-  search: "site-audit",
+  search: "web-measure",
   social: "social-ops",
   demand: "outbound",
   enablement: "enablement",
@@ -112,37 +112,6 @@ export function offNote(
 
 export function areaBySlug(slug: string): Area | undefined {
   return areas().find((a) => a.slug === slug);
-}
-
-/** A suggestion waiting in an agent's inbox (team/status.ts writes suggestions.json). */
-export interface Suggestion {
-  id: string;
-  from: string;
-  fromName: string;
-  task: string;
-  why?: string;
-  source?: string;
-  at: string;
-  last: string;
-  count: number;
-}
-
-/** Every agent's inbox, newest first, keyed by agent id. */
-export function suggestions(): Record<string, Suggestion[]> {
-  return (
-    readJson<{ agents?: Record<string, Suggestion[]> }>(
-      path.join(/*turbopackIgnore: true*/ paths.teamStatus, "suggestions.json"),
-    )?.agents ?? {}
-  );
-}
-
-/** One suggestion by id, from any inbox, with the agent it waits for. */
-export function suggestionById(id: string): (Suggestion & { to: string }) | undefined {
-  for (const [to, items] of Object.entries(suggestions())) {
-    const s = items.find((i) => i.id === id);
-    if (s) return { ...s, to };
-  }
-  return undefined;
 }
 
 /** What waits on the user, oldest first. */

@@ -9,7 +9,7 @@
 # secrets
 .env
 
-# gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
+# gtm.py intermediates — always regenerable from company.md, never worth versioning
 research/.cache/
 research/*/work/
 # site-ops and social-ops keep their run logs and resume state (URL Inspection progress, which

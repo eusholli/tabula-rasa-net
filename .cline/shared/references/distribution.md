@@ -1,11 +1,11 @@
 # Distribution: where a piece is published, and in what order
 
-Loaded by `content-interviewer` (Phase 3 and Phase 7), `content-writer` (Phase 6) and `cmo` (plan
+Loaded by `content` (interview mode) (Phase 3 and Phase 7), `content` (Phase 6) and `campaigns` (plan
 mode, Channels). The engine knows the venues; **the instance chooses which ones it uses**, in the
-operating plan's `## Channels` (`research/<slug>/cmo/operating-plan.md`), with whose byline each
+campaign plan's `## Channels` (`research/<slug>/campaigns/plan.md`), with whose byline each
 carries. A piece is placed only on venues that plan has opened. Where the plan refuses a venue or
 says not yet, the session states the conflict in one line and carries on: the piece can be made
-now and held, or the plan amended through `cmo`. The user decides.
+now and held, or the plan amended through `campaigns`. The user decides.
 
 Every venue rule below is quoted from the venue's own page, retrieved on the date shown, or marked
 `[Assumption]`. Venues change their rules; re-fetch before relying on one that matters to a decision.
@@ -100,6 +100,6 @@ person's own act and is never automated.
 
 ## The publication record
 
-Each piece's frontmatter names its `venue:`. Phase 7 of `content-interviewer` writes
-`<slug>.metrics.json` beside the piece once it is live, and `cmo` review mode reads those records.
+Each piece's frontmatter names its `venue:`. Phase 7 of `content` (interview mode) writes
+`<slug>.metrics.json` beside the piece once it is live, and `campaigns` review mode reads those records.
 After six to ten pieces, the company's own numbers replace the `[Assumption]` lines above.

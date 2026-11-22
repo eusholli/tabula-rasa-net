@@ -61,7 +61,7 @@ S.create_draft = fake_draft
 
 with tempfile.TemporaryDirectory() as t:
     root = Path(t).resolve()
-    (root / "company_specification.md").write_text("---\nslug: acme\n---\n")
+    (root / "company.md").write_text("---\nslug: acme\n---\n")
     d = root / "research" / "acme" / "social-ops" / "example.org"
     (d / "templates").mkdir(parents=True)
     (d / "posts").mkdir()

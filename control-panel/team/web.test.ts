@@ -63,22 +63,12 @@ check("each person's words are recorded with who wrote them", entries[0].kind ==
 check("an attachment is named on the message", (entries[0] as { files?: string[] }).files?.[0] === "notes.txt");
 check("a second scan takes nothing", (await web.scan(async () => {})) === 0);
 
-// ---- Start and Delete on a suggestion ----
+// ---- a retired suggestion message ----
 {
-  const t1 = newThreadId();
   const t2 = newThreadId();
-  const put = (mid: string, body: object) => fs.writeFileSync(path.join(WEB_INBOX, `${mid}.json`), JSON.stringify({ id: mid, text: "", email: "ceo@example.com", ...body }));
-  put("msug00001", { thread: t1, new: true, text: "Start: draft brief 1", suggestion: { id: "r-0a1b2c3d", do: "start" } });
-  put("msug00002", { thread: t2, suggestion: { id: "r-0a1b2c3e", do: "delete" } });
-  put("msug00003", { thread: t2, suggestion: { id: "../x", do: "delete" } });
-  put("msug00004", { thread: t2, suggestion: { id: "r-0a1b2c3f", do: "start" } });
-  const got: { thread: string; id?: string; do?: string }[] = [];
-  const k = await web.scan(async (t) => void got.push({ thread: t.to.thread, id: t.msg.suggestion?.id, do: t.msg.suggestion?.do }));
-  check("suggestion messages are taken", k === 2 && got.some((g) => g.do === "start" && g.thread === t1) && got.some((g) => g.do === "delete" && g.id === "r-0a1b2c3e"), JSON.stringify(got));
-  check("a Start opens its conversation with the person's words", readMeta(t1)?.startedBy === "ceo@example.com" && readEntries(t1)[0]?.kind === "user");
-  check("a Delete opens no conversation", !readMeta(t2));
-  check("a bad suggestion id is set aside", fs.existsSync(path.join(WEB_INBOX, "msug00003.json.bad")));
-  check("a Start that opens no conversation is set aside", fs.existsSync(path.join(WEB_INBOX, "msug00004.json.bad")));
+  fs.writeFileSync(path.join(WEB_INBOX, "msug00002.json"), JSON.stringify({ id: "msug00002", thread: t2, text: "", email: "ceo@example.com", suggestion: { id: "r-0a1b2c3e", do: "delete" } }));
+  const k = await web.scan(async () => {});
+  check("a suggestion message from an older panel is set aside", k === 0 && fs.existsSync(path.join(WEB_INBOX, "msug00002.json.bad")) && !readMeta(t2));
 }
 
 // Two people at once: a slow message in one conversation never holds up another's, and each

@@ -16,7 +16,7 @@ text-harvest model.
 
 Every capability (logo / declared colors / sampled colors / fonts) degrades independently: a
 failure in one never aborts the others, and an empty result is reported as a warning, never
-papered over with an invented placeholder (company_specification.md's evidence-rules.md doctrine:
+papered over with an invented placeholder (the evidence-rules.md doctrine:
 "silence is data" applied here to color and logo, not just prose statistics).
 
 Usage:

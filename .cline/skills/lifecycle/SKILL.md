@@ -1,6 +1,6 @@
 ---
 name: lifecycle
-description: "Write, gate and stage a company's email through Resend: newsletters built from published pieces, nurture and onboarding sequences per buyer and stage from strategy.md's Messaging, each checked against verify, subject and preheader limits, an unsubscribe link and the sender's postal address, then created in Resend as an unsent broadcast or unpublished templates a person reviews there. Reads back status, opens, clicks and segment counts. Idle until the operating plan's Channels table admits email. Use when the user wants a newsletter, a welcome or nurture sequence, waitlist onboarding, or to see how email is doing. DO NOT USE FOR: one-to-one prospecting to scored accounts (outbound), social posts (social-ops), writing the piece a newsletter links to (content-writer), site traffic (site-ops)."
+description: "Write, gate and stage a company's email through Resend: newsletters built from published pieces, nurture and onboarding sequences per buyer and stage from company.md's Messaging, each checked against verify, subject and preheader limits, an unsubscribe link and the sender's postal address, then created in Resend as an unsent broadcast or unpublished templates a person reviews there. Reads back status, opens, clicks and segment counts. Idle until the campaign plan's Channels table admits email. Use when the user wants a newsletter, a welcome or nurture sequence, waitlist onboarding, or to see how email is doing. DO NOT USE FOR: one-to-one prospecting to scored accounts (outbound), social posts (social-ops), writing the piece a newsletter links to (content), site traffic (web-measure)."
 compatibility: "Requires uv (Python 3.11+), outbound network access and RESEND_API_KEY, a Resend API key with a verified sending domain. Without the key, `render` still gates and writes HTML, and `push`, `automation`, `pull` and `check --live` stop with a notice. The optional daily pull is macOS-only (launchd)."
 metadata:
   author: eusholli
@@ -54,12 +54,12 @@ so the run's summary says so and the user deletes the draft there.
 
 ## The plan gate
 
-**This skill is idle unless the operating plan admits email.** `push` reads the `## Channels`
-table in `research/<slug>/cmo/operating-plan.md` and refuses unless a row's channel name says
+**This skill is idle unless the campaign plan admits email.** `push` reads the `## Channels`
+table in `research/<slug>/campaigns/plan.md` and refuses unless a row's channel name says
 email, newsletter, lifecycle or nurture. A plan that holds public content back holds email back
 too, because a newsletter is public the moment it reaches an inbox. A session may still write and
 `render` files while the gate is shut, so a sequence is ready on the day the plan opens; it says
-in one line that nothing will push until a `cmo` Plan-mode session adds the row. A promise on the
+in one line that nothing will push until a `campaigns` Plan-mode session adds the row. A promise on the
 site, such as a privacy page saying the company will send what it publishes, explains why the
 skill exists. It is not the plan admitting the channel.
 
@@ -114,7 +114,7 @@ Each file passes these gates before Resend sees it, and `render` and `push` run 
 4. A broadcast's segment is in `config.json`; a sequence names its trigger.
 
 Links to the company's own domain get `utm_source`, `utm_medium=email` and `utm_campaign`, so
-`site-ops` can say which email sent which visitor. Other links go out as written.
+`web-measure` can say which email sent which visitor. Other links go out as written.
 
 `push` sends each file once and records the ids in `pushed.json`. Editing a pushed file
 changes nothing in Resend, so make later edits there.
@@ -141,7 +141,7 @@ changes nothing in Resend, so make later edits there.
    the feed. Canonical copy first, as `distribution.md` sets it; an email links to a page that is
    live, and never carries an argument the site does not yet make. One newsletter per period the
    plan names, never a send on a timer for its own sake.
-2. **Nurture and onboarding.** One sequence per buyer and stage that `strategy.md`'s Messaging
+2. **Nurture and onboarding.** One sequence per buyer and stage that `company.md`'s Messaging
    section names, in its words. The first email of an onboarding sequence says what the person
    signed up for and what will follow; each later one earns its place with something the reader
    can use. Three to five steps; a sequence that needs more is two sequences.
@@ -158,7 +158,7 @@ changes nothing in Resend, so make later edits there.
    usually stale; say so.
 3. Report results by campaign. Opens are Resend's estimate and undercount where clients block
    tracking pixels, so clicks and replies are the numbers to trust. Visitors an email sent are
-   `site-ops`' number; never add the two.
+   `web-measure`'s number; never add the two.
 4. A rise in unsubscribes after a send is a finding about that email, and goes in the report with
    the email named.
 
@@ -167,7 +167,7 @@ changes nothing in Resend, so make later edits there.
 - **Addresses stay in Resend.** `pull` keeps counts, never addresses or names. No contact list is
   written to the repo.
 - **Consent before contact.** A person joins a segment by asking to; nothing here adds one.
-- **One owner per number.** Email metrics are read here; site visitors stay with `site-ops`;
+- **One owner per number.** Email metrics are read here; site visitors stay with `web-measure`;
   pipeline stays with `outbound`.
 - **Outbound is not email marketing.** A one-to-one message to a scored account is `outbound`'s
   batch sheet, sent by a person from their own inbox. This skill writes to people who asked.

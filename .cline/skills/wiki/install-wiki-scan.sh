@@ -9,14 +9,14 @@
 # Usage:
 #   bash .cline/skills/wiki/install-wiki-scan.sh [install] [repo-root] [slug]
 #   bash .cline/skills/wiki/install-wiki-scan.sh uninstall [repo-root] [slug]
-# Defaults: root = git toplevel (or cwd), slug = spec frontmatter.
+# Defaults: root = git toplevel (or cwd), slug = company.md frontmatter.
 set -euo pipefail
 
 ACTION="${1:-install}"
 ROOT="${2:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
-SLUG="${3:-$(grep -m1 '^slug:' "$ROOT/company_specification.md" 2>/dev/null | awk '{print $2}' || true)}"
+SLUG="${3:-$(cat "$ROOT/company.md" "$ROOT/company_specification.md" 2>/dev/null | grep -m1 '^slug:' | awk '{print $2}' || true)}"
 
-[ -n "${SLUG:-}" ] || { echo "error: no slug: in $ROOT/company_specification.md" >&2; exit 1; }
+[ -n "${SLUG:-}" ] || { echo "error: no slug: in $ROOT/company.md" >&2; exit 1; }
 command -v uv >/dev/null || { echo "error: uv not found on PATH" >&2; exit 1; }
 
 LABEL="com.mkt-agents.wiki-scan.$SLUG"

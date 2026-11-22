@@ -59,8 +59,19 @@ export function settings(): Record<string, string> {
   return merged;
 }
 
+// The company document, newest name first: company.md replaces company_specification.md in the
+// 2026-11 areas refactor, and the old name still resolves until every clone has moved. The
+// same order as gtm.py COMPANY_DOCS.
+export function companyDoc(): string {
+  for (const name of ["company.md", "company_specification.md"]) {
+    const p = path.join(REPO_ROOT, name);
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(REPO_ROOT, "company.md");
+}
+
 function specFrontmatter(): Record<string, string> {
-  const specPath = path.join(REPO_ROOT, "company_specification.md");
+  const specPath = companyDoc();
   if (!fs.existsSync(specPath)) return {};
   const match = fs.readFileSync(specPath, "utf8").match(/^---\n([\s\S]*?)\n---/);
   if (!match) return {};
@@ -79,7 +90,13 @@ export const SLUG = process.env.COMPANY_SLUG ?? FM.slug ?? "company";
  * a skill writing a gated document adds the ledger row it cites in its own
  * session. Only strategist edits existing rows; that rule lives in its card.
  */
-export const SHARED_REGISTERS = [`research/${SLUG}/spec/source-ledger.md`, `research/${SLUG}/spec/assumption-ledger.md`];
+export const SHARED_REGISTERS = [
+  `research/${SLUG}/company/source-ledger.md`,
+  `research/${SLUG}/company/assumption-ledger.md`,
+  // The folder before company.md replaced the specification (2026-11 areas refactor).
+  `research/${SLUG}/spec/source-ledger.md`,
+  `research/${SLUG}/spec/assumption-ledger.md`,
+];
 export const COMPANY_NAME = FM.company ?? SLUG;
 /**
  * The site's own repository, when the spec declares one (site_repo). website/ is then a
@@ -91,4 +108,3 @@ export const SITE_REPO: string | undefined = FM.site_repo || undefined;
 export const AGENTS_DIR = path.join(REPO_ROOT, ".cline", "agents");
 export const SKILLS_DIR = path.join(REPO_ROOT, ".cline", "skills");
 export const ROSTER_PATH = path.join(REPO_ROOT, "research", SLUG, "team", "roster.yaml");
-export const QUEUE_PATH = `research/${SLUG}/cmo/queue.json`;

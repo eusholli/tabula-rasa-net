@@ -48,7 +48,7 @@ in.
 - `app/sitemap.ts` (Next `MetadataRoute.Sitemap`) and `app/robots.ts` (`MetadataRoute.Robots`,
   explicit `Allow` for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `OAI-SearchBot`) —
   both read `src/lib/routes.ts`, which is the only list of routes on the site.
-- **Stealth launch (optional, only when `strategy.md` calls for one).** The site stays reachable
+- **Stealth launch (optional, only when `company.md` calls for one).** The site stays reachable
   by link but asks every crawler, search and AI alike, to leave it alone until a public launch
   date. Write it directly into the four files that already decide indexing, unconditionally
   blocking — never as an env var or a runtime flag, since a launch already means a code change
@@ -91,22 +91,22 @@ and it is where an answer engine asked who the company is finds the facts in one
 page says E-E-A-T "isn't a specific ranking factor", so the case is trust and accurate answers,
 not a score. The shape, each part held to the rules that already govern the site:
 
-1. The answer nugget: "<Company> is a <category> that <does what> for <whom>", from `strategy.md`.
+1. The answer nugget: "<Company> is a <category> that <does what> for <whom>", from `company.md`.
 2. What the company does, one H3 per offering, two or three sentences on what each produces.
 3. What makes it different, competitors named. Every contrast is sourced per `evidence-rules.md`,
    and at least one concedes where a competitor is better (`writing-style.md`, "Concede").
-4. Who it is for: the buyers in `strategy.md` §8, in the words a buyer would use.
+4. Who it is for: the buyers in `company.md` §7, in the words a buyer would use.
 5. The team: each founder and author by name, a two-sentence background, links to their live
    profiles. Each person has an anchor an article's `author.url` can point at.
 6. Key facts as an HTML `<dl>`: name, category, founded, founders, headquarters, offering, pricing
-   model, competitors, profiles. Every row is a fact from `company_specification.md`. A row with no
+   model, competitors, profiles. Every row is a fact from `company.md`. A row with no
    fact is left out, never filled with "none yet" or "coming soon": `seo-check` fails a rendered
    sentence about our own status, and `.clinerules/02-website.md` rule 4 rules out anything
    presented as real that is not. A company with no clients has no "notable clients" row.
 7. FAQ, through the existing `AnswerSnippetBlock`/`FAQ` pattern.
 
 Nothing on it is invented. A missing fact is a question for the user, not a gap to fill. Whether
-the page changes what answer engines say is measured, not assumed: `geo-audit`'s `entity` probes
+the page changes what answer engines say is measured, not assumed: `web-measure` Answers mode's `entity` probes
 read what each engine says about the company against the key facts.
 
 ## Analytics & measurement
@@ -147,6 +147,6 @@ company's privacy posture:
   personal data (when that is the case). A stale "no analytics" claim on a site that runs
   analytics is a defect on par with a broken page.
 - **Search Console is not analytics.** Verify the property and submit the sitemap
-  regardless of which analytics stack ships. Once the site is public, `site-ops` launch
+  regardless of which analytics stack ships. Once the site is public, `web-measure` Operate mode's launch
   mode does the rest: API access to Search Console and Bing, IndexNow on deploy, the
   `Engaged` quality event, and the daily pull behind its weekly report.

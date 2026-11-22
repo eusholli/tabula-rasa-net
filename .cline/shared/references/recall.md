@@ -55,7 +55,7 @@ bar" three lines apart. Pass words: `recall stealth launch`.
 1. the specification and its append-only tail
 2. the strategy and its decision records
 3. the brand contract and its decision records
-4. the operating plan and its campaign plans
+4. the campaign plan, its decisions and its campaigns
 5. the research wiki
 6. the battlecards
 7. dated working files under `research/`

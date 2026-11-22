@@ -33,14 +33,13 @@ terms and its `press` and `x` blocks are the user's curation and no command can 
 ## The interest lens
 
 Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) is judged
-against the focus company's interest lens, derived from `company_specification.md`
+against the focus company's interest lens, derived from `company.md`
 (§1 category, §4 ICP queries, §5 communities and media, §7 competitors, §8 vectors) and
-`strategy.md`'s Category and Messaging sections when present. Machine form: `work/lens.json`. Human form: the
+`company.md`'s Category and Messaging sections when present. Machine form: `work/lens.json`. Human form: the
 `## Interest lens` section of `overview.md`.
 
 **The lens is stale when a source it was derived from has changed since.** `derived_from`
-holds a short content hash of each: the spec's §1, §4, §5, §7 and §8, `strategy.md`'s §1, §3
-and §6, what the site says in public (the `site-read` pages and posts), and the list of theme
+holds a short content hash of each: `company.md`'s Positioning, Messaging, ICP segments and Buyers sections, what the site says in public (the `site-read` pages and posts), and the list of theme
 pages in the vault. The check names the source that moved, and a spec review that touched
 nothing the lens reads leaves it fresh. The spec v3 review of 2026-10-21 changed ownership
 facts, flagged the lens under the old date rule, and the refresh it forced changed no term.
@@ -367,8 +366,8 @@ Cite claims inline: [[2026-05-12-some-source]].
 Where they talk (blog, X, LinkedIn, conference circuit, standards body), how often,
 and whether the signal justifies the attention. This section feeds watchlist.md.
 Facts only: whether a company is a rival, a benchmark or adjacent to us is a placement against
-the strategy, and lives in `research/<slug>/strategy/market-map.md`, which `strategy` re-places
-when the company or the strategy moves. Name the fact that would matter ("ships change history"),
+the strategy, and lives in `research/<slug>/intel/market-map.md`, which `intel` re-places
+when the company or `company.md` moves. Name the fact that would matter ("ships change history"),
 not the verdict it would earn.
 
 ## Source trail
@@ -477,7 +476,7 @@ of what the wiki once needed to know.
 The one output the whole vault exists to produce, and the only page a reader outside the
 vault is expected to open. The dated file under `signals/` is the archive; `gtm.py
 wiki-signals --promote` copies the newest one to `signal-report.md` at the vault root,
-which is what `cmo`, `strategy` and `company-spec` read.
+which is what `campaigns` and `company` read.
 
 Both flows end here: the manual one and the expert one write the same page to the same
 template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
@@ -485,7 +484,7 @@ template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
 **This page is `verify`-gated**, unlike every other page in the vault. It carries its own
 `## Source Ledger`, and the last step of either flow is
 `uv run $G verify --file research/<slug>/wiki/signal-report.md`. That gate is what lets a
-claim lift straight into `strategy.md` or the spec without being re-sourced: the report is
+claim lift straight into `company.md` or the spec without being re-sourced: the report is
 the bridge between the ungated vault and the gated documents.
 
 ```markdown
@@ -541,12 +540,11 @@ evidence bar. An expert run always writes this section, even if the answer is "n
 A manual run writes it when something was borderline.
 
 ## What this means for us
-Implications for `strategy.md`'s Category and Messaging sections and the spec's Assumption Ledger,
+Implications for `company.md`'s Category and Messaging sections and the spec's Assumption Ledger,
 phrased as proposed
 changes with the ledger IDs they touch. A company that moved is named as "<company> changed: <the
-fact>", never as a placement ("move X to direct"): the `strategy` skill's re-test pass re-places it
-on the market map. This report proposes. `strategy` and
-`company-spec` dispose, under their own rules, argued with the user, in the session that reads
+fact>", never as a placement ("move X to direct"): the market map's next re-test re-places it.
+This report proposes. `company` and the market map's owner dispose, under their own rules, argued with the user, in the session that reads
 the report if the user says go. Nothing under the wiki's rules edits either document.
 
 ## Source Ledger
@@ -645,7 +643,7 @@ and the drop is logged.
 
 ## Interest lens
 What this wiki exists to track: the category, the ICP's questions, the competitive set,
-the themes that matter. Derived from company_specification.md and strategy.md;
+the themes that matter. Derived from company.md;
 regenerated when the spec moves. This section is the human twin of work/lens.json.
 
 ## The picture so far

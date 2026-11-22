@@ -1,7 +1,7 @@
 # website-builder — the pass before handoff
 
 The three mechanical gates are in `SKILL.md` step 3, and they run on every change. This file is what
-those gates cannot read. Run it before handing off to `website-review` on any run that touched
+those gates cannot read. Run it before handing off to `review` on any run that touched
 layout, copy the reader sees, or the machine-readable surface. A failure here is baseline debt: fix
 it before presenting, do not file it.
 

@@ -22,15 +22,14 @@ run of yours prepares the argument and the user settles it in the thread.
 spec declares `site_repo`, `globals.css` is the site repository's, not yours, and a change to it
 goes to Website as a change request (`.cline/shared/references/site-repo.md`).
 
-The brand sits beside the strategy, not under it. `strategy.md`'s Messaging section decides what
+The brand sits beside `company.md`, not under it. `company.md`'s Messaging section decides what
 the company says; the brand decides how it sounds. A brand change that would move a claim, a
-pillar or a buyer is a question for Strategy, raised as a next step to `strategist`.
+pillar or a buyer is a question for Company, raised as a next step to `company`.
 
 ## Inputs
 
-`brand-kit extract` against the live site, the contrast check, `strategy.md`'s positioning and
-Messaging, drafts from Content and Campaigns that ask for a voice check, and queue rows from
-`head-of-marketing`.
+`brand-kit extract` against the live site, the contrast check, `company.md`'s positioning and
+Messaging, drafts from Content and Campaigns that ask for a voice check.
 
 ## Actions by class
 

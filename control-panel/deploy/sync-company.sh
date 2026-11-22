@@ -27,6 +27,8 @@
 #   a restart that would kill live work waits for it, says so once, and is health-checked when
 #   it finally happens
 set -euo pipefail
+# The company document, newest name first (company.md replaced company_specification.md, 2026-11).
+company_doc() { if [ -f "$1/company.md" ]; then echo "$1/company.md"; else echo "$1/company_specification.md"; fi; }
 
 SLUG="${1:?usage: sync-company.sh <slug> [--target <sha> | --unpin | --restart-now]}"
 shift
@@ -69,7 +71,7 @@ notify() {
   echo "$1"
   local token rslug chan
   token="$(sed -n 's/^SLACK_BOT_TOKEN=//p' "$CHECKOUT/.env" 2>/dev/null | tail -1 | tr -d "\"'")"
-  rslug="$(sed -n 's/^slug:[[:space:]]*//p' "$CHECKOUT/company_specification.md" 2>/dev/null | head -1 | tr -d "\"' ")"
+  rslug="$(sed -n 's/^slug:[[:space:]]*//p' "$(company_doc "$CHECKOUT")" 2>/dev/null | head -1 | tr -d "\"' ")"
   chan="$(sed -n 's/^[[:space:]]*team-log:[[:space:]]*//p' "$CHECKOUT/research/$rslug/team/roster.yaml" 2>/dev/null | head -1 | tr -d "\"' ")"
   [[ -n "$token" && -n "$chan" ]] || return 0
   curl -s -m 10 -H "Authorization: Bearer $token" -H 'Content-type: application/json; charset=utf-8' \
@@ -199,7 +201,7 @@ build() {  # the console's Next.js build, into the spare directory; switches onl
 }
 
 site_sync() {
-  if grep -qE '^site_repo:[[:space:]]*[^[:space:]]' "$CHECKOUT/company_specification.md"; then
+  if grep -qE '^site_repo:[[:space:]]*[^[:space:]]' "$(company_doc "$CHECKOUT")"; then
     as_deploy_in "$CHECKOUT" "/usr/local/bin/uv run .cline/shared/scripts/gtm.py site-sync" || true
   fi
 }

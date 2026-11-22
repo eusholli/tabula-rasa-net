@@ -1,7 +1,7 @@
 # Writing style — read this before writing deliverable prose
 
-This file governs every prose deliverable in this repo: `company_specification.md`,
-`strategy.md`, research documents, content-radar findings, website copy, claim registers,
+This file governs every prose deliverable in this repo: `company.md`,
+`company.md`, research documents, content-radar findings, website copy, claim registers,
 brand-kit notes. It does not govern chat replies, code, shell commands, file paths, or
 technical vocabulary. Swap in everyday words only where precision survives: never rename a
 3GPP term, a protocol, a product name, or a competitor's feature to satisfy a rule below.
@@ -25,8 +25,7 @@ Two rules of application follow.
    function side.
 2. Before adding a rule or extending a list, ask what it changes in the reader's belief
    or decision. Rules that survive the question stay. Rules that only polish the
-   surface stay prompt-level or go. See `.cline/shared/references/first-principles.md`
-   for the full method.
+   surface stay prompt-level or go.
 
 ### Considered and refused: ASD-STE100
 
@@ -37,7 +36,7 @@ rules. The deliverables here are arguments, not procedures, and their load-beari
 the ones a controlled dictionary has no register for: conceding where a competitor is better,
 grading confidence, recording what evidence would retire a claim, recording that we disagreed
 internally. It also works
-directly against the keep-list in rule 9, and `strategy.md`'s Messaging section is quoted into
+directly against the keep-list in rule 9, and `company.md`'s Messaging section is quoted into
 public copy, so
 flattened prose there reaches a buyer. Orwell's rules 2 to 5 already deliver the short words,
 the cut words, the active voice and the everyday English. The one rule worth having, one term
@@ -356,7 +355,7 @@ look up or find later in the piece. Each one gets a plain-words definition at th
 Craft rules are the floor. For public-facing copy (website, content drafts) load the company
 voice before drafting, in this order:
 
-1. `strategy.md`'s Messaging section: what we say. The decision of record.
+1. `company.md`'s Messaging section: what we say. The decision of record.
 2. `research/<slug>/brand-kit/brand-kit.json` `voice.descriptors`: how it sounds. Each
    descriptor is backed by a verbatim quote from the live site. Match the register; do not
    copy the quotes.
@@ -396,7 +395,7 @@ The voice layer's third item is gated too, and it is the one place where a vocab
 list earns a hard failure rather than a prompt. The lists above are universal and
 inherited, so a false positive is always possible and the tier is set accordingly. A
 lexicon is the opposite: this company wrote it, against this category's real competitor
-copy, and logged the argument in `strategy.md`'s Messaging section for the terms it owns
+copy, and logged the argument in `company.md`'s Messaging section for the terms it owns
 and in `brand-contract.md` §2.3 for the terms it refuses. So a refused term fails the document and
 names its replacement, while a variant of an owned term warns and names the canonical
 form. Both read the same prose-only surface as the slop check, which is what lets a brand
@@ -406,19 +405,11 @@ because a document did not use a term. A company with no `voice.lexicon` marked
 
 ## Carve-outs
 
-Three bounded exceptions to the house rules, each argued in `AGENTS.md`, which keeps a one-line entry
-for each and is where a new exception has to be argued first. The full terms are here.
+Two bounded exceptions to the house rules, each argued in `AGENTS.md`, which keeps a one-line entry
+for each and is where a new exception has to be argued first. The full terms are here. The
+`client-update` skill's Smart Brevity carve-out went with that skill on 2026-11-22.
 
-One carve-out, deliberate and bounded. The `client-update` skill writes in Axios Smart
-Brevity, whose signpost lead-ins (`Why it matters:`, `What's next:`, `Bottom line:`) are
-exactly the bolded-lead bullets rule 8 bans. That format is the point of the skill: it is
-what makes a client report skimmable in fifteen seconds. So bolded signposts are permitted
-in `research/<slug>/client-update/` output and nowhere else, and only for the fixed set of
-signposts `.cline/skills/client-update/references/smart-brevity.md` names. Every other rule
-still applies there, `verify` still gates the file, and decorative bold mid-sentence stays
-banned. If another skill wants the exception, it gets argued in `AGENTS.md` first.
-
-A second, argued in `AGENTS.md` 2026-10-14. A `content-interviewer` piece (`voice: author`) is built from
+One, argued in `AGENTS.md` 2026-10-14. A `content` interview-mode piece (`voice: author`) is built from
 its author's spoken words, and a model rewording them to pass a rule raises the model-written
 share readers and AI detectors notice. So in those pieces a rule that would change the author's
 wording becomes a flag the author resolves: say it again, cut it, or keep it. Kept terms are
@@ -428,7 +419,7 @@ One narrowing, argued there 2026-10-20: person and tense (`writing-style.md` rul
 an edit, because a pronoun swap moves few words, and it falls back to a flag whenever `mark` shows
 the swap cost the sentence its own-words standing.
 
-A third, argued in `AGENTS.md` 2026-10-20. A blog post on screen is one long column, and readers skim it. So
+A second, argued in `AGENTS.md` 2026-10-20. A blog post on screen is one long column, and readers skim it. So
 the post file under `website/content/blog/` carries bold on the statements a skimmer must not miss
 and one pull quote, chosen from the piece's own sentences and never reworded. The budget is in
 `website-builder/references/blog.md`, "Emphasis"; `seo-check` warns past it, and the gated source

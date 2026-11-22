@@ -1,8 +1,8 @@
 # Agent team guide
 
 The team runtime (`control-panel/team/`) runs the agent cards in `.cline/agents/` as members of a
-marketing team. You set goals in Slack and approve work there; the agents run on a schedule, take work from
-`cmo/queue.json`, and ask each other to run on the routes you allow ("Agents asking each other"). The
+marketing team. You set goals in Slack and approve work there; the agents run on a schedule and when you ask
+("Next steps"). The
 rules they follow are `.cline/shared/references/agent-team.md`. This guide covers setting it up on
 the Mac and using it. Once a company runs cleanly on the Mac, its team can move to a server
 ("Moving a company's team to the server", below, and `deployment.md`).
@@ -21,7 +21,7 @@ The three classes decide what reaches you:
 | B | runs on schedule, writes findings or drafts, lands | its result in `#hq`, a line in `#team-log` |
 | C | runs, then ops explains the diff and a card waits for you | its result in `#hq`, the card in `#approvals` |
 
-No run is silent. A run you asked for answers in your thread. A scheduled job or a queue row opens
+No run is silent. A run you asked for answers in your thread. A scheduled job opens
 a new post in `#hq`, headed by the agent and the job (`*intel* · radar-daily`), with what it found
 or a one-line "nothing new", so you read it as if you had asked. A run another agent requested
 answers in the thread its chain started in, labelled "strategist, on intel's request". A card
@@ -67,7 +67,7 @@ one Mac draw on the same Claude plan's usage limit.
 Before you start you need Node 20 or later, `uv`, `pandoc` and `typst` (`brew install pandoc typst` on
 the Mac; `bootstrap-server.sh` installs both on a server), and a filled-in `company_specification.md`
 whose frontmatter `slug:` names the company. Without `pandoc` documents reach you as markdown,
-and without `typst` as Word but not PDF. The runtime reads its roster, ledgers and queue under
+and without `typst` as Word but not PDF. The runtime reads its roster and ledgers under
 `research/<slug>/`, and without a slug it falls back to `research/company/`.
 
 1. Slack workspace. Create a free workspace for the company; one workspace per company is the
@@ -122,9 +122,7 @@ and without `typst` as Word but not PDF. The runtime reads its roster, ledgers a
    email, which is also the panel login; the runtime finds each one's Slack member when it starts. A
    member id still works for someone whose email Slack hides. An email Slack cannot find approves
    nothing in Slack, and the team log says so. Enable another agent later by uncommenting it under
-   `enabled` and running the command again; it changes nothing that is already right. The example turns
-   on one hand-off route, `intel->content:content-writer`; when you enable `strategist` or `web`,
-   uncomment its route under `requests.routes` too. An agent you leave off still gets recommended
+   `enabled` and running the command again; it changes nothing that is already right. An agent you leave off still gets recommended
    work: the report keeps the step, the panel notes under it that the agent is off and names the skill
    to run on the Mac, and `#team-log` logs it as information, not as a refusal. The roster is
    company data: commit it in the company repo, where it gets history and reaches every machine
@@ -170,12 +168,10 @@ uninstall`, run from the same repo.
   model reads the message beside each enabled agent's card, its skills and the files it owns, and
   sends it to the owner: a message about a document goes to the agent that owns that document,
   however it is worded. The first reply says which agent it chose and why. Work no single agent
-  owns, the operating plan, questions about the team and anything unclear go to head-of-marketing,
-  which turns a goal into a `cmo` Plan-mode proposal with queue rows; the approved plan does not
-  change until you approve. An agent that still gets work another agent owns hands the thread to
+  owns, the campaigns and the schedule, questions about the team and anything unclear go to
+  Campaigns. An agent that still gets work another agent owns hands the thread to
   that agent before doing any of it, and the thread says who has it, as if you had named them.
-  To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...` (`hom:`
-  means head-of-marketing). The router also picks the agent's skill and whether the message is a
+  To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...`. The router also picks the agent's skill and whether the message is a
   question, a job, or a document to work on together. You can also write to the team in a direct
   message, which works like `#hq`.
 - A thread is a conversation. Each reply continues the same agent session, with everything it read
@@ -232,7 +228,7 @@ uninstall`, run from the same repo.
   `git log --format=%(trailers) team-approved` lists them.
 - The panel's Team page works like `#hq`: the same routing, threads, buttons, document offers and
   files, for anyone with a panel login. Its conversations stay on the panel and Slack's stay in
-  Slack. Only `status` and `routes` work there. A decision a panel conversation needs is a card in
+  Slack. Only `status` works there. A decision a panel conversation needs is a card in
   `#approvals` that names the person and quotes the request; the panel shows that it waits, then
   the decision. An approver who opens the conversation sees the card's buttons there too and can
   decide on the panel; the first decision, in either place, wins. Anyone can archive a panel conversation, never while the team works in it or a
@@ -240,9 +236,10 @@ uninstall`, run from the same repo.
   reopen it, and a reply reopens it. One left quiet for 14 days, with nothing held or waiting, is
   archived by the team. The person who started an archived conversation, or an approver, can
   delete it; the audit log and the landed commits stay. `docs/console-guide.md` covers it.
-- The panel. Home shows what waits on you, the plan's figures and one tile per area; each area's
-  page has its latest report, what it recommends next, its documents and what is coming up. The
-  Scorecard page shows the agreed plan, its campaigns and the work behind it, and Documents is the
+- The panel. Home shows what waits on you. Performance shows the plan's figures and each
+  campaign's posts, Campaigns lists the campaigns in the plan's words, and the Team page carries one
+  tile per area, each area's page holding its latest report, what it recommends next, its documents
+  and what is coming up. Documents is the
   library, where any document downloads as Word or PDF and an edited copy goes back by upload,
   which opens a Team page conversation with the agent that owns it.
 - A card. Approve lands the work, Reject discards it. Reject with reason opens a short form, "Why
@@ -256,31 +253,21 @@ uninstall`, run from the same repo.
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
   the hours with `slack.card_expiry_hours` in the roster.
 
-## Agents asking each other
+## Next steps
 
-A next step an agent recommends in its report, on one of the routes listed under `requests.routes`
-in the roster, becomes a suggestion in the receiving agent's inbox. Nothing posts to Slack and
-nothing interrupts you. The agent's tile on the panel's home page shows how many wait ("2
-suggested"); open its area page to see each one, who suggested it and why, and press Start or
-Delete. Start opens a Team-page conversation the run answers in, and spending, publishing and
-sending inside it still raise their own cards. A suggestion you never act on goes after 14 days,
-and nothing asks again. The same suggestion made twice shows once, with a count; each inbox holds 10
-at most. A run suggests one step at most, and a run you started from a suggestion suggests none.
+An agent's report ends with the next steps it recommends, each naming the agent that should act and
+why. They are recommendations for you to read: none of them starts work. To run one, ask that agent
+in `#hq` or on the Team page. Within a conversation an agent may hand the thread to another, and the
+thread says who has it.
 
-A step to an agent off those routes stays as text in the report's "Recommended next", because nobody
-has reviewed that route.
+Agents could suggest runs to each other from 2026-11-01 to 2026-11-22; you started nearly every run
+yourself, so that went, with the task queue.
 
 Four agents are parked since 2026-11-03: Comms, Social, Demand and Enablement. Campaigns takes their
-work, so a job, suggestion, route or thread that names one of them goes to Campaigns. Brand
+work, so a job or thread that names one of them goes to Campaigns. Head of Marketing joined them
+on 2026-11-22: its threads go to Campaigns too, and the task queue it kept is gone. Brand
 took the brand contract from Strategy. After pulling this change, run `npm run slack-setup` again to
 create `#brand` and `#campaigns`.
-
-- In `#hq` or on the Team page, `routes` lists each route and how many it suggested today.
-- Only the roster's approvers see Start and Delete.
-- Every suggestion, start, delete and finish is a line in `#team-log`, tagged with its chain id.
-  `control-panel/data/team/requests.jsonl` is the same record on disk.
-- A chain stops after two hand-offs, no agent is asked twice in one chain, and a route raises at
-  most three requests a day. A refused request is logged with its reason.
 
 ## After a template update
 
@@ -301,7 +288,7 @@ the approved work are the company's and do not. After a merge that touched `cont
 5. Compare the roster with `roster.example.yaml`. A new agent card is off until you list it under
    `enabled`; a card marked `parked` hands its work to its `successor` (`comms` to `campaigns`),
    so a roster that enabled the parked one should enable the successor. Copy any new job under
-   `schedule` and route under `requests.routes` you want, then run `npm run slack-setup` to create
+   `schedule` you want; an older roster's `requests:` block is ignored and can go, then run `npm run slack-setup` to create
    the new agents' channels. Commit the roster.
 6. Merge the update into `main` before you start the team. Runs and the router read
    `team-approved`, and each run brings `main` into it first, so a card or skill on any other
@@ -407,7 +394,7 @@ anchors:
 challengers:
   - { harness: strands, model: deepseek/deepseek-v4.1-flash-1017 }
 cases:
-  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/content/*/findings.md", task: "Run today's content radar and write the findings." }
+  - { name: radar-harness, agent: intel, base: f0ac0b8, output: "research/<slug>/intel/radar/*/findings.md", task: "Run today's content radar and write the findings." }
 ```
 
 Pick challengers from `npm run bench -- --catalogue [words]`, which lists the OpenRouter models that

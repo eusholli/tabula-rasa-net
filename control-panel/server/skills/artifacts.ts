@@ -130,65 +130,9 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
   return { keys, skipped: false };
 }
 
-// Spec decay sidecar: gtm.py validate (day-1000 plan step 4/8) writes a fresh
-// research/<slug>/work/spec-health.json every run. Same file-signature gate and
-// same "latest per key" time-series pattern as the geo-audit importer above.
-interface SpecHealthJson {
-  word_count: number; // prose measure: tables, URLs and citation tags excluded
-  word_budget: number;
-  dangling_source_citations: number;
-  dangling_assumption_citations: number;
-  stale_ledger_rows: number;
-  assumptions_due_renewal: number;
-  review_history_rows: number;
-  review_history_window: number;
-  last_reviewed_days: number | null;
-  last_reviewed_budget_days: number;
-  strategy?: {
-    prose_word_count: number;
-    word_budget: number;
-  } | null;
-}
-
-function alreadyImportedSpecHealth(sig: { mtimeMs: number; size: number }): boolean {
-  const latest = latestMetrics("spec.").find((m) => m.key === "spec.word_count");
-  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
-  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
-}
-
-export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean } {
-  const none = { keys: [] as string[], skipped: false };
-  if (!fs.existsSync(paths.specHealth)) return none;
-
-  const sig = signature(paths.specHealth);
-  if (alreadyImportedSpecHealth(sig)) return { keys: [], skipped: true };
-
-  const source = path.relative(REPO_ROOT, paths.specHealth);
-  const metaBase = { source, sourceMtimeMs: sig.mtimeMs, sourceSize: sig.size };
-  const h = JSON.parse(fs.readFileSync(paths.specHealth, "utf8")) as SpecHealthJson;
-  const keys: string[] = [];
-
-  const put = (key: string, value: number, unit?: string) => {
-    recordMetric(key, value, unit, metaBase);
-    keys.push(key);
-  };
-
-  put("spec.word_count", h.word_count, "words");
-  put("spec.dangling_citations", h.dangling_source_citations + h.dangling_assumption_citations, "count");
-  put("spec.stale_ledger_rows", h.stale_ledger_rows, "count");
-  put("spec.assumptions_due_renewal", h.assumptions_due_renewal, "count");
-  put("spec.review_history_rows", h.review_history_rows, "count");
-  if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
-  if (h.strategy) {
-    put("strategy.word_count", h.strategy.prose_word_count, "words");
-  }
-
-  return { keys, skipped: false };
-}
-
 // The outbound loop's counts, written by `gtm.py pipeline-pull`. The file holds no
 // person, by construction on the Python side; the panel records only the totals as
-// metrics and reads the breakdowns straight from the file for /outbound's Pipeline tab.
+// metrics and reads the breakdowns straight from the file for the Outbound page's Pipeline tab (/campaigns/outbound).
 export interface PipelineJson {
   generated: string;
   crm: string;

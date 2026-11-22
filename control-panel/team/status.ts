@@ -16,7 +16,6 @@ import { agentIdFor, displayName, forReader } from "./reader-context.ts";
  *   team.json       the areas the user sees, their names, and each one's next scheduled job
  *   <agent>.json    the latest report, the last run, what is running now, earlier reports
  *   waiting.json    what is waiting on the user: cards, questions, unsaved conversations
- *   suggestions.json  each agent's inbox: work another agent suggested, for the user's Start or Delete
  *
  * Writes go through a temporary file and a rename, so the panel never reads half a file.
  */
@@ -28,14 +27,16 @@ const HISTORY = 10;
 
 /** What each area is for, in the user's words. Phase 5's cards can override it through the roster. */
 export const DEFAULT_AREAS: Record<string, string> = {
-  "head-of-marketing": "The marketing plan, the weekly plan and review, and the scorecard",
-  strategist: "The company profile and the strategy",
+  company: "The company document: positioning, buyers, pricing and what we are testing now",
   brand: "The brand: voice, colours and type",
-  web: "The website",
-  search: "How the site does in search and in AI answers",
+  web: "The website, and how it does in search and in AI answers",
   intel: "What the market, competitors and buyers are saying",
   content: "Articles and posts, drafted for you to approve",
-  campaigns: "Campaigns, press and social posts: what goes out, when, and how it did",
+  campaigns: "Campaigns, press, social and email: what goes out, when, and how it did",
+  performance: "The week in numbers: visitors, search and each campaign's results",
+  // Parked ids, so an old run still reads as its area.
+  strategist: "The company document",
+  search: "How the site does in search and in AI answers",
   comms: "Media, analyst and influencer outreach",
   social: "Social posts",
   demand: "Demand generation",
@@ -195,7 +196,7 @@ export async function recordEnd(
     console.error(`[status] ${agent}: ${(e as Error).message}`);
   }
 }
-
+/** A restart ends every run in flight; none of them is still at work. suggestions.json is a retired inbox a clone may still hold, never an agent. */
 /** A restart ends every run in flight; none of them is still at work. */
 export function clearRunning(): void {
   let names: string[];
@@ -253,56 +254,6 @@ export async function recordUnsaved(agent: string, key: string, what: string, he
 /** A restart kills every open card and question: the runs they belonged to are gone. Unsaved work stays. */
 export function clearLiveWaits(): void {
   setWaiting((items) => items.filter((i) => i.kind === "unsaved"));
-}
-
-// ---- suggested work ----------------------------------------------------------
-
-/** One suggestion as the panel lists it. */
-export interface SuggestionView {
-  id: string;
-  from: string;
-  fromName: string;
-  task: string;
-  why?: string;
-  source?: string;
-  at: string;
-  last: string;
-  count: number;
-}
-
-export type SuggestionsFile = { updatedAt: string; agents: Record<string, SuggestionView[]> };
-
-/**
- * Each agent's inbox, newest first, through the reader gate without its rewrite. Written only when
- * it changes, so the 30-second tick that ages items out costs a file read and nothing else.
- */
-export async function writeSuggestions(byAgent: Record<string, { id: string; from: string; task?: string; why?: string; source?: string; at: string; last: string; count: number }[]>): Promise<void> {
-  const agents: Record<string, SuggestionView[]> = {};
-  for (const [agent, items] of Object.entries(byAgent)) {
-    if (!items.length) continue;
-    agents[agent] = [];
-    for (const s of [...items].sort((a, b) => b.last.localeCompare(a.last))) {
-      agents[agent].push({
-        id: s.id,
-        from: s.from,
-        fromName: displayName(s.from),
-        task: await plain(s.task),
-        ...(s.why ? { why: await plain(s.why) } : {}),
-        ...(s.source ? { source: s.source } : {}),
-        at: s.at,
-        last: s.last,
-        count: s.count,
-      });
-    }
-  }
-  const file = path.join(STATUS_DIR, "suggestions.json");
-  const prior = readJson<SuggestionsFile | null>(file, null);
-  if (prior && JSON.stringify(prior.agents) === JSON.stringify(agents)) return;
-  try {
-    writeJson(file, { updatedAt: new Date().toISOString(), agents } satisfies SuggestionsFile);
-  } catch (e) {
-    console.error(`[status] suggestions: ${(e as Error).message}`);
-  }
 }
 
 // ---- the areas and their schedule --------------------------------------------

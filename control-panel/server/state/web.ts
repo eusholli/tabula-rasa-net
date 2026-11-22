@@ -345,25 +345,6 @@ export function dropAction(m: { thread: string; email: string; action: ThreadAct
   return { id };
 }
 
-/** A suggestion's id, as the runtime makes it. */
-export const SUGGESTION_ID = /^r-[a-f0-9]{8}$/;
-
-/**
- * Start or Delete on a suggestion, dropped in the inbox like a message. A Start is the first message
- * of a new conversation, which the panel names so the browser can open it at once; the run answers
- * there. A Delete carries a conversation id the runtime never opens.
- */
-export function dropSuggestion(m: { id: string; do: "start" | "delete"; email: string; text: string }): { id: string; thread: string } {
-  fs.mkdirSync(/*turbopackIgnore: true*/ INBOX, { recursive: true });
-  const id = newId("m");
-  const thread = newId("w");
-  const msg = { id, thread, ...(m.do === "start" ? { new: true } : {}), text: m.text, email: m.email, at: new Date().toISOString(), suggestion: { id: m.id, do: m.do } };
-  const tmp = path.join(/*turbopackIgnore: true*/ INBOX, `.${id}.json.tmp`);
-  fs.writeFileSync(/*turbopackIgnore: true*/ tmp, JSON.stringify(msg));
-  fs.renameSync(/*turbopackIgnore: true*/ tmp, path.join(/*turbopackIgnore: true*/ INBOX, `${id}.json`));
-  return { id, thread };
-}
-
 /**
  * The Ops page's agent harness switch, dropped in the inbox like a message. It names no conversation
  * (the thread id is new and never opened); the runtime checks the sender is an approver and that the

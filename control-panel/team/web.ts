@@ -126,11 +126,6 @@ export interface WebInboxMessage {
   /** Not words for the team: archive or reopen the conversation. Archive says what to do with held changes. */
   action?: "archive" | "unarchive" | "delete";
   choice?: "save" | "drop" | "keep";
-  /**
-   * Start or Delete on a suggestion in an agent's inbox. A Start is also the first message of the
-   * conversation the work runs in (`new` and `text` set); a Delete names no conversation that exists.
-   */
-  suggestion?: { id: string; do: "start" | "delete" };
   /** The Ops page's harness switch (harness-setting.ts): no conversation; the runtime checks the sender is an approver. */
   setting?: { harness: "claude-code" | "strands"; model?: string };
   /** The Ops page's budget controls (team.ts, budgetFromPanel): no conversation; the runtime checks the sender approves. */
@@ -156,9 +151,6 @@ export function validDecide(d: unknown): d is PanelDecision {
   if (typeof x.choice !== "string" || !/^[a-z]{2,12}$/.test(x.choice)) return false;
   return x.reason === undefined || (typeof x.reason === "string" && x.reason.length <= 2000);
 }
-
-/** A suggestion's id, as team.ts makes it. */
-export const SUGGESTION_ID = /^r-[a-f0-9]{8}$/;
 
 /** Sends words into the conversation as its person would, and gives back the runtime's own reply, if any. */
 export type Say = (text: string) => Promise<string | null | undefined>;
@@ -607,24 +599,24 @@ export class WebSurface {
         if (!MSG_ID.test(msg.id) || !THREAD_ID.test(msg.thread) || typeof msg.text !== "string" || typeof msg.email !== "string" || !msg.email.includes("@")) throw new Error("malformed");
         if (msg.action !== undefined && !["archive", "unarchive", "delete"].includes(msg.action)) throw new Error("malformed");
         if (msg.choice !== undefined && !["save", "drop", "keep"].includes(msg.choice)) throw new Error("malformed");
-        if (msg.suggestion !== undefined && (msg.action !== undefined || !SUGGESTION_ID.test(String(msg.suggestion?.id)) || !["start", "delete"].includes(msg.suggestion?.do))) throw new Error("malformed");
-        if (msg.suggestion?.do === "start" && !msg.new) throw new Error("malformed");
-        if (msg.setting !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || !["claude-code", "strands"].includes(msg.setting?.harness) || (msg.setting.model !== undefined && (typeof msg.setting.model !== "string" || !/^[\w.:/-]{1,120}$/.test(msg.setting.model))))) throw new Error("malformed");
-        if (msg.budget !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || msg.setting !== undefined || !validBudget(msg.budget))) throw new Error("malformed");
-        if (msg.decide !== undefined && (msg.action !== undefined || msg.suggestion !== undefined || msg.setting !== undefined || msg.budget !== undefined || !validDecide(msg.decide))) throw new Error("malformed");
+        // A Start or Delete on a suggestion, from a panel older than their retirement: never words for the team.
+        if ("suggestion" in msg) throw new Error("malformed: suggestions are retired");
+        if (msg.setting !== undefined && (msg.action !== undefined || !["claude-code", "strands"].includes(msg.setting?.harness) || (msg.setting.model !== undefined && (typeof msg.setting.model !== "string" || !/^[\w.:/-]{1,120}$/.test(msg.setting.model))))) throw new Error("malformed");
+        if (msg.budget !== undefined && (msg.action !== undefined || msg.setting !== undefined || !validBudget(msg.budget))) throw new Error("malformed");
+        if (msg.decide !== undefined && (msg.action !== undefined || msg.setting !== undefined || msg.budget !== undefined || !validDecide(msg.decide))) throw new Error("malformed");
       } catch (e) {
         console.error(`[web] inbox ${name}: ${(e as Error).message}`);
         fs.renameSync(claimed, `${src}.bad`);
         continue;
       }
       fs.rmSync(claimed, { force: true });
-      // A Delete and a setting have no conversation: they go straight to the handler, outside any lane.
-      if (msg.suggestion?.do === "delete" || msg.setting || msg.budget || msg.decide) {
+      // A setting, a budget change and a decision have no conversation: they go straight to the handler, outside any lane.
+      if (msg.setting || msg.budget || msg.decide) {
         n++;
         started.push(Promise.resolve(handle({ to: { channel: WEB, thread: msg.thread }, msg, files: [] })).catch((e) => console.error(`[web] message ${msg.id}: ${(e as Error).message}`)));
         continue;
       }
-      const files = msg.action || msg.suggestion ? [] : this.takeFiles(msg);
+      const files = msg.action ? [] : this.takeFiles(msg);
       if (msg.new && !msg.action) this.createThread(msg.thread, msg.email.toLowerCase(), msg.text, files);
       if (!readMeta(msg.thread)) {
         console.error(`[web] inbox ${name}: no conversation ${msg.thread}`);

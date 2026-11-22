@@ -36,15 +36,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// The user's pages, then Operations, the operator's view (sync, metric keys, outbound internals),
-// always linked and always last: what happened is one click away when someone needs to know.
+// The user's pages, then Admin (spend, budgets, the harness switch), always linked and always last.
 const NAV = [
   { href: "/", label: "Home" },
-  { href: "/scorecard", label: "Scorecard" },
+  { href: "/performance", label: "Performance" },
+  { href: "/campaigns", label: "Campaigns" },
   { href: "/documents", label: "Documents" },
   { href: "/team", label: "Team" },
 ];
-const OPS = { href: "/ops", label: "Operations" };
+const OPS = { href: "/ops", label: "Admin" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

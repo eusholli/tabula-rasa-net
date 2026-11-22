@@ -7,7 +7,7 @@ goes on a page, in what order, in what words, is the site's decision and is made
 
 Adapted from a beginner's guide to brand design with v0, which assumed a founder starting from
 nothing and pasting prompts into a chat window. Two things change here. The company already has a
-`company_specification.md` and usually a `strategy.md`, so most answers exist in the repo and the
+`company.md`, so most answers exist in the repo and the
 interview confirms or overturns them rather than asking cold. And the questioner is adversarial by
 instruction: an interview that accepts every answer produces a document that describes nothing.
 
@@ -27,7 +27,7 @@ was chosen, and the reason given. A record full of "recommended X, chose X" mean
 too soft.
 
 **Pre-fill everything you can.** Never ask a question the repo answers. Read
-`company_specification.md`, `strategy.md`, the `research/<slug>/wiki/` interest lens if it exists,
+`company.md`, the `research/<slug>/wiki/` interest lens if it exists,
 and the harvest cache for competitor sites. Open each topic with a proposed answer and its source,
 then ask what is wrong with it. "Your ICP section says the buyer is X, so I am assuming the site
 speaks to X and not to developers. Push back if that is wrong" beats "who is your audience?" every
@@ -61,7 +61,7 @@ a proof gap, and it is named as one in the session report rather than written do
 Pre-filled from the spec and strategy. Confirm or overturn, do not re-derive.
 
 1. Company, one sentence, stage, and who the site is for. Pull from
-   `company_specification.md` frontmatter and the ICP section.
+   `company.md` frontmatter and the ICP section.
 2. The one job this site does right now. Convert inbound interest, survive diligence, get found by
    a model answering a buyer's question. Not all three. If the user says all three, ask which one
    they would keep if the other two broke.
@@ -81,18 +81,18 @@ Pre-filled from the spec and strategy. Confirm or overturn, do not re-derive.
 
 ## Phase B. Positioning, messaging and voice
 
-Feeds `brand-contract.md` §2. Positioning itself is `strategy.md`'s and is not rewritten here.
+Feeds `brand-contract.md` §2. Positioning itself is `company.md`'s and is not rewritten here.
 
-`strategy.md` is the source of truth for what the company says. This phase distils it for the
-site and never invents a second position. Where the two disagree, `strategy.md` wins and the
+`company.md` is the source of truth for what the company says. This phase distils it for the
+site and never invents a second position. Where the two disagree, `company.md` wins and the
 brand kit gets corrected, not the other way round.
 
 One thing does travel back up, and this phase is where it surfaces: writing a headline is the
 first time a committed position gets rendered at the size a stranger reads it, and that is the
 first moment the position can be shown to fail. That no longer reopens anything: a brand session
 has no authority over a claim. Name the contradiction before the user chooses, leave the wording
-as it is, report it as an edit `strategy.md` owes, and offer to make that edit now by loading
-`strategy`'s `SKILL.md` in this session; a `strategy` session is the next step only if the user
+as it is, report it as an edit `company.md` owes, and offer to make that edit now by loading
+`company`'s `SKILL.md` in this session; a `company` session is the next step only if the user
 defers it. Reopening the claim under the brand kit's own rules was retired on
 2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
 precedence rule exists to stop.
@@ -109,7 +109,7 @@ precedence rule exists to stop.
    competitor copy in the harvest cache, so the bans are concrete rather than abstract. The prose
    rules in `AGENTS.md` apply on top and are not up for discussion.
 6. Lexicon, feeding `brand-contract.md` §2.3. Item 5 captures *moves*; this captures *strings*, and the two
-   are not the same thing. Pre-fill the owned terms from `strategy.md`'s Messaging section "Terms we
+   are not the same thing. Pre-fill the owned terms from `company.md`'s Messaging section "Terms we
    own" before asking anything: those are decided, and re-litigating them here is how a company ends
    up with two positions. **The refused list is decided in this interview, not carried down.** Until
    2026-09-14 it came from the strategy's "What we stopped saying" table; the strategy now records
@@ -118,7 +118,7 @@ precedence rule exists to stop.
    term does the most work — and the confirmation that the variants column names the paraphrases
    this company actually produces. Refuse lightly: a term goes on the refused list when it would
    mislead a reader about this company, never just because a rival also uses it, since a word the
-   whole market uses is part of the landscape. If `strategy.md` has no owned-terms table, that is a strategy
+   whole market uses is part of the landscape. If `company.md` has no owned-terms table, that is a strategy
    session, not a question for this one: say so and leave §2.3's owned half marked open.
 7. The reader's nouns, feeding `brand-contract.md` §2.4. Ask for the words a buyer used in a real call, and
    push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the
@@ -293,10 +293,10 @@ never a silently invented answer.
    `spec_ref` to what those documents now say. `gtm.py verify` warns on a stale pin, so leaving
    one is a warning somebody else has to chase.
 
-   *Did this room change something `strategy.md` had committed?* Name each one. That no longer
+   *Did this room change something `company.md` had committed?* Name each one. That no longer
    happens under this document's rules: it cannot change a claim, so a contradiction is reported
-   as an edit `strategy.md` owes, and the user chooses whether to make it now, by loading
-   `strategy`'s `SKILL.md` in this session, or to defer it to a `strategy` session. Precedence has not moved:
+   as an edit `company.md` owes, and the user chooses whether to make it now, by loading
+   `company`'s `SKILL.md` in this session, or to defer it to a `company` session. Precedence has not moved:
    when the room empties, this document and the strategy may not disagree about what the company
    claims.
 

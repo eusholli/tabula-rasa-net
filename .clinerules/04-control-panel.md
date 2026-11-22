@@ -25,24 +25,23 @@ Architecture invariants (do not undo):
    `targets` derive from `research/<slug>/` and `research/<slug>/kpi-targets.json`. Deleting
    `data/control.db` and re-running migrate + seed + sync must reproduce the whole dashboard.
    `npm run dev` and `npm run start` run migrate and seed first (`db:setup`, the `predev` and
-   `prestart` hooks), so both must stay idempotent; the sync runs on the first dashboard poll.
+   `prestart` hooks), so both must stay idempotent; the sync runs on the first Performance read.
    Never write anything to the DB that cannot be recomputed from the repo.
 2. **The sync is the only writer.** `server/skills/import.ts` (artifact → metrics) runs
-   idempotently via a file-signature gate, from `POST /api/sync` and from the dashboard GET.
+   idempotently via a file-signature gate, from `POST /api/sync` and from each Performance page read.
    No other code path writes state.
-3. **Shared definitions live in `research/<slug>/kpi-targets.json`.** The dashboard (seed,
-   `flagFor`, freshness bands) and the cmo skill read the same file, so displayed flags and
-   advised flags are identical by construction. Never hardcode targets or bands in app code
+3. **Shared definitions live in `research/<slug>/kpi-targets.json`.** The panel (seed,
+   `flagFor`, the watch band) and the `performance` skill read the same file, so displayed flags
+   and reported flags are identical by construction. Never hardcode targets or bands in app code
    (the fallbacks in `server/state/targetsFile.ts` and the seed exist only to keep a fresh
-   template bootable). `cmo` may write an `objective` key on a target, naming the operating-plan
-   objective it measures; the panel ignores the key until it groups by it. The operating plan
-   under `research/<slug>/cmo/` is displayed here, never edited: it changes only in a `cmo`
+   template bootable). `campaigns` may write an `objective` key on a target, naming the operating-plan
+   objective it measures; the panel ignores the key until it groups by it. The campaign plan
+   under `research/<slug>/campaigns/` is displayed here, never edited: it changes only in a `campaigns`
    Plan-mode session.
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
    that does both. The panel's writes outside the sync are two inboxes, `data/team/inbox/` for a
-   document and `data/team/web/inbox/` for a Team page message (Start or Delete on a suggestion is
-   one too, and so are the Ops page's agent harness switch and its daily budgets, a `budget`
+   document and `data/team/web/inbox/` for a Team page message (the Admin page's agent harness switch and its daily budgets, a `budget`
    message the runtime applies only for an approver, `team.ts` `budgetFromPanel`, and so is an
    approver's inline decision, a `decide` message the runtime applies only for an approver and
    only for a card waiting in that conversation, `slack.ts` `decideFromPanel`), each written by rename and read
@@ -54,9 +53,8 @@ Architecture invariants (do not undo):
    document offers, through `team/web.ts` (the runtime's web surface) and `team/surfaces.ts`, which
    sends each reply to the surface that owns the thread. Web conversations stay on the web and
    Slack conversations stay in Slack; scheduled posts stay in Slack. Every web conversation is
-   visible to everyone with panel access. From the web only `status` and `routes` work; `restart`
-   and `run` stay in Slack. Agent suggestions never reach Slack: they wait in each agent's inbox
-   (`data/team/status/suggestions.json`, the runtime's), and only an approver's Start runs one. Who is speaking comes only from `server/identity.ts`:
+   visible to everyone with panel access. From the web only `status` works; `restart`
+   and `run` stay in Slack. Who is speaking comes only from `server/identity.ts`:
    on a server, Caddy's basic-auth login (an email) arrives as `X-Panel-User` beside
    `X-Panel-Proof`, a secret team runs cannot read (`deploy/write-site.sh`), and the panel trusts the
    login only beside that proof, because a team run can reach loopback ports. With
@@ -93,7 +91,7 @@ Architecture invariants (do not undo):
    (`team/harness/strands.ts`, OpenRouter key only), has no permission
    mode: its `BeforeToolCallEvent` hook calls the same `decide()` and cancels on `deny`, and its
    tools carry Claude Code's names so the policy reads them the same. An approver switches it on the
-   Ops page; the runtime writes `data/team/harness.json`, which wins over `.env`'s `TEAM_HARNESS`
+   Admin page; the runtime writes `data/team/harness.json`, which wins over `.env`'s `TEAM_HARNESS`
    (`team/harness-setting.ts`). Switched on, it takes only the skills in `STRANDS_SKILLS`
    (`team/tiers.ts`), and only while the OpenRouter key is set and OpenRouter is the paid route;
    every other run stays on Claude Code. A Strands run always uses the `api` credential, and a
@@ -157,11 +155,11 @@ Architecture invariants (do not undo):
    on it. `GET /api/team/held/<token>` serves a file the team shared in a web thread, confined to
    the runtime's outbox by real path. The user never sees a source path, an agent id or a rejected
    version. The library also holds standing documents, ones the user agreed outside a run (the
-   operating plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
+   campaign plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
    the source changes, each version already agreed.
 10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
-   the CEO reads this panel with no access to the system behind it. Home, Areas, Scorecard,
-   Documents and Team are theirs, and they read only what the runtime already put through the
+   the CEO reads this panel with no access to the system behind it. Home, Performance, Campaigns,
+   Documents and Team (with each area's page under it) are theirs, and they read only what the runtime already put through the
    reader gate: the status store `data/team/status/` (`team.json`, `<agent>.json`, `waiting.json`,
    written by `team/status.ts`, read by `server/state/team.ts`; and `spend.json`, numbers and times
    only, written by `team/credit.ts` and read by `server/state/spend.ts` for the header's spending
@@ -171,13 +169,13 @@ Architecture invariants (do not undo):
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
-   `panelCards`, so their buttons can name the card), the library, and `research/<slug>/cmo/scorecard.json`, which `cmo` writes in
-   the reader's words (`.cline/skills/cmo/references/scorecard.md`). The panel cannot gate text
+   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and the campaign bundles `research/<slug>/campaigns/<id>/campaign.md` and
+   `company.md` section 9, which `campaigns` and `company` write in the reader's words. The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
-   briefing heading, and an empty state says what to ask the team, never what to run. The
-   operator's view, `app/ops/` and the pages it links (sync, metric keys, outbound, pipeline), is
-   always linked, last in the navigation, and speaks the backend's language, so the plain-words
-   rule does not bind it. No existing page is deleted to make room. After a change to these pages,
+   briefing heading, and an empty state says what to ask the team, never what to run. Admin,
+   `app/ops/` (spend, budgets, the agent harness switch, Sync now), and the outbound view under
+   `app/campaigns/outbound/` speak the backend's language, so the plain-words rule does not bind
+   them; Admin is always linked, last in the navigation. No existing page is deleted to make room. After a change to these pages,
    render them and scan the text and the `/api/team/threads*` JSON for leaks (paths, `[S#]`, plan
    codes, agent ids, Slack links).
 

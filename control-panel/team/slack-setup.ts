@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AGENTS_DIR, ROSTER_PATH, settings } from "./config.ts";
-import { loadCards, loadRoster } from "./roster.ts";
+import { loadCards, loadRoster, RETIRED } from "./roster.ts";
 import { isEmailEntry } from "./approvers.ts";
 
 /**
@@ -62,6 +62,8 @@ function neededChannels(enabled: string[]): string[] {
   const names = [...FIXED];
   for (const agent of enabled) {
     const card = cards.get(agent);
+    // A retired id left in an old roster's `enabled` needs no channel of its own: its successor's serves.
+    if (!card && RETIRED[agent]) continue;
     if (!card) throw new Error(`roster enables ${agent}, which has no card in .cline/agents/`);
     if (!names.includes(card.channel)) names.push(card.channel);
   }

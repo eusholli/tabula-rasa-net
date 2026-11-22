@@ -1,21 +1,18 @@
 // The panel's only write path besides the seed: re-import repo artifacts into
 // the metrics projection. Idempotent (the importer's file-signature gate skips
-// unchanged artifacts), local, and free of LLM calls. Used by the CLI below and
-// by POST /api/sync; the dashboard route also calls it on every read so the
-// panel is always current with whatever the Cline sessions produced.
-import {
-  importGeoAuditArtifacts,
-  importPipelineArtifacts,
-  importSpecHealthArtifacts,
-} from "./artifacts";
+// unchanged artifacts), local, and free of LLM calls. Used by the CLI below, by
+// POST /api/sync and by the Performance page on every read, so the panel is always
+// current with whatever the sessions produced. The spec and strategy hygiene
+// metrics went in the 2026-11 areas refactor; AI-answer citations and the outbound
+// totals remain.
+import { importGeoAuditArtifacts, importPipelineArtifacts } from "./artifacts";
 
 export function syncArtifacts(): { keys: string[]; skipped: boolean } {
   const geo = importGeoAuditArtifacts();
-  const spec = importSpecHealthArtifacts();
   const pipeline = importPipelineArtifacts();
   return {
-    keys: [...geo.keys, ...spec.keys, ...pipeline.keys],
-    skipped: geo.skipped && spec.skipped && pipeline.skipped,
+    keys: [...geo.keys, ...pipeline.keys],
+    skipped: geo.skipped && pipeline.skipped,
   };
 }
 

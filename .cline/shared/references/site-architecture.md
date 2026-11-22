@@ -41,7 +41,7 @@ share becomes a primitive or a `components/site/` component, never an import bet
 
 **`lib/routes.ts` is the only list of routes.** Every route carries a path, a label, a
 one-sentence `purpose` and `serves`: `"company"` for a page that renders the one story to everyone
-(the home page always does), or the id of a buyer in `strategy.md` §8, the slug of that buyer's
+(the home page always does), or the id of a buyer in `company.md` §7, the slug of that buyer's
 `###` heading. `seo-check` warns, never fails, on a route without one or naming a buyer §8 does not
 hold. Nav, sitemap, robots and llms.txt read the manifest rather than keeping
 parallel lists that drift. A route in the manifest is published: there is no release status, and an

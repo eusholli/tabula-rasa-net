@@ -16,7 +16,7 @@ ROOT="${2:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
 [ -n "$ACTION" ] || { echo "usage: $0 install|uninstall [repo-root]" >&2; exit 1; }
 
-SLUG="$(sed -n 's/^slug:[[:space:]]*//p' "$ROOT/company_specification.md" 2>/dev/null | head -1)"
+SLUG="$(sed -n 's/^slug:[[:space:]]*//p' "$ROOT/company.md" "$ROOT/company_specification.md" 2>/dev/null | head -1)"
 LABEL="com.mkt-agents.lifecycle.${SLUG:-unknown}"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
@@ -28,7 +28,7 @@ if [ "$ACTION" = "uninstall" ]; then
 fi
 
 command -v uv >/dev/null || { echo "error: uv not found on PATH" >&2; exit 1; }
-[ -n "$SLUG" ] || { echo "error: no slug in company_specification.md" >&2; exit 1; }
+[ -n "$SLUG" ] || { echo "error: no slug in company.md" >&2; exit 1; }
 CONFIG="$ROOT/research/$SLUG/lifecycle/config.json"
 [ -f "$CONFIG" ] || { echo "error: no $CONFIG; run lifecycle.py init first" >&2; exit 1; }
 

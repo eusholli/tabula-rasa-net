@@ -1,1 +1,0 @@
-../../.cline/agents/strategist.md

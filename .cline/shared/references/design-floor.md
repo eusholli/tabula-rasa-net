@@ -12,9 +12,9 @@ file is a floor under all of them, and a brief does not waive it: a brief can sa
 page", which is a value; it cannot say "put the header alignment somewhere other than over its own
 numbers", which is a defect.
 
-Its sibling, `.cline/shared/references/design-composition.md`, holds §1 and §3 and is loaded only
-when a page is being created or restructured. The two files share one numbering, so §3 being absent
-here is not a gap.
+Framing the reader's job and choosing the composition are `design-system.md` §7 and §8, read only
+when a page is being created or restructured. This file's numbering starts at 2 and skips 3 for
+the same reason: those two passes once sat here.
 
 ---
 

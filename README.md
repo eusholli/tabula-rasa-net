@@ -1,52 +1,28 @@
 # tabula-rasa
 
-An agentic marketing team for a single tech company, built as twenty-four agent skills sharing one
-engine (`.cline/shared/scripts/gtm.py`):
+An agentic marketing team for a single tech company, built as seventeen agent skills, plus two
+parked, sharing one engine (`.cline/shared/scripts/gtm.py`). The skills sit in seven areas, one
+agent each:
 
-- **company-spec** — maintains `company_specification.md`, the living strategic digital twin
-- **strategy** — turns the spec's evidence into `strategy.md`, the committed category/positioning/
-  messaging strategy and the buyers it targets, via an interview that challenges your assumptions
-- **content-radar** — sweeps press and competitors against the spec and the wiki's signal
-  report; writes ranked content gaps as briefs for content-writer and earned-media actions for cmo
-- **content-writer** — writes one publication-ready piece from a topic you choose (blog post,
-  thought-leadership article, buyer-question answer, comparison): brand voice, every claim
-  evidence-tagged, `verify`-gated
-- **content-interviewer** — (experimental) builds a bylined piece (founder post, LinkedIn or X
-  article, contributed article, a series) from the author's own spoken answers, so it reads as
-  theirs to readers and AI detectors; picks the venues the operating plan names
-- **content-review** — the same plain-language, approve-then-commit review over your uncommitted
-  spec/strategy/research/content changes, with verify + proof-gap flags, before you commit
-- **geo-audit** — checks whether AI search engines cite your domain for buyer queries
-- **brand-kit** — owns the brand contract and the token contract a website gets built from, by
-  adversarial interview (`init`), from an existing site or repo (`import`), or by scraping the live
-  site for evidence (`extract`)
-- **website-builder** — builds and iterates the real Next.js marketing site, which is the
-  company's statement of record: what the company says in public is what the site says
-- **website-review** — explains the uncommitted changes under `website/`, and the decision records
-  behind them, in plain, non-developer
-  language, gets your approval, and commits them only on request (the greenlight step before you
-  commit site work)
-- **update-check** — checks all external dependencies (vendored rules, npm, PyPI, upstream docs
-  and remotes) for drift and proposes follow-ups; run it weekly or whenever
-- **cmo** — owns the marketing operating plan and every launch or campaign plan, agreed with you
-  section by section; then reviews the same status the control panel displays (shared artifacts +
-  `kpi-targets.json`) against that plan, debates what to do next, writes a dated verified
-  briefing, keeps an action ledger, and offers to run the next session in place, queuing what you defer
-- **client-update** — writes the client-facing executive summary of where your assumptions stand
-  and what changed since the last one, in Axios Smart Brevity: a verified dated record plus a
-  paste-ready plain-text copy for email. Internal to the engine; never promoted on a managed
-  company's public site
-- **wiki** — maintains the research knowledge base: an Obsidian vault at
-  `research/<slug>/wiki/` you clip sources into; the skill ingests, cross-references and keeps
-  current who to follow and what the category is discussing, all driven by the spec's lens.
-  Open questions are first-class pages, and the vault's one output is the **signal report**
-  (`signal-report.md`): what the market is saying now, whether that changed direction since
-  the last one, and what it implies for strategy. `/wiki expert` runs the whole loop
-  unattended in one session
-- **deep-research** — sends one brief to an external research agent (Manus), then re-fetches every
-  URL it returns and checks every quote against our own extraction, so only what corroborates can
-  be cited. Optional and key-gated (`MANUS_API_KEY`), invoked by you and nothing else, and it
-  spends nothing until you approve the plan
+- **Company**: `company` keeps `company.md`, the one company document: positioning, messaging and
+  the Terms we own, pricing and the stop rule, the ICP, the buyers and the queries we must win,
+  and what we are testing now.
+- **Intelligence**: `wiki` (the research vault and its signal report), `content-radar` (ranked
+  content gaps and earned-media openings) and `deep-research` (one external research brief, every
+  quote re-checked before it can be cited).
+- **Brand**: `brand-kit` owns the brand contract and the token contract the site is built from.
+- **Web**: `website-builder` builds the site, the company's statement of record; `web-measure`
+  measures any live site in search and in AI answers, and never edits it.
+- **Campaigns**: `campaigns` agrees the campaign plan and writes each campaign as one bundle;
+  `social-ops`, `comms`, `lifecycle` and `outbound` run its channels. `paid-media` and
+  `enablement` are parked.
+- **Content**: `content` writes one publication-ready piece, as company copy or from an author's
+  own spoken answers; `video` produces a code-rendered film.
+- **Performance**: `performance` says how the work is doing, in numbers with dates, every Friday.
+
+Two core skills serve every area: `review` explains uncommitted changes in plain language and
+commits on request, and `update-check` reports dependency drift. `.cline/skills/README.md` is the
+roster: what each skill owns and where its output lands.
 
 The skills are client-agnostic. `.cline/skills/` is the single source of truth; `.claude/skills/`
 and `.agents/skills/` hold only symlinks into it, so [Cline](https://cline.bot), Claude Code and
@@ -73,9 +49,8 @@ clones are managed, including how engine improvements flow in both directions.
 | `memory/`, `memory-archive/` | never committed here — memory does not travel | **tracked** — the clone's own memory, one fact per file, per `.cline/shared/references/memory-contract.md`; `memory-archive/` is the frozen Cline memory bank if the clone had one |
 | `.gitignore` | template rules (ignore all company data) | replaced by a copy of `.gitignore.company` |
 | `.gitignore.company` | tracked | **kept tracked** — upstream ignore improvements land here |
-| `company_specification.{md,pdf}` | ignored | **tracked** — the living strategy doc |
-| `strategy.{md,pdf}` | ignored | **tracked** — the committed market-strategy doc |
-| `research/` findings, brand kit, geo-audit reports | ignored | **tracked** |
+| `company.{md,pdf}` | ignored | **tracked** — the one company document |
+| `research/` findings, brand kit, web-measure reports | ignored | **tracked** |
 | `research/.cache/`, `research/*/work/` | ignored | ignored (regenerable intermediates) |
 | `website/` | ignored | **tracked** — the real site, minus `node_modules/`, `.next/`, env files |
 | `.env` | ignored | ignored — never commit keys, in either mode |
@@ -112,16 +87,16 @@ git add .gitignore
 git commit -m "Switch to instance mode"
 
 cp .env.example .env                       # fill in whatever keys you have; all are optional
-uv run .cline/shared/scripts/gtm.py init   # scaffold company_specification.md
+uv run .cline/shared/scripts/gtm.py init   # scaffold company.md
 git config core.hooksPath .githooks        # post-merge re-renders stale *.reader.md copies
 
 # Optional: to run the control-panel's remote chat (see "Control panel" below),
 # also install its agent process separately — it is not part of the npm workspace above:
 cd control-panel && npm install && cd agent && npm install && cd ../..
 
-# fill in the spec (the /company-spec skill drives this), then:
+# fill in company.md (the /company skill drives this), then:
 git add -A
-git commit -m "Initial company specification"
+git commit -m "Initial company.md"
 git push -u origin main
 ```
 
@@ -195,69 +170,46 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 
 ## Using the skills: order, dependencies, and the iteration loop
 
-All twenty-four skills are manually invoked (skill matching in your client, or `/skill-name`); nothing
-runs on a timer. The scheduled exceptions are deterministic jobs, never a skill run: the wiki's 0700
-`wiki-scan` launchd job, the console's hourly transcript collector, the daily
-`pipeline-pull`, `site-ops`' daily data pull, `social-ops`' daily drafting run, which publishes nothing, and `lifecycle`'s daily pull, which sends nothing (see `.cline/skills/README.md`). Synthesis stays in sessions. The order below is not arbitrary — each skill reads what the earlier ones wrote.
+Every skill is manually invoked (skill matching in your client, or `/skill-name`), or run by its
+area's agent on the schedule in `.cline/shared/references/agent-team.md`. The deterministic jobs
+that call no model (the wiki scan, the pipeline pull, `web-measure`'s, `social-ops`' and
+`lifecycle`'s daily pulls) are listed in `.cline/skills/README.md`. Synthesis stays in sessions.
 
 ### What depends on what
 
-| Skill | Reads (**bold** = hard requirement) | Produces |
-|---|---|---|
-| company-spec | nothing: the bootstrap interviews you | `company_specification.md` + its Source Ledger in `research/<slug>/spec/` |
-| strategy | **`company_specification.md`** (stops without it) | `strategy.md`, interview archive under `research/<slug>/strategy/` |
-| brand-kit | `extract`: **a live website URL** (explicit, or the spec's `website:` frontmatter). `init`/`import`: **`company_specification.md`** (stops without it) and `strategy.md`; `import` also takes a git URL or a website URL | `research/<slug>/brand-kit/brand-contract.md` (voice, lexicon, visual direction), the token contract in `website/src/app/globals.css`, `brand-kit.json`, extraction evidence |
-| website-builder | the `.tsx` files it is changing, `brand-contract.md`, `design-floor.md`, `site-architecture.md`; anything further only when the change demands it | `website/`, the company's statement of record; `public/llms.txt` and `llms-full.txt`, regenerated from it |
-| content-radar | **`company_specification.md`**, `strategy.md` first when present, the wiki's `signal-report.md` when present | a dated `findings.md` under `research/content/<date>/`: ranked gaps, each a content-writer brief or an earned-media action |
-| content-writer | **`company_specification.md`**, `strategy.md` first when present, `brand-kit.json` voice when present | dated, `verify`-gated pieces under `research/content/<date>/` + claims-and-proof table |
-| content-interviewer | **`company_specification.md`**, **`strategy.md`**, the author's profile, the wiki and Source Ledger, the operating plan's Channels | interviews and the answer bank under `research/<slug>/authors/<author>/`; gated bylined pieces under `research/content/<date>/` + metrics records |
-| geo-audit | `company_specification.md` (real runs; a MOCK mode exists for testing), the queries we must win in `strategy.md`'s Buyers section when present | `research/<slug>/geo-audit/` reports (append-only) |
-| cmo | **`strategy.md`** for a plan (stops without it), every artifact above, plus `research/<slug>/kpi-targets.json` | under `research/<slug>/cmo/`: the approved `operating-plan.md`, launch and campaign plans in `plans/`, dated briefings, the `actions.md` ledger |
-| client-update | **`company_specification.md`** plus its Assumption Ledger and Decision Log under `research/<slug>/spec/`, the previous report's snapshot, `strategy.md`, visitor-visible `website/` commits, `gtm.py site-read --site website` | dated `verify`-gated record + paste-ready `.txt` under `research/<slug>/client-update/` |
-| wiki | **`company_specification.md`** (drives the interest lens), `strategy.md` when present, sources the user drops into `research/<slug>/wiki/raw/`, plus the user's curated X Lists via the wiki sweep (`X_API_BEARER_TOKEN`/`X_LIST_IDS`) | the vault: `research/<slug>/wiki/` (index, log, watchlist, source/entity/theme/question pages) plus its one gated output, `signal-report.md` |
-| deep-research | the brief you write with it, `company_specification.md` sections it needs for context; requires `MANUS_API_KEY` | dated `findings.json` + `findings.md` under `research/<slug>/deep-research/`, each finding marked `ok`, `unquoted` or `unreachable` |
-| update-check | `.cline/shared/dependencies.json` only: no company data | a drift digest with proposals (never auto-upgrades) |
-| website-review | uncommitted changes under `website/` and `research/<slug>/website/`; reads `gtm.py changes --path website research/<slug>/website` | plain-language review + approval; optional commit of the reviewed paths, decision records with the page change |
-| content-review | uncommitted changes to `company_specification.md`, `strategy.md`, `research/` except `research/<slug>/website/`; reads `gtm.py changes` | plain-language review + verify/proof-gap flags; optional commit of the reviewed content |
-
-The short version: **company-spec and strategy are the foundation** (evidence first, then
-decisions). wiki is the **sensing layer** the others read: your clipped sources and its sweeps
-become a maintained, cross-referenced knowledge base and a signal report on what the market is
-saying. cmo is the **planning and review layer**: it agrees the operating plan with you, then
-measures everything against it. brand-kit, website-builder, content-radar and content-writer are
-the **execution layer** that runs the plan, geo-audit measures it, and client-update is the
-**reporting layer** that tells the client what all of it adds up to. update-check maintains the
-engine itself and is independent of company data.
+`company.md` comes first: every other skill reads its sections and stops or warns without it.
+The wiki is the sensing layer the others read. `campaigns` turns `company.md` section 9, what we
+are testing now, into a plan and campaigns. brand-kit, website-builder, content and the channel
+skills execute them, `web-measure` measures the site, and `performance` reports the week against
+section 9. `review` is the commit gate for all of them, and `update-check` maintains the engine
+itself. `.cline/shared/references/data-flow.md` names every path each skill reads and writes.
 
 ### First run and the standing loop
 
-The loop, stage by stage, lives in `.cline/shared/references/marketing-loop.md`: who owns each
-stage, how cmo tells a fresh stage from a stale one, the full trigger table, and what cmo may run
-inside a session without you starting it. The short version:
+The loop, stage by stage, lives in `.cline/shared/references/marketing-loop.md`. The short version:
 
-1. **First run**, after the clone setup above: company-spec (the bootstrap interview; everything
-   else waits for it), wiki (bootstrap the vault and produce a first signal report), strategy, a
-   geo-audit baseline against the public domain as it stands, then **cmo in Plan mode** to agree
-   the first operating plan. brand-kit, website-builder, content-radar and content-writer then run
-   the plan's workstreams, cmo reviews the result, and client-update reports it on your approval.
-2. **The standing loop:** sense (wiki), adjudicate (company-spec), decide (strategy), plan (cmo),
-   express (brand-kit), execute (website-builder, content-radar, content-writer), measure
-   (geo-audit and the control panel), review (cmo), and the review's findings feed the next round.
-   Every cmo review, monthly by default, ends with an ordered queue of the sessions to run next, so
-   you rarely need the trigger table yourself.
+1. **First run**, after the clone setup above: `company` (the bootstrap interview; everything else
+   waits for it), `wiki` (bootstrap the vault and a first signal report), a `web-measure` Answers
+   baseline against the public domain as it stands, then `campaigns` in Plan mode to agree the
+   first plan. brand-kit, website-builder and content run its workstreams.
+2. **The standing loop:** sense (wiki, content-radar), decide (company), plan (campaigns), express
+   (brand-kit), execute (website-builder, content, the channel skills), measure (web-measure and
+   the control panel's Performance page) and review (performance, every Friday). The review's
+   findings feed the next round.
 
 Three rules of thumb, argued in full in that file:
 
-- **Never execute against stale decisions.** When `strategy.md` changes, amend the plan and rerun
-  the execution skills before measuring again.
-- **The dashboard and cmo never diverge by construction.** Both read the same artifacts and
-  `kpi-targets.json`.
+- **Never execute against stale decisions.** When `company.md` changes, `verify` flags every
+  document pinned to the old version; amend the plan and rerun the execution skills before
+  measuring again.
+- **The Performance page and the Friday review never diverge by construction.** Both read the
+  same pulled data and `kpi-targets.json`.
 - **Sensing belongs to the wiki.** The other skills read its signal report rather than re-mining
   the same channels.
 
 ## Working in an instance: commit discipline
 
-- **Company data** (`company_specification.md`, `strategy.md`, `research/`, `website/`, content
+- **Company data** (`company.md`, `research/`, `website/`, content
   drafts): commit freely, at any granularity.
 - **Engine improvements** (anything under `.cline/` or `.clinerules/`, plus `CLAUDE.md`,
   `AGENTS.md`, `README.md`, `.env.example`, `.gitignore.company`): make them their **own atomic
@@ -335,7 +287,7 @@ exceptions:
   A clone's `memory/` is never in this picture: the template commits none and nothing in it is ever
   cherry-picked back.
 
-A conflict in any *company* path (`company_specification.md`, `research/`, `website/`) means
+A conflict in any *company* path (`company.md`, `research/`, `website/`) means
 company data has leaked into template history — stop and investigate (see Guardrails) before
 resolving.
 
@@ -391,10 +343,10 @@ The mode switch is enforced by `.gitignore`, not by discipline. Two habits keep 
 git status --ignored --short
 #   -> ignored set must be only: company data, .env, caches, OS junk
 
-git check-ignore -v company_specification.md research website .env
+git check-ignore -v company.md research website .env
 #   -> each must print a matching .gitignore rule
 
-git log --all --oneline -- company_specification.md company_specification.pdf research/ website/ .env
+git log --all --oneline -- company.md company.pdf company_specification.md strategy.md research/ website/ .env
 #   -> must print NOTHING (company data has never entered history)
 ```
 
@@ -424,7 +376,7 @@ historical trace.
 
   ```bash
   #!/bin/sh
-  if git diff --cached --name-only | grep -qE '^(company_specification\.(md|pdf)|research/|website/|\.env$)'; then
+  if git diff --cached --name-only | grep -qE '^(company\.(md|pdf)|company_specification\.(md|pdf)|strategy\.(md|pdf)|research/|website/|\.env$)'; then
     echo "refusing to commit company data to the template repo" >&2
     exit 1
   fi
@@ -436,8 +388,8 @@ historical trace.
 |---|---|
 | Agent rules (architecture, evidence rules, prose rules, memory, gotchas) | `AGENTS.md` (the one always-on file), plus two scoped and loaded on demand: `.clinerules/02-website.md` (website work) and `.clinerules/04-control-panel.md` (control panel work) |
 | How each client reaches them | `AGENTS.md` directly (Cline, Codex) or through `CLAUDE.md`'s single `@AGENTS.md` import (Claude Code). One file, tracked, updated in the same commit as any change to the shape of the rules or skills |
-| The twenty-four skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
-| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `first-principles.md`, `category-design.md`, `positioning.md`, `buyer-questions.md`, `icp-and-channels.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `console-mode.md`, `design-floor.md`, `design-composition.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
+| The skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
+| Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `design-floor.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
 | Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
@@ -450,7 +402,7 @@ document library, and the Team page, which talks to the agent team the way Slack
 
 The dashboard is read-only: KPI performance flags and per-artifact freshness, computed from
 `research/<slug>/` and the shared `research/<slug>/kpi-targets.json` — the same sources the
-`/cmo` skill reads, so the dashboard and the advice never diverge. It runs locally in an
+`performance` skill reads, so the dashboard and the Friday review never diverge. It runs locally in an
 instance (`npm run dev` inside `control-panel/`), keeps a rebuildable SQLite projection of the
 artifacts in a gitignored file, makes no LLM calls itself, and never touches the public
 marketing site.

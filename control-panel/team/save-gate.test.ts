@@ -28,7 +28,7 @@ git("add", "-A");
 git("commit", "-qm", "base");
 git("branch", "team-approved-gate");
 
-const { runTask, requesterOf, requestSave, saveWaitsIn } = await import("./runner.ts");
+const { runTask, requesterOf, requestSave, saveWaitsIn, planLimitHit } = await import("./runner.ts");
 const { wipBranch } = await import("./thread-session.ts");
 const { readAudit } = await import("./audit.ts");
 
@@ -39,6 +39,12 @@ function check(name: string, ok: boolean, detail = ""): void {
     console.error(`FAIL ${name} ${detail}`);
   }
 }
+
+// The plan's limit: a spent window pauses the run only when usage credits do not carry it on.
+check("a spent window with no credits is the plan's limit", planLimitHit({ status: "rejected", overageStatus: "rejected" }));
+check("a spent window on usage credits runs on", !planLimitHit({ status: "rejected", overageStatus: "allowed", isUsingOverage: true, overageInUse: true }));
+check("credits allowed but not yet in use still run on", !planLimitHit({ status: "rejected", overageStatus: "allowed_warning" }));
+check("an open window is no limit", !planLimitHit({ status: "allowed_warning" }));
 
 /** A conversation's held changes: a commit on its wip branch, as a turn leaves them. */
 function hold(key: string, text: string): string {

@@ -1,6 +1,6 @@
 ---
 name: enablement
-description: "Customer marketing and sales enablement: turn strategy.md's Buyers and Messaging, the battlecards and the launch plans into material a seller or a buyer's champion uses, namely one-pagers, talk tracks per buyer, an objection guide, sales-ready battlecard summaries, case studies packaged from interview-built pieces, launch kits, and decks. Keeps the reference and testimonial tracker, with each customer's permission on record before anything names them. Every file is verify-gated and pinned to the strategy version it was written against. Use when the user wants sales material, a one-pager, a talk track, objection handling, a case study packaged, a reference tracked, a launch kit or a deck. DO NOT USE FOR: the battlecard's argument itself (company-spec), the customer interview behind a case study (content-interviewer), positioning or messaging decisions (strategy), the launch plan (cmo), public blog pieces (content-writer)."
+description: "Customer marketing and sales enablement: turn company.md's Buyers and Messaging, the battlecards and the launch plans into material a seller or a buyer's champion uses, namely one-pagers, talk tracks per buyer, an objection guide, sales-ready battlecard summaries, case studies packaged from interview-built pieces, launch kits, and decks. Keeps the reference and testimonial tracker, with each customer's permission on record before anything names them. Every file is verify-gated and pinned to the company.md version it was written against. Use when the user wants sales material, a one-pager, a talk track, objection handling, a case study packaged, a reference tracked, a launch kit or a deck. DO NOT USE FOR: the battlecard's argument itself (intel), the customer interview behind a case study (content interview mode), positioning or messaging decisions (company), the launch plan (campaigns), public blog pieces (content). Parked under campaigns."
 compatibility: "Requires uv (Python 3.11+) for gtm.py verify. No key and no script of its own: every output is a Markdown file under research/<slug>/enablement/, or a deck built with the brand-kit's template and a pptx tool."
 metadata:
   author: eusholli
@@ -9,25 +9,28 @@ metadata:
 
 # enablement
 
+> Parked in the 2026-11 areas refactor, under the `campaigns` area. Nothing schedules it; a campaign
+> that needs it raises that as a decision for the user.
+
 A seller in a first meeting repeats what they remember, and a champion inside a buyer forwards what
 they were handed. If neither is the company's argument, the strategy stops at the website. This
 skill writes the short, usable form of what the company already decided, for the people who carry
 it into rooms the company is not in.
 
-It decides nothing. The argument is `strategy.md`'s, the competitive case is the battlecards', the
-launch is `cmo`'s plan, and a customer's story is the customer's own words. A seller's question none
+It decides nothing. The argument is `company.md`'s, the competitive case is the battlecards', the
+launch is `campaigns`' plan, and a customer's story is the customer's own words. A seller's question none
 of them answers is a finding for the session that owns the answer, raised in one line or as a queue
 row, never a claim this skill invents to fill the gap.
 
 ```bash
 G=".cline/shared/scripts/gtm.py"
-uv run $G spec --file strategy.md --sections 6 8 --frontmatter   # Messaging, Buyers, the version to pin
+uv run $G spec --file company.md --sections 2 7 --frontmatter   # Messaging, Buyers, the version to pin
 uv run $G verify --file research/<slug>/enablement/<file>.md     # every file, every edit
 ```
 
 ## What lands where
 
-Everything under `research/<slug>/enablement/`, plus the decks under `research/<slug>/cmo/decks/`,
+Everything under `research/<slug>/enablement/`, plus the decks under `research/<slug>/campaigns/decks/`,
 which this skill also owns:
 
 | Path | What it is | Built from |
@@ -36,10 +39,10 @@ which this skill also owns:
 | `talk-tracks/<buyer>.md` | what a seller says to one buyer from Buyers, in order: opener, the problem in the buyer's words, the three questions to ask, the proof, the next step | Buyers, Messaging |
 | `objections.md` | each objection a buyer raises, the honest answer, and where we concede | battlecards, Messaging, the spec's proof gaps |
 | `battlecards/<competitor>.md` | the sales summary of one battlecard: when they come up, how to tell, what to say, where they are better, the trap question | `research/<slug>/battlecards/<competitor>.md` |
-| `case-studies/<customer>.md` | a published case study packaged for sales: the short version, the quote, the numbers, permitted uses | a `content-interviewer` piece |
-| `launch-kits/<launch>.md` | what sales and partners need on launch day: the one-line announcement, talk track changes, FAQ, what not to say yet | `cmo/plans/<launch>.md` |
+| `case-studies/<customer>.md` | a published case study packaged for sales: the short version, the quote, the numbers, permitted uses | a `content` (interview mode) piece |
+| `launch-kits/<launch>.md` | what sales and partners need on launch day: the one-line announcement, talk track changes, FAQ, what not to say yet | `campaigns/<launch>.md` |
 | `references.md` | the reference and testimonial tracker | the user, and each customer's written yes |
-| `cmo/decks/<date>-<name>.pptx` | decks, with their source beside them in `cmo/decks/source/` | the brand-kit's template |
+| `campaigns/decks/<date>-<name>.pptx` | decks, with their source beside them in `campaigns/decks/source/` | the brand-kit's template |
 
 ## Every file
 
@@ -50,14 +53,14 @@ strategy shows up as a stale pin in `verify`:
 ---
 document: talk-track
 audience: internal                      # internal, or external for anything a buyer may read
-derived_from: strategy.md @ 2026-10-30 (v33)
+derived_from: company.md @ <last_reviewed> (v<version>)
 packages: battlecards/factory.md @ 2026-09-16   # battlecard summaries and case studies only
 last_reviewed: 2026-11-01
 ---
 ```
 
 `derived_from` takes the version `spec --frontmatter` prints. `verify` compares it and warns when
-`strategy.md` has moved; the session that sees the warning reconciles the file then. `packages`
+`company.md` has moved; the session that sees the warning reconciles the file then. `packages`
 names the battlecard or piece a summary was cut from, with that file's `last_reviewed` date or its
 own date; `verify` does not read it, so the refresh step below compares it by hand.
 
@@ -73,7 +76,7 @@ A seller never sends a bare tag.
    email, a signed clause). Permission is per use: "named in a private deck" is not "logo on the
    site". A name with no row is removed before the file is committed. Anything naming a customer
    is Class C in an agent-team run.
-2. **No new claims.** A sentence that states something `strategy.md`, the spec or a battlecard does
+2. **No new claims.** A sentence that states something `company.md`, the spec or a battlecard does
    not is either cut or raised to the owner. Shortening is this skill's job; extending the argument
    is not.
 3. **Concede where they are better.** The battlecard summary and the objection guide keep every
@@ -105,8 +108,8 @@ renews it. The tracker is the KPI the agent card names: approved references on f
 
 ### Build
 
-1. Read the inputs the file needs, by section rather than whole: `spec --file strategy.md
-   --sections 5 6 8`, the one battlecard, the one plan. Load `writing-style.md`.
+1. Read the inputs the file needs, by section rather than whole: `spec --file company.md
+   --sections 2 4 7`, the one battlecard, the one plan. Load `writing-style.md`.
 2. Write the file to the shape in the table above. A one-pager is one page; a talk track fits
    on two; a battlecard summary on one screen.
 3. `verify --file` until it passes, then `render-refs` for the reader copy when the file carries
@@ -116,7 +119,7 @@ renews it. The tracker is the KPI the agent card names: approved references on f
 
 ### Case study
 
-A customer's story is told in the customer's words, so `content-interviewer` builds it, and its
+A customer's story is told in the customer's words, so `content` (interview mode) builds it, and its
 interview bank is that skill's. This skill asks for one with a queue row (or by naming it to the
 user) that names the customer and the permission row behind it, and packages the piece once it
 lands: the short version, the quote, the numbers with their source, and which uses the permission
@@ -124,7 +127,7 @@ allows.
 
 ### Launch kit
 
-When `cmo` writes a launch plan, the kit completes it: the one-line announcement in the plan's
+When `campaigns` writes a launch campaign, the kit completes it: the one-line announcement in the plan's
 words, the talk-track and objection changes the launch makes, an FAQ a seller can answer from, and
 what not to say before launch day. The plan decides the launch; the kit never changes its date,
 audience or claims.
@@ -132,7 +135,7 @@ audience or claims.
 ### Decks
 
 Decks build from the brand-kit's template (`research/<slug>/brand-kit/templates/`) with a pptx
-tool, and keep their build source in `cmo/decks/source/` so a later session can change a slide
+tool, and keep their build source in `campaigns/decks/source/` so a later session can change a slide
 without starting over. The deck's text follows the same rules as a Markdown file here, and a deck
 that names a customer needs the permission row first.
 

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { AGENTS_DIR, REPO_ROOT, ROSTER_PATH, SKILLS_DIR, SLUG } from "./config.ts";
-import { normaliseRoute, validRoute, type RequestSettings } from "./requests.ts";
 
 /**
  * Two inputs, kept apart on purpose.
@@ -74,7 +73,7 @@ export interface Roster {
   publishWebsite: "main" | "branch";
   /** Slack channel IDs by name: hq, approvals, ops-log (or its old name team-log), and one per agent. */
   channels: Record<string, string>;
-  /** The name the user sees for each agent ("strategist" -> "Strategy"). reader.ts has the defaults. */
+  /** The name the user sees for each agent ("intel" -> "Market Intel"). reader.ts has the defaults. */
   display: Record<string, string>;
   /** Slack user ids whose clicks count. Empty means anyone in the workspace. */
   approvers: string[];
@@ -97,8 +96,6 @@ export interface Roster {
    */
   timezone?: string;
   schedule: ScheduleEntry[];
-  /** Agent-to-agent suggestions (requests.ts): the routes they may travel, and the guards on them. */
-  requests: RequestSettings;
 }
 
 /** Where each day's budgets reset when the roster names no timezone. Decided 2026-11-18 (D3). */
@@ -117,7 +114,6 @@ const DEFAULT_ROSTER: Roster = {
   caps: { apiPerRunUsd: 2, maxTurns: 80 },
   concurrency: 2,
   schedule: [],
-  requests: { routes: [], maxHops: 2, routeDailyCap: 3 },
 };
 
 function splitFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
@@ -172,6 +168,25 @@ export function parseCard(text: string, slug = SLUG, skillsDir = SKILLS_DIR, onB
 }
 
 /**
+ * Cards deleted in the 2026-11 areas refactor, each with the agent that does its work now and the
+ * Slack channel it held. An old queue row, thread trailer, roster line or channel naming one still
+ * reaches the successor, with no card left on disk.
+ */
+export const RETIRED: Record<string, { successor: string; channel: string }> = {
+  "head-of-marketing": { successor: "campaigns", channel: "head-of-marketing" },
+  strategist: { successor: "company", channel: "strategist" },
+  search: { successor: "web", channel: "seo" },
+  comms: { successor: "campaigns", channel: "comms" },
+  social: { successor: "campaigns", channel: "social" },
+  demand: { successor: "campaigns", channel: "demand" },
+};
+
+/** The retired card that held a Slack channel, if one did. */
+export function retiredByChannel(channel: string): string | undefined {
+  return Object.entries(RETIRED).find(([, r]) => r.channel === channel)?.[0];
+}
+
+/**
  * The agent that does an agent's work now. An enabled agent does its own; a
  * switched-off one with a successor hands it on, so an old queue row, request,
  * thread or channel that names "comms" reaches Campaigns. Anything else comes
@@ -182,11 +197,14 @@ export function activeAgent(id: string, cards: Map<string, AgentCard>, enabled: 
   for (let hop = 0; hop < 4; hop++) {
     // A parked card left in `enabled` still hands its work on: it owns nothing at run time.
     if (enabled.includes(a) && cards.has(a) && !cards.get(a)!.parked) return a;
-    const next = cards.get(a)?.successor;
+    const next = cards.get(a)?.successor ?? (cards.has(a) ? undefined : RETIRED[a]?.successor);
     if (!next) break;
     a = next;
   }
-  return enabled.includes(a) && cards.has(a) ? a : id;
+  if (enabled.includes(a) && cards.has(a)) return a;
+  // A retired id has no card of its own, so it names the last real card it reached, switched off
+  // or not, and the caller reports that one as off.
+  return cards.has(id) || !cards.has(a) ? id : a;
 }
 
 /** The cards. Given the branch runs check out, a card's available skills are the ones a run there can load. */
@@ -215,7 +233,8 @@ interface RawRoster {
   concurrency?: number;
   timezone?: string;
   schedule?: Record<string, unknown>[];
-  requests?: { routes?: unknown; max_hops?: number; route_daily_cap?: number };
+  /** Agent-to-agent suggestions, retired 2026-11: an older roster's block is read and ignored. */
+  requests?: unknown;
 }
 
 export function loadRoster(file = ROSTER_PATH): Roster {
@@ -271,17 +290,6 @@ export function loadRoster(file = ROSTER_PATH): Roster {
       postTo: s.post_to ? String(s.post_to) : undefined,
       title: s.title ? String(s.title) : undefined,
     })),
-    requests: requestSettings(raw.requests),
   };
 }
 
-function requestSettings(raw: RawRoster["requests"]): RequestSettings {
-  const routes = asStrings(raw?.routes).map(normaliseRoute);
-  const bad = routes.filter((r) => !validRoute(r));
-  if (bad.length) throw new Error(`roster: requests.routes has entries that are not "from->to" or "from->to:skill": ${bad.join(", ")}`);
-  return {
-    routes,
-    maxHops: Number(raw?.max_hops ?? DEFAULT_ROSTER.requests.maxHops),
-    routeDailyCap: Number(raw?.route_daily_cap ?? DEFAULT_ROSTER.requests.routeDailyCap),
-  };
-}

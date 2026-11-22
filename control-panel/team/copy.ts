@@ -35,12 +35,6 @@ export function placeOf(tz: string): string {
 
 export const dn = (agent: string): string => displayName(agent);
 
-/** "intel->content:content-writer" in words: who asks whom. */
-export function routeWords(route: string): string {
-  const m = route.match(/^([a-z0-9-]+)->([a-z0-9-]+)/);
-  return m ? `${dn(m[1])} asking ${dn(m[2])}` : "this hand-off";
-}
-
 /** A task as a clause inside a sentence: no trailing stop, so the sentence's own stop is the only one. */
 const clause = (task: string): string => task.trim().replace(/[.!\s]+$/, "");
 
@@ -105,8 +99,6 @@ export const copy = {
   clashOnPublish: "Saved, but it clashes with other recent changes, so it needs combining by hand before it goes live. The team carries on meanwhile.",
   reportHeadingDecisions: "*For you to confirm*",
   reportHeadingNext: "*Recommended next steps*",
-  suggestedForOff: (from: string, to: string) =>
-    `*${dn(from)}* suggested work for *${dn(to)}*, which is off on this server. It stays in the report as a recommendation to run on the Mac; nothing was queued.`,
   offeredDocument: (title: string, v: number, formats: string) => `Offered to the user on a card as ${formats}: "${title}", version ${v}. They download the format they want.`,
   alreadyOffered: (title: string, v: number) => `"${title}", version ${v}, is already on a card earlier in this conversation and its text has not changed, so no new card was sent. Point the user to that card if they ask for it.`,
   couldNotSave: "it could not be saved.",
@@ -117,15 +109,7 @@ export const copy = {
   cancelledAtLimit: "Cancelled. Nothing was saved.",
 
   // ---- hand-offs between agents ----
-  handoffCouldNotStart: (from: string, to: string) => `:warning: *${dn(from)}*'s suggestion for *${dn(to)}* could not start. The details are in the team's log.`,
-
-  // ---- the routes between agents, and the suggestions inbox ----
-  routesNone: "There are no hand-offs between agents set up.",
-  routeRow: (route: string, today: number, cap: number) => `${routeWords(route)}: ${today} of ${cap} suggested today`,
-  suggestionGone: "That suggestion is no longer waiting: someone started or deleted it, or it aged out.",
-  suggestionNotAllowed: "Only the people allowed to approve work can start or delete a suggestion.",
-  suggestionStarted: (from: string, to: string, task: string) =>
-    `:arrow_forward: *${dn(to)}* is starting work *${dn(from)}* suggested: ${clause(task)}. The answer comes here.`,
+  handoffCouldNotStart: (from: string, to: string) => `:warning: *${dn(from)}* could not hand this thread to *${dn(to)}*. The details are in the team's log.`,
 
   // ---- firing a scheduled job by hand ----
   jobUnknown: (name: string) => `There is no regular job called "${name}".`,
@@ -263,7 +247,7 @@ export const copy = {
     `*${why}*\n_${dn(agent)}_ needs your go-ahead, because this spends money, sends, or posts outside the company. The work is paused until you decide.`,
 
   diffTitle: (agent: string, task: string) => `${dn(agent)} has changes ready for you: ${task}`,
-  diffAsked: (agent: string, task: string, from?: string) => (from ? `*${dn(from)}* asked *${dn(agent)}* for this: ${task}` : `*${dn(agent)}* was asked: ${task}`),
+  diffAsked: (agent: string, task: string) => `*${dn(agent)}* was asked: ${task}`,
   diffVerdict: (verdict: string, deciding: string) => [deciding && `*You are deciding:* ${deciding}`, verdict && `*Our check:* ${verdict}`].filter(Boolean).join("\n"),
   diffDocs: (names: string[]) => (names.length ? `*What changes:* ${names.join(", ")}` : ""),
   diffThread: ":thread: *Open the thread* for the check, the summary and the documents. Reply there with a question or a change you want: it goes to the agent that made this, in the conversation it came from, and the card holds the latest.",

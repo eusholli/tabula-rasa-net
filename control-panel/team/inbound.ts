@@ -1,6 +1,6 @@
 import { REPO_ROOT } from "./config.ts";
 import { git } from "./git.ts";
-import { activeAgent, type AgentCard, type Roster } from "./roster.ts";
+import { activeAgent, retiredByChannel, type AgentCard, type Roster } from "./roster.ts";
 import { copy, dn } from "./copy.ts";
 import { noteSaid, registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { attachedText, inspectReturned, returnTask, type Returned } from "./returns.ts";
@@ -26,7 +26,7 @@ export interface InboundDeps {
   roster: Roster;
   cards: Map<string, AgentCard>;
   classify: Classify;
-  team: Pick<Team, "status" | "routesCommand" | "runCommand" | "enqueue">;
+  team: Pick<Team, "status" | "runCommand" | "enqueue">;
   /** Slack, once it is up; the ops log and nothing else is used here. */
   slack: () => Pick<SlackApprover, "log"> | undefined;
   shutdown: () => Promise<void>;
@@ -110,12 +110,9 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     // A message carrying a file is never a command: its words go with the file.
     const commands = !m.files?.length;
     if (commands && /^status\b/i.test(text)) return d.team.status();
-    // The panel takes two commands. The rest change how the team runs, and stay in Slack's #hq.
+    // The panel takes one command. The rest change how the team runs, and stay in Slack's #hq.
     const web = isWeb({ channel: m.channelName, thread: "" });
-    if (commands && web) {
-      if (/^routes$/i.test(text)) return d.team.routesCommand(text);
-      if (slackOnly(text, d.roster)) return copy.slackOnlyCommand;
-    }
+    if (commands && web && slackOnly(text, d.roster)) return copy.slackOnlyCommand;
     // The server defers an engine update while runs are live (deploy/sync-company.sh).
     // `restart` applies it now: the process exits and systemd starts the new code.
     if (commands && m.channelName === "hq" && /^restart$/i.test(text)) {
@@ -126,7 +123,7 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       return copy.restarting(live.size);
     }
     if (commands && m.channelName === "hq") {
-      const said = d.team.routesCommand(text) ?? (await d.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts }));
+      const said = await d.team.runCommand(text, m.user, { channel: m.channelName, thread: m.threadTs ?? m.ts });
       if (said) return said;
     }
     // `b:` saves without a card, so only an approver's counts; anyone else's runs with a card, as any task does.
@@ -215,7 +212,10 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
             .join("\n");
       note = matched ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v) : copy.followUp(agent);
     } else {
-      const byChannel = [...d.cards.values()].find((c) => c.channel === m.channelName)?.name;
+      // A live card wins a channel over a parked one that kept its name (company over strategist in
+      // #strategist); a parked card alone in its channel still hands on to its successor.
+      const inChannel = [...d.cards.values()].filter((c) => c.channel === m.channelName);
+      const byChannel = (inChannel.find((c) => !c.parked) ?? inChannel[0])?.name ?? retiredByChannel(m.channelName);
       const own = docOwner ?? (open || !byChannel ? undefined : activeAgent(byChannel, d.cards, d.roster.enabled));
       if (!open && !own) return null;
       const asked = matched ? `The user sent back an edited copy of "${matched.entry.title}". ${body}` : routeText;
@@ -226,15 +226,11 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       // Merging the user's own edits is a conversation: it holds the changes until they say save.
       const mode: Mode = matched ? "co-create" : route.mode;
       turn = takeThread(here, agent, mode, body, matched ? `the edited copy of "${matched.entry.title}" the user sent back` : body || routeText.slice(0, 300), prior?.said, prior?.startedBy ?? who);
-      task = matched
-        ? returnTask(matched, body)
-        : agent === "head-of-marketing" && open && mode === "task"
-          ? `${web ? `The user (${label(who)}) wrote this on the panel's Team page` : "The user, who is the CEO, posted this in #hq"}: "${body}". If it is a goal, write a cmo Plan-mode proposal for it with queue rows, and do not change the approved plan. If it is a question, answer it from the artifacts.${attached}`
-          : `The user asked you directly: "${body}"${attached}`;
+      task = matched ? returnTask(matched, body) : `The user asked you directly: "${body}"${attached}`;
       note = matched
         ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v)
         : open && !own
-          ? `${copy.onIt(agent, route.how === "model" ? route.why : undefined)} ${copy.renameTip(dn("strategist"))}`
+          ? `${copy.onIt(agent, route.how === "model" ? route.why : undefined)} ${copy.renameTip(dn("company"))}`
           : copy.onIt(agent);
     }
     // One turn at a time: a reply while the last one runs, or waits on its card, would only queue in silence.

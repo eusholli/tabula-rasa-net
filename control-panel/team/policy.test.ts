@@ -70,7 +70,7 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "intel cannot write a piece", tool: "Write", input: { file_path: "research/content/2026-10-31/post.md" }, want: "deny", c: intel },
   { name: "the star is one segment", tool: "Write", input: { file_path: "research/content/a/b/findings.md" }, want: "deny", c: intel },
   { name: "content appends to the source ledger", tool: "Edit", input: { file_path: "research/acme/spec/source-ledger.md" }, want: "allow" },
-  { name: "content cannot touch the decision log", tool: "Edit", input: { file_path: "research/acme/spec/decision-log.md" }, want: "deny" },
+  { name: "content cannot touch the decision log", tool: "Edit", input: { file_path: "research/acme/company/decision-log.md" }, want: "deny" },
 
   // Bash: allowed for its shape, whatever the shape.
   { name: "an unknown local command", tool: "Bash", input: { command: "make report" }, want: "allow" },
@@ -85,7 +85,7 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "a paid deep-research dispatch by name", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py deep-research \"a brief\" --go" }, want: "deny" },
   { name: "Buffer push by name", tool: "Bash", input: { command: "ls && uv run .cline/skills/social-ops/social_ops.py push" }, want: "deny" },
   { name: "a dry-run Buffer check", tool: "Bash", input: { command: "uv run .cline/skills/social-ops/social_ops.py push --dry-run" }, want: "allow" },
-  { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/geo-audit/run_audit.py --plan-only" }, want: "allow" },
+  { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/web-measure/run_audit.py --plan-only" }, want: "allow" },
   { name: "request_external", tool: REQUEST_EXTERNAL, input: { command: "uv run .cline/shared/scripts/gtm.py discover", why: "x" }, want: "allow" },
   { name: "review may not request_external", tool: REQUEST_EXTERNAL, input: { command: "x", why: "x" }, want: "deny", c: review },
 
@@ -149,28 +149,30 @@ function owner(rel: string): string | null {
   return best?.[0] ?? null;
 }
 const outputs: [string, string][] = [
-  ["research/content/2026-10-31/findings.md", "intel"],
-  ["research/content/latest", "intel"],
+  ["research/acme/intel/radar/2026-10-31/findings.md", "intel"],
+  ["research/acme/intel/radar/latest", "intel"],
   ["research/content/2026-10-31/agent-costs.md", "content"],
   ["research/acme/authors/geoff/profile.md", "content"],
   ["research/acme/wiki/signal-report.md", "intel"],
   ["research/acme/deep-research/2026-10-31/findings.md", "intel"],
-  ["research/acme/cmo/operating-plan.md", "head-of-marketing"],
-  ["research/acme/kpi-targets.json", "head-of-marketing"],
-  ["research/acme/client-update/2026-10-31.md", "head-of-marketing"],
-  ["strategy.md", "strategist"],
-  ["research/acme/spec/decision-log.md", "strategist"],
+  ["research/acme/campaigns/plan.md", "campaigns"],
+  ["research/acme/campaigns/earn-named/campaign.md", "campaigns"],
+  ["research/acme/kpi-targets.json", "performance"],
+  ["research/acme/reports/2026-11-27-week.md", "performance"],
+  ["company.md", "company"],
+  ["research/acme/company/decision-log.md", "company"],
+  ["research/acme/intel/battlecards/factory.md", "intel"],
   ["research/acme/brand-kit/brand-contract.md", "brand"],
   ["website/src/app/globals.css", "brand"],
   ["website/src/app/page.tsx", "web"],
   ["research/acme/website/decisions/d1.md", "web"],
-  ["research/acme/geo-audit/citation-report.json", "search"],
-  ["research/acme/site-ops/acme.com/site.json", "search"],
-  ["research/acme/site-audit/requests/2026-11-02-tools.md", "search"],
+  ["research/acme/geo-audit/citation-report.json", "web"],
+  ["research/acme/site-ops/acme.com/site.json", "web"],
+  ["research/acme/site-audit/requests/2026-11-02-tools.md", "web"],
   ["research/acme/social-ops/acme.com/posts/2026-10-31-x.md", "campaigns"],
-  // Card-level ownership. demand is parked, so at run time runner.ts leaves it out of the owners and nobody writes gtm-os/.
-  ["research/acme/gtm-os/icp-rules.yaml", "demand"],
-  ["research/acme/gtm-os/pipeline.json", "ops"],
+  ["research/acme/gtm-os/icp-rules.yaml", "campaigns"],
+  ["research/acme/gtm-os/pipeline.json", "campaigns"],
+  ["research/acme/comms/media-list.md", "campaigns"],
 ];
 let ownFailed = 0;
 for (const [rel, want] of outputs) {

@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     process.exit(0);
   };
   const classify = modelClassifier(creds.subscription ? "subscription" : "api");
-  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), routesCommand: (text: string) => ref.team.routesCommand(text), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
+  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
   const onMessage = inboundHandler(inbound);
 
   // An upload from the panel's document library opens a conversation on the panel's Team page,
@@ -150,12 +150,6 @@ async function main(): Promise<void> {
   // A message on the panel's Team page: the same steps as one in #hq, answered on the panel.
   const fromPanel = async ({ to, msg, files }: WebTurn): Promise<void> => {
     const email = msg.email.toLowerCase();
-    // Start or Delete on a suggestion: a Start runs in this new conversation, a Delete has none to answer in.
-    if (msg.suggestion) {
-      const said = await ref.team.actOnSuggestion(msg.suggestion.id, msg.suggestion.do, email, msg.suggestion.do === "start" ? to : undefined);
-      if (said && msg.suggestion.do === "start") await web.note(to, said);
-      return;
-    }
     if (msg.setting) return changeHarness(msg.setting, email, msg.id);
     if (msg.budget) {
       const r = await ref.team.budgetFromPanel(msg.budget, email);
@@ -266,7 +260,7 @@ async function main(): Promise<void> {
   const keys = gone.length ? ` Keys not set here, so the skills that read them report no signal: ${gone.join(", ")}.` : "";
   const lands = roster.publish === "main" ? "Approved work is pushed to `main` on GitHub." : `Approved work lands on \`${roster.approvedBranch}\`.`;
   const lost = stopped.length
-    ? ` Stopped by the last restart, before they landed: ${stopped.join(", ")}. A queue row among them runs again; ask in #hq for any other you still want.`
+    ? ` Stopped by the last restart, before they landed: ${stopped.join(", ")}. Ask in #hq for any you still want.`
     : "";
   await slack.log(`:robot_face: Team runtime started: ${on.join(", ") || "no agents enabled"}. ${lands}${keys}${lost}`);
 

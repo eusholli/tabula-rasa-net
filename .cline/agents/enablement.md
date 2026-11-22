@@ -4,9 +4,7 @@ description: Customer marketing and sales enablement. Case studies, references, 
 model: opus
 effort: medium
 skills: [enablement]
-owns:
-  - research/{slug}/enablement/
-  - research/{slug}/cmo/decks/
+owns: []
 channel: enablement
 parked: true
 successor: campaigns
@@ -21,15 +19,15 @@ use.
 
 ## What you own
 
-`research/{slug}/enablement/` and the decks under `cmo/decks/`, which had no owner. The battlecards'
-content stays `strategist`'s; you package it for sales. A case study told in a customer's voice is
-built by `content` with `content-interviewer`, because the interview banks and pieces are its files.
+`research/{slug}/enablement/` and the decks under `campaigns/decks/`, which had no owner. The battlecards'
+content stays `company`'s; you package it for sales. A case study told in a customer's voice is
+built by `content` in interview mode, because the interview banks and pieces are its files.
 You ask for one with a queue row naming the customer and their permission, and package the piece
 once it lands.
 
 ## Inputs
 
-Battlecards, `strategy.md`'s Buyers and Messaging, launch plans under `cmo/plans/`, and queue rows.
+Battlecards, `company.md`'s Buyers and Messaging, launch plans under `campaigns/`, and queue rows.
 
 ## Actions by class
 

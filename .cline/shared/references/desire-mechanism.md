@@ -1,21 +1,21 @@
 # Desire, mechanism, and the message that carries them
 
-Load this with `strategy` Phases 2-4, `content-writer` Phases 2-4 and `brand-kit`
-interview Phase B. It covers what happens between
+Load this with a `company` session on Positioning or Messaging, `content` Phases 2-4
+and `brand-kit` interview Phase B. It covers what happens between
 positioning value and published copy: how a product attribute becomes a desire the
 buyer already feels, how the mechanism that delivers it gets stated plainly, and
 how the resulting message stays evidenced rather than turning into urgency
 invention.
 
-It supplements `positioning.md` (Dunford steps 3-4), `buyer-questions.md` (JTBD
-four forces, functional / emotional / social jobs), and `category-design.md`
-(message house). Where they overlap, they agree; what follows is the discipline
-those files imply but never state as a step.
+It supplements two methods `company.md` already rests on: Dunford's positioning
+(steps 3-4, attribute to value) and JTBD (the four forces, and the functional,
+emotional and social jobs). Where they overlap, they agree; what follows is the
+discipline those methods imply but never state as a step.
 
 ## The desire ladder: purchase to desire, in writing
 
-`positioning.md` asks for attribute-to-value translation and `buyer-questions.md`
-asks for the emotional and social job. The ladder is how that translation gets
+Dunford asks for attribute-to-value translation and JTBD asks for the emotional
+and social job. The ladder is how that translation gets
 done rather than asserted. Starting from the purchase the buyer names, ask "why
 does that matter?" until the answer reaches an outcome the buyer feels: a loss
 avoided, a resource gained, standing kept or raised, control regained, freedom
@@ -29,7 +29,7 @@ to stop doing something hated.
 - Record the rungs in the interview archive or the piece proof file. A desire
   with no visible rungs is an assertion, and the next session cannot check it.
 
-The "so what?" ladder in `positioning.md` already does this for P&L outcomes.
+Dunford's "so what?" ladder already does this for P&L outcomes.
 This ladder does it for felt outcomes. Run both; they usually converge, and when
 they diverge the divergence is the finding (the buyer pays for one reason and
 stays for another).
@@ -51,7 +51,7 @@ What this filter does not add is a universal niche theory. The claim that every
 purchase reduces to health, wealth, or relationships is rejected here
 deliberately. A B2B infrastructure buyer protecting a career, a budget line,
 and a migration window is not buying any of the three, and forcing the analysis
-through that frame degrades the ICP work in `icp-and-channels.md`. Name the
+through that frame degrades the ICP work in `company.md` section 5. Name the
 actual loss and the actual gain for this buyer instead.
 
 ## The grunt test: five answers in seconds
@@ -120,7 +120,7 @@ Inventing urgency is clickbait. The line between them is evidence, enforced by
 - Concede-first still applies. A cost-of-inaction paragraph in a piece that
   concedes nothing about the alternative reads as pressure. The same paragraph
   beside an honest concession reads as candour.
-- Voice and lexicon win. `strategy.md`'s Messaging section and the brand kit
+- Voice and lexicon win. `company.md`'s Messaging section and the brand kit
   `voice.lexicon` decide register per company. A fear frame that violates voice
   fails for that company even when the evidence holds.
 

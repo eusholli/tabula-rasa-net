@@ -13,7 +13,7 @@
  */
 
 export interface ReaderContext {
-  /** Agent id -> the name the user sees ("strategist" -> "Strategy"). */
+  /** Agent id -> the name the user sees ("intel" -> "Market Intel"). */
   names?: Record<string, string>;
   /** Plan codes -> their names ("W1" -> "Weekly update", "O3" -> "Get cited by an answer engine"). */
   codes?: Record<string, string>;
@@ -33,11 +33,13 @@ export interface Leak {
 /** Display names for the agent ids, used when the roster gives none. */
 export const DEFAULT_NAMES: Record<string, string> = {
   "head-of-marketing": "Head of Marketing",
+  company: "Company",
   strategist: "Strategy",
   brand: "Brand",
   web: "Website",
   search: "Search",
   intel: "Market Intel",
+  performance: "Performance",
   content: "Content",
   campaigns: "Campaigns",
   comms: "PR",
@@ -53,22 +55,27 @@ const SKILL_NAMES: Record<string, string> = {
   strategy: "the strategy",
   "brand-kit": "the brand kit",
   "website-builder": "the website work",
+  company: "the company document",
+  review: "the review",
+  "web-measure": "the website measurement",
+  performance: "the week in numbers",
+  campaigns: "the campaign plan",
   "website-review": "the website review",
   "site-ops": "the weekly website report",
   "site-audit": "the site audit",
   "geo-audit": "the AI-answer check",
   "content-radar": "the content radar",
+  content: "drafting",
   "content-writer": "drafting",
   "content-interviewer": "the author interview",
   "content-review": "the content review",
   "deep-research": "deep research",
   "social-ops": "social posting",
-  "client-update": "the client update",
   "update-check": "the maintenance check",
   "pipeline-pull": "the pipeline pull",
   "paid-media": "paid media",
   wiki: "the market wiki",
-  cmo: "the marketing plan",
+  cmo: "the campaign plan",
   comms: "PR",
   outbound: "outbound",
   lifecycle: "lifecycle email",
@@ -87,6 +94,9 @@ export function skillName(id: string): string {
  * search report report". A skill missing here uses its name without the article.
  */
 const SKILL_MODIFIERS: Record<string, string> = {
+  "web-measure": "website",
+  campaigns: "campaign plan",
+  performance: "performance",
   "site-ops": "website",
   "site-audit": "site audit",
   "geo-audit": "AI-answer",
@@ -94,7 +104,7 @@ const SKILL_MODIFIERS: Record<string, string> = {
   "website-builder": "website",
   "social-ops": "social",
   "update-check": "maintenance",
-  cmo: "marketing plan",
+  cmo: "campaign plan",
 };
 
 /** The nouns after which a skill name is a modifier. */
@@ -105,11 +115,12 @@ const CADENCE = "weekly|monthly|daily|quarterly";
 
 /** Files a sentence may name, and what the user calls them. Matched on the file name. */
 const FILE_NAMES: Array<[RegExp, string]> = [
+  [/^company(\.reader)?\.md$/, "the company document"],
+  [/(^|\/)competitors\.md$/, "the competitor notes"],
   [/(^|\/)strategy(\.reader)?\.md$/, "the strategy"],
   [/(^|\/)company_specification(\.reader)?\.md$/, "the company specification"],
   [/(^|\/)operating-plan\.md$/, "the marketing plan"],
   [/(^|\/)actions\.md$/, "the action list"],
-  [/(^|\/)queue\.json$/, "the task list"],
   [/(^|\/)kpi-targets\.json$/, "the scorecard targets"],
   [/(^|\/)assumption-ledger\.md$/, "the list of assumptions"],
   [/(^|\/)source-ledger\.md$/, "the list of sources"],

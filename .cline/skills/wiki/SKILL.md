@@ -1,6 +1,6 @@
 ---
 name: wiki
-description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources and that this skill ingests, cross-references and keeps current. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, produce or refresh the signal report, run an unattended expert sweep-and-file pass, lint it, or asks who to follow or what is being discussed in the category. Maintains source pages, people and companies to follow, and theme pages tracking the latest discussions, ranked against the focus company's interest lens — and produces the signal report, the vault's one output: what the market is saying now and whether that changed direction. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (geo-audit)."
+description: "Build and maintain the research knowledge base — an Obsidian vault at research/<slug>/wiki/ that the user fills with clipped sources and that this skill ingests, cross-references and keeps current. Use when the user wants to ingest sources into the research vault/wiki/knowledge base, sweep for new candidate sources, ask questions against the vault, produce or refresh the signal report, run an unattended expert sweep-and-file pass, lint it, or asks who to follow or what is being discussed in the category. Maintains source pages, people and companies to follow, and theme pages tracking the latest discussions, ranked against the focus company's interest lens — and produces the signal report, the vault's one output: what the market is saying now and whether that changed direction. DO NOT USE FOR: earned-media or competitor content sweeps (content-radar), AI-search citation checks (web-measure)."
 compatibility: "Requires uv (Python 3.11+); outbound network access for sweeps. The optional 07:00 scan job is macOS-only (launchd). Obsidian optional — the vault is plain Markdown."
 metadata:
   author: eusholli
@@ -22,6 +22,9 @@ compounds instead of being re-derived on every query. The vault lives at
   `signal-report.md`, `watchlist.md`. The skill owns these entirely.
 - **The schema** — `.cline/shared/references/wiki-schema.md`. **Load it before writing any
   page.** It co-evolves with use; propose changes when a convention fights the work.
+- **The competitor method** — `.cline/shared/references/competitive-analysis.md`: the five
+  tiers, conceding where a rival is better, and the battlecard shape. Load it before writing a
+  `companies/` page, `research/<slug>/intel/competitors.md` or a battlecard.
 
 Two repo invariants apply with a wiki accent:
 
@@ -40,14 +43,14 @@ Two repo invariants apply with a wiki accent:
    `evidence-rules.md` (a Tier B report of a study is citable as it stands).
 
 **What the vault is for.** Pages are the working material; the **signal report** is the
-product. `research/<slug>/wiki/signal-report.md` is what `cmo`, `strategy`,
-`company-spec`, `content-radar` and `client-update` read, and a vault that files sources for a month without
+product. `research/<slug>/wiki/signal-report.md` is what `company`, `campaigns`,
+`content-radar` and `performance` read, and a vault that files sources for a month without
 producing one has done no work those skills can use. Phase 6 is not the optional tidy-up at
 the end of a session. It is the reason the other phases run.
 
 **The vault is the loop's Sense stage.** In `.cline/shared/references/marketing-loop.md` this
 skill owns sensing, and with it the community and X channels. While a vault exists,
-`content-radar` and `company-spec` read the signal report and `gtm.py wiki-find` instead of
+`content-radar` and `company` read the signal report and `gtm.py wiki-find` instead of
 re-mining `voices`. So a community signal nobody filed here is one the rest of the engine
 never sees: sweep for it here.
 
@@ -59,8 +62,8 @@ scheduled job and it is deliberately not a skill run; the no-cron doctrine other
 stands. Unattended ingest happens in expert mode, in a session the user started, not on a
 timer.
 
-Requires `company_specification.md` at the repo root: the interest lens is derived from
-it. If it is missing, stop and point the user at the `company-spec` skill first.
+Requires `company.md` at the repo root: the interest lens is derived from
+it. If it is missing, stop and point the user at the `company` skill first.
 
 Run everything with `uv run` (deps auto-install; no venv, no setup):
 
@@ -76,22 +79,23 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 ### Bootstrap (vault does not exist — first run)
 
 1. Read the spec sections the lens is derived from, not the file whole:
-   `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 4 5 7 8` —
-   `--frontmatter` carries the `slug:` the vault path is keyed on, then the five step 3 names, and
-   nothing else. Plus `strategy.md` §1 and §3 if present. The vault's job is to watch the outside
-   world, so the spec's evidence ledgers are not part of the lens: a source cited from the vault is
+   `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 2 5 7 --file company.md`:
+   `--frontmatter` carries the `slug:` the vault path is keyed on, then Positioning, Messaging,
+   ICP segments and Buyers, and nothing else. The vault's job is to watch the outside
+   world, so the evidence ledgers are not part of the lens: a source cited from the vault is
    appended to the ledger, never read out of it.
 2. Load `.cline/shared/references/wiki-schema.md` and create the skeleton it defines:
    `raw/`, `raw/inbox/`, `raw/assets/`, `sources/`, `people/`, `companies/`, `themes/`,
    `concepts/`, `analyses/`, `questions/`, `signals/`, `work/`; seed `index.md`, `log.md`,
    `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
-3. **Derive the interest lens** from spec §1 (category), §4 (ICP queries), §5
-   (communities, media, analysts), §7 (competitors), §8 (vectors), and `strategy.md`
-   §1/§3 when present. Write `work/lens.json` (schema: wiki-schema.md) and render the
+3. **Derive the interest lens** from `company.md`'s Positioning (the category), Messaging,
+   ICP segments and Buyers (the queries we must win), plus `research/<slug>/intel/competitors.md`:
+   its Competitive Landscape (§1), ICP Search Behaviors (§3) and Ecosystem & Communities (§4,
+   the communities, media and analysts). Write `work/lens.json` (schema: wiki-schema.md) and render the
    human version into `overview.md`'s Interest lens section. The lens is what makes the
    wiki this company's research base rather than a generic clip dump.
-4. Seed `companies/` with a stub page per §7 competitor, and `watchlist.md` from §5's
-   media/analysts plus §7's set. Stubs are thin by design; ingests flesh them out.
+4. Seed `companies/` with a stub page per competitor in `competitors.md` §1, and `watchlist.md`
+   from its §4 media and analysts plus the §1 set. Stubs are thin by design; ingests flesh them out.
 5. Append the `bootstrap` entry to `log.md`, then tell the user: open
    `research/<slug>/wiki/` as an Obsidian vault, drop sources into `raw/` (the Obsidian
    Web Clipper browser extension is the fast path), and say "ingest" when ready. Offer to
@@ -102,8 +106,8 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
 - **Lens staleness.** `wiki-sweep` refuses to run on a stale lens (exit 2) and
   `wiki-signals` prints the check into its bundle, so the answer arrives without being
   asked for: the lens is stale when a source in its
-  `derived_from` hashes moved (spec §1/4/5/7/8, `strategy.md` §1/3/6, the site, the theme
-  pages), and the check names which. A lens with no hashes falls back to the spec's
+  `derived_from` hashes moved (`company.md`'s four lens sections, the site, the theme pages),
+  and the check names which. A lens with no hashes falls back to `company.md`'s
   `last_reviewed` date. `uv run $G wiki-recall --yield` prints the check without sweeping.
   When it is stale, **refresh the lens before anything else runs in the session**,
   re-deriving from the source named. A stale lens skews
@@ -454,12 +458,12 @@ any signal that missed the evidence bar. If nothing was marginal, write that.
 
 **Hard stops, not negotiable.** Expert mode:
 - writes nothing outside `research/<slug>/wiki/`;
-- never edits `strategy.md` or `company_specification.md`, and never touches the spec's
+- never edits `company.md`, and never touches the spec's
   ledgers. The report proposes; those skills dispose, argued with the user under their own
   rules, after the expert run and in the same session if the user says go;
 - never resolves a contradiction or closes a question;
 - never deletes a page;
-- never commits. `content-review` commits the vault as it does for every writing skill,
+- never commits. `review` commits the vault as it does for every writing skill,
   and the working tree plus `## Check these` is what the user reviews.
 
 Report back the same way an attended run does, plus: how many candidates were

@@ -1125,9 +1125,22 @@ export class SlackApprover implements Approver {
   }
 
   /** Ends a budget card nobody decided: its wait settles as closed and the card carries the note. */
-  async closeBudget(id: string, note: string): Promise<void> {
+  closeBudget(id: string, note: string): Promise<void> {
+    return this.close(id, "expired", note);
+  }
+
+  /**
+   * Withdraws a card whose conversation was deleted: its wait settles on the card's own fallback, as an
+   * expiry does, so a parked save never runs against changes that are gone, and the card says why.
+   */
+  withdraw(id: string, note: string): Promise<void> {
     const card = this.cards.get(id);
-    if (!this.waits.settle(id, "expired", "")) return;
+    return card ? this.close(id, card.fallback, note) : Promise.resolve();
+  }
+
+  private async close(id: string, value: string, note: string): Promise<void> {
+    const card = this.cards.get(id);
+    if (!this.waits.settle(id, value, "")) return;
     this.cards.delete(id);
     dropWaiting(id);
     if (!card?.ts) return;
@@ -1138,6 +1151,6 @@ export class SlackApprover implements Approver {
         text: note,
         blocks: [...card.blocks.filter((b) => b.type !== "actions"), { type: "context", elements: [{ type: "mrkdwn", text: note }] }] as never,
       })
-      .catch((e) => console.error(`[team] could not close a budget card: ${(e as Error).message}`));
+      .catch((e) => console.error(`[team] could not close a card: ${(e as Error).message}`));
   }
 }

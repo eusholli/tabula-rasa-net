@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { InlineMd } from "@/components/InlineMd";
-import type { Entry, PanelCard, ThreadView } from "@/server/state/web";
+import type { Entry, HeldChoice, PanelCard, ThreadAction, ThreadView } from "@/server/state/web";
 import { AssistantText } from "./AssistantText";
 import { Composer, sendMessage } from "./Composer";
+import { actionButton, archiveBlocked, DeleteConfirm, HeldPrompt } from "./ConversationActions";
 
 /**
  * One conversation with the team, as the runtime wrote it. The page asks for it every second and a
@@ -226,9 +227,10 @@ function Decide({ id, c, onDone }: { id: string; c: PanelCard; onDone: () => voi
 }
 
 /**
- * Archive and Reopen. Archive is not offered while the team works or a decision waits, and
- * asks first when changes are held: save them, drop them, or keep them held. The runtime does it and
- * says so in the conversation, so the page only sends the choice.
+ * Archive, Reopen and Delete. Archive is not offered while the team works or a decision waits, and
+ * asks first when changes are held: save them, drop them, or keep them held. Delete is offered,
+ * archived or not, to the starter or an approver while the team is not working. The runtime does it
+ * and says so in the conversation, so the page only sends the choice.
  */
 function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: ThreadView; canWrite: boolean; canDelete: boolean; onDone: () => void }) {
   const router = useRouter();
@@ -237,7 +239,7 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const t = view.thread;
-  async function send(action: "archive" | "unarchive" | "delete", choice?: "save" | "drop" | "keep") {
+  async function send(action: ThreadAction, choice?: HeldChoice) {
     setBusy(true);
     setErr(null);
     try {
@@ -248,7 +250,7 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That did not go through. Try again.");
       setAsking(false);
-      if (action === "delete") return router.push("/team?view=archived");
+      if (action === "delete") return router.push(t.archived ? "/team?view=archived" : "/team");
       onDone();
     } catch (e) {
       setErr((e as Error).message);
@@ -256,68 +258,32 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
       setBusy(false);
     }
   }
-  if (!canWrite) return null;
-  if (t.archived) {
-    return (
-      <div className="space-y-2">
+  if (!canWrite || t.working) return null;
+  const mayArchive = !t.archived && !archiveBlocked(t);
+  const open = asking || deleting;
+  if (!t.archived && !mayArchive && !canDelete) return null;
+  return (
+    <div className="space-y-2">
+      {!open ? (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} disabled={busy} onClick={() => void send("unarchive")}>
-            Reopen
-          </button>
-          {canDelete && !deleting ? (
-            <button type="button" className={button} disabled={busy} onClick={() => setDeleting(true)}>
+          {t.archived ? (
+            <button type="button" className={actionButton} disabled={busy} onClick={() => void send("unarchive")}>
+              Reopen
+            </button>
+          ) : mayArchive ? (
+            <button type="button" className={actionButton} disabled={busy} onClick={() => (t.held ? setAsking(true) : void send("archive"))}>
+              Archive
+            </button>
+          ) : null}
+          {canDelete ? (
+            <button type="button" className={actionButton} disabled={busy} onClick={() => setDeleting(true)}>
               Delete
             </button>
           ) : null}
         </div>
-        {deleting ? (
-          <div className="panel space-y-3 p-4" role="dialog" aria-label="Delete this conversation">
-            <p className="text-small text-ink">
-              Delete this conversation for everyone? What was said in it and the files in it go, and cannot be brought back.
-              {t.held ? " Its unsaved changes are thrown away too." : ""}
-            </p>
-            <p className="text-micro text-neutral-600">Anything it already saved stays saved, and the audit log keeps a line saying who deleted it.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={busy} onClick={() => void send("delete")}>
-                Delete it
-              </button>
-              <button type="button" className={button} disabled={busy} onClick={() => setDeleting(false)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : null}
-        {err ? <p className="text-small text-secondary">{err}</p> : null}
-      </div>
-    );
-  }
-  if (t.working || t.waiting || t.archiving) return null;
-  return (
-    <div className="space-y-2">
-      {asking ? (
-        <div className="panel space-y-3 p-4" role="dialog" aria-label="Unsaved changes">
-          <p className="text-small text-ink">This conversation holds changes that are not saved. What should happen to them?</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "save")}>
-              Save, then archive
-            </button>
-            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "drop")}>
-              Drop them and archive
-            </button>
-            <button type="button" className={button} disabled={busy} onClick={() => void send("archive", "keep")}>
-              Keep them held and archive
-            </button>
-            <button type="button" className={button} disabled={busy} onClick={() => setAsking(false)}>
-              Cancel
-            </button>
-          </div>
-          <p className="text-micro text-neutral-600">A change to the strategy, the company specification, the brand or the website needs an approver. If you are not one, that part waits for their decision, and the conversation is archived once it is decided.</p>
-        </div>
-      ) : (
-        <button type="button" className={button} disabled={busy} onClick={() => (t.held ? setAsking(true) : void send("archive"))}>
-          Archive
-        </button>
-      )}
+      ) : null}
+      {asking ? <HeldPrompt count={1} busy={busy} onChoose={(c) => void send("archive", c)} onCancel={() => setAsking(false)} /> : null}
+      {deleting ? <DeleteConfirm count={1} held={t.held ? 1 : 0} busy={busy} onConfirm={() => void send("delete")} onCancel={() => setDeleting(false)} /> : null}
       {err ? <p className="text-small text-secondary">{err}</p> : null}
     </div>
   );

@@ -105,7 +105,6 @@ async function main(): Promise<void> {
   const deleteFromPanel = async (to: { channel: string; thread: string }, email: string): Promise<void> => {
     const m = readMeta(to.thread);
     if (!m) return;
-    if (!m.archived) return void (await web.note(to, copy.deleteNotArchived));
     if (m.working) return void (await web.note(to, copy.deleteBusy));
     if (m.startedBy.toLowerCase() !== email && !isApprover({ surface: "web", email }, roster.approvers, emailOf)) return void (await web.note(to, copy.deleteNotAllowed));
     // The session's key, or the thread's own when the record is gone, so a held branch is never orphaned.
@@ -121,11 +120,14 @@ async function main(): Promise<void> {
     } finally {
       releaseTurn(key);
     }
+    // A card still waiting here, such as a save someone asked an approver for, is withdrawn as an
+    // expiry would end it. That runs first, so what its fallback records about the thread is cleared below.
+    for (const p of m.pending) await ref.slack?.withdraw(p.card, copy.cardWithdrawn(email)).catch(() => {});
     dropWaiting(`unsaved:${key}`);
     dropWaiting(`q:${to.thread}`);
     forgetThread(to);
     if (!web.remove(to.thread)) return;
-    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}` });
+    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", ${m.archived ? "archived" : "in use"}, started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}${m.pending.length ? `, with ${m.pending.length} decision(s) waiting` : ""}` });
     await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}`).catch(() => {});
   };
 

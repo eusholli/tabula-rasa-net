@@ -2,9 +2,9 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { NewConversation } from "@/components/team/NewConversation";
-import { agoLabel } from "@/lib/when";
+import { ThreadList } from "@/components/team/ThreadList";
 import { panelUser } from "@/server/identity";
-import { ARCHIVED_PAGE, archivedCount as countArchived, listThreads } from "@/server/state/web";
+import { ARCHIVED_PAGE, archivedCount as countArchived, isApprover, listThreads } from "@/server/state/web";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   // In use: all of them, few by design, since a quiet one is archived. Archived: a page at a time.
   const { threads, total } = archivedView ? listThreads({ archived: true, q, limit: shown }) : listThreads();
   const archivedCount = archivedView ? total : countArchived();
+  // Who may delete each row, worked out once here; the route and the runtime check again.
+  const approver = isApprover(who);
   const more = new URLSearchParams({ view: "archived", n: String(shown + ARCHIVED_PAGE), ...(q ? { q } : {}) });
   return (
     <div className="space-y-section-sm">
@@ -73,26 +75,11 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
             {archivedView ? (q ? "No archived conversation matches that." : "Nothing is archived.") : "None yet. Ask the team something above to start one."}
           </div>
         ) : (
-          <ul className="space-y-3">
-            {threads.map((t) => (
-              <li key={t.id}>
-                <Link href={`/team/${t.id}`} className="panel block space-y-1 p-4 transition-colors hover:border-primary">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-body text-ink">{t.title}</span>
-                    <span className="font-mono-data text-micro text-neutral-600">{agoLabel(t.lastAt)}</span>
-                  </div>
-                  <p className="text-small text-neutral-600">
-                    {t.startedBy}
-                    {t.with ? `, with ${t.with}` : ""}
-                    {t.working ? `. ${t.working} is working on it` : ""}
-                    {t.waiting ? `. Waiting for an approver` : ""}
-                    {t.held ? `. Changes not saved yet` : ""}
-                    {t.archived ? (t.archived.auto ? ". Archived automatically" : `. Archived by ${t.archived.by}`) : ""}
-                  </p>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <ThreadList
+            threads={threads.map((t) => ({ ...t, mayDelete: !!who && (approver || t.startedBy.toLowerCase() === who.toLowerCase()) }))}
+            archivedView={archivedView}
+            canWrite={!!who}
+          />
         )}
         {archivedView && total > threads.length ? (
           <div className="flex flex-wrap items-baseline gap-3">

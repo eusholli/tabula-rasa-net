@@ -129,7 +129,7 @@ check("sweep: one holding changes stays open", !readMeta(kept.to.thread)?.archiv
 check("sweep: one waiting on a card stays open", !readMeta(b.to.thread)?.archived);
 check("sweep: one that is recent stays open", (await web.sweep(Date.now())) === 0 && swept >= 1);
 
-// Delete: only an archived one; what was said, its files and its held files go; the rest stays.
+// Delete: archived or in use; what was said, its files and its held files go; the rest stays.
 const gone = open(false);
 fs.mkdirSync(path.join(INBOX, "web"), { recursive: true });
 const withFile = msgId();
@@ -139,9 +139,8 @@ await web.scan(async () => {});
 const stored = readMeta(gone.to.thread)?.stored ?? [];
 await web.shareFile(gone.to, { name: "out.txt", content: "from the team" });
 const token = (readEntries(gone.to.thread).find((x) => x.kind === "file") as { href: string } | undefined)?.href.split("/").pop() ?? "";
-check("delete: refused unless archived", !web.remove(gone.to.thread) && !!readMeta(gone.to.thread));
-await web.act(gone.to, act(gone.to, "archive"), say);
-check("delete: an archived one goes", web.remove(gone.to.thread));
+check("delete: one still in use goes, without archiving first", !readMeta(gone.to.thread)?.archived && web.remove(gone.to.thread));
+check("delete: one already gone is refused", !web.remove(gone.to.thread));
 check("delete: what was said is gone", !readMeta(gone.to.thread) && readEntries(gone.to.thread).length === 0 && !idx().some((m) => m.id === gone.to.thread));
 check("delete: the files people attached are gone", stored.length === 1 && stored[0].startsWith("web/") && !fs.existsSync(path.join(INBOX, stored[0])), JSON.stringify(stored));
 check("delete: the files the team shared are gone", token.length === 36 && !fs.existsSync(path.join(OUTBOX, token)), token);

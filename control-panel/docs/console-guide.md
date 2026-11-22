@@ -74,12 +74,23 @@ in it, a decision on it waits, or it holds unsaved changes. The conversation say
 happened. The Archived list shows 50 at a time, with Show more below it, and a search box that finds
 a conversation by its title, who started it, its area or who archived it.
 
-Delete is offered only on an archived conversation, and only to the person who started it or an
-approver. It asks first, then removes what was said, the files people sent (a document sent back
-from the library included) and the files the team shared, and any changes it still held. It cannot
-be undone. Anyone with the conversation open in another tab sees that it was deleted. Work the conversation already saved
-stays saved, the commit still names who asked and who approved, and the team's audit log keeps a
-line saying who deleted it. Nothing is ever deleted automatically.
+Delete is offered to the person who started a conversation, or an approver, whether the
+conversation is archived or still in use, and at any time except while the team works in it. It asks first,
+then removes what was said, the files people sent (a document sent back from the library included)
+and the files the team shared, and any changes it still held. A decision still waiting on it in
+Slack is withdrawn, and the card says so. It cannot be undone. Anyone with the conversation open in
+another tab sees that it was deleted. Work the conversation already saved stays saved, the commit
+still names who asked and who approved, and the team's audit log keeps a line saying who deleted
+it. Nothing is ever deleted automatically.
+
+You need not open a conversation to archive or delete it. Each row of the Team page's list has
+Archive (Reopen in the Archived list) and Delete beside it. Tick several rows, or Select all, and
+the same buttons act on every one ticked. A button is greyed out on a row it cannot act on now,
+and hovering over it says why. A selection leaves those rows alone and names them. When any of the ticked rows hold unsaved
+changes, Archive asks once what to do with them, and the answer applies to all of them. Delete
+always asks first, says how many hold unsaved changes, and names the rows you may not delete. The
+rows leave the list at once. The team carries the request out within about fifteen seconds, and a
+row it refused comes back, marked, with the reason in the conversation.
 
 ## Who you are
 

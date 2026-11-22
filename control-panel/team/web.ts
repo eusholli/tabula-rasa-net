@@ -333,13 +333,13 @@ export class WebSurface {
   }
 
   /**
-   * Deletes an archived conversation: what was said, the files in it and the record of who has it.
-   * The caller has checked who may, and removed any held changes. The audit log keeps that it
-   * happened; nothing here touches it or the repository's history.
+   * Deletes a conversation, archived or in use: what was said, the files in it and the record of who
+   * has it. The caller has checked who may and that the team is not working in it, and removed any
+   * held changes. The audit log keeps that it happened; nothing here touches it or the repository's history.
    */
   remove(id: string): boolean {
     const m = readMeta(id);
-    if (!m?.archived) return false;
+    if (!m) return false;
     const tokens = new Set<string>();
     for (const e of readEntries(id)) {
       const hrefs = e.kind === "file" ? [e.href] : e.kind === "doc" ? e.files.map((f) => f.href) : [];

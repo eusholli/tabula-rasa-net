@@ -70,5 +70,7 @@ control-panel/.env.*.local
 .claude/
 
 # generated reader copies (gtm.py render-refs): [S#] tags turned into named links.
-# Regenerated from the source file on demand, never edited, never gated.
+# Regenerated from the source file on demand, never edited, never gated. A PDF printed from a
+# reader copy is the same kind of file, so it is ignored with it.
 *.reader.md
+*.reader.pdf

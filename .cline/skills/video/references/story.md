@@ -2,7 +2,7 @@
 
 Loaded before Phase 2. A film without tension is a list of claims, and a viewer stops watching a
 list. Play Bigger already gives the company its story: `company.md` holds the disease, the
-category and the cure (section 1) and the false cures (section 4). This file turns those sections into a film's arc and gives the
+category and the cure (Positioning) and the false cures (What it replaces). This file turns those sections into a film's arc and gives the
 tests and the moves a producer uses to make the arc grip.
 
 ## The arc
@@ -10,12 +10,12 @@ tests and the moves a producer uses to make the arc grip.
 | Act | Job | Draws on | The viewer feels |
 |---|---|---|---|
 | 1. The world now | Open on what the viewer already believes or feels, in the first five seconds | the common sense the point of view challenges | "Yes, that's my world" |
-| 2. The villain | Name the disease and make it visible; show it growing and costing the viewer something | strategy section 1, The Disease | Unease, then recognition |
-| 3. The false cures | Show what everyone is trying, and why each one fails; the pressure rises | strategy section 2, The False Cures | "So nothing works" |
-| 4. The turn | The new way of seeing it: the point of view, and the category's name | strategy section 3, The Category | Surprise, then relief |
-| 5. The cure | Show the new way working, as a vision, not a feature tour | strategy section 4, The Cure | "I want that" |
-| 6. The stakes | What the hero's future looks like with it, and without it | strategy section 7, The Stakes | Hope, with something to lose |
-| 7. The ask | One action, and the mark | strategy section 6, Messaging | Ready to act |
+| 2. The villain | Name the disease and make it visible; show it growing and costing the viewer something | `company.md`'s Positioning, the disease | Unease, then recognition |
+| 3. The false cures | Show what everyone is trying, and why each one fails; the pressure rises | `company.md`'s What it replaces | "So nothing works" |
+| 4. The turn | The new way of seeing it: the point of view, and the category's name | `company.md`'s Positioning, the category | Surprise, then relief |
+| 5. The cure | Show the new way working, as a vision, not a feature tour | `company.md`'s Positioning, the cure | "I want that" |
+| 6. The stakes | What the hero's future looks like with it, and without it | derived from the disease's cost (Positioning) and what the buyer gains (Messaging); `company.md` has no stakes section | Hope, with something to lose |
+| 7. The ask | One action, and the mark | `company.md`'s Messaging | Ready to act |
 
 The hero is the viewer: the buyer, or the professional the buyer employs. The company is the guide
 that hands the hero a better way to see their world. A film whose hero is the company is an ad, and

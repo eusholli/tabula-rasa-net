@@ -27,9 +27,7 @@ model, and the author's readers notice. Interview's script is `interview.py` bes
 
 - Read the company document by section, never whole: `uv run .cline/shared/scripts/gtm.py spec
   --sections 1 2 7` gives Positioning, Messaging (what we say, the pillars, Terms we own) and
-  Buyers (the queries we must win). Where a mode's reference still names `strategy.md` or
-  `company_specification.md`, read `company.md` and its section by heading: those two documents
-  merged into it in the 2026-11 refactor.
+  Buyers (the queries we must win).
 - The rules for a piece a reader outside the company sees are `.cline/shared/references/external-piece.md`.
 - Grep `research/content/` for pieces on the subject before writing. Never duplicate one.
 - A piece that belongs to a campaign carries `campaign: <id>` in its frontmatter, matching the

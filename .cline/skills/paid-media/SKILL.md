@@ -170,7 +170,7 @@ LinkedIn file lists each variant's fields for entry in Campaign Manager.
 - **Nothing reaches a platform from here.** Uploading, setting a budget, turning a campaign on,
   pausing it: each is a person's act in the platform, and in an agent-team run each is Class C.
 - **One owner.** Only this skill writes `paid-media/`. Another agent that wants a campaign changed
-  asks through a queue row, so two agents never fight over one budget.
+  names it as a next step for the owner, so two agents never fight over one budget.
 - **Every campaign stops on a number.** No brief without a kill criterion and a spend floor to
   judge it at.
 - **Spend reaches `campaigns/budget.md` through `campaigns`.** After each `import`, the run

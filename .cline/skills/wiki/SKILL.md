@@ -57,10 +57,9 @@ never sees: sweep for it here.
 **The 0700 job.** `.cline/skills/wiki/install-wiki-scan.sh` installs a per-instance
 launchd agent that runs `gtm.py wiki-scan --notify` at 07:00 local. It is deterministic
 preprocessing only: no API calls, no page writes. The user wakes to a notification that N
-sources are queued, and the synthesis happens here, interactively. This is the repo's one
-scheduled job and it is deliberately not a skill run; the no-cron doctrine otherwise
-stands. Unattended ingest happens in expert mode, in a session the user started, not on a
-timer.
+sources are queued, and the synthesis happens here. Skills run by hand; the agent team's roster
+schedules them (`.cline/shared/references/agent-team.md`, "Cadence"), so an unattended ingest is
+an `intel` team run, never this job.
 
 Requires `company.md` at the repo root: the interest lens is derived from
 it. If it is missing, stop and point the user at the `company` skill first.
@@ -74,11 +73,11 @@ uv run $G <command>
 
 ## Phase 0 — Locate, then branch
 
-The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug>/wiki/`.
+The slug comes from `company.md`'s `slug:` frontmatter; the vault is `research/<slug>/wiki/`.
 
 ### Bootstrap (vault does not exist — first run)
 
-1. Read the spec sections the lens is derived from, not the file whole:
+1. Read the `company.md` sections the lens is derived from, not the file whole:
    `uv run .cline/shared/scripts/gtm.py spec --frontmatter --sections 1 2 5 7 --file company.md`:
    `--frontmatter` carries the `slug:` the vault path is keyed on, then Positioning, Messaging,
    ICP segments and Buyers, and nothing else. The vault's job is to watch the outside
@@ -90,12 +89,12 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
    `overview.md`, `watchlist.md` from its templates; write `.obsidian/app.json`.
 3. **Derive the interest lens** from `company.md`'s Positioning (the category), Messaging,
    ICP segments and Buyers (the queries we must win), plus `research/<slug>/intel/competitors.md`:
-   its Competitive Landscape (§1), ICP Search Behaviors (§3) and Ecosystem & Communities (§4,
-   the communities, media and analysts). Write `work/lens.json` (schema: wiki-schema.md) and render the
+   its Competitive Landscape, ICP Search Behaviors and Ecosystem & Communities (the
+   communities, media and analysts). Write `work/lens.json` (schema: wiki-schema.md) and render the
    human version into `overview.md`'s Interest lens section. The lens is what makes the
    wiki this company's research base rather than a generic clip dump.
-4. Seed `companies/` with a stub page per competitor in `competitors.md` §1, and `watchlist.md`
-   from its §4 media and analysts plus the §1 set. Stubs are thin by design; ingests flesh them out.
+4. Seed `companies/` with a stub page per competitor in `competitors.md`'s Competitive Landscape, and
+   `watchlist.md` from its Ecosystem & Communities media and analysts plus that set. Stubs are thin by design; ingests flesh them out.
 5. Append the `bootstrap` entry to `log.md`, then tell the user: open
    `research/<slug>/wiki/` as an Obsidian vault, drop sources into `raw/` (the Obsidian
    Web Clipper browser extension is the fast path), and say "ingest" when ready. Offer to
@@ -112,14 +111,14 @@ The slug comes from the spec's `slug:` frontmatter; the vault is `research/<slug
   When it is stale, **refresh the lens before anything else runs in the session**,
   re-deriving from the source named. A stale lens skews
   what the sweep proposes, what `wiki-find` ranks and what expert mode auto-files, and
-  every one of those failures is silent. Refreshing is a re-derivation from the spec
+  every one of those failures is silent. Refreshing is a re-derivation from the `company.md`
   sections Phase 0 bootstrap names, not a rewrite from scratch: show the user the diff
   (terms and themes added, dropped, kept) and never drop anything under `pinned` or
   `anchor`. Read `wiki-recall --yield` with the user while refreshing: it names the terms
   searched for a fortnight with nothing to show and the noisy ones worth anchoring, and what each cut costs the
   recall set. Then run `wiki-recall --stamp`, which writes the hashes, `generated` and
   `spec_reviewed`, and update `overview.md`'s Interest lens section to match.
-- **The market's words.** A refresh re-derives `terms` from the spec, which names the
+- **The market's words.** A refresh re-derives `terms` from `company.md`, which names the
   market our way. Once a month, or when the user brings a post the sweep should have
   found, run `uv run $G wiki-voice` and show the phrases it mines from the clips. The user
   picks; measure the picks with `uv run $G wiki-recall --try "<phrase>" ...` and write the
@@ -458,7 +457,7 @@ any signal that missed the evidence bar. If nothing was marginal, write that.
 
 **Hard stops, not negotiable.** Expert mode:
 - writes nothing outside `research/<slug>/wiki/`;
-- never edits `company.md`, and never touches the spec's
+- never edits `company.md`, and never touches the
   ledgers. The report proposes; those skills dispose, argued with the user under their own
   rules, after the expert run and in the same session if the user says go;
 - never resolves a contradiction or closes a question;

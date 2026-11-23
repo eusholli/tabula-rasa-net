@@ -67,7 +67,8 @@ A session-written post is a Markdown file in `posts/`, named `<YYYY-MM-DD>-<slug
 
 ```markdown
 ---
-campaign: blog-review-bottleneck      # utm_campaign; default is the file name
+campaign: q1-launch                  # utm_campaign: the campaign's id, so its page counts the visits.
+                                     # Left out, it falls back to the file name, which no campaign matches
 channels: [site-linkedin, founder-x]  # keys from site.json; default is every channel
 when: 2026-11-04T08:30:00Z            # optional; Buffer pre-fills this time on the draft
 hold: true                            # optional; push skips the file until removed
@@ -124,7 +125,7 @@ Each file passes three gates before it leaves:
    each sent post's results, and visitors by `utm_campaign` from `web-measure`'s newest Plausible pull.
 2. Ask the user to clear Buffer's drafts: approve, edit or delete. A draft older than two weeks is
    usually stale; say so.
-3. When the cmo briefing or the user asks how promotion is doing, report the numbers from the
+3. When `performance`'s review or the user asks how promotion is doing, report the numbers from the
    digest, by campaign. A post's impressions are Buffer's number and its visitors are Plausible's;
    never add the two.
 4. A new canonical piece or page gets its post written in the session that ships it

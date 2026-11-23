@@ -12,7 +12,7 @@ Paths below are under `research/<slug>/` unless they say otherwise.
 
 - **`company`** keeps `company.md`, the one company document: positioning, messaging and the
   Terms we own, pricing and the stop rule, the ICP and anti-ICP, the buyers and the queries we
-  must win, and section 9, what we are testing now. Edited in place with git as the history; its
+  must win, and what we are testing now. Edited in place with git as the history; its
   ledgers, decision log, open questions and decks are in `company/`.
 
 ## 2. Intelligence
@@ -99,7 +99,7 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
 
 - **`performance`** says how the work is doing, in numbers with dates. `review-week` reads the
   week's visitors and sources, search impressions and clicks, and each campaign's posts and the
-  visitors they sent, against `company.md` section 9, writes `reports/<date>-week.md` and one
+  visitors they sent, against `company.md`'s "What we are testing now", writes `reports/<date>-week.md` and one
   plain Slack summary. `brief` writes `reports/<date>-brief.md`, the few lines the console's
   Home page opens with. Targets mode changes `kpi-targets.json` on the user's word.
 

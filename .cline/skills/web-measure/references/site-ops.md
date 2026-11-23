@@ -1,6 +1,6 @@
 <!-- Operate mode: launch and the weekly report (was the site-ops skill). Loaded from web-measure/SKILL.md; the frontmatter left with the merge on 2026-11-22. -->
 
-# site-ops
+# Operate mode (was site-ops)
 
 A site that is live has two jobs left: be found, and be worth the visit. This skill measures both
 and turns the numbers into a short list of changes the user chooses from. It has two modes:

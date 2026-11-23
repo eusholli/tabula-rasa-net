@@ -28,10 +28,11 @@ Ground rules:
 
 ## review-week
 
-1. **Read what we are testing.** `uv run .cline/shared/scripts/gtm.py spec --sections 9 --file
-   company.md`: each objective, its measure, target, date and kill criterion.
+1. **Read what we are testing.** `uv run .cline/shared/scripts/gtm.py spec --sections "What we are
+   testing now" --file company.md`: each objective, its measure, target, date and kill criterion.
 2. **Read the campaigns.** Every `research/<slug>/campaigns/*/campaign.md` with `status: live`,
-   and the plan's Calendar for what was due this week.
+   the plan's Calendar for what was due this week, and `research/<slug>/campaigns/budget.md` for
+   what each campaign has spent against its cap.
 3. **Read the numbers**, script-first:
 
    ```bash
@@ -47,11 +48,15 @@ Ground rules:
    - **What did not.** Each objective with no movement or no data, and why.
    - **Each live campaign.** Posts, reactions, clicks and visitors, and whether the calendar's
      pieces shipped on their date.
-   - **Near a stop rule.** Any kill criterion in `company.md` section 9 or a campaign's `stop`
+   - **Near a stop rule.** Any kill criterion in `company.md`'s "What we are testing now" or a campaign's `stop`
      that this week's figures bring within reach, with its date.
 5. **Gate.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/reports/<date>-week.md`.
 6. **Summarise** in the run's closing message, for Slack: at most six lines, plain words, no
    tags (a source is named, never `[S#]`), ending with the one thing the user might decide.
+7. **Next steps for `campaigns`.** This skill writes no campaign file. In the report, name a next
+   step for `campaigns` for each live or ended campaign whose Results this week's figures should
+   update, with this week's report as its source, and one for any campaign whose spend in
+   `budget.md` has passed its cap. The user decides whether `campaigns` runs them.
 
 ## brief
 
@@ -94,5 +99,5 @@ for a CEO reading it cold: plain words, no file names, no campaign ids, no agent
 ## Targets mode
 
 When the user agrees a target: show the diff to `kpi-targets.json`, write it in the same turn,
-and set `"objective": "O<n>"` on each target an objective in section 9 measures. The panel's flags
+and set `"objective": "O<n>"` on each target an objective in "What we are testing now" measures. The panel's flags
 change the moment the file does, so it is never edited without the user's word.

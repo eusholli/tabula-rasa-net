@@ -1,4 +1,4 @@
-# site-ops launch checklist
+# Launch checklist (web-measure, Operate mode)
 
 `site_ops.py init` prints a short form of this list. Part A needs the user's logins. Part B is code
 in the site repo, made under that repo's own `AGENTS.md` and skills. Part C closes the

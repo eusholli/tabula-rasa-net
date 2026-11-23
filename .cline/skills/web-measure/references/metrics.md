@@ -1,4 +1,4 @@
-# site-ops metrics: what each number means and where it comes from
+# Metrics (web-measure, Operate mode): what each number means and where it comes from
 
 Every number the weekly report shows is defined here once. A report that describes a metric in
 other words, or computes it a second way, creates a second number to reconcile, which is the
@@ -11,7 +11,7 @@ failure `marketing-loop.md` rejects. Change a definition here, in the script, an
 2. **The number and quality of unique visitors.** How many people came, and whether they did more
    than glance.
 
-## Visitors (Plausible Stats API v2, owner: site-ops)
+## Visitors (Plausible Stats API v2, owner: web-measure Operate mode)
 
 | Metric | Definition | Window |
 |---|---|---|
@@ -23,7 +23,7 @@ failure `marketing-loop.md` rejects. Change a definition here, in the script, an
 | Views per visit | Plausible `views_per_visit` | Same |
 | Scroll depth | Plausible `scroll_depth` by `event:page`, the average deepest point reached on a page | Same |
 | **Engaged visitors** | Visitors who triggered the `Engaged` goal. The browser fires it after a second pageview or 60 seconds with a page visible, holding its state in memory and writing nothing to the device (`templates/engaged.tsx`). **Engaged share** is engaged visitors divided by unique visitors, and it is the headline quality number | Same |
-| AI-assistant referrals | `visitors` filtered to `visit:channel` AI Assistants, by source and entry page. geo-audit reads this block rather than querying Plausible | Rolling 30 days ending yesterday |
+| AI-assistant referrals | `visitors` filtered to `visit:channel` AI Assistants, by source and entry page. Answers mode reads this block rather than querying Plausible | Rolling 30 days ending yesterday |
 
 **Limits, stated in every report that leans on them.** A cookieless tool cannot tell a returning
 visitor from a new one, or identify a person, and that is the price of having no consent banner.
@@ -31,7 +31,7 @@ Nothing in this data says who a visitor is: LinkedIn referrals and country are p
 target buyer, and the report names them as proxies. AI referrals are a lower bound, because most
 answers end without a click and some assistants send no referrer.
 
-## Search (owner: site-ops)
+## Search (owner: web-measure Operate mode)
 
 | Metric | Source | Definition |
 |---|---|---|

@@ -108,7 +108,7 @@ That is one operator's ceiling and goes in a report as opinion, not as a rule.
 
 ## Split queries
 
-From the site-ops Search Console pulls of the last 28 days: every query where two or more of our
+From Operate mode's Search Console pulls of the last 28 days: every query where two or more of our
 URLs drew impressions, with each URL's impressions and average position. Two pages splitting one
 query usually rank worse than one would. The fix is to pick the page that should answer it, sharpen
 it, and point the other at it with an internal link. A merge or redirect is a site change and goes

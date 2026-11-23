@@ -1,6 +1,6 @@
 ---
 name: campaigns
-description: "Plan and run the company's campaigns. Plan mode agrees the campaign plan (channels, workstreams, calendar, review cadence, risks, open actions) with the user section by section, and amends it only the same way. Campaign mode writes or updates one campaign as a bundle: its theme, the pieces it needs, the channels, the schedule, the objectives in company.md section 9 it serves, its target and its stop rule. Keeps the budget and the campaign decision log. Use when the user asks for a marketing or campaign plan, a launch plan, a new campaign, what a campaign needs, or to change the plan. DO NOT USE FOR: how the week went in numbers (performance), writing a piece (content), changing what we are testing or why (company)."
+description: "Plan and run the company's campaigns. Plan mode agrees the campaign plan (channels, workstreams, calendar, review cadence, risks, open actions) with the user section by section, and amends it only the same way. Campaign mode writes or updates one campaign as a bundle: its theme, the pieces it needs, the channels, the schedule, the objectives in company.md's What we are testing now it serves, its target and its stop rule. Keeps the budget and the campaign decision log. Use when the user asks for a marketing or campaign plan, a launch plan, a new campaign, what a campaign needs, or to change the plan. DO NOT USE FOR: how the week went in numbers (performance), writing a piece (content), changing what we are testing or why (company)."
 compatibility: "Requires uv (Python 3.11+). Reads local repo files only and needs no network or API keys."
 metadata:
   author: eusholli
@@ -104,7 +104,8 @@ A campaign is one bundle, so it is written once and updated in place.
    moves, because the campaign's console page and Home read the table. Each piece `content` writes is
    a next step to `content` naming this file as its `source`; each post `social-ops` drafts
    carries `campaign: <id>` in its frontmatter and `utm_campaign=<id>` on its link.
-4. **Results.** After each Friday review, write what the campaign earned under Results, from the
+4. **Results.** After each Friday review, when `performance` names the update as a next step or the
+   user asks, write what the campaign earned under Results, from the
    Performance page's sources with their dates, and whether its stop rule fired. A campaign whose
    `stop_check` has passed with no Results shows on Home as overdue. With no figure in, Results
    opens "Not counted." and says what is missing; the console reads that as no result, and keeps an

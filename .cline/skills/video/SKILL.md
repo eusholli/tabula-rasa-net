@@ -144,7 +144,8 @@ liked the earlier film, it is the bar the new one has to clear.
 
 1. Read what the company has already decided:
    `uv run .cline/shared/scripts/gtm.py spec --file company.md --sections 1 2 4` for the
-   disease, the false cures, the category, the cure, the messaging and the stakes. Read the brand
+   disease, the category and the cure (Positioning), the messaging, and the false cures (What it
+   replaces); the stakes are derived from those (`references/story.md`). Read the brand
    from `research/<slug>/brand-kit/brand-kit.json` and `brand-contract.md`, and the site through
    `gtm.py site-read --site website`.
 2. Watch the earlier films, as above.

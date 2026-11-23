@@ -30,8 +30,7 @@ version: 0.1
 last_reviewed: <YYYY-MM-DD>
 status: <draft | specified>
 source_mode: <init | import-git | import-url>
-strategy_ref: company.md <YYYY-MM-DD> (v<company.md version>)
-spec_ref: company.md <YYYY-MM-DD> (v<spec version>)
+derived_from: company.md @ <short sha> (v<company.md version>)
 ---
 
 # <Company> brand contract
@@ -82,7 +81,7 @@ an approval cycle. What survives here is a standing preference, not a page bluep
 
 **The owned terms are carried down from `company.md`'s Messaging section "Terms we own", never invented here.** A
 term is a positioning decision, argued against evidence in a `company` session and recorded there.
-If a term seems to be missing, the fix is a strategy session, not a row added here. Copy the term,
+If a term seems to be missing, the fix is a `company` session, not a row added here. Copy the term,
 the meaning and the variants verbatim; this section adds only the last column, which is about copy
 rather than position.
 
@@ -91,7 +90,7 @@ rather than position.
 | <the canonical string, exactly as it should appear> | <one sentence> | <the near-synonyms that must not stand in for it> | <the page, the section, the first-viewport claim> |
 
 **Refused terms are decided here.** Until 2026-09-14 they were carried down from the strategy's
-"What we stopped saying" table; the strategy now records only what we say, so the retired vocabulary
+"What we stopped saying" table; `company.md` now records only what we say, so the retired vocabulary
 belongs to this document, filtered to the rows that are terms rather than claims:
 
 | Refused | Why | Say instead | Scope | Exempt |

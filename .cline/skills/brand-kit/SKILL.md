@@ -16,7 +16,7 @@ Owns one document and one file of code. Everything else this skill produces exis
 | `research/<slug>/brand-kit/brand-contract.md` | Voice, the lexicon, visual direction: the governing idea, aesthetic, depth and geometry, the signature, motion, texture |
 | `website/src/app/globals.css` | Colour, type, spacing, radius: the token contract. Not a transcription of the document — the values live here, and changing one changes every page |
 
-When the spec declares `site_repo`, the site and its `globals.css` live in that repository and
+When `company.md` declares `site_repo`, the site and its `globals.css` live in that repository and
 this skill never writes them: `extract` and `reference` run as before, `import` stands down (the
 declaration already names the site), the contract documents the brand, and a token change is
 handed to a session in the site repository (`.cline/shared/references/site-repo.md`).
@@ -88,7 +88,7 @@ record which model ran the interview, so a later reader knows how hard the argum
   evidence, and there is none here yet."* `extract` still runs without it, under a slug derived
   from the domain.
 - `company.md` is expected. If it is missing, warn once: the messaging section will be built from
-  the spec alone, which means positioning gets decided here rather than where it belongs. Offer to
+  the interview alone, which means positioning gets decided here rather than where it belongs. Offer to
   stop and run `company` first. If the user chooses to continue, every messaging decision carries
   `[Assumption]` and lands in the open-decisions table.
 - Where `brand-contract.md` and `company.md` disagree, `company.md` wins and this document gets
@@ -234,13 +234,13 @@ value nothing enforces.
 **Gate 2, the lexicon is complete.** §2.3 carries every term `company.md`'s Messaging section
 "Terms we own" decided, with its variants column filled, and every retired row that is a term rather
 than a claim; §2.4 carries the reader's nouns or says in writing that there are none. The owned
-terms are carried down from the strategy; **the refused list is decided here**. Both tables project
+terms are carried down from `company.md`'s Terms we own; **the refused list is decided here**. Both tables project
 into `brand-kit.json` `voice.lexicon`, which is what `gtm.py verify` reads: a term missing here is a
 term nothing can enforce, and the failure that follows is not a build error but four paraphrases of
 the same idea shipping across four pieces over six months.
 
 **Gate 3, the divergence check.** The contract pins the documents it was derived from in its
-frontmatter (`strategy_ref`, `spec_ref`), and `gtm.py verify` warns when a pin no longer matches.
+frontmatter (`derived_from`; an older contract may still carry `strategy_ref` or `spec_ref`), and `gtm.py verify` warns when a pin no longer matches.
 Re-pin every ref this session moved past, and for any committed claim this room found it cannot
 render, offer to settle it now under `company`'s rules (the bullet above). A brand kit that is
 internally perfect and two versions behind the strategy is the failure mode, and so is any session,

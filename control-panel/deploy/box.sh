@@ -228,6 +228,8 @@ units)
   # The console reads its proof file in /etc/mkt-agents (write-site.sh), so deploy passes through.
   chown root:deploy /etc/mkt-agents; chmod 710 /etc/mkt-agents
   systemctl daemon-reload
+  # A unit every company gets (add-company.sh) reaches a company added before it existed here.
+  for s in $(slugs); do systemctl enable --now --quiet "mkt-site-pull@$s.timer"; done
   echo "unit templates and deploy scripts installed; running services keep going until their next restart"
   ;;
 logins)

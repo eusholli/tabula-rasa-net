@@ -17,9 +17,10 @@ uv run $S init --domain example.org --repo ../example --launched 2026-10-21
 uv run $S check --site example.org          # launch gate, exits 1 on any failure
 uv run $S submit-sitemap --site example.org
 uv run $S pull --site example.org [--since 2026-10-21] [--source gsc bing]
+uv run $S pull --publish                      # the server timer: commit new data/ files to main
 uv run $S report --site example.org [--weeks 1] [--json]
 uv run $S indexnow --site example.org /tools/x /changes   # manual fallback only
-bash .cline/skills/web-measure/install-schedule.sh install example.org
+bash .cline/skills/web-measure/install-schedule.sh install example.org   # Mac daily pull, no server only
 ```
 
 Everything for one site lands in `research/<slug>/site-ops/<domain>/`: `site.json` (config),

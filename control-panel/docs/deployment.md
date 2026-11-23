@@ -250,9 +250,11 @@ The templates live in `control-panel/deploy/systemd/`, each instantiated by slug
 | `mkt-pipeline-pull@` | daily timer | `--outbound` | `.env` |
 | `mkt-outbound-refresh@` | hourly timer | `--outbound` | `.env` |
 | `mkt-wiki-scan@` | daily timer, 07:00 | `--team` | no: it reads files only |
+| `mkt-site-pull@` | daily timer, 06:45 | yes; skips with no `site.json` | `.env` |
 
 On a box set up before `mkt-wiki-scan@` existed, install the unit files with `remote.sh units HOST`
 from the Mac, then enable it once on the box: `systemctl enable --now mkt-wiki-scan@<slug>.timer`.
+`remote.sh units HOST` enables `mkt-site-pull@` for every company on the box by itself.
 
 ### Memory caps
 
@@ -284,7 +286,7 @@ work before the change reaches GitHub. On a box set up before 2026-11-06, do it 
 
 ### Git credentials
 
-The pipeline pull and the team's publish are the only things on the box that push. Each company's deploy
+The pipeline pull, the site-ops pull and the team's publish are the only things on the box that push. Each company's deploy
 key is scoped to that company's repository and set per checkout, never globally, so one company's
 key can never push to another's repository. The key lives in `~/.ssh` rather than under
 `/srv/<slug>/`: `~/.ssh` is unreadable inside the team's sandbox (`control-panel/team/sandbox.ts`),
@@ -309,6 +311,22 @@ runs `git fetch origin` so the panel can read `runs.json` and `pipeline.json` fr
 branches with `git show`, without the checkout moving. Basic auth is on before it first runs,
 because from that run the console serves company names. CRM and enrichment keys go in
 `/srv/<slug>/.env` by hand; `.env.example` names them, and each job degrades without its key.
+
+### The site-ops pull
+
+`mkt-site-pull@<slug>` runs `site_ops.py pull --publish` daily at 06:45: Search Console, URL
+Inspection, Bing, Plausible and the sitemap, each skipped with a logged notice when its key is
+missing or the site is not yet verified there. It commits only new or changed files under
+`research/<slug>/site-ops/<domain>/data/` and pushes them straight to `main`, built with git
+plumbing on `origin/main` against a private index, so the checkout never moves. A push refused
+because `main` moved is rebuilt on the new tip, up to three times. The sync then lays the files
+down within 15 minutes and the Performance page advances; no one merges anything. It never deletes
+or changes a file outside `data/`, so it cannot conflict with a person's or the team's work.
+
+Because the box now commits these files, do not commit a site-ops pull from the Mac as well: pull
+there to look, and let `git pull` bring the box's files. A missed day costs nothing, since the next
+pull back-fills from the newest file. `journalctl -u mkt-site-pull@<slug>` shows each run, and
+`research/<slug>/site-ops/<domain>/work/pull.log` on the box keeps the same lines.
 
 ## The agent team
 
@@ -580,7 +598,7 @@ Every process on the box shares one working tree per company: the dashboard's ar
 team's runtime, and every live run. Switching branches under them moves
 files beneath work already in progress, which is the exact clash this design exists to prevent.
 
-The team and the pipeline pull both obey this. They build commits with git plumbing against a private
+The team, the pipeline pull and the site-ops pull all obey this. They build commits with git plumbing against a private
 temporary index, so `HEAD`, the working tree and the index never move. The team works in a worktree
 per run. Two things do move the tree, both under the checkout lock and both staying on `main`: the
 sync's `reset --hard` and the team's fast-forward after a publish. Any script added later must do

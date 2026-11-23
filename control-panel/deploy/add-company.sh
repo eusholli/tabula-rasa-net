@@ -194,6 +194,9 @@ fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   UNITS+=("mkt-score@$SLUG.service" "mkt-pipeline-pull@$SLUG.timer" "mkt-outbound-refresh@$SLUG.timer")
 fi
+# The daily site-ops pull, committed to main. Every company gets it: with no site.json the unit's
+# ExecCondition skips the run, so it costs nothing until web-measure's init registers a site.
+UNITS+=("mkt-site-pull@$SLUG.timer")
 systemctl daemon-reload
 systemctl enable "${UNITS[@]}"
 systemctl restart "${UNITS[@]}"

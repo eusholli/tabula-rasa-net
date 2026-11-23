@@ -14,7 +14,8 @@ serves any site on any stack.
                   print the launch checklist
   check           launch-readiness gate: every integration live and authorised; exits 1
   pull            daily collection (gsc, inspect, bing, plausible, sitemap); idempotent,
-                  back-fills missed days
+                  back-fills missed days; --publish commits the new data files and pushes
+                  (the server's mkt-site-pull@ timer)
   report          bounded weekly digest for the model (--json for the raw numbers)
   submit-sitemap  submit the sitemap to Google through the API (manual fallback)
   indexnow        POST URLs to IndexNow (manual fallback; the site's CI is the primary path)
@@ -39,7 +40,9 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
+import tempfile
 import urllib.parse
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -615,7 +618,63 @@ def cmd_pull(args, root: Path) -> int:
                  "plausible": lambda: pull_plausible(d, site, since)}[src]()
             except Exception as e:  # one source failing never stops the others
                 log(d, f"{src} ERROR: {type(e).__name__}: {str(e)[:200]}")
+    if args.publish:
+        out = publish_data(root, dirs, args.branch, args.remote)
+        for d in dirs:
+            log(d, f"publish: {out}")
     return 0
+
+
+# --- publish (the server's daily timer) ------------------------------------------------
+
+PUBLISH_TRIES = 3
+# The box's deploy user has no git identity; the team runtime sets its own the same way (git.ts).
+BOT_IDENTITY = {"GIT_AUTHOR_NAME": "mkt-agents site-ops", "GIT_AUTHOR_EMAIL": "site-ops@mkt-agents.local",
+                "GIT_COMMITTER_NAME": "mkt-agents site-ops", "GIT_COMMITTER_EMAIL": "site-ops@mkt-agents.local"}
+
+
+def publish_data(root: Path, dirs: list[Path], branch: str, remote: str) -> str:
+    """Commit every new or changed file under each site's data/ onto `branch` and push it.
+
+    Built the way gtm.py's pipeline publish and control-panel/team/git.ts build commits: git
+    plumbing against a private temporary index parented on the remote branch, so HEAD, the
+    working tree and the shared index never move (control-panel invariant 6; never `git checkout`
+    in a company's tree). Only data/ paths are added and none is deleted, so the commit cannot
+    touch anything a person or the team wrote. The push is a plain fast-forward: when the branch
+    moved meanwhile it is refused, and the commit is rebuilt on the new tip, up to PUBLISH_TRIES.
+    """
+    def g(*a: str, env: dict | None = None, inp: bytes | None = None, ok: bool = False):
+        r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, input=inp, env=env)
+        if r.returncode != 0 and not ok:
+            sys.exit(f"error: git {' '.join(a)}: {r.stderr.decode().strip()[:300]}")
+        return r if ok else r.stdout.decode().strip()
+
+    files = sorted(f for d in dirs for f in (d / "data").rglob("*")
+                   if f.is_file() and not f.name.startswith("."))
+    if not files:
+        return "nothing to publish"
+    blobs = [(str(f.relative_to(root)), g("hash-object", "-w", str(f))) for f in files]
+    ref = f"{remote}/{branch}"
+    for attempt in range(1, PUBLISH_TRIES + 1):
+        g("fetch", "--quiet", remote, branch)
+        base = g("rev-parse", "--verify", f"{ref}^{{commit}}")
+        with tempfile.TemporaryDirectory() as td:
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(td) / "index")}
+            g("read-tree", base, env=env)
+            for rel, blob in blobs:
+                g("update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}", env=env)
+            tree = g("write-tree", env=env)
+        if tree == g("rev-parse", f"{base}^{{tree}}"):
+            return "unchanged"
+        changed = len(g("diff-tree", "-r", "--name-only", base, tree).splitlines())
+        sha = g("commit-tree", tree, "-p", base, "-m",
+                f"site-ops data {today().isoformat()} (site_ops pull, deterministic)\n\n"
+                f"{changed} file(s) under {', '.join(str(d.relative_to(root)) for d in dirs)}/data.",
+                env={**BOT_IDENTITY, **os.environ})
+        if g("push", "--quiet", remote, f"{sha}:refs/heads/{branch}", ok=True).returncode == 0:
+            return f"{sha[:10]} on {branch}, {changed} file(s)"
+        print(f"publish: {branch} moved, rebuilding ({attempt}/{PUBLISH_TRIES})", file=sys.stderr)
+    sys.exit(f"error: could not push to {ref} after {PUBLISH_TRIES} tries")
 
 
 # --- report ---------------------------------------------------------------------------
@@ -887,6 +946,10 @@ def main() -> int:
     p.add_argument("--site")
     p.add_argument("--source", nargs="+", choices=SOURCES)
     p.add_argument("--since", help="back-fill from YYYY-MM-DD (re-pulls existing days)")
+    p.add_argument("--publish", action="store_true",
+                   help="commit new data files onto --branch and push (the server's daily timer)")
+    p.add_argument("--branch", default="main", help="branch --publish commits to (default main)")
+    p.add_argument("--remote", default="origin")
     p = sub.add_parser("indexnow")
     p.add_argument("--site")
     p.add_argument("urls", nargs="+")

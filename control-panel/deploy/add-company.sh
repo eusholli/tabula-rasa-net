@@ -188,6 +188,8 @@ if [[ "$TEAM" == --team ]]; then
   else
     touch "$TEAM_WAITS"
   fi
+  # The wiki's 07:00 scan queues new sources for intel's ingest. Scripts only, no keys spent.
+  UNITS+=("mkt-wiki-scan@$SLUG.timer")
 fi
 if [[ "$OUTBOUND" == --outbound ]]; then
   UNITS+=("mkt-score@$SLUG.service" "mkt-pipeline-pull@$SLUG.timer" "mkt-outbound-refresh@$SLUG.timer")

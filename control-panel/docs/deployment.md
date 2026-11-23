@@ -249,6 +249,10 @@ The templates live in `control-panel/deploy/systemd/`, each instantiated by slug
 | `mkt-score@` | service | `--outbound` | `.env` |
 | `mkt-pipeline-pull@` | daily timer | `--outbound` | `.env` |
 | `mkt-outbound-refresh@` | hourly timer | `--outbound` | `.env` |
+| `mkt-wiki-scan@` | daily timer, 07:00 | `--team` | no: it reads files only |
+
+On a box set up before `mkt-wiki-scan@` existed, install the unit files with `remote.sh units HOST`
+from the Mac, then enable it once on the box: `systemctl enable --now mkt-wiki-scan@<slug>.timer`.
 
 ### Memory caps
 

@@ -30,9 +30,8 @@ rest of the repo only after.
 ## Inputs
 
 The wiki's ingest queue, `gtm.py diff` and `gtm.py blocked`, and `company.md` by section title
-(`gtm.py spec --sections "<title>"`). `wiki-scan` fills the queue at 07:00 only where a launchd
-job runs it (macOS) or the optional midday job asks for it; otherwise the queue holds what the user
-adds.
+(`gtm.py spec --sections "<title>"`). `wiki-scan` fills the queue at 07:00: a launchd job on a Mac, a systemd timer on a server running
+the team, or the optional midday job; with none of them the queue holds what the user adds.
 
 ## Actions by class
 

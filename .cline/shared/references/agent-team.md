@@ -385,7 +385,7 @@ Jobs that run outside the team runtime, so no card or budget applies:
 | `mkt-sync@` | every 15 minutes | server (systemd) | pulls the company repo and restarts what changed (`sync-company.sh`) |
 | `mkt-pipeline-pull@` | daily 06:30 | server (systemd) | `gtm.py pipeline-pull --publish`, writing `gtm-os/pipeline.json` |
 | `mkt-outbound-refresh@` | hourly | server (systemd) | `gtm.py pipeline-pull --raw-only` for the scorer |
-| `wiki-scan` | daily 07:00 | Mac only (launchd, optional) | fills the wiki's ingest queue |
+| `wiki-scan` | daily 07:00 | Mac (launchd, optional) or server (`mkt-wiki-scan@`, with `--team`) | fills the wiki's ingest queue |
 | site-ops and social-ops pulls | daily | Mac only (launchd, optional) | the pulls the Performance page reads |
 
 ## Cost and credentials

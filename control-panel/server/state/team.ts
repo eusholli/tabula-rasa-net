@@ -88,12 +88,14 @@ export function offAgents(): { agent: string; name: string }[] {
 
 /** The skill to run on the Mac for an agent that is off here. */
 const MAC_SKILL: Record<string, string> = {
+  company: "company",
+  intel: "content-radar",
+  brand: "brand-kit",
   web: "website-builder",
-  search: "web-measure",
-  social: "social-ops",
-  demand: "outbound",
+  campaigns: "campaigns",
+  content: "content",
+  performance: "performance",
   enablement: "enablement",
-  comms: "comms",
 };
 
 /**
@@ -107,7 +109,7 @@ export function offNote(
   const hit = off.find((o) => (n.agent ? o.agent === n.agent : o.name === n.to));
   if (!hit) return undefined;
   const skill = MAC_SKILL[hit.agent];
-  return `${hit.name} is off on this server, so nothing was queued. Run it on your Mac${skill ? ` with \`/${skill}\`` : ""}.`;
+  return `${hit.name} is off on this server, so it did not start. Run it on your Mac${skill ? ` with \`/${skill}\`` : ""}.`;
 }
 
 export function areaBySlug(slug: string): Area | undefined {

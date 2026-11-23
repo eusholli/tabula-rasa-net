@@ -151,7 +151,11 @@ export const EXTERNAL: { re: RegExp; title: string }[] = [
   { re: /run_audit\.py\b(?!.*(--summarize|--plan-only|--calibrate-sheet))/, title: "Run the paid geo-audit sweep" },
   { re: /social_ops\.py\s+(push|run|init)\b(?!.*--dry-run)/, title: "Create drafts in Buffer" },
   { re: /site_ops\.py\s+(indexnow|init)\b/, title: "Notify search engines or register the site" },
+  { re: /site_ops\.py\s+submit-sitemap\b/, title: "Submit the sitemap to Google" },
   { re: /lifecycle\.py\s+(push|send|create|schedule)\b/, title: "Create or send email in the ESP" },
+  { re: /lifecycle\.py\s+automation\b(?!.*--dry-run)/, title: "Create an automation in the ESP" },
+  // The 06:30 server timer runs it outside the sandbox and writes gtm-os/pipeline.json; a run reads that.
+  { re: /gtm\.py\s+pipeline-pull\b/, title: "Pull the pipeline from the CRM" },
   { re: /paid_media\.py\s+(push|create|enable|launch|budget)\b/, title: "Create a campaign or change spend" },
 ];
 

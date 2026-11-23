@@ -320,8 +320,8 @@ reaches the plan's limit carries on and is billed as overage, so no usage-limit 
 when `TEAM_DATA_DIR` is set. Deleting it is safe: the next run fills it again.
 
 **Jobs outside the runtime.** The server's systemd timers sync the company repo every 15 minutes,
-pull the pipeline at 06:30 (`gtm-os/pipeline.json`, which Campaigns reads) and refresh the
-outbound scorer hourly. `deployment.md` covers them.
+pull the pipeline at 06:30 (`gtm-os/pipeline.json`, which Campaigns reads), refresh the
+outbound scorer hourly, and scan the wiki's new sources at 07:00 for Intel's ingest. `deployment.md` covers them.
 
 ## Next steps
 

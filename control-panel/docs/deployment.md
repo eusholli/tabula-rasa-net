@@ -309,10 +309,17 @@ because from that run the console serves company names. CRM and enrichment keys 
 ## The agent team
 
 `mkt-team@<slug>` runs `control-panel/team/main.ts` as `deploy`: it holds the Slack socket, ticks
-the roster's schedule and runs the queue, exactly as the launchd agent does on a Mac. Slack's Socket
+the roster's schedule and runs the conversations and scheduled jobs, exactly as the launchd agent does on a Mac. Slack's Socket
 Mode is an outbound connection, so the team needs no port, no Caddy block and no firewall change.
 It reads `/srv/<slug>/.env` itself and builds each run's environment key by key, so the unit does
 not load `.env`.
+
+Sandboxed commands on the box keep their own uv cache in `/srv/<slug>/.cache/team-sandbox-uv`
+(`$TEAM_DATA_DIR/sandbox-uv-cache` when that variable is set), outside the console's build root (a cache inside it once exhausted the box's memory during a build). The
+runtime removes the old `control-panel/data/team/sandbox-uv-cache` at start. A subscription with
+usage credits switched on carries a run past the plan's limit as overage, so no usage-limit card
+appears; without them the paid route takes over as `team-guide.md`, "When the subscription runs
+out", describes.
 
 Before `remote.sh add --team`, on the Mac: run `npm run slack-setup` in `control-panel/team/` so
 the company has its Slack app and `research/<slug>/team/roster.yaml`, then commit and push the
@@ -329,7 +336,7 @@ is set in its `.env`, runs use that subscription instead and fall back to the pa
 subscription's limit is reached. When `OPENROUTER_API_KEY` is set, OpenRouter serves the paid route
 in place of the API key, on the same pinned Claude models, and the API key never bills a run. On
 the paid route, each task stops at `caps.api_per_run_usd` in the roster, and each person has a daily
-budget set on Ops. The company's spending over time is held by each key's own limit: give each company its own OpenRouter key with a credit limit on it, and set
+budget set on Admin. The company's spending over time is held by each key's own limit: give each company its own OpenRouter key with a credit limit on it, and set
 a monthly spend limit on the Anthropic key's workspace in the Anthropic Console. OpenRouter routes these models to Anthropic, Bedrock, Azure
 and Google, and the account's data policy decides which: with zero data retention on, Anthropic's
 own endpoint is excluded and Bedrock serves the runs. OpenRouter supports Claude Code only on
@@ -408,7 +415,7 @@ command as `deploy`:
      `remote.sh env` and `remote.sh secret` restart the team without waiting, so run them when
      no card is open.
 5. Every service it restarted has to pass a check, including one restarted by a later sync
-   because it was waiting: the console and the agent must answer within 90 and 60 seconds, and
+   because it was waiting: the console must answer within 90 seconds, the score endpoint must be running within 30, and
    the team must still be the same process 20 seconds after it starts, since `Restart=always`
    would otherwise hide a crash loop. When the change touched `control-panel/team/` or the shared
    lockfile, the sandbox probe runs too. If an install, the build or a check fails, it goes back
@@ -509,8 +516,8 @@ git push origin --delete pipeline-data  # the next run recreates it from main
 Deleting the branch after merging is what keeps it small: the next run finds no branch, parents
 its commit on the new `origin/main` instead, and recreates the branch with only what has happened
 since. Nothing tracks state between runs, so a deleted branch, a missed run or a hand-triggered run
-all converge on the same result. After the last `new-chat` merge, run `/strategy` once: Phase 0
-reads every transcript it brought.
+all converge on the same result. After the last `new-chat` merge, run `/company` once so its
+session reads every transcript it brought.
 
 ## Verifying a deploy
 

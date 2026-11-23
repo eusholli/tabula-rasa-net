@@ -19,12 +19,12 @@ The three classes decide what reaches you:
 |---|---|---|
 | A | runs on schedule, lands, logs a line | its result in `#hq`, a line in `#team-log` |
 | B | runs on schedule, writes findings or drafts, lands | its result in `#hq`, a line in `#team-log` |
-| C | runs, then ops explains the diff and a card waits for you | its result in `#hq`, the card in `#approvals` |
+| C | runs, then a read-only review explains the diff and a card waits for you | its result in `#hq`, the card in `#approvals` |
 
 No run is silent. A run you asked for answers in your thread. A scheduled job opens
 a new post in `#hq`, headed by the agent and the job (`*intel* · radar-daily`), with what it found
-or a one-line "nothing new", so you read it as if you had asked. A run another agent requested
-answers in the thread its chain started in, labelled "strategist, on intel's request". A card
+or a one-line "nothing new", so you read it as if you had asked. A thread handed from one agent to another
+says who has it and carries on there. A card
 always sits in `#approvals`, and the conversation links to it. A stop, failure or conflict is said
 in the same place.
 
@@ -65,7 +65,7 @@ spreads a Socket Mode app's events across every connection holding its token. Se
 one Mac draw on the same Claude plan's usage limit.
 
 Before you start you need Node 20 or later, `uv`, `pandoc` and `typst` (`brew install pandoc typst` on
-the Mac; `bootstrap-server.sh` installs both on a server), and a filled-in `company_specification.md`
+the Mac; `bootstrap-server.sh` installs both on a server), and a filled-in `company.md`
 whose frontmatter `slug:` names the company. Without `pandoc` documents reach you as markdown,
 and without `typst` as Word but not PDF. The runtime reads its roster and ledgers under
 `research/<slug>/`, and without a slug it falls back to `research/company/`.
@@ -139,10 +139,10 @@ Before Slack, run one task with the terminal standing in for the cards:
 ```bash
 cd control-panel/team
 npm run run-once -- intel B "Run today's content radar and write the findings." --skill content-radar
-npm run run-once -- content C "Draft a 600-word post from the newest radar finding." --skill content-writer
+npm run run-once -- content C "Draft a 600-word post from the newest radar finding." --skill content
 ```
 
-The Class C run ends with the ops account of the diff and asks you to approve, reject or type a
+The Class C run ends with the review's account of the diff and asks you to approve, reject or type a
 question. Approve lands on `team-approved`; check it with `git log team-approved -3`.
 
 To check that thread conversations work on this machine, `npm run e2e-thread` runs one through the
@@ -171,7 +171,7 @@ uninstall`, run from the same repo.
   owns, the campaigns and the schedule, questions about the team and anything unclear go to
   Campaigns. An agent that still gets work another agent owns hands the thread to
   that agent before doing any of it, and the thread says who has it, as if you had named them.
-  To choose the agent yourself, start with its name: `strategist: ...` or `@intel ...`. The router also picks the agent's skill and whether the message is a
+  To choose the agent yourself, start with its name: `Company: ...` or `@intel ...`. The router also picks the agent's skill and whether the message is a
   question, a job, or a document to work on together. You can also write to the team in a direct
   message, which works like `#hq`.
 - A thread is a conversation. Each reply continues the same agent session, with everything it read
@@ -183,8 +183,9 @@ uninstall`, run from the same repo.
 - Nothing a conversation changes is saved until you say so in the thread ("yes, save it").
   The agent checks every changed document first and fixes what fails, then saves and offers the
   agreed version. When someone who is not an approver says it, everything saves at once except a
-  change to the strategy, the company specification, the website (blog posts included), the brand
-  contract, the marketing plan or the marketing goals. That part is held and a card goes to
+  change to a protected file: the company document, the website (blog posts included), the brand
+  contract, the campaign plan or the KPI targets (the save gate in
+  `.cline/shared/references/agent-team.md`). That part is held and a card goes to
   `#approvals`; Approve saves just that part unless it changed since, and the thread hears either
   way. While the card waits you can keep working and say "save" again: everything the card does not
   cover saves, and the card keeps its part. Say "drop" to throw the unsaved changes away. A conversation left with unsaved
@@ -195,7 +196,7 @@ uninstall`, run from the same repo.
   a custom amount, or refuse). A grant runs the kept message at once; a refusal, or nobody answering,
   holds until midnight in the roster's `timezone:` (America/Los_Angeles unless set). The header shows
   your own figure for today. An approver sets the amounts, a line per person and the team's budget
-  on Ops ("Daily budgets"), and can grant more there too. At midnight `#team-log` and Ops get the
+  on Admin ("Daily budgets"), and can grant more there too. At midnight `#team-log` and Admin get the
   day's digest: what each person spent and saved, and which files changed. "save it" and
   "drop" still work over budget. Approvers have no limit unless given one. Scheduled jobs share a
   team budget of their own and wait for midnight when it runs out. Budgets apply once
@@ -211,7 +212,7 @@ uninstall`, run from the same repo.
   the user reads names a file, command, branch or run id: those go to `#team-log`, which keeps one
   line per step as the record, and which the user need not join. Reply under a scheduled job's post in `#hq` and the reply goes to
   the agent that posted it. A thread keeps the agent that started it, even after another agent
-  answers there on its request; start a reply with `strategist: ...` to send it to the other one.
+  answers there on its request; start a reply with the other agent's name (`Company: ...`) to send it there.
 - Status. Post `status` in any agent channel or `#hq`.
 - Restart the runtime. Post `restart` in `#hq` to restart it at once, for example to apply an
   engine update the server is holding back for live runs. It lists the runs that will stop first;
@@ -236,7 +237,7 @@ uninstall`, run from the same repo.
   reopen it, and a reply reopens it. One left quiet for 14 days, with nothing held or waiting, is
   archived by the team. The person who started an archived conversation, or an approver, can
   delete it; the audit log and the landed commits stay. `docs/console-guide.md` covers it.
-- The panel. Home shows what waits on you. Performance shows the plan's figures and each
+- The panel. Home opens with the performance brief, then what waits on you. Performance shows the plan's figures and each
   campaign's posts, Campaigns lists the campaigns in the plan's words, and the Team page carries one
   tile per area, each area's page holding its latest report, what it recommends next, its documents
   and what is coming up. Documents is the
@@ -253,6 +254,75 @@ uninstall`, run from the same repo.
   within 72 hours is rejected (the usage-limit card is cancelled) and `#team-log` says so; change
   the hours with `slack.card_expiry_hours` in the roster.
 
+## Running the team day to day
+
+This section is for whoever keeps the team running. The cadence table, every job's default time,
+and the jobs that run outside the runtime are in `.cline/shared/references/agent-team.md`,
+"Cadence"; this section says how to change them.
+
+**The schedule.** Jobs live under `schedule:` in `research/<slug>/team/roster.yaml`. Each entry has:
+
+| Field | What it is |
+|---|---|
+| `id` | the job's name, used by `run <id>` in `#hq` |
+| `title` | optional: the name the user reads in Slack and on the panel |
+| `agent` | the agent card that runs it; it must be under `enabled` |
+| `when` | `daily HH:MM`, `weekdays HH:MM`, `mon HH:MM` (any weekday name), or `monthly D HH:MM`, in the roster's `timezone:` |
+| `class` | A runs and logs a line; B runs and posts a summary; C waits for a card |
+| `skill` | the skill the run loads |
+| `task` | what the run is told to do |
+| `post_to` | optional: a channel other than `#hq` for the closing post |
+
+A task may carry `{week_stats}`. The runtime replaces it with the week's team numbers before the
+run starts: runs by outcome and the stopped ones, the card types raised, what the week cost, and what each
+agent has in hand now. The Friday
+`review-weekly` job uses it, so Performance's report closes with how the team itself ran.
+
+To add a job, copy one from `control-panel/team/roster.example.yaml`, uncomment it and commit the
+roster; the runtime reads the roster when it starts, so `restart` in `#hq` after the commit. To
+pause one job, comment it out. To pause every job and keep conversations working, set
+`schedule: []`. To run a job once now, an approver posts `run <id>` in `#hq`.
+
+`brief-daily` writes the brief that opens the console's Home page. It ships commented out: until
+it runs, Home shows the week's read. Switch it on once the site, search and post pulls run, because
+the brief can only say what the last pulls left.
+
+**Names.** Each agent has a display name (Campaigns, Market Intel, and so on). To change one, set it
+under `display:` in the roster; a person can then address the agent by that name too.
+
+**Approvers and budgets.** `slack.approvers` lists who may approve, by email or Slack member id.
+An empty list makes everyone an approver and turns budgets off. An approver sets each person's
+daily budget and the team's budget for scheduled jobs on the Admin page.
+
+**The document library.** A version the team sends is a draft while the work that made it is
+undecided: its run is live, or its conversation holds unsaved changes. When the work ends, the
+draft becomes agreed if its file was saved, and rejected if not. The runtime settles drafts at
+start and every hour. To see what it would settle, run
+`npm run docs:reconcile -- --dry-run` from `control-panel/team/`; run it without the flag only
+with the runtime stopped, because the runtime is the library's only writer.
+
+**A stuck run.** `status` in `#hq` shows who is working on what. A run that never ends: post
+`restart` in `#hq`, which stops open runs, says which, and starts again; the person who asked can
+then ask again. The run's every tool call, with the rule that allowed or refused it, is in
+`control-panel/data/team/runs/<run-id>.jsonl`; the panel's live state is
+`control-panel/data/team/task-status.json`. `npm run --silent idle` exits 0 when no run is live
+and 1 when one is, which is how the server's sync restarts the team only between runs.
+
+**Where the money is read.** The Admin page shows today's spend per person and for the team. Each
+run's cost is one line in `control-panel/data/team/team-runs.jsonl`. `npm run spend-report --
+--days 7` breaks the paid route's cost down by day, agent and route, and shows how much came from
+the prompt cache. With usage credits (extra usage) switched on for the Claude plan, a run that
+reaches the plan's limit carries on and is billed as overage, so no usage-limit card appears; see
+"When the subscription runs out".
+
+**The sandbox's uv cache.** Sandboxed commands use their own uv cache, apart from the user's
+`~/.cache/uv`: `.cache/team-sandbox-uv` at the repo root, or `$TEAM_DATA_DIR/sandbox-uv-cache`
+when `TEAM_DATA_DIR` is set. Deleting it is safe: the next run fills it again.
+
+**Jobs outside the runtime.** The server's systemd timers sync the company repo every 15 minutes,
+pull the pipeline at 06:30 (`gtm-os/pipeline.json`, which Campaigns reads) and refresh the
+outbound scorer hourly. `deployment.md` covers them.
+
 ## Next steps
 
 An agent's report ends with the next steps it recommends, each naming the agent that should act and
@@ -263,10 +333,11 @@ thread says who has it.
 Agents could suggest runs to each other from 2026-11-01 to 2026-11-22; you started nearly every run
 yourself, so that went, with the task queue.
 
-Four agents are parked since 2026-11-03: Comms, Social, Demand and Enablement. Campaigns takes their
-work, so a job or thread that names one of them goes to Campaigns. Head of Marketing joined them
-on 2026-11-22: its threads go to Campaigns too, and the task queue it kept is gone. Brand
-took the brand contract from Strategy. After pulling this change, run `npm run slack-setup` again to
+Comms, Social and Demand were retired on 2026-11-03 and Head of Marketing on 2026-11-22: their
+cards are gone, and a job or thread that names one goes to Campaigns. Enablement is parked: its
+card stays, with Campaigns as its successor, so it can come back by being enabled. Search became Web. Strategy
+became Company on 2026-11-22, and Brand took the brand contract from it; Company keeps the
+`#strategist` channel. After pulling this change, run `npm run slack-setup` again to
 create `#brand` and `#campaigns`.
 
 ## After a template update
@@ -286,7 +357,7 @@ the approved work are the company's and do not. After a merge that touched `cont
 4. Install anything Setup now lists that the machine lacks (`pandoc` and `typst` since
    2026-11-03).
 5. Compare the roster with `roster.example.yaml`. A new agent card is off until you list it under
-   `enabled`; a card marked `parked` hands its work to its `successor` (`comms` to `campaigns`),
+   `enabled`; a card marked `parked` hands its work to its `successor` (`enablement` to `campaigns`),
    so a roster that enabled the parked one should enable the successor. Copy any new job under
    `schedule` you want; an older roster's `requests:` block is ignored and can go, then run `npm run slack-setup` to create
    the new agents' channels. Commit the roster.
@@ -326,7 +397,7 @@ A run uses the subscription when `CLAUDE_CODE_OAUTH_TOKEN` is set in `.env`, and
 paid route when it is not. The paid route is OpenRouter when `OPENROUTER_API_KEY` is set and
 `ANTHROPIC_API_KEY` otherwise. Both run the same Claude models. With no token every run is on the
 paid route, and each task stops at `caps.api_per_run_usd`. Over time the runtime holds only each
-person's daily budget (set on Ops); the company's total is held by each key's own limit. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
+person's daily budget (set on Admin); the company's total is held by each key's own limit. On OpenRouter, set a credit limit on the key; on the Anthropic key, set a
 monthly spend limit on its workspace in the Anthropic Console. OpenRouter picks the provider from
 the account's data policy: with zero data retention (ZDR) on, it excludes Anthropic's own endpoint
 and Amazon Bedrock serves the runs. OpenRouter supports Claude Code only on Anthropic, so check the
@@ -335,7 +406,7 @@ changes.
 
 When a run hits the plan's usage limit and budgets apply (above) with a paid key set, the run goes
 on with the paid key and nobody is asked: each person's budget already decides what they spend.
-Otherwise the runtime pauses the whole queue and posts a card with three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
+Otherwise the runtime pauses every waiting run and posts a card with three choices: wait for the reset, continue at extra cost on the paid route, or cancel. Continuing
 covers the rest of that conversation: later replies in the same thread go on the paid route with no
 new card, and each
 one puts a line in `#team-log`. A new thread asks again, and so does a thread handed to another
@@ -358,14 +429,14 @@ solid amber with the time work resumes when extra spending has stopped. "In use"
 going now. Clicking it opens the detail: OpenRouter's period figure, the per-task cap, the backup,
 and what happens when the money runs out. The runtime writes the figures to
 `control-panel/data/team/status/spend.json`; when they are more than 15 minutes old the badge says
-so rather than show a stale number. Operations names the provider serving now. To see the backup
+so rather than show a stale number. Admin names the provider serving now. To see the backup
 path without spending the credit, set `TEAM_SIMULATE_CREDIT_OUT=1` in `.env` and restart the runtime.
 
 ## The agent harness switch
 
-Operations has an "Agent harness" section. Claude Code runs every task by default. An approver can
+Admin has an "Agent harness" section. Claude Code runs every task by default. An approver can
 switch it to Strands, which runs the public-web research skills (content-radar, deep-research, wiki
-ingest and geo-audit, listed in `STRANDS_SKILLS` in `team/tiers.ts`) on an OpenRouter model chosen
+ingest and web-measure's Answers mode, listed in `STRANDS_SKILLS` in `team/tiers.ts`) on an OpenRouter model chosen
 from a list sorted by price. Everything else stays on Claude Code. Strands needs
 `OPENROUTER_API_KEY`: without it the section says so and the switch is disabled. When OpenRouter's
 credit runs out, research runs go back to Claude Code until it returns, and the page says that too.
@@ -404,7 +475,7 @@ each as a trial on the API, so it bills the API key and OpenRouter. Earlier tria
 harness, model, base and task count, so a refresh pays only for what is new; `--refresh` counts only
 today's runs. Each run is scored for truth with `gtm.py eval`, for depth as its share of every source
 and figure the case's runs verified, and by a blinded judge comparing it with an anchor run in both
-orders. Results land in `research/<slug>/work/eval/bench/<date>/` as `results.json`, which the Ops
+orders. Results land in `research/<slug>/work/eval/bench/<date>/` as `results.json`, which the Admin
 page reads, and `report.md`, which states the rule a challenger must meet. The rule names candidates;
 you decide.
 

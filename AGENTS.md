@@ -266,7 +266,8 @@ unfinished page stays on a branch. The judgment no check can reach is `design-fl
 | `model-selection.md` | which model and effort level each skill wants |
 | `README.md` | the user-facing lifecycle: clone, set up a company, send improvements upstream |
 | `QUICKSTART.md` | the user's quick start for the agent team |
-| `control-panel/` | the CEO's status pages, document library and Team page, and the agent team's runtime (`agent-team.md`) |
+| `control-panel/` | the console's six pages (Home, Performance, Campaigns, Documents, Team, Admin) and, in `control-panel/team/`, the agent team's runtime, whose rules are `.cline/shared/references/agent-team.md` |
+| `control-panel/docs/team-guide.md` | running the agent team: setup, daily use, the schedule, budgets and recovery |
 | `.env.example` | every key and environment variable the engine reads, with what each degrades to |
 
 Add a skill under `.cline/skills/` and symlink it into both registries.

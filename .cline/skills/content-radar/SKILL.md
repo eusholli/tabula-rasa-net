@@ -164,7 +164,10 @@ symlink to point at the dated directory. (Findings lived under `research/content
 2. `## Gaps`: a ranked table (rank, gap, kind, target query, serves, evidence), then one short
    block per brief carrying the fields Phase 4 named, so `content` (write mode, or interview mode
    for a brief with a byline candidate) can start from it
-   without re-running the sweep.
+   without re-running the sweep. The serves cell holds the id of the campaign the gap serves,
+   exactly as its directory under `research/<slug>/campaigns/` names it, or `none`, followed by
+   any other words. The console's Home lists a gap whose serves cell names no campaign as a new
+   opportunity, so a gap an existing campaign already carries must lead with that campaign's id.
 3. `## Earned-media actions`: one bullet per action. These are proposals for `campaigns`; this skill
    never writes to `research/<slug>/campaigns/`.
 4. `## Empty channels`: every channel that came back with nothing, as findings.

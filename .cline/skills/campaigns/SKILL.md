@@ -97,14 +97,21 @@ A campaign is one bundle, so it is written once and updated in place.
    serves, the channels from the plan's Channels table, the dates, the target and the stop rule.
    Pick the `id` once: it is the join key between posts, links and results.
 2. **Write `campaigns/<id>/campaign.md`** from the template. The frontmatter is what the
-   Performance page shows, in the user's words. `status: live` only once its first piece is
+   console's Campaigns pages show, in the user's words, and `stop_check` names the date the stop
+   rule is read, which Home flags from a week before. `status: live` only once its first piece is
    scheduled; `ended` when its `to` date passes or its stop rule fires.
-3. **Name the pieces.** One row per piece in Pieces and channels. Each piece `content` writes is
+3. **Name the pieces.** One row per piece in Pieces and channels, kept current as each piece
+   moves, because the campaign's console page and Home read the table. Each piece `content` writes is
    a next step to `content` naming this file as its `source`; each post `social-ops` drafts
    carries `campaign: <id>` in its frontmatter and `utm_campaign=<id>` on its link.
-4. **Money.** A campaign that spends adds a line to `budget.md` (`references/budget.md`) with
+4. **Results.** After each Friday review, write what the campaign earned under Results, from the
+   Performance page's sources with their dates, and whether its stop rule fired. A campaign whose
+   `stop_check` has passed with no Results shows on Home as overdue. With no figure in, Results
+   opens "Not counted." and says what is missing; the console reads that as no result, and keeps an
+   ended campaign on Home until its Results count something.
+5. **Money.** A campaign that spends adds a line to `budget.md` (`references/budget.md`) with
    `Approved` at zero until the user names a number.
-5. Gate the file with `verify --file`, and hand the commit to `review`.
+6. Gate the file with `verify --file`, and hand the commit to `review`.
 
 ## Channels this area works
 

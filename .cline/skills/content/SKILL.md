@@ -33,4 +33,6 @@ model, and the author's readers notice. Interview's script is `interview.py` bes
 - The rules for a piece a reader outside the company sees are `.cline/shared/references/external-piece.md`.
 - Grep `research/content/` for pieces on the subject before writing. Never duplicate one.
 - A piece that belongs to a campaign carries `campaign: <id>` in its frontmatter, matching the
-  directory `research/<slug>/campaigns/<id>/`; the Performance page joins posts and visits on it.
+  directory `research/<slug>/campaigns/<id>/`; the campaign's page in the console joins posts and
+  visits on it. Use the piece's row title from that campaign's Pieces and channels table as the
+  document title, so the console can link the row to the document.

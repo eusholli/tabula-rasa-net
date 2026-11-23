@@ -6,10 +6,17 @@ running it on a server, see `deployment.md` in this folder; for the team itself,
 
 ## The pages
 
-Since 2026-11-03 the panel is built for a reader who never sees the system behind it. Home shows
-what waits on you. Performance is the plan's objectives, the site's week, AI answers that cite the
-site and each campaign's posts. Campaigns lists each campaign in the plan's words, with the
-outbound view one click down. Documents is the library: every document the
+Since 2026-11-03 the panel is built for a reader who never sees the system behind it, and since
+2026-11-22 each fact has one home. Home is what needs you today: what waits on your decision, the
+campaign stop rules due this week or already past, an ended campaign whose stop rule was never read, the pieces coming up in the next two weeks,
+the gaps the latest market radar found that no campaign carries yet, and the targets that are off.
+Performance is the week's read, the objectives, the site's week, AI answers that cite the site,
+one row per campaign and the posts outside any campaign. Campaigns lists each campaign in the
+plan's words, and each one opens its own page: what it is, when it stops, its pieces, its posts
+and the visitors they sent, and its results. The outbound view is one click down. The buttons on
+these pages (Propose a new campaign, Change this campaign, Draft the next piece, Plan a campaign
+for this) open the Team page with the request already written; nothing goes until you press Send,
+and the change is made by the agent that owns the file, as any other request is. Documents is the library: every document the
 team sent, by version, as Word or PDF, and an upload box for an edited copy, which goes back to the
 agent that owns it. Team is the conversation below, with one tile per area of the team; each
 area has a page with its latest report, what it recommends next, its documents and what is coming

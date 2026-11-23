@@ -266,6 +266,9 @@ async function main(): Promise<void> {
   const out = path.join(dir, a.label);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
+  // The documents the run exports go to a library of the trial's own, beside its outputs: a trial
+  // turns down its card, and its drafts have no place in the one the panel shows.
+  process.env.TEAM_DOCS_DIR = path.join(out, "documents");
 
   const removed = await reconcile(REPO_ROOT, path.join(DATA_DIR, "worktrees"), liveRunIds());
   if (removed.length) console.log(`cleaned up after dead runs: ${removed.join(", ")}`);

@@ -1,6 +1,6 @@
 "use client";
 
-import type { HeldChoice, ThreadSummary } from "@/server/state/web";
+import type { HeldChoice, ThreadState, ThreadSummary } from "@/server/state/web";
 
 /**
  * What the conversation page and the Team list share for Archive, Reopen and Delete: the button
@@ -10,6 +10,23 @@ import type { HeldChoice, ThreadSummary } from "@/server/state/web";
 
 export const actionButton =
   "rounded-md border-2 border-neutral-300 px-3 py-1 text-small transition-colors hover:border-primary hover:text-primary disabled:opacity-50 disabled:hover:border-neutral-300 disabled:hover:text-inherit";
+
+/** The one label a conversation carries for where it stands. The panel's own words, never the team's. */
+const STATE: Record<ThreadState, { label: string; cls: string; why: string }> = {
+  working: { label: "Working", cls: "flag-met", why: "The team is working on it now." },
+  waiting: { label: "Waiting for a decision", cls: "flag-watch", why: "A decision waits for an approver." },
+  unsaved: { label: "Unsaved changes", cls: "flag-watch", why: "Something made here is not saved yet: changes held, or a draft in the library." },
+  done: { label: "Done", cls: "flag-none", why: "Nothing here is open: anything made is saved or was turned down." },
+};
+
+export function StateFlag({ state }: { state: ThreadState }) {
+  const s = STATE[state];
+  return (
+    <span className={`flag ${s.cls}`} title={s.why}>
+      {s.label}
+    </span>
+  );
+}
 
 /** Why Archive is greyed out on this conversation, or null when it can be archived. */
 export function archiveBlocked(t: Pick<ThreadSummary, "working" | "waiting" | "archiving">): string | null {
@@ -65,6 +82,7 @@ export function HeldPrompt({ count, total = count, busy, onChoose, onCancel }: {
 export function DeleteConfirm({
   count,
   held,
+  drafts = [],
   skipped = [],
   busy,
   onConfirm,
@@ -72,6 +90,8 @@ export function DeleteConfirm({
 }: {
   count: number;
   held: number;
+  /** The titles of the library drafts these conversations made and never saved: they leave the library too. */
+  drafts?: string[];
   skipped?: { reason: string; n: number }[];
   busy: boolean;
   onConfirm: () => void;
@@ -87,6 +107,9 @@ export function DeleteConfirm({
             ? "Delete this conversation for everyone? What was said in it and the files in it go, and cannot be brought back."
             : `Delete these ${count} conversations for everyone? What was said in them and the files in them go, and cannot be brought back.`}
           {held ? (one ? " Its unsaved changes are thrown away too." : ` ${held} of them hold changes not saved yet; those changes go too.`) : ""}
+          {drafts.length
+            ? ` ${drafts.length === 1 ? "A draft document" : `${drafts.length} draft documents`} offered ${one ? "here" : "in them"} and never saved ${drafts.length === 1 ? "leaves" : "leave"} the library: ${drafts.join(", ")}.`
+            : ""}
         </p>
       ) : (
         <p className="text-small text-ink">None of the conversations you chose can be deleted by you now.</p>

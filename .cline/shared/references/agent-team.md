@@ -116,6 +116,12 @@ path, command, branch, run id, class, plan code, source tag or agent id.
   never rewords a document. The same words under the same title keep their version number, and a
   version already on a card in the conversation is not sent there again; on the Team page an
   earlier card for a document folds into one line once a newer one arrives.
+- A library version stays a draft only while the work that made it is undecided: its run is live,
+  or a thread it was made or offered in holds unsaved changes. When that work ends it is settled
+  (`control-panel/team/drafts.ts`): agreed if its source as saved on the approved branch matches,
+  rejected and hidden otherwise. The run's end, a drop, a Delete and an hourly sweep all settle;
+  `npm run docs:reconcile -- --dry-run` prints what the sweep would change. A trial exports to its
+  own eval directory, so its drafts never reach the library.
 - Every message to the user passes the reader gate (`control-panel/team/reader.ts`): fixed rules
   first, then one quality-tier rewrite if a leak survives, then stripping. It never blocks a message.
   The runtime's own sentences live in `control-panel/team/copy.ts`, and `copy.test.ts` fails on any
@@ -272,9 +278,13 @@ it" or "drop") through the ordinary path, so the save gate and the card still ap
 archiving archives only once the branch is gone; a rejected or expired card leaves it open, held.
 The runtime archives a conversation idle for 14 days (`ARCHIVE_IDLE_DAYS` in `team/web.ts`) when
 nothing runs, waits or is held, and keeps `data/team/web/index.json`, so the panel reads one file
-for its list. Delete removes an archived conversation for its starter or an approver: the
-transcript, its files in the inbox (a library upload and its sidecar in `inbox/done/` too) and
-outbox, its session and its work branch. It keeps the id in the index's `deleted` list, so a page
+for its list. Each conversation's summary carries `drafts`, the titles of library drafts made or
+offered in it and not yet settled, and the panel labels it Working, Waiting for a decision, Unsaved
+changes or Done from that and `working`, `pending` and `held`. When the last open thing ends, the
+runtime posts one closing line (`copy.allDone`), saying whether anything was saved. Delete removes
+an archived conversation for its starter or an approver: the transcript, its files in the inbox (a
+library upload and its sidecar in `inbox/done/` too) and outbox, its session, its work branch and
+its unsaved drafts, which leave the library. It keeps the id in the index's `deleted` list, so a page
 still open on it says it was deleted, and writes a `deleted` audit line; the audit log and the commit trailers are never deleted, and nothing is
 deleted automatically. The panel offers Delete from `data/team/web/approvers.json`, which the
 runtime writes, and the runtime checks again.

@@ -8,7 +8,7 @@ import { InlineMd } from "@/components/InlineMd";
 import type { Entry, HeldChoice, PanelCard, ThreadAction, ThreadView } from "@/server/state/web";
 import { AssistantText } from "./AssistantText";
 import { Composer, sendMessage } from "./Composer";
-import { actionButton, archiveBlocked, DeleteConfirm, HeldPrompt } from "./ConversationActions";
+import { actionButton, archiveBlocked, DeleteConfirm, HeldPrompt, StateFlag } from "./ConversationActions";
 
 /**
  * One conversation with the team, as the runtime wrote it. The page asks for it every second and a
@@ -283,7 +283,7 @@ function Actions({ id, view, canWrite, canDelete, onDone }: { id: string; view: 
         </div>
       ) : null}
       {asking ? <HeldPrompt count={1} busy={busy} onChoose={(c) => void send("archive", c)} onCancel={() => setAsking(false)} /> : null}
-      {deleting ? <DeleteConfirm count={1} held={t.held ? 1 : 0} busy={busy} onConfirm={() => void send("delete")} onCancel={() => setDeleting(false)} /> : null}
+      {deleting ? <DeleteConfirm count={1} held={t.held ? 1 : 0} drafts={t.drafts} busy={busy} onConfirm={() => void send("delete")} onCancel={() => setDeleting(false)} /> : null}
       {err ? <p className="text-small text-secondary">{err}</p> : null}
     </div>
   );
@@ -340,7 +340,10 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
             ) : null}
           </div>
         </div>
-        <h1 className="text-h2">{data?.thread.title ?? (gone ? "Deleted conversation" : "New conversation")}</h1>
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-h2">{data?.thread.title ?? (gone ? "Deleted conversation" : "New conversation")}</h1>
+          {data ? <StateFlag state={data.thread.state} /> : null}
+        </div>
         {data ? (
           <p className="text-small text-neutral-600">
             Started by {data.thread.startedBy}, {time(data.thread.startedAt)}

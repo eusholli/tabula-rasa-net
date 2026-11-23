@@ -2,6 +2,8 @@ import { REPO_ROOT } from "./config.ts";
 import { git } from "./git.ts";
 import { activeAgent, retiredByChannel, type AgentCard, type Roster } from "./roster.ts";
 import { copy, dn } from "./copy.ts";
+import { threadKey } from "./documents.ts";
+import { settleFinished } from "./drafts.ts";
 import { noteSaid, registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { attachedText, inspectReturned, returnTask, type Returned } from "./returns.ts";
 import { namedAgent, routeHq, routeTo, skillDescription, type Candidate, type Classify } from "./routing.ts";
@@ -154,7 +156,9 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
       } finally {
         releaseTurn(sess.key);
       }
-      await d.slack()?.log(`:wastebasket: ${logWho(who)} dropped the unsaved changes of *${prior.agent}* conversation ${sess.key}`);
+      // The drafts the conversation made go with its changes, unless what they show is already saved.
+      const gone = (await settleFinished({ thread: threadKey(here) })).filter((x) => x.status === "rejected").map((x) => x.title);
+      await d.slack()?.log(`:wastebasket: ${logWho(who)} dropped the unsaved changes of *${prior.agent}* conversation ${sess.key}${gone.length ? `, and its drafts: ${gone.join(", ")}` : ""}`);
       return copy.dropped;
     }
 

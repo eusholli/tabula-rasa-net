@@ -63,6 +63,20 @@ install, and it works with notifications on or off.
 One command works here: `status`, for what the team is doing.
 `restart` and `run` work only in Slack, where the operator is.
 
+## Where a conversation stands
+
+Each conversation carries one label, in the Team page's list and beside its title:
+
+- Working: the team is working on it now.
+- Waiting for a decision: a change it made waits for an approver.
+- Unsaved changes: something made here is not saved yet, either changes the team holds or a
+  draft document in the library. Say "save it" to save them, or "drop" to throw them away.
+- Done: nothing here is open. Anything it made is saved or was turned down.
+
+When the last open thing ends, the team says so in one closing line, and says whether anything was
+saved. A draft document whose work ends unsaved leaves the Documents page; a draft whose words were
+saved becomes agreed.
+
 ## Archiving a conversation
 
 New conversation, at the top of every conversation, takes you back to the box that starts one.
@@ -86,7 +100,8 @@ a conversation by its title, who started it, its area or who archived it.
 Delete is offered to the person who started a conversation, or an approver, whether the
 conversation is archived or still in use, and at any time except while the team works in it. It asks first,
 then removes what was said, the files people sent (a document sent back from the library included)
-and the files the team shared, and any changes it still held. A decision still waiting on it in
+and the files the team shared, and any changes it still held. Draft documents offered in it and
+never saved leave the Documents page with it, and the question before Delete names them. A decision still waiting on it in
 Slack is withdrawn, and the card says so. It cannot be undone. Anyone with the conversation open in
 another tab sees that it was deleted. Work the conversation already saved stays saved, the commit
 still names who asked and who approved, and the team's audit log keeps a line saying who deleted

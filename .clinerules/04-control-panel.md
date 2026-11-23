@@ -156,7 +156,13 @@ Architecture invariants (do not undo):
    the runtime's outbox by real path. The user never sees a source path, an agent id or a rejected
    version. The library also holds standing documents, ones the user agreed outside a run (the
    campaign plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
-   the source changes, each version already agreed.
+   the source changes, each version already agreed. A version is a draft only while the work that
+   made it is undecided: its run is live, or a thread it was made or offered in holds unsaved
+   changes. When that work ends (`team/drafts.ts`: at the run's end, a drop, a Delete, and hourly
+   as a backstop) the version becomes agreed if its source as saved on the approved branch still
+   matches, and rejected, so hidden, otherwise. A trial exports to its own eval directory, never to
+   this library. The panel shows the result through each conversation's `drafts` and computes
+   nothing from the registry for it.
 10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
    the CEO reads this panel with no access to the system behind it. Home, Performance, Campaigns,
    Documents and Team (with each area's page under it) are theirs, and they read only what the runtime already put through the

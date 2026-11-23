@@ -4,3 +4,8 @@
 export function askHref(text: string): string {
   return `/team?${new URLSearchParams({ ask: text }).toString()}#new`;
 }
+
+/** The same request put in Home's own box, so the person stays on Home to send it. */
+export function askHomeHref(text: string): string {
+  return `/?${new URLSearchParams({ ask: text }).toString()}#ask`;
+}

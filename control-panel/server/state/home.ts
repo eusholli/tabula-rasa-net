@@ -2,10 +2,13 @@ import fs from "node:fs";
 import { paths } from "@/server/paths";
 import { flagFor, latestMetrics } from "@/server/state/metrics";
 import { readTargetsFile } from "@/server/state/targetsFile";
+import { areas, plain as fromSlack, waiting, type WaitingItem } from "@/server/state/team";
 import {
+  counted,
   daysAfter,
   scorecard,
   stopState,
+  stopWords,
   today,
   type CampaignView,
   type PieceView,
@@ -142,4 +145,93 @@ export function offTarget(): OffTarget[] {
     });
   }
   return out.sort((a, b) => (a.flag === b.flag ? 0 : a.flag === "alert" ? -1 : 1));
+}
+
+export interface Attention {
+  key: string;
+  /** What kind of thing it is, in the user's words. */
+  label: string;
+  text: string;
+  /** When it started waiting, an ISO time or a date. */
+  since?: string;
+  href?: string;
+  /** The link leaves the console (a Slack message). */
+  external?: boolean;
+  action?: string;
+  /** A request for the Home box, to talk it over with the area that owns it. */
+  discuss?: string;
+  tone?: "alert" | "watch";
+}
+
+const WAIT_LABEL: Record<WaitingItem["kind"], string> = {
+  approval: "Needs your decision",
+  question: "A question for you",
+  unsaved: "Not saved yet",
+};
+
+/** A rate as a percentage, anything else as it is. */
+export function fmt(key: string, v: number, unit?: string): string {
+  if (!unit && /rate/.test(key)) return `${Math.round(v * 1000) / 10}%`;
+  return unit ? `${v} ${unit}` : String(v);
+}
+
+/**
+ * Everything that needs the user, in one list: what waits on them, then the stop rules that fall
+ * due, then the targets that are off, then the decisions an area's recent report asks of them.
+ */
+export function attention(on = today(), days = 14): Attention[] {
+  const out: Attention[] = [];
+  for (const w of waiting()) {
+    const panel = w.where === "panel" && w.thread;
+    out.push({
+      key: `w-${w.id}`,
+      label: WAIT_LABEL[w.kind] ?? "Waiting on you",
+      text: fromSlack(w.what),
+      since: w.since,
+      href: panel ? `/team/${w.thread}` : w.link,
+      external: !panel && Boolean(w.link),
+      action: panel ? "Answer" : w.link ? "Open in Slack" : undefined,
+      tone: w.kind === "approval" ? "alert" : undefined,
+    });
+  }
+  for (const { campaign: c, state } of stopsDue(on)) {
+    out.push({
+      key: `s-${c.id}`,
+      label: "Stop rule",
+      text: `${c.name}: ${stopWords(state, counted(c)) ?? ""}`.trim(),
+      href: `/campaigns/${c.id}`,
+      action: "Open",
+      discuss: `Campaigns: read the stop rule for the campaign "${c.name}" and tell me where it stands. `,
+      tone: state.kind === "soon" ? "watch" : "alert",
+    });
+  }
+  for (const o of offTarget()) {
+    const said = `${o.label}: ${fmt(o.key, o.value, o.unit)} against ${o.direction === "gte" ? "at least" : "at most"} ${fmt(o.key, o.target, o.unit)}`;
+    out.push({
+      key: `t-${o.key}`,
+      label: "Off target",
+      text: said,
+      href: "/performance#site",
+      action: "Figures",
+      discuss: `Performance: ${said}. What is behind it, and what would move it? `,
+      tone: o.flag,
+    });
+  }
+  const since = daysAfter(on, -days);
+  for (const a of areas()) {
+    const r = a.status?.report;
+    if (!r || r.at.slice(0, 10) < since) continue;
+    r.decisions.forEach((d, i) => {
+      out.push({
+        key: `d-${a.slug}-${i}`,
+        label: `From ${a.name}`,
+        text: fromSlack(d),
+        since: r.at,
+        href: `/team/area/${a.slug}`,
+        action: "Open",
+        discuss: `${a.name}: about your report's decision, "${fromSlack(d).replace(/\s+/g, " ").replace(/[.\s]+$/, "").slice(0, 200)}". `,
+      });
+    });
+  }
+  return out;
 }

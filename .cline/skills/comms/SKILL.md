@@ -15,7 +15,7 @@ whose attention the campaign plan needs, writes what goes to each of them, and k
 A person sends every word of it.
 
 It decides nothing about what the company says. The argument is `company.md`'s, the openings come
-from `content-radar`'s earned-media actions once `campaigns` has approved them into its action ledger, and
+from `content-radar`'s earned-media actions once `campaigns` has approved them into the plan's Open actions, and
 the timing is the campaign plan's. When the plan holds the argument back, as a stealth plan does,
 this skill prepares under embargo and publishes nothing.
 
@@ -74,7 +74,7 @@ a nonzero cost is a spend, so it goes to the user as Class C before anything is 
 and once approved, `campaigns` adds it to `campaigns/budget.md`.
 Status runs `watching`, `drafting`, `submitted`, `accepted`, `declined`, `missed`.
 
-The scheduled check (Class A) reads the table and reports every deadline inside 30 days whose
+The deadline check (Class A) runs when `campaigns` asks for it and reads the table and reports every deadline inside 30 days whose
 status is still `watching` or `drafting`. It changes nothing.
 
 ## Every draft
@@ -87,7 +87,7 @@ document: pitch
 audience: external
 to: Example Weekly, J. Doe            # a row in list.md
 embargo: 2027-01-14                   # omit when there is none
-derived_from: strategy.md @ 2026-10-30 (v33)
+derived_from: company.md @ 1a2b3c4 (v3)
 last_reviewed: 2026-11-01
 ---
 ```
@@ -109,7 +109,7 @@ the analyst's view on.
 1. **Nothing leaves from here.** A pitch sent, a briefing booked, a submission made, a release
    distributed: each is a person's act, and in an agent-team run each is Class C. This skill writes
    the file and says it is ready.
-2. **No new claims.** A sentence that `company.md`, the spec or a battlecard does not support is
+2. **No new claims.** A sentence that `company.md` or a battlecard does not support is
    cut or raised to its owner. A figure carries its tag on the same line, as in any gated file.
 3. **Embargo is the plan's call.** When the campaign plan holds an argument back, every draft
    carrying it names the embargo date, and no draft goes to anyone outside the briefing list the
@@ -123,7 +123,7 @@ the analyst's view on.
    awards and link exchanges are ruled out for the reason in `marketing-loop.md`. An entry fee for
    an award judged on merit is a spend the user decides.
 7. **Coverage is evidence once it is in the ledger.** Coverage won goes into `coverage.md` and the
-   spec's Source Ledger with `gtm.py ledger-add` in the same session, at its real tier: a trade
+   Source Ledger with `gtm.py ledger-add` in the same session, at its real tier: a trade
    title is usually B, the company's own release is never better than C about itself.
 
 ## Modes
@@ -131,7 +131,7 @@ the analyst's view on.
 ### List
 
 1. Read the plan's workstream for analysts, press or events, and `company.md`'s Buyers, by section.
-2. Find candidates from what already exists: the spec's Source Ledger (who covered the competitors),
+2. Find candidates from what already exists: the Source Ledger (who covered the competitors),
    the wiki, `content-radar`'s findings, and a web search for who writes on the category. Run
    bulk fetching through `gtm.py harvest`, never page by page in context.
 3. Write or update `list.md`. Each new row cites why; a candidate with no reason is left off.
@@ -159,7 +159,7 @@ the analyst's view on.
 2. Update that row's status and last touch in `list.md`.
 3. Name the piece to `campaigns` as a result for the action-ledger row it closes.
 
-### Review (monthly)
+### Review (monthly, on request)
 
 1. `verify` every draft; reconcile each stale `derived_from` pin or retire the draft.
 2. List rows untouched for 90 days and ask the user to keep or drop them.

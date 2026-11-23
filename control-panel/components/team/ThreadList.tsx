@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { agoLabel } from "@/lib/when";
 import type { HeldChoice, ThreadAction, ThreadSummary } from "@/server/state/web";
-import { actionButton, archiveBlocked, DeleteConfirm, deleteBlocked, HeldPrompt } from "./ConversationActions";
+import { actionButton, archiveBlocked, DeleteConfirm, deleteBlocked, HeldPrompt, StateFlag } from "./ConversationActions";
 
 export type ListedThread = ThreadSummary & { mayDelete: boolean };
 
@@ -18,13 +18,13 @@ const GIVE_UP_REFRESHES = 3;
 const rowButton = `${actionButton} px-2 py-0.5 text-micro`;
 
 /** What a row shows of its state, so the list can tell when the runtime answered by changing it. */
-const stateOf = (t: ThreadSummary) => JSON.stringify([t.archived?.at ?? "", t.working ?? "", t.waiting, t.held, t.archiving, t.seq]);
+const stateOf = (t: ThreadSummary) => JSON.stringify([t.archived?.at ?? "", t.working ?? "", t.waiting, t.held, t.drafts.length, t.archiving, t.seq]);
 
 const DONE: Record<ThreadAction, string> = { archive: "archived", unarchive: "reopened", delete: "deleted" };
 
 type Ask =
   | { kind: "held"; where: string; ids: string[]; held: number; skipped: Skip[] }
-  | { kind: "delete"; where: string; ids: string[]; held: number; skipped: Skip[] };
+  | { kind: "delete"; where: string; ids: string[]; held: number; drafts: string[]; skipped: Skip[] };
 type Skip = { reason: string; n: number };
 
 function grouped(reasons: string[]): Skip[] {
@@ -143,7 +143,7 @@ export function ThreadList({ threads, archivedView, canWrite }: { threads: Liste
     setNote(null);
     const ok = rows.filter((t) => !deleteBlocked(t, t.mayDelete));
     const skipped = grouped(rows.flatMap((t) => (deleteBlocked(t, t.mayDelete) ? [deleteBlocked(t, t.mayDelete) as string] : [])));
-    setAsk({ kind: "delete", where, ids: ok.map((t) => t.id), held: ok.filter((t) => t.held).length, skipped });
+    setAsk({ kind: "delete", where, ids: ok.map((t) => t.id), held: ok.filter((t) => t.held).length, drafts: [...new Set(ok.flatMap((t) => t.drafts))], skipped });
   }
 
   function dialog(where: string) {
@@ -154,6 +154,7 @@ export function ThreadList({ threads, archivedView, canWrite }: { threads: Liste
       <DeleteConfirm
         count={ask.ids.length}
         held={ask.held}
+        drafts={ask.drafts}
         skipped={ask.skipped}
         busy={busy}
         onConfirm={() => void send("delete", ask.ids, undefined, ask.skipped)}
@@ -207,14 +208,15 @@ export function ThreadList({ threads, archivedView, canWrite }: { threads: Liste
                 <Link href={`/team/${t.id}`} className="block min-w-0 flex-1 basis-60 space-y-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-body text-ink">{t.title}</span>
-                    <span className="font-mono-data text-micro text-neutral-600">{agoLabel(t.lastAt)}</span>
+                    <span className="flex items-baseline gap-2">
+                      <StateFlag state={t.state} />
+                      <span className="font-mono-data text-micro text-neutral-600">{agoLabel(t.lastAt)}</span>
+                    </span>
                   </div>
                   <p className="text-small text-neutral-600">
                     {t.startedBy}
                     {t.with ? `, with ${t.with}` : ""}
                     {t.working ? `. ${t.working} is working on it` : ""}
-                    {t.waiting ? `. Waiting for an approver` : ""}
-                    {t.held ? `. Changes not saved yet` : ""}
                     {t.archiving ? `. Saving, then archiving` : ""}
                     {t.archived ? (t.archived.auto ? ". Archived automatically" : `. Archived by ${t.archived.by}`) : ""}
                   </p>

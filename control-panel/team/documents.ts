@@ -20,8 +20,14 @@ import { fixMechanical, stripLeaks, type ReaderContext } from "./reader.ts";
  */
 
 const exec = promisify(execFile);
-export const DOCS_DIR = process.env.TEAM_DOCS_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "documents");
-const REGISTRY = () => path.join(DOCS_DIR, "registry.json");
+/** Read on each call, so a trial can point its run at a library of its own before it starts. */
+export const docsDir = (): string => process.env.TEAM_DOCS_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "documents");
+const REGISTRY = () => path.join(docsDir(), "registry.json");
+const DATA_TMP = (): string => {
+  const d = path.join(docsDir(), ".tmp");
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+};
 const GTM = path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py");
 
 /**
@@ -29,6 +35,10 @@ const GTM = path.join(REPO_ROOT, ".cline", "shared", "scripts", "gtm.py");
  * came with. published: live. rejected: shown on a card the user turned down, or
  * approved and then not saved; the library hides it, and a returned copy of it
  * is matched against the latest live version instead.
+ *
+ * A version is a draft only while the work that made it is undecided: its run is live, or a
+ * conversation it was made or offered in holds unsaved changes. When that work ends it is settled
+ * (settleDrafts): agreed when its source as saved matches what was offered, rejected otherwise.
  */
 export type DocStatus = "draft" | "agreed" | "published" | "rejected";
 
@@ -53,6 +63,8 @@ export interface DocVersion {
   sourceHash?: string;
   /** A hash of the reader text, so the same words offered again keep their version number. */
   textHash?: string;
+  /** The run that made it, and the thread that run answered in ("channel|thread"), so its draft ends with them. */
+  origin?: { run: string; thread?: string };
 }
 
 export interface DocEntry {
@@ -79,7 +91,7 @@ export function readRegistry(): Registry {
 }
 
 function writeRegistry(r: Registry): void {
-  fs.mkdirSync(DOCS_DIR, { recursive: true });
+  fs.mkdirSync(docsDir(), { recursive: true });
   const tmp = `${REGISTRY()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(r, null, 2));
   fs.renameSync(tmp, REGISTRY());
@@ -245,9 +257,11 @@ export async function publishDocument(opts: {
   note?: string;
   status?: DocStatus;
   sourceHash?: string;
+  origin?: { run: string; thread?: string };
 }): Promise<{ entry: DocEntry; version: DocVersion; reused?: boolean }> {
   const abs = path.join(opts.cwd, opts.rel);
   if (!fs.existsSync(abs)) throw new Error(`no such document: ${opts.rel}`);
+  const sourceHash = opts.sourceHash ?? hashOf(fs.readFileSync(abs));
   const md = await readerMarkdown(abs, opts.cwd, opts.ctx);
   const id = docIdFor(opts.rel);
   const reg = readRegistry();
@@ -257,10 +271,15 @@ export async function publishDocument(opts: {
   // The same words under the same title are the version the person already has, not a new one.
   const last = prior?.versions.at(-1);
   if (prior && last && last.status !== "rejected" && last.textHash === textHash && prior.title === title && last.files.every((f) => fs.existsSync(f.path))) {
+    // A draft offered again belongs to the work offering it now, so it ends with that work.
+    if (last.status === "draft" && opts.origin && JSON.stringify(last.origin) !== JSON.stringify(opts.origin)) {
+      last.origin = opts.origin;
+      writeRegistry(reg);
+    }
     return { entry: prior, version: last, reused: true };
   }
   const v = (last?.v ?? 0) + 1;
-  const dir = path.join(DOCS_DIR, id, `v${v}`);
+  const dir = path.join(docsDir(), id, `v${v}`);
   fs.mkdirSync(dir, { recursive: true });
   // The name the user sees carries the title and version only; the id the return path
   // needs is in the Word file's properties (subject), and the title finds it otherwise.
@@ -296,7 +315,7 @@ export async function publishDocument(opts: {
   }
   files.push({ kind: "md", name: path.basename(mdPath), path: mdPath });
 
-  const version: DocVersion = { v, at: new Date().toISOString(), status: opts.status ?? "draft", note: opts.note, files, textHash, ...(opts.sourceHash ? { sourceHash: opts.sourceHash } : {}) };
+  const version: DocVersion = { v, at: new Date().toISOString(), status: opts.status ?? "draft", note: opts.note, files, textHash, sourceHash, ...(opts.origin ? { origin: opts.origin } : {}) };
   const entry: DocEntry = prior
     ? { ...prior, title, agent: opts.agent, area: opts.area ?? prior.area, versions: [...prior.versions, version] }
     : { id, title, source: opts.rel, agent: opts.agent, area: opts.area, versions: [version] };
@@ -305,14 +324,136 @@ export async function publishDocument(opts: {
   return { entry, version };
 }
 
-/** Mark a version agreed, published or rejected, as the user decided. */
+/** The hash a version keeps of the source it was made from, compared with the source as saved. */
+export function hashOf(bytes: Buffer | string): string {
+  return crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+}
+
+/**
+ * Mark a version agreed, published or rejected, as the user decided. An agreed version replaces
+ * every earlier draft of the same document, which is rejected with it.
+ */
 export function setStatus(id: string, status: DocStatus, v?: number): void {
   const reg = readRegistry();
   const e = reg.docs[id];
   if (!e) return;
   const ver = v ? e.versions.find((x) => x.v === v) : e.versions.at(-1);
   if (ver) ver.status = status;
+  if (ver && status === "agreed") for (const x of e.versions) if (x.v < ver.v && x.status === "draft") x.status = "rejected";
   writeRegistry(reg);
+}
+
+/** Rejects a version only while it is still a draft, so turning down a card never hides a version already agreed. */
+export function rejectDraft(id: string, v: number): void {
+  const reg = readRegistry();
+  const ver = reg.docs[id]?.versions.find((x) => x.v === v);
+  if (ver?.status !== "draft") return;
+  ver.status = "rejected";
+  writeRegistry(reg);
+}
+
+/**
+ * Answers, for settleDrafts, whether a version's source as saved on `branch` still reads as it did:
+ * by the source's bytes when the version kept their hash, and otherwise (versions made before it
+ * did) by the reader text, when `ctx` is given. Plumbing only: nothing is checked out. null when
+ * it cannot tell, so the draft is left alone.
+ */
+export async function savedOn(branch: string, ctx?: ReaderContext): Promise<(e: DocEntry, ver: DocVersion) => Promise<boolean | null>> {
+  try {
+    await exec("git", ["rev-parse", "--verify", "--quiet", `${branch}^{commit}`], { cwd: REPO_ROOT });
+  } catch {
+    return async () => null;
+  }
+  const shown = new Map<string, Buffer | null>();
+  const show = async (source: string): Promise<Buffer | null> => {
+    if (!shown.has(source)) {
+      try {
+        const { stdout } = await exec("git", ["show", `${branch}:${source}`], { cwd: REPO_ROOT, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
+        shown.set(source, stdout as unknown as Buffer);
+      } catch {
+        shown.set(source, null);
+      }
+    }
+    return shown.get(source)!;
+  };
+  const read = new Map<string, string>();
+  return async (e, ver) => {
+    const bytes = await show(e.source);
+    if (!bytes) return false;
+    if (ver.sourceHash) return hashOf(bytes) === ver.sourceHash;
+    if (!ver.textHash || !ctx) return null;
+    if (!read.has(e.source)) {
+      const tmp = fs.mkdtempSync(path.join(DATA_TMP(), "saved-"));
+      try {
+        const abs = path.join(tmp, path.basename(e.source));
+        fs.writeFileSync(abs, bytes);
+        read.set(e.source, crypto.createHash("sha256").update(await readerMarkdown(abs, REPO_ROOT, ctx)).digest("hex").slice(0, 16));
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    }
+    return read.get(e.source) === ver.textHash;
+  };
+}
+
+/** The threads a version belongs to: the one its run answered in and every one it was offered in. */
+export function threadsOf(ver: DocVersion): string[] {
+  return [...new Set([...(ver.origin?.thread ? [ver.origin.thread] : []), ...(ver.sentTo ?? [])])];
+}
+
+/** The titles of the drafts made or offered in a thread: what a delete or a drop there would throw away. */
+export function draftsIn(to: { channel: string; thread?: string }): string[] {
+  if (!to.thread) return [];
+  const k = threadKey(to);
+  return Object.values(readRegistry().docs ?? {})
+    .filter((d) => d.versions.some((v) => v.status === "draft" && threadsOf(v).includes(k)))
+    .map((d) => d.title);
+}
+
+export interface Settled {
+  id: string;
+  title: string;
+  v: number;
+  status: "agreed" | "rejected";
+}
+
+/**
+ * Ends the drafts whose work is over. Each draft that matches (by its run, its thread, or every one
+ * when `match` is empty) and that `live` does not hold becomes agreed when the source as saved still
+ * reads as it did, and rejected otherwise. `saved` answers that per version: true, false, or null for
+ * "cannot tell", which leaves the draft as it is. Newest first, so one agreed version rejects the drafts
+ * older than it. With `dryRun` nothing is written. Returns what changed.
+ */
+export async function settleDrafts(
+  match: { run?: string; thread?: string },
+  opts: { live: (ver: DocVersion) => boolean; saved: (entry: DocEntry, ver: DocVersion) => Promise<boolean | null>; dryRun?: boolean },
+): Promise<Settled[]> {
+  const reg = readRegistry();
+  const out: Settled[] = [];
+  const any = !match.run && !match.thread;
+  for (const e of Object.values(reg.docs ?? {})) {
+    let agreedAbove = false;
+    for (const ver of [...e.versions].sort((a, b) => b.v - a.v)) {
+      if (ver.status === "agreed" || ver.status === "published") agreedAbove = true;
+      if (ver.status !== "draft") continue;
+      const mine = any || (match.run !== undefined && ver.origin?.run === match.run) || (match.thread !== undefined && threadsOf(ver).includes(match.thread));
+      if (!mine || opts.live(ver)) continue;
+      const saved = agreedAbove ? false : await opts.saved(e, ver);
+      if (saved === null) continue;
+      const status = saved ? "agreed" : "rejected";
+      if (saved) agreedAbove = true;
+      out.push({ id: e.id, title: e.title, v: ver.v, status });
+    }
+  }
+  if (!out.length || opts.dryRun) return out;
+  // Written against a fresh read, so a version published while `saved` ran is not lost.
+  const now = readRegistry();
+  for (const s of out) {
+    const ver = now.docs[s.id]?.versions.find((x) => x.v === s.v);
+    if (ver?.status === "draft") ver.status = s.status;
+  }
+  writeRegistry(now);
+  return out;
 }
 
 /**
@@ -337,7 +478,7 @@ export async function publishStanding(ctx: ReaderContext, cwd = REPO_ROOT): Prom
     const rel = d.rel();
     const abs = path.join(cwd, rel);
     if (!fs.existsSync(abs)) continue;
-    const hash = crypto.createHash("sha256").update(fs.readFileSync(abs)).digest("hex").slice(0, 16);
+    const hash = hashOf(fs.readFileSync(abs));
     if (readRegistry().docs[docIdFor(rel)]?.versions.at(-1)?.sourceHash === hash) continue;
     try {
       await publishDocument({ rel, cwd, agent: d.agent, area: d.area, ctx, title: d.title, note: d.note, status: "agreed", sourceHash: hash });

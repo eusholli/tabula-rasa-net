@@ -36,7 +36,7 @@ export interface AgentCard {
 export interface ScheduleEntry {
   id: string;
   agent: string;
-  /** "daily HH:MM", "mon HH:MM" (any weekday), or "monthly D HH:MM". Local time. */
+  /** "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day name), or "monthly D HH:MM". Local time. */
   when: string;
   class: RunClass;
   skill?: string;

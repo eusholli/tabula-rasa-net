@@ -75,8 +75,8 @@ export function skillDescription(name: string, root = REPO_ROOT, branch?: string
 
 /**
  * "intel: ...", "@intel ...", "to intel: ...".
- * The user sees display names ("Market Intel", "Strategy"), so "Market Intel: ..." and
- * "@Strategy ..." route the same way, longest name first.
+ * The user sees display names ("Market Intel", "Company"), so "Market Intel: ..." and
+ * "@Company ..." route the same way, longest name first.
  */
 export function namedAgent(text: string, agents: string[], display: Record<string, string> = {}): { agent: string; body: string } | null {
   const shown = Object.entries(display)
@@ -116,7 +116,7 @@ export function routerPrompt(text: string, candidates: Candidate[]): string {
         ]),
     "Pick the skill that fits, or none when no skill does. Then the mode:",
     "- answer: a question to answer from what the company already has, changing no document.",
-    "- co-create: work on a document with the user, deciding with them as it goes: the company specification, the strategy, the brand, the plan, a draft they want to shape, or a request to change one of those.",
+    "- co-create: work on a document with the user, deciding with them as it goes: the company document, the brand, the campaign plan, a draft they want to shape, or a request to change one of those.",
     "- task: a self-contained job to do and report back on: a report, a check, a sweep, research, a draft from a brief.",
     `When unsure of the mode, pick ${DEFAULT_MODE}.`,
     `Answer with one line of JSON and nothing else: {"agent": "<name>", "skill": "<skill or empty>", "mode": "answer|co-create|task", "why": "<under 15 words, in plain English>"}`,

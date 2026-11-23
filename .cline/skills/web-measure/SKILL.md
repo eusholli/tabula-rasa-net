@@ -11,7 +11,7 @@ metadata:
 
 How the site is found, read and cited, and what on it stands in the way. This skill never changes
 the site: a fix goes to whoever changes it, `website-builder` here or the site's own repository when
-the spec declares `site_repo` (`.cline/shared/references/site-repo.md`). It merges `site-ops`,
+`company.md` declares `site_repo` (`.cline/shared/references/site-repo.md`). It merges `site-ops`,
 `site-audit` and `geo-audit` (2026-11-22); each became a mode, and each mode's full method is its
 reference file, unchanged.
 
@@ -45,4 +45,5 @@ bash .cline/skills/web-measure/install-schedule.sh install <domain>   # the dail
   date range, figures) or is labelled as opinion.
 - A page change on a site built here is a next step for `web`; on a site in its own repository it is
   a change-request file under `research/<slug>/site-audit/requests/`, as Audit describes.
-- The keyword pull and the answers sweep call paid APIs: in an agent-team run they are Class C.
+- The keyword pull and the answers sweep call paid APIs: in an agent-team run they are Class C,
+  so the run calls `request_external` with the command and the user approves it on a card.

@@ -1,0 +1,14 @@
+# The wiki's 07:00 scan: hash and extract new raw/ drops into the ingest queue. Deterministic, no
+# API calls and no page writes; an intel team run (or a wiki session) does the ingest.
+[Unit]
+Description=mkt-agents wiki scan (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/etc/mkt-agents/%i.env
+EnvironmentFile=/srv/%i/.env
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py wiki-scan

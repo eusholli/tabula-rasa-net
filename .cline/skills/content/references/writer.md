@@ -47,11 +47,11 @@ and which holds the references, the shape, the appendix and the gate. Load it be
 ## Phase 1 — Load context
 
 Read `company.md` first, and by section rather than whole:
-`spec --sections 1 2 7 --file company.md`. §1 positioning and §2 messaging decide what the piece
-says, and §7 Buyers decides who it is for (the piece's `serves:`) and which queries it should be
-findable for. A claim's wording and figure come from §2's Terms we own and nowhere else: never
-from an older piece, the brand kit or a plan, which are copies. When the topic turns on proof,
-read §8 (proven and unproven attributes) too. The evidence base is the Source Ledger,
+`spec --sections 1 2 7 --file company.md`. Positioning and Messaging decide what the piece says,
+and Buyers decides who it is for (the piece's `serves:`) and which queries it should be findable
+for. A claim's wording and figure come from Messaging's Terms we own and nowhere else: never from
+an older piece, the brand kit or a plan, which are copies. When the topic turns on proof, read
+Proven and unproven attributes too. The evidence base is the Source Ledger,
 `research/<slug>/company/source-ledger.md`: grep it for the rows the piece will cite rather than
 reading it whole.
 `research/<slug>/brand-kit/brand-kit.json`, load `voice.descriptors` and `voice.lexicon`; the
@@ -80,8 +80,9 @@ citation form and the file's whole shape:
   founder or the team is internal, carries no `audience` key, and keeps inline `[S#]` tags. If the
   answer is not obvious, ask. Getting this wrong is the failure named at the top of this file.
 - Which pillar does the piece serve, and which persona hears it?
-- Which buyer query does it answer (the queries we must win in `company.md` §7, or `intel/competitors.md` §3's query map)? And which buyer does it
-serve: `company`, or a buyer id from §8?
+- Which buyer query does it answer (the queries we must win in `company.md`'s Buyers, or the query map in `intel/competitors.md`'s
+ICP Search Behaviors)? And which buyer does it serve: `company`, or a buyer id from `company.md`'s
+Buyers?
 - What answers that query today? Read the rows whose `query_text` matches it in
   `research/<slug>/geo-audit/citation-report.json` (their `extracted_urls` and `answer_excerpt`
   cost nothing to read), then run one web search for the query. Name the format that wins (a
@@ -109,7 +110,7 @@ already holds. Consult the wiki's source pages. Use web search or fetch tools on
 scripts cannot reach (video or audio transcripts, a paywalled analyst note, corroboration of a
 material event). Grade every source per `evidence-rules.md`; Tier D SEO mills are never citable.
 
-Any source not already in the spec's Source Ledger, `research/<slug>/company/source-ledger.md`, is
+Any source not already in the Source Ledger, `research/<slug>/company/source-ledger.md`, is
 added with `gtm.py ledger-add <wiki source page | url>` **before** it is cited. That rule does not change with the audience: the ledger is the company's evidence base and
 every claim still resolves against it. In chat, never print `[S#]` or `[A#]` to the user: name each source and link it (`gtm.py render-refs [file] --refs S3 S7`).
 
@@ -175,11 +176,13 @@ out elsewhere first is added to it, hand the gated file's path to `website-build
 and the internal frontmatter cut, `first_published` set for a piece that went out elsewhere first,
 and the emphasis pass run (its "Emphasis" section: bold and one pull quote, chosen, never reworded).
 Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
-When the spec declares `site_repo`, nothing is written under `website/`: write the post in that
+When `company.md` declares `site_repo`, nothing is written under `website/`: write the post in that
 blog format beside the gated file, as `<slug>.blog.md`, and say in one line that it is ready to copy
 into `content/blog/` in the site repository (`.cline/shared/references/site-repo.md`).
 
-**Queue the promotion posts.** Once the canonical URL is live, write its promotion posts into
+**Queue the promotion posts.** In a team run, this step belongs to `campaigns`, which owns `social-ops/`: name the piece and its URL as a
+next step for `campaigns` instead (`.cline/shared/references/runtime-contract.md`). In a local
+session, write them as follows. Once the canonical URL is live, write its promotion posts into
 `research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel the
 campaign plan names, and run `social_ops.py push`. Each lands in Buffer as a draft the user
 approves there (`.cline/skills/social-ops/SKILL.md`, "Post files"). Write no post before the URL

@@ -15,7 +15,8 @@ writes one findings file: what changed, and a ranked list of content gaps. It wr
 gap our own page should fill becomes a brief that `content` writes from. A gap that lives on
 someone else's page becomes an earned-media action that `campaigns` weighs for the plan's Open actions.
 
-**Every invocation is a fresh sweep**: manually triggered, no bootstrap/revisit branching, no cron.
+**Every invocation is a fresh sweep**, with no bootstrap/revisit branching. Skills run by hand; the
+agent team's roster schedules them (`.cline/shared/references/agent-team.md`, "Cadence").
 If `company.md` doesn't exist yet, stop and point the user at the `company`
 skill first; there is nothing to sweep against without it.
 
@@ -44,11 +45,10 @@ explicitly when a finding needs it. The Source Ledger is `research/<slug>/compan
 grep it for a row rather than reading it whole. An absent section is a gap to name in the
 findings, not a reason to widen the read every session.
 
-If `company.md` exists at repo root, read it first: it is the committed category POV,
-positioning and message house every gap is judged against. Judge gaps against its Category and
-Messaging sections, and treat the queries we must win in its Buyers section (§8) as the query list that matters.
-The spec remains the evidence base for citations and proof. If it doesn't exist yet, say in the
-findings that gaps were judged against the spec's uncommitted §6 derivation.
+`company.md` is the committed positioning and message house every gap is judged against. Judge
+gaps against its Positioning and Messaging sections, and treat the queries we must win in its
+Buyers section as the query list that matters. The Source Ledger is the evidence base for
+citations and proof.
 
 Then read what the site says, which is the company's statement of record and the only thing a
 reader or an engine actually sees:
@@ -57,13 +57,13 @@ reader or an engine actually sees:
 uv run .cline/shared/scripts/gtm.py site-read --site website     # ~3KB
 ```
 
-A gap is a gap against the site, not against the strategy: an argument `company.md` commits to
+A gap is a gap against the site, not against `company.md`: an argument `company.md` commits to
 and the site never makes is a real hole, and an argument the site makes that no content supports
 is the other kind. How the site words an argument is its
 own choice. Where a page makes a claim `company.md` has not decided, that is one line in the
-findings ("strategy change, or page choice?") rather than a change made here.
+findings ("a company.md change, or a page choice?") rather than a change made here.
 
-Read `company.md` section 9 (`gtm.py spec --sections 9 --file company.md`) for the objectives, and
+Read `company.md`'s "What we are testing now" (already in the Phase 1 read) for the objectives, and
 the Execution Plan in `research/<slug>/campaigns/plan.md` when it is approved. A gap is ranked by the objective it would move, and one that moves none is still
 reported, marked outside the plan.
 
@@ -75,25 +75,31 @@ people and companies pages hold the voices already tracked. The wiki is internal
 that make it into the findings cite the original source recorded on the wiki's source page,
 added with `gtm.py ledger-add <wiki source page>` per the coupling rule, never the wiki page
 itself. The signal
-report's own `[S#]` tags resolve against its embedded ledger, not the spec's: cite a claim from it
+report's own `[S#]` tags resolve against its embedded ledger, not the Source Ledger: cite a claim from it
 as `[Inferred]` with `research/<slug>/wiki/signal-report.md` named on the same physical line, or
 `ledger-add` its source first.
 
-Spec sections to mine, with particular attention to:
+Read `intel/competitors.md` (`research/<slug>/intel/competitors.md`) by section too, with
+`gtm.py spec --sections "<title>" --file research/<slug>/intel/competitors.md`. What to mine:
 
-- **§7 Competitive Landscape**: who to watch, and where each one is genuinely strong (a content
-  gap analysis that ignores a competitor's real strengths produces content that gets laughed at)
-- **§5 Ecosystem & Communities**: the press, analyst and event venues worth watching. The
-  community forums in it are the wiki's to sweep
-- **§6 Positioning & Messaging**: our voice, the three pillars, and what to stop saying
-- **§8 Strategic Growth Vectors & GTM Motion**: the category and channels we're trying to dominate
-- **§4 ICP Search Behaviors**: the queries content should be findable for, including answer-engine
-  (AEO) queries
+- competitors.md's Competitive Landscape: who to watch, and where each one is genuinely strong (a
+  content gap analysis that ignores a competitor's real strengths produces content that gets
+  laughed at)
+- competitors.md's Ecosystem & Communities: the press, analyst and event venues worth watching.
+  The community forums in it are the wiki's to sweep
+- competitors.md's ICP Search Behaviors: the queries content should be findable for, including
+  answer-engine (AEO) queries
+- `company.md`'s Positioning and Messaging: our voice, the pillars, and what to stop saying
+- `company.md`'s Buyers: the queries we must win
 
 ## Phase 2: Sweep
 
+Take the free pass first: your own web search fills `work/discover.json`, and `harvest` only
+fetches pages. A paid `gtm.py discover` is offered when that pass is thin, never started on its
+own (`.cline/shared/references/runtime-contract.md`, "Search: free first").
+
 ```bash
-uv run $G harvest --pages 10 --competitors 8
+uv run $G harvest --pages 10 --competitors 8   # free: it only fetches pages
 uv run $G diff
 ```
 
@@ -127,10 +133,10 @@ returns. Offer it, never dispatch it: each run costs the user real money.
 
 Cross-reference what's new or changed against:
 
-- the positioning pillars (§6): is a competitor claiming ground we own, or ground we've conceded?
-- the target category (§8): is anyone else trying to define this category, and are we visible in
+- the positioning pillars (`company.md`'s Positioning): is a competitor claiming ground we own, or ground we've conceded?
+- the target category (`company.md`'s Positioning): is anyone else trying to define this category, and are we visible in
   the conversation?
-- anticipated search queries (§4): is there a buyer question with no answer anywhere on the web,
+- anticipated search queries (competitors.md's ICP Search Behaviors and `company.md`'s Buyers): is there a buyer question with no answer anywhere on the web,
   ours or a competitor's? An answer engine cannot cite a page that doesn't exist.
 - where answer engines cite someone else: if a geo-audit report exists, `uv run
   .cline/skills/web-measure/run_audit.py --output research/<slug>/geo-audit/citation-report.json
@@ -172,9 +178,9 @@ symlink to point at the dated directory. (Findings lived under `research/content
    never writes to `research/<slug>/campaigns/`.
 4. `## Empty channels`: every channel that came back with nothing, as findings.
 
-Any source discovered mid-sweep that isn't already in the spec's Source Ledger,
+Any source discovered mid-sweep that isn't already in the Source Ledger,
 `research/<slug>/company/source-ledger.md`, is added with `gtm.py ledger-add <url> --tier <A|B|C>` **before** it's cited, the same
-coupling discipline as everywhere else in this repo. The findings file carries no embedded ledger; its citations resolve against the spec's. It is
+coupling discipline as everywhere else in this repo. The findings file carries no embedded ledger; its citations resolve against the Source Ledger. It is
 internal research with no `audience` key, so its prose follows `writing-style.md`'s craft rules
 like any research document, and none of the company-voice layer applies.
 

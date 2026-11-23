@@ -7,15 +7,23 @@ running it on a server, see `deployment.md` in this folder; for the team itself,
 ## The pages
 
 Since 2026-11-03 the panel is built for a reader who never sees the system behind it, and since
-2026-11-22 each fact has one home. Home is what needs you today: what waits on your decision, the
-campaign stop rules due this week or already past, an ended campaign whose stop rule was never read, the pieces coming up in the next two weeks,
-the gaps the latest market radar found that no campaign carries yet, and the targets that are off.
+2026-11-22 each fact has one home. Home is where marketing stands today, read top to bottom. It
+opens with Performance's daily brief: one sentence, up to five lines and the one decision it puts
+to you, falling back to the weekly read when there is no brief. Under it, Needs you lists what
+waits on your decision, the campaign stop rules due or past (an ended campaign's unread one
+included), the targets that are off and the decisions each area's recent report asks of you.
+Then the objectives and the site's reach in figures, each campaign with its next piece and stop
+rule, and the pieces due in the next two weeks. The side column, which on a phone follows Needs
+you, holds a box to ask the team, what each area is on, the latest conversations and documents,
+and the gaps the latest market radar found that no campaign carries yet. Each block's More link
+opens the page with the detail; each Discuss link, and "Ask for today's" under the summary, writes
+a request into Home's own box, sent only when you press Send, which opens the conversation.
 Performance is the week's read, the objectives, the site's week, AI answers that cite the site,
 one row per campaign and the posts outside any campaign. Campaigns lists each campaign in the
 plan's words, and each one opens its own page: what it is, when it stops, its pieces, its posts
 and the visitors they sent, and its results. The outbound view is one click down. The buttons on
-these pages (Propose a new campaign, Change this campaign, Draft the next piece, Plan a campaign
-for this) open the Team page with the request already written; nothing goes until you press Send,
+these pages (Propose a new campaign, Plan a campaign for this, and on a campaign's own page Change this
+campaign, Draft the next piece and Review against its stop rule) open the Team page with the request already written; nothing goes until you press Send,
 and the change is made by the agent that owns the file, as any other request is. Documents is the library: every document the
 team sent, by version, as Word or PDF, and an upload box for an edited copy, which goes back to the
 agent that owns it. Team is the conversation below, with one tile per area of the team; each
@@ -61,7 +69,21 @@ conversation is open in the panel's window. Opening the conversation clears it. 
 install, and it works with notifications on or off.
 
 One command works here: `status`, for what the team is doing.
-`restart` and `run` work only in Slack, where the operator is.
+`restart` and `run <job>` work only in Slack `#hq`, and only for an approver.
+
+## Where a conversation stands
+
+Each conversation carries one label, in the Team page's list and beside its title:
+
+- Working: the team is working on it now.
+- Waiting for a decision: a change it made waits for an approver.
+- Unsaved changes: something made here is not saved yet, either changes the team holds or a
+  draft document in the library. Say "save it" to save them, or "drop" to throw them away.
+- Done: nothing here is open. Anything it made is saved or was turned down.
+
+When the last open thing ends, the team says so in one closing line, and says whether anything was
+saved. A draft document whose work ends unsaved leaves the Documents page; a draft whose words were
+saved becomes agreed.
 
 ## Archiving a conversation
 
@@ -73,8 +95,10 @@ one, with Reopen or simply by replying in it.
 Archive is not offered while the team works in the conversation or while a decision on it waits in
 Slack. When the conversation holds changes nobody has saved, Archive asks what to do with them
 first. Save, then archive saves them, and the conversation is archived once they land; if you are
-not an approver and the changes touch the strategy, the company specification, the website, the
-brand contract, the marketing plan or the goals, that part waits for an approver's decision, and a rejection leaves the conversation
+not an approver and the changes touch a protected file (the company document, the website, the
+brand contract, the campaign plan or the KPI targets; the full list is in
+the save gate in `.cline/shared/references/agent-team.md`, "Conversations: the user approves in the
+thread"), that part waits for an approver's decision, and a rejection leaves the conversation
 open with the changes held. Drop them and archive throws them away. Keep them held and archive puts
 the conversation away with the changes untouched, so reopening it later picks them up again.
 
@@ -86,7 +110,8 @@ a conversation by its title, who started it, its area or who archived it.
 Delete is offered to the person who started a conversation, or an approver, whether the
 conversation is archived or still in use, and at any time except while the team works in it. It asks first,
 then removes what was said, the files people sent (a document sent back from the library included)
-and the files the team shared, and any changes it still held. A decision still waiting on it in
+and the files the team shared, and any changes it still held. Draft documents offered in it and
+never saved leave the Documents page with it, and the question before Delete names them. A decision still waiting on it in
 Slack is withdrawn, and the card says so. It cannot be undone. Anyone with the conversation open in
 another tab sees that it was deleted. Work the conversation already saved stays saved, the commit
 still names who asked and who approved, and the team's audit log keeps a line saying who deleted
@@ -114,8 +139,8 @@ came from here or from Slack.
 
 ## Decisions
 
-When work needs a decision (a change to the strategy, the company specification, the brand or the
-site, or anything that sends or spends), the team raises a card in Slack `#approvals`. The card says
+When work needs a decision (a change to a protected file, or anything that sends, publishes or
+spends), the team raises a card in Slack `#approvals`. The card says
 it came from the panel, names you and quotes what you asked. The conversation here shows that it
 waits for an approver, with no link, and shows the decision when one is made: approved, rejected or
 expired.
@@ -124,7 +149,7 @@ An approver who opens the conversation here sees the same decision beside it, wi
 and Reject with reason, and can decide without going to Slack. Whoever decides first, here or in
 Slack, decides it, and both places then say who did.
 
-Saying "save it" saves at once whatever is not on that list. The part that is waits, unchanged, for
+Saying "save it" saves at once whatever is not a protected file. The part that is waits, unchanged, for
 an approver. If the team's work on that part moved on before the approval, the save is refused
 rather than landing something nobody approved.
 

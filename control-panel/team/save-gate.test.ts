@@ -234,6 +234,9 @@ check("the reject names who decided and the reason", said.some((s) => /drop the 
 
   // The usual path: a turn offered the plan, then the person said save. The saved words are the ones on
   // that card, so the version keeps its number, is marked agreed, and no second card goes out.
+  // A draft an earlier turn here offered and never saved ends when this conversation's save does.
+  fs.writeFileSync(path.join(offered, "docs/aside.md"), "# An aside\n\nNever saved.\n");
+  const aside = await D.publishDocument({ rel: "docs/aside.md", cwd: offered, agent: "strategist", ctx: {}, origin: { run: "an-earlier-turn", thread: D.threadKey(docTo) } });
   cardsSent.length = 0;
   fs.writeFileSync(path.join(offered, "docs/plan.md"), "# The plan\n\nThe third words.\n");
   const third = await D.publishDocument({ rel: "docs/plan.md", cwd: offered, agent: "strategist", ctx: {} });
@@ -243,6 +246,8 @@ check("the reject names who decided and the reason", said.some((s) => /drop the 
   const latest = D.findDoc(third.entry.id)?.versions.at(-1);
   check("a save of the words already on a card sends no second card", same.status === "landed" && cardsSent.length === 0, JSON.stringify(cardsSent));
   check("that version keeps its number and is agreed", latest?.v === third.version.v && latest?.status === "agreed", JSON.stringify(latest));
+  check("the save's end turns down the thread's unsaved draft", D.findDoc(aside.entry.id)?.versions.at(-1)?.status === "rejected", JSON.stringify(D.findDoc(aside.entry.id)?.versions.at(-1)));
+  check("and leaves no draft in the conversation", D.draftsIn(docTo).length === 0, JSON.stringify(D.draftsIn(docTo)));
   fs.rmSync(offered, { recursive: true, force: true });
 }
 

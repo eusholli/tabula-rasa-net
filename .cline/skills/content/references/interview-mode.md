@@ -70,7 +70,8 @@ Read the author's profile, then `references/own-words.md`. Then the company, by 
 
 ```bash
 uv run $G spec --sections 1 2 7 --file company.md     # positioning, messaging, findability
-uv run $G spec --sections 8 "source ledger"            # proven attributes, evidence
+uv run $G spec --sections 8 --file company.md         # proven and unproven attributes
+# the evidence itself: research/<slug>/company/source-ledger.md
 ```
 
 Read the campaign plan's `## Channels` (`research/<slug>/campaigns/plan.md`) for the venues the
@@ -86,7 +87,7 @@ graded, current and the company's own; the web only fills what it lacks.
 | --- | --- |
 | `uv run $G wiki-find "<subject>"` and `recall <terms>` | The current state of each discussion, people and company pages |
 | The wiki's `signal-report.md` | What the market is saying now |
-| `company.md` §1, §2, §7 | Where the piece should land, the owned terms, and the buyer it serves |
+| `company.md`'s Positioning, Messaging and Buyers | Where the piece should land, the owned terms, and the buyer it serves |
 | The Source Ledger and `research/.cache/pages/` | Proof the company has already graded |
 | Battlecards and earlier pieces in `research/content/` | What has been said, so the piece does not repeat it |
 | `interview.py bank <author dir> <term>` | What this author has already said on the subject |
@@ -205,11 +206,13 @@ out elsewhere first is added to it, hand the gated file's path to `website-build
 and the internal frontmatter cut, `first_published` set for a piece that went out elsewhere first,
 and the emphasis pass run (its "Emphasis" section: bold and one pull quote, chosen, never reworded).
 Merging that file to `main` publishes it. Record the blog URL in the piece's `metrics.json`.
-When the spec declares `site_repo`, nothing is written under `website/`: write the post in that
+When `company.md` declares `site_repo`, nothing is written under `website/`: write the post in that
 blog format beside the gated file, as `<slug>.blog.md`, and say in one line that it is ready to copy
 into `content/blog/` in the site repository (`.cline/shared/references/site-repo.md`).
 
-**Queue the promotion posts.** Once the canonical URL is live, put the gated promotion posts into
+**Queue the promotion posts.** In a team run, this step belongs to `campaigns`, which owns `social-ops/`: name the piece and its URL as a
+next step for `campaigns` instead (`.cline/shared/references/runtime-contract.md`). In a local
+session, write them as follows. Once the canonical URL is live, put the gated promotion posts into
 `research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel, and
 run `social_ops.py push`. Each lands in Buffer as a draft the author approves there. The post text
 is the author's words as `gates` passed them; `push` adds UTM tags to the link and changes nothing

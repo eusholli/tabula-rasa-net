@@ -5,6 +5,8 @@ import { WEB, type DocOffer, type ReplyTarget, type SharedFile } from "./approve
 import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { copy } from "./copy.ts";
 import { threadOwner } from "./delivery.ts";
+import { draftsIn, threadKey } from "./documents.ts";
+import { settleFinished } from "./drafts.ts";
 import { holdFile, OUTBOX } from "./outbox.ts";
 import { forReader } from "./reader-context.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
@@ -81,6 +83,11 @@ export interface WebMeta {
   seq: number;
   /** It holds changes not yet saved, as of the end of its last turn. The panel asks before archiving it. */
   held?: boolean;
+  /**
+   * The titles of library drafts made or offered here and not yet saved or turned down. They leave
+   * the library when the conversation's work ends unsaved, so Delete names them first.
+   */
+  drafts?: string[];
   /** Put away by someone; the main list leaves it out. Anyone can reopen it, and a reply reopens it. */
   archived?: { at: string; by: string; auto?: boolean };
   /** Archive once the save asked for on archiving has landed: set by Save and archive. */
@@ -472,10 +479,35 @@ export class WebSurface {
     this.change(to.thread, (x) => (x.archiveAfterSave ? { ...x, archiveAfterSave: { ...x.archiveAfterSave, card: true } } : x));
   }
 
+  /**
+   * The next settle ends with nothing saved: a drop, or a card turned down or expired. Kept in memory,
+   * since it only chooses the wording of the closing line that follows within the same process.
+   */
+  private unsaved = new Set<string>();
+
+  /** What happened says nothing was saved, so the closing line says so too. */
+  endedUnsaved(to: ReplyTarget): void {
+    this.unsaved.add(to.thread);
+  }
+
   async settle(to: ReplyTarget): Promise<void> {
     const held = await this.holds(to);
-    const m = this.change(to.thread, (x) => ({ ...x, held }));
-    if (!m?.archiveAfterSave || m.working || m.pending.length || (held && m.archiveAfterSave.card)) return;
+    const before = readMeta(to.thread);
+    if (!before) return;
+    // Nothing runs, waits or is held here: the drafts the conversation made end now, saved or not.
+    const idle = !held && !before.working && !before.pending.length;
+    if (idle) await settleFinished({ thread: threadKey(to) });
+    const drafts = draftsIn(to);
+    const m = this.change(to.thread, (x) => ({ ...x, held, drafts: drafts.length ? drafts : undefined }));
+    if (!m) return;
+    // The closing line, once, as the last open thing ends: a change held, a draft offered.
+    if (idle && !drafts.length && (before.held || before.drafts?.length)) {
+      const saved = !this.unsaved.has(to.thread);
+      await this.note(to, copy.allDone(saved, saved ? [] : (before.drafts ?? [])));
+    }
+    // A turn-down that left the changes held ended nothing, so it does not word a later close.
+    if (idle || held) this.unsaved.delete(to.thread);
+    if (!m.archiveAfterSave || m.working || m.pending.length || (held && m.archiveAfterSave.card)) return;
     const by = m.archiveAfterSave.by;
     this.change(to.thread, (x) => ({ ...x, archiveAfterSave: undefined, ...(held ? {} : { archived: { at: new Date().toISOString(), by } }) }));
     await this.note(to, held ? copy.archiveNotSaved : copy.archived(by, false));
@@ -523,7 +555,9 @@ export class WebSurface {
   /** A card went up for this conversation: a notice, with no link, since the approver decides in Slack. */
   async pending(to: ReplyTarget, card: string, what: string, choices: string[] = []): Promise<void> {
     const text = await this.gate(copy.pendingOnPanel(what));
-    this.change(to.thread, (m) => ({ ...m, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString(), ...(choices.length ? { choices } : {}) }] }));
+    // The drafts this card offers are open until it is decided, so the list shows them meanwhile.
+    const drafts = draftsIn(to);
+    this.change(to.thread, (m) => ({ ...m, drafts: drafts.length ? drafts : undefined, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString(), ...(choices.length ? { choices } : {}) }] }));
     this.append(to.thread, { kind: "pending", card, text });
   }
 
@@ -550,6 +584,7 @@ export class WebSurface {
       ...(x.archiveAfterSave ? { archiveAfterSave: { by: x.archiveAfterSave.by } } : {}),
     }));
     if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value, o.by ?? "an approver", o)) });
+    if (value !== "approve" && value !== "trust") this.endedUnsaved(to);
     // Approve runs the save, whose end archives; anything else ends a Save and archive here.
     if (m?.archiveAfterSave && value !== "approve" && value !== "trust") await this.settle(to);
   }

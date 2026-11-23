@@ -196,7 +196,6 @@ export async function recordEnd(
     console.error(`[status] ${agent}: ${(e as Error).message}`);
   }
 }
-/** A restart ends every run in flight; none of them is still at work. suggestions.json is a retired inbox a clone may still hold, never an agent. */
 /** A restart ends every run in flight; none of them is still at work. */
 export function clearRunning(): void {
   let names: string[];

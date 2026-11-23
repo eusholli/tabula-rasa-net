@@ -7,9 +7,8 @@ import { latestMetrics } from "@/server/state/metrics";
 // that move them. The objectives are company.md's "What we are testing now" table; the campaigns
 // are research/<slug>/campaigns/<id>/campaign.md, one per campaign, its frontmatter in the
 // user's words; the plan's dates are research/<slug>/campaigns/plan.md's frontmatter. The
-// numbers come from the files that measure them, read here so each has its real date. A clone
-// still on research/<slug>/cmo/scorecard.json reads that instead. Nothing here invents a
-// target: an objective whose figure is not set yet says when it will be.
+// numbers come from the files that measure them, read here so each has its real date. Nothing
+// here invents a target: an objective whose figure is not set yet says when it will be.
 
 export interface Point {
   /** The last day the figure covers. */

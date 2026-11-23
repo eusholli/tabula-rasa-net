@@ -33,9 +33,9 @@ terms and its `press` and `x` blocks are the user's curation and no command can 
 ## The interest lens
 
 Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) is judged
-against the focus company's interest lens, derived from `company.md`
-(§1 category, §4 ICP queries, §5 communities and media, §7 competitors, §8 vectors) and
-`company.md`'s Category and Messaging sections when present. Machine form: `work/lens.json`. Human form: the
+against the focus company's interest lens, derived from `company.md`'s
+Positioning, Messaging, ICP segments and triggers, and Buyers sections (`LENS_COMPANY_SECTIONS` in
+`gtm.py`). Machine form: `work/lens.json`. Human form: the
 `## Interest lens` section of `overview.md`.
 
 **The lens is stale when a source it was derived from has changed since.** `derived_from`
@@ -56,13 +56,13 @@ quietly. Refresh it before anything else in the session runs.
 
 `pinned` is the one part of the lens a refresh never touches. A term or theme lands there
 when the user put it in by hand, or argued for keeping it against a re-derivation that
-wanted it gone. Everything else is re-derivable from the spec; this is not.
+wanted it gone. Everything else is re-derivable from `company.md`; this is not.
 
 ```json
 {
   "generated": "2026-07-26",
   "spec_reviewed": "2026-07-20",
-  "terms": ["category keywords for sweeps, beyond the spec-derived ones"],
+  "terms": ["category keywords for sweeps, beyond the company.md-derived ones"],
   "themes": ["the 3-7 discussions this company cares about"],
   "pinned": {
     "terms": ["never dropped by a refresh, attended or expert"],
@@ -78,8 +78,8 @@ wanted it gone. Everything else is re-derivable from the spec; this is not.
     "chosen": "2026-10-20"
   },
   "watch": {
-    "people": ["names the spec already tracks (analysts, founders, standards voices)"],
-    "companies": ["competitors, partners, adjacents from §7/§5"]
+    "people": ["names company.md already tracks (analysts, founders, standards voices)"],
+    "companies": ["competitors, partners, adjacents from company.md and intel/competitors.md"]
   },
   "press": {
     "queries": ["optional: the trade-press searches, worded for a news index"],
@@ -141,7 +141,7 @@ against. `wiki-recall --stamp` sets both with the hashes, so no field is left be
 
 `terms` do two jobs. They are search terms the sweep issues, and they are the gate every
 returned post has to clear before it can be proposed: `gtm.py wiki-sweep` builds a
-`LensGate` from `terms` plus the spec category, and a post passes when any one term
+`LensGate` from `terms` plus the company's category, and a post passes when any one term
 appears in it **as a phrase**, in written order, with at most two other words between
 adjacent parts. Themes never enter the gate; they are sentences describing a discussion,
 not strings a post would contain.
@@ -166,7 +166,7 @@ Two consequences for anyone writing or refreshing the list:
 
 ### `voice.terms`: the market's words beside ours
 
-`terms` are re-derived from the spec, so they name the market the way we name it. People post
+`terms` are re-derived from `company.md`, so they name the market the way we name it. People post
 in other words. On 2026-10-20 the sweep missed a 559-point Ask HN thread, "How to deal with
 shipping AI-written code you don't understand?", because no term carried its words and no
 phrase in the gate matched it. `voice.terms` holds phrases taken from what people actually
@@ -285,9 +285,9 @@ tags: [category-relevant, lowercase]
   inline wikilink: `Mavenir claims 40% lower TCO [[2026-05-12-mavenir-mvno-launch]]`.
 - The origin URL and evidence tier live on the source page, once, not scattered across
   every citing page.
-- **Gated documents never cite the wiki.** When a wiki-derived claim enters the spec,
-  strategy, a draft or a briefing: `gtm.py ledger-add <source page>` adds the original URL to
-  the spec's ledger (or prints the row already there), then cite that `[S#]`. Same coupling rule as
+- **Gated documents never cite the wiki.** When a wiki-derived claim enters `company.md`,
+  a plan, a draft or a report: `gtm.py ledger-add <source page>` adds the original URL to
+  the Source Ledger (or prints the row already there), then cite that `[S#]`. Same coupling rule as
   everywhere else in the repo.
 - Tier D sources (SEO mills, listicles) are rejected at inbox review, not cited later.
 - When a newer source supersedes an older claim, edit the citing page and note the
@@ -484,7 +484,7 @@ template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
 **This page is `verify`-gated**, unlike every other page in the vault. It carries its own
 `## Source Ledger`, and the last step of either flow is
 `uv run $G verify --file research/<slug>/wiki/signal-report.md`. That gate is what lets a
-claim lift straight into `company.md` or the spec without being re-sourced: the report is
+claim lift straight into `company.md` or a ledger without being re-sourced: the report is
 the bridge between the ungated vault and the gated documents.
 
 ```markdown
@@ -540,7 +540,7 @@ evidence bar. An expert run always writes this section, even if the answer is "n
 A manual run writes it when something was borderline.
 
 ## What this means for us
-Implications for `company.md`'s Category and Messaging sections and the spec's Assumption Ledger,
+Implications for `company.md`'s Positioning and Messaging sections and the Assumption Ledger,
 phrased as proposed
 changes with the ledger IDs they touch. A company that moved is named as "<company> changed: <the
 fact>", never as a placement ("move X to direct"): the market map's next re-test re-places it.
@@ -557,9 +557,9 @@ the report if the user says go. Nothing under the wiki's rules edits either docu
 Original URLs, never wiki pages. Take them from the source pages the claims came from.
 Four columns in that order, because that is the row shape `verify` parses: a ledger with a
 tier column between Source and URL parses as empty, the document silently falls back to the
-spec's ledger, and every `[S#]` in it then resolves to a different source with the same
+Source Ledger, and every `[S#]` in it then resolves to a different source with the same
 name. Put the tier inside the Source cell. Number from S1 within the report; these IDs are
-local to it and unrelated to the spec's.
+local to it and unrelated to the Source Ledger's.
 
 ### index.md — the catalog, read first on every query
 
@@ -644,7 +644,7 @@ and the drop is logged.
 ## Interest lens
 What this wiki exists to track: the category, the ICP's questions, the competitive set,
 the themes that matter. Derived from company.md;
-regenerated when the spec moves. This section is the human twin of work/lens.json.
+regenerated when `company.md` moves. This section is the human twin of work/lens.json.
 
 ## The picture so far
 The evolving synthesis across everything ingested. Rewritten (not appended) whenever an

@@ -58,7 +58,7 @@ a proof gap, and it is named as one in the session report rather than written do
 
 ## Phase A. The brief
 
-Pre-filled from the spec and strategy. Confirm or overturn, do not re-derive.
+Pre-filled from `company.md`. Confirm or overturn, do not re-derive.
 
 1. Company, one sentence, stage, and who the site is for. Pull from
    `company.md` frontmatter and the ICP section.
@@ -94,7 +94,7 @@ has no authority over a claim. Name the contradiction before the user chooses, l
 as it is, report it as an edit `company.md` owes, and offer to make that edit now by loading
 `company`'s `SKILL.md` in this session; a `company` session is the next step only if the user
 defers it. Reopening the claim under the brand kit's own rules was retired on
-2026-09-14, and a brand kit holding a position `strategy.md` contradicts is still the drift the
+2026-09-14, and a brand kit holding a position `company.md` contradicts is still the drift the
 precedence rule exists to stop.
 
 1. Positioning statement, in the classic form: for [buyer], where [situation], [company] is the
@@ -112,13 +112,13 @@ precedence rule exists to stop.
    are not the same thing. Pre-fill the owned terms from `company.md`'s Messaging section "Terms we
    own" before asking anything: those are decided, and re-litigating them here is how a company ends
    up with two positions. **The refused list is decided in this interview, not carried down.** Until
-   2026-09-14 it came from the strategy's "What we stopped saying" table; the strategy now records
+   2026-09-14 it came from the strategy's "What we stopped saying" table; `company.md` now records
    only what we say, so the retired vocabulary is this document's to decide and to justify against
    real competitor copy. What the interview adds to the owned table is the copy column — where each
    term does the most work — and the confirmation that the variants column names the paraphrases
    this company actually produces. Refuse lightly: a term goes on the refused list when it would
    mislead a reader about this company, never just because a rival also uses it, since a word the
-   whole market uses is part of the landscape. If `company.md` has no owned-terms table, that is a strategy
+   whole market uses is part of the landscape. If `company.md` has no owned-terms table, that is a `company`
    session, not a question for this one: say so and leave §2.3's owned half marked open.
 7. The reader's nouns, feeding `brand-contract.md` §2.4. Ask for the words a buyer used in a real call, and
    push back on every answer that turns out to be ours rather than theirs. `gtm.py voices`, the
@@ -289,15 +289,15 @@ never a silently invented answer.
    problem to discover later.
 5. **Run the divergence check.** Three questions, in order.
 
-   *Did anything upstream move under us?* Re-pin `brand-contract.md`'s `strategy_ref` and
-   `spec_ref` to what those documents now say. `gtm.py verify` warns on a stale pin, so leaving
+   *Did anything upstream move under us?* Re-pin `brand-contract.md`'s `derived_from` (or an older
+   `strategy_ref` or `spec_ref`) to what `company.md` now says. `gtm.py verify` warns on a stale pin, so leaving
    one is a warning somebody else has to chase.
 
    *Did this room change something `company.md` had committed?* Name each one. That no longer
    happens under this document's rules: it cannot change a claim, so a contradiction is reported
    as an edit `company.md` owes, and the user chooses whether to make it now, by loading
    `company`'s `SKILL.md` in this session, or to defer it to a `company` session. Precedence has not moved:
-   when the room empties, this document and the strategy may not disagree about what the company
+   when the room empties, this document and `company.md` may not disagree about what the company
    claims.
 
    *Does the room disagree with the site?* Run `uv run .cline/shared/scripts/gtm.py site-read

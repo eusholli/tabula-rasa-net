@@ -11,7 +11,8 @@ import { definitionDrift, loadCards, loadRoster } from "./roster.ts";
 import { copy } from "./copy.ts";
 import { handOverHandler, inboundHandler } from "./inbound.ts";
 import { scanInbox, type InboxItem } from "./returns.ts";
-import { publishStanding } from "./documents.ts";
+import { draftsIn, publishStanding, threadKey } from "./documents.ts";
+import { reconcileDrafts, settleFinished } from "./drafts.ts";
 import { pruneOutbox } from "./outbox.ts";
 import { readerContext, setDisplayNames } from "./reader-context.ts";
 import { modelClassifier } from "./routing.ts";
@@ -19,7 +20,7 @@ import { askIdle, holdTurn, keyOf, releaseTurn, wipBranch } from "./thread-sessi
 import { dropOldUvCache, missingCredentials } from "./sandbox.ts";
 import { SlackApprover } from "./slack.ts";
 import { Surfaces } from "./surfaces.ts";
-import { newThreadId, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
+import { newThreadId, readIndex, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
 import { WEB } from "./approver.ts";
 import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
@@ -64,6 +65,18 @@ async function main(): Promise<void> {
   // The message handler is built before the Team it hands work to.
   const ref = {} as { team: Team; slack?: SlackApprover; surfaces?: Surfaces; stopWebInbox?: () => void };
   const web = new WebSurface();
+  /**
+   * The backstop: library drafts whose work ended without saying so (a process that died, a Slack
+   * thread nobody closed) end here, and each panel conversation that listed one is brought up to date.
+   */
+  const sweepDrafts = async (): Promise<void> => {
+    const ended = await reconcileDrafts();
+    if (!ended.length) return;
+    console.log(`[team] settled ${ended.length} draft(s) whose work had ended: ${ended.map((x) => `${x.title} v${x.v} ${x.status}`).join(", ")}`);
+    for (const m of readIndex() ?? []) if (m.drafts?.length) await web.settle({ channel: WEB, thread: m.id });
+  };
+  // Drafts whose work died with the last process end now, as their runs' own ends would have ended them.
+  await sweepDrafts();
   const shutdown = async () => {
     ref.stopWebInbox?.();
     ref.team?.stop();
@@ -125,13 +138,17 @@ async function main(): Promise<void> {
     for (const p of m.pending) await ref.slack?.withdraw(p.card, copy.cardWithdrawn(email)).catch(() => {});
     dropWaiting(`unsaved:${key}`);
     dropWaiting(`q:${to.thread}`);
+    // Its drafts go with it, as the Delete dialog warned, unless what they show is already saved.
+    const gone = (await settleFinished({ thread: threadKey(to) })).filter((x) => x.status === "rejected").map((x) => x.title);
+    const left = draftsIn(to);
     forgetThread(to);
     if (!web.remove(to.thread)) return;
-    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", ${m.archived ? "archived" : "in use"}, started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}${m.pending.length ? `, with ${m.pending.length} decision(s) waiting` : ""}` });
-    await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}`).catch(() => {});
+    const drafts = gone.length ? `, with its draft(s) ${gone.join(", ")} taken out of the library` : "";
+    audit({ event: "deleted", by: email, agent: m.agent, surface: "web", what: `panel conversation ${to.thread}, "${m.title}", ${m.archived ? "archived" : "in use"}, started by ${m.startedBy}${m.held ? ", with unsaved changes" : ""}${m.pending.length ? `, with ${m.pending.length} decision(s) waiting` : ""}${drafts}${left.length ? `; still open elsewhere: ${left.join(", ")}` : ""}` });
+    await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}${gone.length ? `, and its drafts: ${gone.join(", ")}` : ""}`).catch(() => {});
   };
 
-  /** The Ops page's harness switch. Approvers only; the result goes to the status file the page reads. */
+  /** The Admin page's harness switch. Approvers only; the result goes to the status file the page reads. */
   const changeHarness = async (want: { harness: string; model?: string }, email: string, id: string): Promise<void> => {
     await catalogue();
     const before = readSetting();
@@ -172,7 +189,10 @@ async function main(): Promise<void> {
     // Archive and reopen: the panel's buttons, not words for the team. Save and Drop go in as the person's own words.
     if (msg.action) {
       await web.act(to, msg, (text) => onMessage({ channelName: WEB, text, user: email, ts: msg.id, threadTs: msg.thread, from: { surface: "web", email } }));
-      if (msg.choice === "drop") await web.settle(to);
+      if (msg.choice === "drop") {
+        web.endedUnsaved(to);
+        await web.settle(to);
+      }
       return;
     }
     const reply = await onMessage({
@@ -185,6 +205,11 @@ async function main(): Promise<void> {
       from: { surface: "web", email },
     });
     if (reply) await web.note(to, reply);
+    // A typed "drop" runs no turn, so nothing else records that the conversation's work ended.
+    if (reply === copy.dropped) {
+      web.endedUnsaved(to);
+      await web.settle(to);
+    }
   };
   const inbox = setInterval(() => {
     if (ref.slack) void scanInbox(fromLibrary).catch((e) => console.error(`[team] inbox: ${(e as Error).message}`));
@@ -192,8 +217,10 @@ async function main(): Promise<void> {
   inbox.unref();
 
   // Once an hour: a conversation holding unsaved changes for IDLE_DAYS gets one "save or drop" message.
+  // The same hour, the backstop for any draft whose work ended without saying so.
   const idle = setInterval(() => {
     if (ref.surfaces) void askIdle(ref.surfaces).catch((e) => console.error(`[team] idle check: ${(e as Error).message}`));
+    void sweepDrafts().catch((e) => console.error(`[team] drafts: ${(e as Error).message}`));
   }, 3_600_000);
   idle.unref();
 
@@ -222,7 +249,7 @@ async function main(): Promise<void> {
   await slack.start();
   team.start();
   // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
-  // What the Ops page shows of the harness switch: the setting, whether it is in force, the catalogue.
+  // What the Admin page shows of the harness switch: the setting, whether it is in force, the catalogue.
   const harnessStatus = () => {
     try {
       writeHarnessStatus({ route: paidRoute(), benchDir: path.join(REPO_ROOT, "research", SLUG, "work", "eval", "bench") });
@@ -235,7 +262,7 @@ async function main(): Promise<void> {
   const approvers = () => web.writeApprovers(approverEmails(roster.approvers), roster.approvers.length === 0);
   approvers();
   setInterval(approvers, 3_600_000).unref();
-  // Spend by person for the Ops page; the day rolls over on its own, so it is rewritten on a timer too.
+  // Spend by person for the Admin page; the day rolls over on its own, so it is rewritten on a timer too.
   team.writeSpend();
   setInterval(() => {
     void team

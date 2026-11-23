@@ -30,19 +30,18 @@ uv run $G verify --file research/<slug>/enablement/<file>.md     # every file, e
 
 ## What lands where
 
-Everything under `research/<slug>/enablement/`, plus the decks under `research/<slug>/campaigns/decks/`,
-which this skill also owns:
+Everything under `research/<slug>/enablement/`, the decks included:
 
 | Path | What it is | Built from |
 |---|---|---|
 | `one-pagers/<name>.md` | one page a seller sends after a meeting: the problem, the category, what we do, proof, the ask | Messaging, Positioning |
 | `talk-tracks/<buyer>.md` | what a seller says to one buyer from Buyers, in order: opener, the problem in the buyer's words, the three questions to ask, the proof, the next step | Buyers, Messaging |
-| `objections.md` | each objection a buyer raises, the honest answer, and where we concede | battlecards, Messaging, the spec's proof gaps |
-| `battlecards/<competitor>.md` | the sales summary of one battlecard: when they come up, how to tell, what to say, where they are better, the trap question | `research/<slug>/battlecards/<competitor>.md` |
+| `objections.md` | each objection a buyer raises, the honest answer, and where we concede | battlecards, Messaging, Proven and unproven attributes |
+| `battlecards/<competitor>.md` | the sales summary of one battlecard: when they come up, how to tell, what to say, where they are better, the trap question | `research/<slug>/intel/battlecards/<competitor>.md` |
 | `case-studies/<customer>.md` | a published case study packaged for sales: the short version, the quote, the numbers, permitted uses | a `content` (interview mode) piece |
 | `launch-kits/<launch>.md` | what sales and partners need on launch day: the one-line announcement, talk track changes, FAQ, what not to say yet | `campaigns/<launch>.md` |
 | `references.md` | the reference and testimonial tracker | the user, and each customer's written yes |
-| `campaigns/decks/<date>-<name>.pptx` | decks, with their source beside them in `campaigns/decks/source/` | the brand-kit's template |
+| `decks/<date>-<name>.pptx` | decks, with their source beside them in `decks/source/` | the brand-kit's template |
 
 ## Every file
 
@@ -76,7 +75,7 @@ A seller never sends a bare tag.
    email, a signed clause). Permission is per use: "named in a private deck" is not "logo on the
    site". A name with no row is removed before the file is committed. Anything naming a customer
    is Class C in an agent-team run.
-2. **No new claims.** A sentence that states something `company.md`, the spec or a battlecard does
+2. **No new claims.** A sentence that states something `company.md` or a battlecard does
    not is either cut or raised to the owner. Shortening is this skill's job; extending the argument
    is not.
 3. **Concede where they are better.** The battlecard summary and the objection guide keep every
@@ -120,7 +119,7 @@ renews it. The tracker is the KPI the agent card names: approved references on f
 ### Case study
 
 A customer's story is told in the customer's words, so `content` (interview mode) builds it, and its
-interview bank is that skill's. This skill asks for one with a queue row (or by naming it to the
+interview bank is that skill's. This skill asks for one with a next step for `content` (or by naming it to the
 user) that names the customer and the permission row behind it, and packages the piece once it
 lands: the short version, the quote, the numbers with their source, and which uses the permission
 allows.
@@ -135,7 +134,7 @@ audience or claims.
 ### Decks
 
 Decks build from the brand-kit's template (`research/<slug>/brand-kit/templates/`) with a pptx
-tool, and keep their build source in `campaigns/decks/source/` so a later session can change a slide
+tool, and keep their build source in `decks/source/` so a later session can change a slide
 without starting over. The deck's text follows the same rules as a Markdown file here, and a deck
 that names a customer needs the permission row first.
 

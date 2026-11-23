@@ -15,7 +15,8 @@ import { isCreditError, markOut, paidRoute, refreshCredit, setPaidActive, type P
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
-import { noteSentTo, publishDocument, setStatus, sourcesSentTo, wasSentTo } from "./documents.ts";
+import { noteSentTo, publishDocument, rejectDraft, setStatus, sourcesSentTo, threadKey as docThread, wasSentTo } from "./documents.ts";
+import { settleFinished } from "./drafts.ts";
 import { holdFile } from "./outbox.ts";
 import * as G from "./git.ts";
 import { externalServer, type HandoffHandler, type RunReport, type SaveHandler } from "./external.ts";
@@ -64,8 +65,8 @@ export interface Task {
   /** Set when this task already went again on the backup after OpenRouter refused it for credit. */
   creditRetried?: boolean;
   /**
-   * What a queue row or schedule entry asked for. It can only raise the run to the
-   * quality tier, never lower it (tiers.ts).
+   * The model a trial asked for (trial.ts); nothing else sets it. It can only raise the
+   * run to the quality tier, never lower it (tiers.ts).
    */
   model?: string;
   /**
@@ -712,7 +713,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     if (/\.mdx?$/i.test(rel)) {
       // The note is shown in the library beside the document, so it passes the reader gate like any word to the user.
       const note = o.note ? await forReader(o.note) : undefined;
-      const { entry, version } = await publishDocument({ rel, cwd: dir, agent: t.agent, area: dn(t.agent), ctx: await readerContext(), title: o.title, note });
+      // Stamped with this run and its thread, so the draft ends when they do.
+      const at = conv.thread ?? t.replyTo;
+      const origin = { run: runId, ...(at?.thread ? { thread: docThread(at) } : {}) };
+      const { entry, version } = await publishDocument({ rel, cwd: dir, agent: t.agent, area: dn(t.agent), ctx: await readerContext(), title: o.title, note, origin });
+      // A version this run made and has now replaced will never be offered again.
+      if (done?.version && done.version.id === entry.id && done.version.v !== version.v) rejectDraft(done.version.id, done.version.v);
       const rich = version.files.filter((f) => f.kind !== "md");
       const files = rich.length
         ? rich.map((f) => ({ kind: f.kind as "docx" | "pdf", label: f.kind === "docx" ? "Word" : "PDF", size: fs.statSync(f.path).size }))
@@ -1266,8 +1272,12 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     };
     const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
     // The library versions this card shows take the card's outcome: agreed when saved, rejected
-    // otherwise. A revision replaces them with the versions it made.
-    const settle = (status: "agreed" | "rejected") => shown.forEach((x) => x.version && setStatus(x.version.id, status, x.version.v));
+    // otherwise. A revision replaces them with the versions it made. A turn-down also ends every
+    // other version the run exported, offered mid-run or past the card's three.
+    const settle = (status: "agreed" | "rejected") => {
+      if (status === "agreed") return shown.forEach((x) => x.version && setStatus(x.version.id, "agreed", x.version.v));
+      for (const x of [...shown, ...exported.values()]) if (x.version) rejectDraft(x.version.id, x.version.v);
+    };
     for (const d of forCard) {
       try {
         const e = await exportDoc(d);
@@ -1330,6 +1340,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     }
     if (turn) releaseTurn(key);
     try {
+      // The run's drafts end with it, and so do its thread's, unless the conversation still holds
+      // them or another run there is live: agreed when saved, rejected otherwise.
+      const here = conv.thread ?? t.replyTo;
+      await settleFinished({ run: runId, ...(here?.thread ? { thread: docThread(here) } : {}) }, { branch: roster.approvedBranch });
       // The panel's view of the area: the report when there is one, the run either way, and any held conversation.
       const documents = [...exported.values()].flatMap((e) => (e.version ? [{ id: e.version.id, title: e.version.title }] : []));
       await recordEnd(t.agent, { what: taskWords(t), outcome, report: outcome === "finished" ? report : undefined, documents });
@@ -1638,7 +1652,7 @@ export function requestSave(
         });
         return;
       }
-      for (const x of docs) if (x.version) setStatus(x.version.id, "rejected", x.version.v);
+      for (const x of docs) if (x.version) rejectDraft(x.version.id, x.version.v);
       const by = deciderLabel(d.by);
       const to = o.thread ?? t.replyTo;
       if (!to) return;

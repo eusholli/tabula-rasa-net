@@ -18,7 +18,8 @@ agent each:
   `enablement` are parked.
 - **Content**: `content` writes one publication-ready piece, as company copy or from an author's
   own spoken answers; `video` produces a code-rendered film.
-- **Performance**: `performance` says how the work is doing, in numbers with dates, every Friday.
+- **Performance**: `performance` says how the work is doing, in numbers with dates, every Friday,
+  and writes the short brief the console's Home page opens with.
 
 Two core skills serve every area: `review` explains uncommitted changes in plain language and
 commits on request, and `update-check` reports dependency drift. `.cline/skills/README.md` is the
@@ -90,9 +91,8 @@ cp .env.example .env                       # fill in whatever keys you have; all
 uv run .cline/shared/scripts/gtm.py init   # scaffold company.md
 git config core.hooksPath .githooks        # post-merge re-renders stale *.reader.md copies
 
-# Optional: to run the control-panel's remote chat (see "Control panel" below),
-# also install its agent process separately — it is not part of the npm workspace above:
-cd control-panel && npm install && cd agent && npm install && cd ../..
+# Optional: the control panel and the agent team (see "Control panel" below):
+cd control-panel && npm install && cd team && npm install && cd ../..
 
 # fill in company.md (the /company skill drives this), then:
 git add -A
@@ -171,17 +171,18 @@ at item 0 of its verification checklist and will not sign off layout changes wit
 ## Using the skills: order, dependencies, and the iteration loop
 
 Every skill is manually invoked (skill matching in your client, or `/skill-name`), or run by its
-area's agent on the schedule in `.cline/shared/references/agent-team.md`. The deterministic jobs
+area's agent on the schedule in the roster (`research/<slug>/team/roster.yaml`), whose jobs and
+defaults are listed in `.cline/shared/references/agent-team.md`, "Cadence". The deterministic jobs
 that call no model (the wiki scan, the pipeline pull, `web-measure`'s, `social-ops`' and
 `lifecycle`'s daily pulls) are listed in `.cline/skills/README.md`. Synthesis stays in sessions.
 
 ### What depends on what
 
 `company.md` comes first: every other skill reads its sections and stops or warns without it.
-The wiki is the sensing layer the others read. `campaigns` turns `company.md` section 9, what we
-are testing now, into a plan and campaigns. brand-kit, website-builder, content and the channel
+The wiki is the sensing layer the others read. `campaigns` turns `company.md`'s What we are
+testing now into a plan and campaigns. brand-kit, website-builder, content and the channel
 skills execute them, `web-measure` measures the site, and `performance` reports the week against
-section 9. `review` is the commit gate for all of them, and `update-check` maintains the engine
+it. `review` is the commit gate for all of them, and `update-check` maintains the engine
 itself. `.cline/shared/references/data-flow.md` names every path each skill reads and writes.
 
 ### First run and the standing loop
@@ -391,18 +392,19 @@ historical trace.
 | The skills | `.cline/skills/<name>/SKILL.md` (+ on-demand per-skill `references/`), symlinked into `.claude/skills/` and `.agents/skills/` |
 | Shared engine + references | `.cline/shared/` — engine + on-demand `references/` (`writing-style.md`, `evidence-rules.md`, `competitive-analysis.md`, `wiki-schema.md`, `blocked-surfaces.md`, `design-floor.md`, `design-system.md`, `site-architecture.md`, `marketing-loop.md`, `data-flow.md`) |
 | Per-skill model + effort advisory | `model-selection.md` |
-| Status dashboard + remote console | `control-panel/` (see the section below), `control-panel/docs/` (console guide, deployment) |
+| The console and the agent team | `control-panel/` (see the section below), `control-panel/team/` (the runtime), `control-panel/docs/` (console guide, team guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
 | Project memory (instance-only; every client reads it, because the loading rule is in `AGENTS.md`) | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
 
 ## Control panel
 
-`control-panel/` ships one Next.js app for the CEO and their colleagues: a status dashboard, the
-document library, and the Team page, which talks to the agent team the way Slack `#hq` does.
+`control-panel/` ships one Next.js app for the CEO and their colleagues, in six pages: Home (the
+performance brief, what waits on you, the live campaigns), Performance, Campaigns, Documents, Team
+(which talks to the agent team the way Slack `#hq` does) and Admin (spend, budgets, the runtime
+switches).
 
-The dashboard is read-only: KPI performance flags and per-artifact freshness, computed from
-`research/<slug>/` and the shared `research/<slug>/kpi-targets.json` — the same sources the
-`performance` skill reads, so the dashboard and the Friday review never diverge. It runs locally in an
+The status pages read `research/<slug>/` and the shared `research/<slug>/kpi-targets.json`, the
+same sources the `performance` skill reads, so the pages and the Friday review never diverge. It runs locally in an
 instance (`npm run dev` inside `control-panel/`), keeps a rebuildable SQLite projection of the
 artifacts in a gitignored file, makes no LLM calls itself, and never touches the public
 marketing site.
@@ -412,8 +414,11 @@ the agent, and the answer, any question buttons and any document offers come bac
 conversation. The Next.js app still holds no key and calls no model. It drops each message in an
 inbox under `control-panel/data/team/web/` and reads the conversation the team runtime
 (`control-panel/team/`) writes beside it. Web conversations stay on the web and Slack ones in
-Slack, every decision is made in Slack `#approvals`, and each person is known by the email they log
-in with. Only an approver can land work by saying "save it"; anyone else's request goes to a card.
+Slack. A decision is a card in Slack `#approvals`, and an approver can also decide it beside the
+conversation on the Team page; whichever comes first decides it. Each person is known by the email
+they log in with. Saying "save it" lands a routine change at once, whoever says it; a change to a
+protected file waits for an approver. The list of protected files is the save gate in
+`.cline/shared/references/agent-team.md`, "Conversations: the user approves in the thread".
 
 This split is a deliberate architecture invariant, not an implementation detail. See
 `.clinerules/04-control-panel.md` for the full list of what must not be undone. A clone that only

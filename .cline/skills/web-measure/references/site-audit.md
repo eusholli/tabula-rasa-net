@@ -1,6 +1,6 @@
 <!-- Audit mode: page-by-page readiness (was the site-audit skill). Loaded from web-measure/SKILL.md; the frontmatter left with the merge on 2026-11-22. -->
 
-# site-audit
+# Audit mode (was site-audit)
 
 `site-ops` says how the site is doing and `geo-audit` says whether answer engines cite it. This skill
 says what on the site stands in the way, page by page, and turns that into a short list of changes
@@ -47,7 +47,7 @@ leaves out are `references/seo-rules.md`. Load it before writing a report.
      checks can be.
    - **Fix list.** At most seven items, ranked by expected effect on being found and being cited.
      Each names the page or page family, the change, the metric that should move (from
-     `site-ops/references/metrics.md`), and the result by which we would call it a failure.
+     `web-measure/references/metrics.md`), and the result by which we would call it a failure.
      A page edited in the last 60 days gets "wait" rather than a second change.
 4. Show the user the list. The user decides which items to do.
 5. Hand each chosen item off (below), then run `uv run $G verify --file <report>`.

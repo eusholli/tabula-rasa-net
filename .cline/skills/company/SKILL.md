@@ -66,7 +66,11 @@ wording is in question, `gtm.py recall <terms>` for a past position, a wiki page
 With no `company.md`, bootstrap: run `uv run $G init`, interview the user for identity, the ICP
 they believe they win and the competitors they name, and fill the sections with them. Evidence comes
 from `discover`, `harvest --pages 10 --competitors 8` and `voices`, per `AGENTS.md` and the gotchas
-there; an empty `voices` result is a finding, said in the document.
+there; an empty `voices` result is a finding, said in the document. Search free first: `discover`
+with no search key prints its queries for your own web search, and a paid search or a
+`deep-research --go` brief is offered to the user, never started unasked
+(`.cline/shared/references/runtime-contract.md`, "Search: free first").
+Open questions live in `research/<slug>/company/open-questions.md`, never in `company.md` itself.
 
 ## Evidence
 
@@ -92,7 +96,8 @@ writing a line, and `desire-mechanism.md` before Positioning or Messaging.
    budget, decide with the user what moves out, usually to `intel/`; never shave a sentence to say
    the same in fewer words. Keep each number and its tag on one physical line.
 3. **Settle.** Bump `version` when a decision changed; a reword moves `last_reviewed` only. A bump
-   stales every `derived_from`, `spec_ref` and `strategy_ref` pin naming `company.md`, and `verify`
+   stales every `derived_from` pin naming `company.md` (and any older `spec_ref` or
+   `strategy_ref` pin still in a file), and `verify`
    names each one: re-pin it, or reconcile it under the owning skill's rules. A retired figure
    means `gtm.py claims-sweep`, and each live copy fixed under its owner's rules. A claim that
    changed means the market map may be stale: say so, and re-place under `wiki` or `intel` on the

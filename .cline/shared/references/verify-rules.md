@@ -23,14 +23,14 @@ a document, not just that `verify` runs.
   never having been used)
 - a **hole in a numbered section sequence**, or a self-referential `Section N` pointing at a
   heading the document does not have. Fires only on a document with numbered `##` headings, which
-  is the spec, `company.md` and most external pieces. Cutting a section is the healthiest edit
+  is `company.md` and most external pieces. Cutting a section is the healthiest edit
   there is and the one that breaks a document from the inside: the sequence gains a hole and every
   cross-reference to the cut section points at nothing, while every individual line stays well
   formed, so nothing else here can see it. Cross-document references are written `§N` and are
   deliberately not matched, so citing another document's §4 from `company.md` stays legal
-- **the spec's append-only tail back in the document.** The Source Ledger, Assumption Ledger,
+- **the append-only tail back in the document.** The Source Ledger, Assumption Ledger,
   Decision Log, Quarantine and Review History were split out of `company_specification.md` on
-  2026-09-27 into `research/<slug>/spec/` (`SPEC_TAIL_SECTIONS` in `gtm.py`; the tree is in
+  2026-09-27 and now live in `research/<slug>/company/` (`SPEC_TAIL_SECTIONS` in `gtm.py`; the tree is in
   `data-flow.md`). `verify` fails when one of those five `##` headings reappears in the document,
   or when a `| S# |` or `| A# |` row does anywhere in it. This is a FAIL and the retention grace
   window does not soften it, because nothing else can see the regrowth: all five sections are
@@ -78,19 +78,20 @@ a document, not just that `verify` runs.
 - a **stale cross-document pin**, as a warning. Four frontmatter fields pin a document to the one
   it was derived from: `derived_from` on a published `content` piece, on
   `campaigns`'s campaign plan (pinning `company.md`) and on each launch or campaign plan (pinning the
-  campaign plan), and `spec_ref` plus `strategy_ref` on `brand-contract.md`. No document pins
+  campaign plan) and on `brand-contract.md` (pinning `company.md`); a contract written before the
+  2026-11 areas refactor may still carry `spec_ref` and `strategy_ref`, which are read the same way. No document pins
   the site: the site is the statement of record and answers to nothing, so what these fields track
   is the chain of documents behind it, not a loop. A stale pin is the cheap mechanical signal that
   a downstream document was decided against a version of an upstream one that has since moved, and
   the session that sees the warning clears it, under the rules of the skill that owns the pinning
   document, or raises it with the user there. `verify`
-  resolves each one. A pin that names a version, `company_specification.md @ 2026-09-08 (v3)`,
+  resolves each one. A pin that names a version, `company.md @ 1a2b3c4 (v3)`,
   is compared on the version alone; a date-only pin is compared on the date. The version is the
   better signal because the owning session moves it only when content a downstream document
-  relies on changes, while `last_reviewed` moves on every edit: comparing dates made each trim of
-  the spec stale `company.md`, which then needed an edit of its own, and that is how a one-way
+  relies on changes, while `last_reviewed` moves on every edit: comparing dates once made each trim of
+  the old spec stale the strategy, which then needed an edit of its own, and that is how a one-way
   chain started to behave like a loop. `gtm.py migrate --apply` adds the version to every
-  date-only pin that is still current. The spec pins nothing, and must not. A
+  date-only pin that is still current. `company.md` pins nothing, and must not. A
   warning rather than a failure, deliberately: whether to reconcile now or defer is the user's
   call, and concerns are flagged, never enforced. The default is to reconcile in the session that
   sees it; a session that sees the warning and only names another session to clear it has left
@@ -98,10 +99,10 @@ a document, not just that `verify` runs.
   that found this, both brand specifications sat pinned to a strategy two versions ahead of them,
   for two days, with every gate green
 - a **retired figure still in a live artifact**, as a warning, checked only when the target is
-  `strategy.md`. Every near-synonym in its Terms we own table that carries a number is a retired
-  figure, and `verify` sweeps the spec, `research/` and the site for it, skipping history
-  (decision records, interviews, dated runs, archives, the spec's ledgers) and any spec line that
-  cites an `[S#]`, where the spec records what a source published. `gtm.py claims-sweep` prints
+  `company.md` (`strategy.md` in a clone not yet migrated). Every near-synonym in its Terms we own table that carries a number is a retired
+  figure, and `verify` sweeps `research/` and the site for it, skipping history (decision records,
+  interviews, dated runs, archives, the ledgers) and any line that cites an `[S#]`, where the
+  document records what a source published. `gtm.py claims-sweep` prints
   the full list; `--strict` exits 1. A warning because the user may choose to keep a copy; the
   session that sees a hit fixes it under the owning skill's rules or raises it there. A figure without a number in it is the lexicon's concern (check 4c), not this one's
 - with `--links`, a **dead source URL** — meaning an HTTP status of 400 or above, after retrying a
@@ -147,7 +148,7 @@ skip an `audience: external` document, which keeps its numbered References.
 - **A cited ledger row with a blank `Short` cell** warns, but only in a ledger that already has
   the `Short` column, so a document that has not adopted it stays quiet.
 
-`gtm.py migrate` brings a ledger to the column. Run on the spec it adds a trailing `Short`
+`gtm.py migrate` brings a ledger to the column. Run on `company.md` it adds a trailing `Short`
 column with empty cells (content-detected, so it runs on a policy-current spec too) and lists the
 rows to name; `migrate --file <doc>` does the same for a document's embedded ledger and touches
 nothing else. It never writes a name itself: what a reader recognises is a judgment, so a
@@ -156,7 +157,7 @@ session fills the cells.
 ## External-audience documents hold to a reader's terms
 
 A document that declares `audience: external` in its frontmatter is one we hand to a buyer, and
-`verify` holds it to a reader's terms instead of ours. The reader cannot see the spec's Source
+`verify` holds it to a reader's terms instead of ours. The reader cannot see the Source
 Ledger, so `[S26]` resolves to nothing for them. Such a document carries its own `## References`
 table with integer ids, and three checks change:
 
@@ -164,7 +165,7 @@ table with integer ids, and three checks change:
   dangling `[S#]` does, and a reference listed but never cited warns
 - an **internal evidence tag in the published body** fails: `[S#]`, `[A#]`, `[Inferred]` or
   `[Assumption]` appearing anywhere above the `## Appendix …: not for external distribution`
-  heading. Below that heading the internal form is correct and resolves against the spec's ledger
+  heading. Below that heading the internal form is correct and resolves against the Source Ledger
   as usual, because the appendix is our record rather than the reader's
 - a **numbered reference satisfies the untagged-statistic rule**, so a statistic still needs a
   citation on its own physical line and only the form changes. `--links` covers the reference
@@ -262,20 +263,21 @@ rather than in one blocking session.
 
 ## The records tier: caps, anchors and one row window
 
-Two documents are rendered from decision records rather than edited in place:
-`research/<slug>/brand-kit/brand-contract.md` and `research/<slug>/campaigns/plan.md`, since
-2026-09-27. `strategy.md` was the first, from 2026-09-21, and left the tier on 2026-11-09: it is
+One document is rendered from decision records rather than edited in place:
+`research/<slug>/brand-kit/brand-contract.md`, since 2026-09-27. The campaign plan was the second
+and left the tier on 2026-11-22: `research/<slug>/campaigns/plan.md` is amended in place and its
+decisions are rows in `campaigns/decision-log.md`. `strategy.md` was the first, from 2026-09-21, and left the tier on 2026-11-09: it is
 edited in place, git is its history, and its records are frozen under `strategy/archive/`. One record per decision under that document's `decisions/` directory, and the
 document is what the `active` ones render to, so its size follows the number of live decisions rather
-than the number of sessions. `gtm.py records --doc brand|cmo` is the whole interface:
+than the number of sessions. `gtm.py records --doc brand` is the whole interface:
 `--new`, `--supersedes`, `--demote`, `--promote`, `--section`.
 
-Two warnings per document, both advisory for the reason the strategy budget is advisory: these are
+Two warnings, both advisory for the reason the strategy budget is advisory: these are
 decision sheets a human reads, so an overage costs readability, and a failure here would push a
 session into shaving prose to pass.
 
-- **a section over its prose-word cap.** The caps are `BRAND_SECTION_CAPS` and `CMO_SECTION_CAPS`
-  in `gtm.py`, set 2026-09-27 at each section's own count that day
+- **a section over its prose-word cap.** The caps are `BRAND_SECTION_CAPS` in `gtm.py`, set
+  2026-09-27 at each section's own count that day
   rounded up to the next fifty, floor 150. That is a ratchet, not a judgment about the right length:
   a section that needs more room raises its own cap in a commit rather than drifting. The fix for an
   overage is never to shave words — it is `records --demote <id>`, which takes a decision out of the
@@ -288,10 +290,10 @@ session into shaving prose to pass.
   strategy caps were set, when three sections sat over cap and not one record had ever been demoted.
 
 One row window, on the campaign plan alone: **the Amendment Log over twelve rows** warns, the same
-window and the same reason as the spec's Review History. The log is append-only by name and two of
+window and the same reason as the company's Review History. The log is append-only by name and two of
 its words are prose, so no prose cap will ever see it grow. Moving the older rows to
-`research/<slug>/cmo/amendment-log-archive.md` is a hand edit: `migrate` owns the spec's retention
-policy and not this document's.
+`research/<slug>/campaigns/amendment-log-archive.md` is a hand edit: `migrate` owns the company
+ledgers' retention policy and not this document's.
 
 A subtlety worth knowing before trusting a cap. The records path measures a section with
 `record_word_breakdown`, which closes a section at the next heading of **either** level, not

@@ -88,7 +88,7 @@ export default async function PerformancePage() {
         </p>
       </div>
 
-      <section className="space-y-3">
+      <section id="week" className="space-y-3 scroll-mt-24">
         <h2 className="micro-label">This week</h2>
         {week ? (
           <article className="panel space-y-2 p-5">
@@ -105,7 +105,7 @@ export default async function PerformancePage() {
         )}
       </section>
 
-      <section className="space-y-4">
+      <section id="objectives" className="space-y-4 scroll-mt-24">
         <h2 className="micro-label">What we are aiming for</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {card.objectives.map((o) => (
@@ -146,7 +146,7 @@ export default async function PerformancePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section id="site" className="space-y-4 scroll-mt-24">
         <h2 className="micro-label">The website, last seven days</h2>
         {!site ? (
           <div className="panel-quiet p-4 text-small text-neutral-600">
@@ -187,7 +187,7 @@ export default async function PerformancePage() {
         )}
       </section>
 
-      <section className="space-y-4">
+      <section id="campaigns" className="space-y-4 scroll-mt-24">
         <h2 className="micro-label">Campaigns</h2>
         {card.campaigns.length === 0 ? (
           <div className="panel-quiet p-4 text-small text-neutral-600">
@@ -235,7 +235,7 @@ export default async function PerformancePage() {
         )}
       </section>
 
-      <section className="space-y-4">
+      <section id="posts" className="space-y-4 scroll-mt-24">
         <h2 className="micro-label">Posts</h2>
         {!posts ? (
           <div className="panel-quiet p-4 text-small text-neutral-600">

@@ -152,7 +152,7 @@ export const copy = {
   budgetAmountBad: (max: number) => `A number of dollars above 0 and up to ${max}, such as 15 or 7.50.`,
   /** #team-log, once a day, when scheduled jobs reach the team's own budget. */
   teamBudgetOut: (spent: number, limit: number, place: string) =>
-    `:hourglass: Scheduled jobs have used the team's budget for today (${money(spent)} of ${money(limit)}). The rest wait for midnight (${place}); an approver can add more on the Ops page.`,
+    `:hourglass: Scheduled jobs have used the team's budget for today (${money(spent)} of ${money(limit)}). The rest wait for midnight (${place}); an approver can add more on the Admin page.`,
 
   // ---- cards ----
   onlyApprovers: "Only the people allowed to approve work can decide this.",
@@ -192,6 +192,11 @@ export const copy = {
       ? `Archived by ${by}, with its changes still held and not saved. Anyone can reopen it, and a reply here reopens it too.`
       : `Archived by ${by}. Anyone can reopen it, and a reply here reopens it too.`,
   reopened: (by: string) => `Reopened by ${by}.`,
+  /** The closing line when a conversation has nothing left open: no change held, no draft, no decision waiting. */
+  allDone: (saved: boolean, gone: string[] = []) =>
+    saved
+      ? "All done. What this conversation made is saved, and nothing here waits on you."
+      : `All done. Nothing from this conversation was saved, and nothing here waits on you.${gone.length ? ` ${gone.length === 1 ? "The draft" : "The drafts"} it offered left the library: ${gone.join(", ")}.` : ""}`,
   archivedIdle: (days: number) => `Archived after ${days} days with nothing said and nothing waiting. Anyone can reopen it, and a reply here reopens it too.`,
   cardWithdrawn: (email: string) => `Withdrawn: ${email} deleted the panel conversation this card came from, so the change it asked for was not saved.`,
   deleteNotAllowed: "Only the person who started this conversation, or an approver, can delete it.",

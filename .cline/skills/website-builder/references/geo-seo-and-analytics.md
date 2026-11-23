@@ -22,7 +22,7 @@ in.
   | Service page (a thing the company runs/sells) | `Service` (+ `BusinessAudience`) + `FAQPage` + `BreadcrumbList` |
   | Segment / solution page | `FAQPage` + `BreadcrumbList` |
   | Comparison page | `WebPage` (+ `ItemList` where it honestly fits) |
-  | About page | `AboutPage` whose `mainEntity` is the site `Organization`, carrying `founder` as `Person` (with `sameAs`), and `foundingDate` and `address` where the spec has them |
+  | About page | `AboutPage` whose `mainEntity` is the site `Organization`, carrying `founder` as `Person` (with `sameAs`), and `foundingDate` and `address` where `company.md` has them |
   | Article / blog post | `BlogPosting` with `headline`, `datePublished`, `dateModified`, `image`, `publisher` (the site `Organization`) and `author` as a `Person`: `name`, `sameAs` to that person's live profiles, `url` to their entry on the About page |
   | Every indexable page | `BreadcrumbList` |
 
@@ -95,7 +95,7 @@ not a score. The shape, each part held to the rules that already govern the site
 2. What the company does, one H3 per offering, two or three sentences on what each produces.
 3. What makes it different, competitors named. Every contrast is sourced per `evidence-rules.md`,
    and at least one concedes where a competitor is better (`writing-style.md`, "Concede").
-4. Who it is for: the buyers in `company.md` §7, in the words a buyer would use.
+4. Who it is for: the buyers in `company.md`'s Buyers section, in the words a buyer would use.
 5. The team: each founder and author by name, a two-sentence background, links to their live
    profiles. Each person has an anchor an article's `author.url` can point at.
 6. Key facts as an HTML `<dl>`: name, category, founded, founders, headquarters, offering, pricing

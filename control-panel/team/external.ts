@@ -202,7 +202,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
     tools.push(
       tool(
         "report",
-        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, offers the documents you list on cards, and puts a next step for another agent in that agent's inbox, where the user starts or deletes it when ready. Write every field for someone who has never seen this system.",
+        "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads and offers the documents you list on cards. Next steps are recommendations the user reads: none of them starts work for another agent. Write every field for someone who has never seen this system.",
         reportSchema,
         async (a) => {
           report(a as RunReport);
@@ -234,7 +234,7 @@ export function externalServer(deps: ExternalDeps & { show?: ShowDeps["show"]; r
         "hand_off",
         "Hand the user's request, and this thread, to the agent whose card owns the work, when it is not yours: a document another agent owns, or a job its card describes. It is the same as the user starting their message with that agent's name. Call it before doing any of the work and change no file; when it is accepted, end your turn without answering the request. Never hand off work your own card owns.",
         {
-          to: z.string().describe("The agent id that owns the work, e.g. strategist."),
+          to: z.string().describe("The agent id that owns the work, e.g. company."),
           why: z.string().describe("Why it is theirs, as one short clause the user reads, e.g. 'it owns the strategy'."),
         },
         async (a) => {

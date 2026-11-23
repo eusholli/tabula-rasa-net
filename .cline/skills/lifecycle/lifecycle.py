@@ -59,7 +59,7 @@ URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
 # The evidence tags `verify` asks for. A reader never sees one (AGENTS.md rule 11), so
 # render strips them from what it writes; the email names its source in words or by link.
 TAG_RE = re.compile(r" ?`?\[(?:(?:S|A)\d+(?:[,;\s]+(?:S|A)\d+)*|Inferred|Assumption)\]`?")
-# A channel name in the operating plan's Channels table that admits this skill's work.
+# A channel name in the campaign plan's Channels table that admits this skill's work.
 EMAIL_CHANNEL_RE = re.compile(r"\b(e-?mail|newsletter|lifecycle|nurture)\b", re.I)
 
 
@@ -334,21 +334,21 @@ def gate(root: Path, d: Path, path: Path, cfg: dict, run_verify: bool = True) ->
 
 
 def plan_admits_email(root: Path, d: Path) -> tuple[bool, str]:
-    """The operating plan's Channels table decides whether this company emails anyone.
+    """The campaign plan's Channels table decides whether this company emails anyone.
     A row whose channel name says email, newsletter, lifecycle or nurture admits it."""
-    plan = d.parent / "cmo" / "operating-plan.md"
+    plan = d.parent / "campaigns" / "plan.md"
     if not plan.exists():
-        return False, f"no operating plan at {plan.relative_to(root)}"
+        return False, f"no campaign plan at {plan.relative_to(root)}"
     text = plan.read_text()
     m = re.search(r"^## Channels\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
     if not m:
-        return False, "the operating plan has no ## Channels section"
+        return False, "the campaign plan has no ## Channels section"
     rows = [l for l in m.group(1).splitlines() if l.startswith("|") and not re.match(r"^\|\s*:?-", l)]
     for row in rows[1:]:
         name = row.strip("|").split("|")[0]
         if EMAIL_CHANNEL_RE.search(name):
             return True, name.strip()
-    return False, "the operating plan's Channels table has no email, newsletter or lifecycle row"
+    return False, "the campaign plan's Channels table has no email, newsletter or lifecycle row"
 
 
 # --- commands -----------------------------------------------------------------------------
@@ -380,7 +380,7 @@ def cmd_check(args, root: Path) -> int:
     cfg = load_config(d)
     problems = config_problems(cfg)
     ok, why = plan_admits_email(root, d)
-    print(f"  {'✓' if ok else '~'} operating plan: {why if not ok else 'admits ' + why}")
+    print(f"  {'✓' if ok else '~'} campaign plan: {why if not ok else 'admits ' + why}")
     if args.live:
         try:
             domains = api("GET", "/domains").get("data", [])
@@ -428,7 +428,7 @@ def cmd_push(args, root: Path) -> int:
         return 0
     admitted, why = plan_admits_email(root, d)
     if not admitted:
-        print(f"push REFUSED: {why}. A cmo Plan-mode session admits the channel first.")
+        print(f"push REFUSED: {why}. A campaigns Plan-mode session admits the channel first.")
         return 1
     meta, emails, problems = gate(root, d, path, cfg)
     if problems:
@@ -581,7 +581,7 @@ def cmd_report(args, root: Path) -> int:
                           "pushed": st["pushed"], "latest_pull": latest}, indent=1))
         return 0
     print(f"lifecycle: {d.relative_to(root)}")
-    print(f"  operating plan: {'admits ' + why if admitted else why}")
+    print(f"  campaign plan: {'admits ' + why if admitted else why}")
     print(f"  files not in Resend: {len(waiting)}")
     for f in waiting[:15]:
         print(f"    {f}")

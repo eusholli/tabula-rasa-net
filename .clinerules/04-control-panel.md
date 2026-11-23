@@ -9,14 +9,15 @@ Same Next.js warning as `website/`: the pinned Next 16 has breaking changes vers
 Read `control-panel/node_modules/next/dist/docs/` (or `website/node_modules/next/dist/docs/`, same
 version) before writing Next code. Heed deprecation notices.
 
-The control panel's Next.js app is **a status dashboard, a document library and the Team page,
-and it never holds a secret or calls an LLM itself**. The one process in this directory that holds
+The control panel's Next.js app is **the status pages (Home, Performance, Campaigns), a document
+library, the Team page and Admin, and it never holds a secret or calls an LLM itself**. The one process in this directory that holds
 a key or calls a model is the team runtime, `control-panel/team/`, a sibling service. The two talk
 through files only: the panel drops what a person sends in an inbox by rename, and reads what the
 runtime writes. Do not give the Next.js app a key, a provider SDK or a loopback channel into the
 runtime without an explicit user decision. The read-only Strategy console (`control-panel/agent/`)
 was removed on 2026-11-06; its old transcripts stay under
-`research/<slug>/strategy/interviews/console/` as history. See `docs/console-guide.md` and
+`research/<slug>/strategy/interviews/console/` as history (the path keeps its pre-2026-11-22
+name). See `docs/console-guide.md` and
 `docs/deployment.md` for how the panel is used and deployed.
 
 Architecture invariants (do not undo):
@@ -35,8 +36,8 @@ Architecture invariants (do not undo):
    and reported flags are identical by construction. Never hardcode targets or bands in app code
    (the fallbacks in `server/state/targetsFile.ts` and the seed exist only to keep a fresh
    template bootable). `campaigns` may write an `objective` key on a target, naming the operating-plan
-   objective it measures; the panel ignores the key until it groups by it. The campaign plan
-   under `research/<slug>/campaigns/` is displayed here, never edited: it changes only in a `campaigns`
+   objective it measures; the panel ignores the key until it groups by it. The campaign plan,
+   `research/<slug>/campaigns/plan.md`, is displayed here, never edited: it changes only in a `campaigns`
    Plan-mode session.
 4. **No LLM calls, no secrets, in the Next.js app.** It needs no API keys and must not add a
    dependency on the repo-root `.env` or on any provider SDK. The team runtime is the one process
@@ -115,7 +116,7 @@ Architecture invariants (do not undo):
    command outside the sandbox only after an Approve. A person's daily budget is checked before each turn, and over it a budget card asks the approvers
    for more (`team/budget.ts`, agent-team.md "Budgets"). **Approvals happen in Slack
    `#approvals`**, and also on the panel: a card raised from a web conversation can be decided
-   inside it by an approver, and a budget request by a grant on Ops. The first decision, on either
+   inside it by an approver, and a budget request by a grant on Admin. The first decision, on either
    surface, wins and marks the card with who decided and where; all are checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision, and an approver's view of
@@ -156,7 +157,13 @@ Architecture invariants (do not undo):
    the runtime's outbox by real path. The user never sees a source path, an agent id or a rejected
    version. The library also holds standing documents, ones the user agreed outside a run (the
    campaign plan today): `STANDING` in `team/documents.ts`, republished by the runtime hourly when
-   the source changes, each version already agreed.
+   the source changes, each version already agreed. A version is a draft only while the work that
+   made it is undecided: its run is live, or a thread it was made or offered in holds unsaved
+   changes. When that work ends (`team/drafts.ts`: at the run's end, a drop, a Delete, and hourly
+   as a backstop) the version becomes agreed if its source as saved on the approved branch still
+   matches, and rejected, so hidden, otherwise. A trial exports to its own eval directory, never to
+   this library. The panel shows the result through each conversation's `drafts` and computes
+   nothing from the registry for it.
 10. **The user's pages speak the user's language; the operator's pages are apart.** From 2026-11-02
    the CEO reads this panel with no access to the system behind it. Home, Performance, Campaigns,
    Documents and Team (with each area's page under it) are theirs, and they read only what the runtime already put through the
@@ -169,19 +176,21 @@ Architecture invariants (do not undo):
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
-   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and the campaign bundles `research/<slug>/campaigns/<id>/campaign.md` and
-   `company.md` section 9, which `campaigns` and `company` write in the reader's words. The panel cannot gate text
+   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), the campaign bundles `research/<slug>/campaigns/<id>/campaign.md` and
+   `company.md`'s What we are testing now, which `campaigns` and `company` write in the reader's words, and the
+   reports `performance` writes for a reader, `reports/<date>-week.md` and the daily
+   `reports/<date>-brief.md` Home opens with, shown with their evidence tags removed. The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. Admin,
    `app/ops/` (spend, budgets, the agent harness switch, Sync now), and the outbound view under
    `app/campaigns/outbound/` speak the backend's language, so the plain-words rule does not bind
-   them; Admin is always linked, last in the navigation. No existing page is deleted to make room. After a change to these pages,
+   them; Admin is always linked, last in the navigation. No page is deleted without the user's word; when one is, its route redirects to its successor, as `/scorecard` does to `/performance` since 2026-11-22. After a change to these pages,
    render them and scan the text and the `/api/team/threads*` JSON for leaks (paths, `[S#]`, plan
    codes, agent ids, Slack links).
 
 Runtime state (`data/`) is gitignored. Verify changes with `npm run build && npm run lint`,
-then a live smoke: dev server, `GET /api/dashboard`, `POST /api/sync`, and a Playwright pass
-over the overview page and `/team`. The Playwright pass needs the verified browser lane (README.md,
+then a live smoke: dev server, `GET /` (Home), `POST /api/sync`, and a Playwright pass
+over Home and `/team`. The Playwright pass needs the verified browser lane (README.md,
 "Verify the agent browser (every client)"): built in under Cline, the Playwright MCP server
 under Claude Code/Cursor/other clients. The build, lint and `curl` checks need no browser; if
 no browser lane is available on the machine, record the skipped visual pass in the change

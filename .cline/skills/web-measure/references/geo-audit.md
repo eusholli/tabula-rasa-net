@@ -1,6 +1,6 @@
 <!-- Answers mode: the AI-answer citation sweep (was the geo-audit skill). Loaded from web-measure/SKILL.md; the frontmatter left with the merge on 2026-11-22. -->
 
-# GEO audit
+# Answers mode (was geo-audit)
 
 Turns the manual "ask ChatGPT/Claude/Perplexity and eyeball it" check into a repeatable, logged
 sweep: generate a matrix of buyer queries from `company.md` and the intel files, run them directly against native web-search-enabled provider APIs (Anthropic,
@@ -43,25 +43,25 @@ uv run .cline/shared/scripts/gtm.py spec --sections 1 3 --file research/<slug>/i
 
 `--frontmatter` is what carries the `slug:` field, the same field
 `.cline/shared/scripts/gtm.py` keys every other command's output path on. Between them these
-supply every input below: the brand's own name and category (`company.md` §1), the segments and
-regions (§5), the buyers and the queries we must win (§7), the competitive landscape for the
-competitor table (`competitors.md` §1) and the ICP search behaviours and query map (`competitors.md`
-§3). The evidence ledgers live in `research/<slug>/company/`, which no part of a citation audit
+supply every input below: the brand's own name and category (`company.md`'s Positioning), the segments and
+regions (ICP segments and triggers), the buyers and the queries we must win (Buyers), the
+competitive landscape for the competitor table (`competitors.md`'s Competitive Landscape) and the
+ICP search behaviours and query map (`competitors.md`'s ICP Search Behaviors). The evidence ledgers live in `research/<slug>/company/`, which no part of a citation audit
 opens. If an input turns out to be missing, `uv run .cline/shared/scripts/gtm.py recall <terms>`
 names the file and line that holds it: read those lines, not another whole document.
 
 In the instance this was measured on, that is about 15KB against the 63KB the whole file cost before
-the 2026-09-27 split, and §7 alone is 6.7KB of it. The competitor table and the query map are what
+the 2026-09-27 split, and the Buyers section alone is 6.7KB of it. The competitor table and the query map are what
 this audit measures against, so they are not the place to save further bytes.
 
 Extract the four query dimensions (search terms, personas, stages, regions) and the three
 scoring inputs (what the site says, brand aliases, competitors). These rules are outcome-based, not a rigid parser tied to one company's
 exact headings — a revision or a different company's document will phrase things differently:
 
-- **Search terms.** If `company.md` exists at repo root, the "queries we must win" table in its §7
-  Buyers (`spec --sections 7 --file company.md`)
+- **Search terms.** If `company.md` exists at repo root, the "queries we must win" table in its
+  Buyers section (`spec --sections Buyers --file company.md`)
   supersedes everything below — those are the committed queries to win; pull them verbatim.
-  Otherwise use the search behaviours in `competitors.md` §3, verbatim where a buyer's own
+  Otherwise use the search behaviours in `competitors.md`'s ICP Search Behaviors, verbatim where a buyer's own
   question is quoted. If neither exists, derive candidate terms from the company's stated
   category and core differentiation claims.
 - **What the site actually says.** Run `uv run .cline/shared/scripts/gtm.py site-read --site
@@ -99,8 +99,8 @@ Combine the four extracted dimensions into natural-language questions, e.g.:
 Fold in any verbatim hand-authored queries found in Phase 1 alongside the synthesized ones.
 
 Tag every query with its role via an optional `"kind"` field. The **trend spine** is the fixed set
-of verbatim tracked queries (the queries we must win in company.md's Buyers section plus `competitors.md` §3's tracked-metric
-questions) that runs identically every sweep and is the only legitimate basis for trend claims.
+of verbatim tracked queries (the queries we must win in company.md's Buyers section plus the tracked-metric
+questions in `competitors.md`'s ICP Search Behaviors) that runs identically every sweep and is the only legitimate basis for trend claims.
 The **exploration set** (the synthesized persona × stage × region matrix) may rotate freely.
 Entries without `"kind"` default to `"exploration"`. This split exists because single-run citation
 rates are unstable: prompt wording alone can move measured share of voice by double digits (see

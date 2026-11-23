@@ -12,7 +12,7 @@ drops a row from the page. Add a column or key instead of renaming one.
 `research/<slug>/campaigns/plan.md`. One file, amended in place, with no date in its name:
 exactly one plan is of record at a time, and its Amendment Log is its history.
 
-The objectives are not here. They are `company.md` section 9, "What we are testing now", with their
+The objectives are not here. They are `company.md`'s "What we are testing now", with their
 measures, baselines, targets and kill criteria, and the plan points at them by ID. A plan that
 restates them is a copy that goes stale the day `company.md` changes.
 
@@ -37,7 +37,7 @@ next_review: <date>
 # <Company>: campaign plan
 
 > Agreed with <who> in `campaigns` Plan mode. Executes `company.md` and never revises it. The
-> objectives are `company.md` section 9.
+> objectives are `company.md`'s "What we are testing now".
 
 ## Channels
 
@@ -107,7 +107,7 @@ string, lower case with hyphens. Pick it once; renaming it orphans every post al
 id: <id>
 workstream: W1                 # the Execution Plan row, if it has one
 name: "<the campaign in the user's words, as the Performance page shows it>"
-serves: [O1, O3]               # objective IDs from company.md section 9
+serves: [O1, O3]               # objective IDs from company.md's What we are testing now
 owner: "<person>"
 from: <date>
 to: <date>

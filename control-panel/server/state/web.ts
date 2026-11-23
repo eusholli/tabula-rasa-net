@@ -38,9 +38,16 @@ interface RawMeta {
   pending: { card: string; what: string; since: string; choices?: string[] }[];
   seq: number;
   held?: boolean;
+  drafts?: string[];
   archived?: { at: string; by: string; auto?: boolean };
   archiveAfterSave?: { by: string };
 }
+
+/**
+ * Where a conversation stands, one word each: the team is at work, a decision waits, something it
+ * made is not saved yet (held changes or a draft in the library), or nothing in it is open.
+ */
+export type ThreadState = "working" | "waiting" | "unsaved" | "done";
 
 export interface ThreadSummary {
   id: string;
@@ -59,6 +66,10 @@ export interface ThreadSummary {
   seq: number;
   /** It holds changes not saved yet; archiving asks what to do with them. */
   held: boolean;
+  /** The titles of library drafts made or offered here and not saved yet. Delete names them, since they go with it. */
+  drafts: string[];
+  /** Where it stands, from the fields above; the runtime writes them, the panel only reads. */
+  state: ThreadState;
   /** Put away, by whom and when (auto when the team did it after the idle days); anyone can reopen it. */
   archived?: { at: string; by: string; auto?: boolean };
   /** Saving before it is archived. */
@@ -128,6 +139,8 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
     waiting: m.pending?.length ?? 0,
     seq: m.seq,
     held: !!m.held,
+    drafts: m.drafts ?? [],
+    state: m.working ? "working" : m.pending?.length ? "waiting" : m.held || m.drafts?.length ? "unsaved" : "done",
     archived: m.archived,
     archiving: !!m.archiveAfterSave,
   };

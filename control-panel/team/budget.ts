@@ -9,7 +9,7 @@ import { STATUS_DIR, writeJson } from "./status.ts";
 
 /**
  * Per-person daily budgets (agent-team.md, "Budgets"). Each person's model cost today, at each
- * run's logged `costUsd` whoever paid, against the budget set for them on the Ops page; scheduled
+ * run's logged `costUsd` whoever paid, against the budget set for them on the Admin page; scheduled
  * jobs and work nobody asked for draw on the team's own budget. Under it, work runs freely. Over
  * it, the person's next turn waits for an approver to grant more for the day (team.ts).
  *
@@ -19,7 +19,7 @@ import { STATUS_DIR, writeJson } from "./status.ts";
  * roster's timezone, America/Los_Angeles unless it names another.
  *
  * Three files: the settings (`budgets.json`, written only by the runtime, from an approver's change
- * on Ops), the day's state (`budget-state.json`: grants, open requests and the messages they keep,
+ * on Admin), the day's state (`budget-state.json`: grants, open requests and the messages they keep,
  * so all of it survives a restart), and the numbers the panel reads (`status/budget.json`).
  */
 
@@ -231,7 +231,7 @@ export function changeState<T>(fn: (s: BudgetState) => T, now = Date.now()): T {
 }
 
 /**
- * What `who` may spend today: their line on Ops, else the default (the team's budget for the team),
+ * What `who` may spend today: their line on Admin, else the default (the team's budget for the team),
  * plus what approvers granted. Infinity for no limit: an approver without a line of their own.
  */
 export function limitOf(who: string, approver: boolean, settings: BudgetSettings, state: BudgetState): number {
@@ -258,7 +258,7 @@ export interface BudgetStatusFile {
     /** Null for no limit. */
     limit: number | null;
     granted: number;
-    /** Their own line on Ops, when they have one (null: no limit). */
+    /** Their own line on Admin, when they have one (null: no limit). */
     own?: number | null;
     approver: boolean;
     asking: "open" | "refused" | null;
@@ -298,7 +298,7 @@ export function budgetStatus(runs: RunRecord[], approves: (who: string) => boole
   };
 }
 
-/** Writes the Ops page's files from the run log. Never throws. */
+/** Writes the Admin page's files from the run log. Never throws. */
 export function writePeopleSpend(now = Date.now(), approves: (who: string) => boolean = () => false, on = false): void {
   try {
     writeJson(PEOPLE_SPEND_FILE(), spendByPerson(readRuns(now - 8 * 24 * 3_600_000), now));

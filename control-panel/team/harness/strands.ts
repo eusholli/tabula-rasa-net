@@ -568,7 +568,7 @@ export function buildTools(d: ToolDeps) {
         tool({
           name: "mcp__team__report",
           description:
-            "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads, offers the documents you list on cards, and puts a next step for another agent in that agent's inbox. Write every field for someone who has never seen this system.",
+            "Close the run with a structured report. Call it once, as your last step. The runtime turns it into the message the CEO reads and offers the documents you list on cards. Next steps are recommendations the user reads: none of them starts work for another agent. Write every field for someone who has never seen this system.",
           inputSchema: z.object({
             headline: z.string().describe("One sentence: what the user most needs to know or act on. Plain words, no file names, codes or tags."),
             summary: z.string().describe("A short plain account for the CEO: what you found or did and what it means. Slack markdown; links as <url|name>. No paths, commands, codes, [S#] tags or agent ids."),
@@ -619,7 +619,7 @@ export function buildTools(d: ToolDeps) {
           description:
             "Hand the user's request, and this thread, to the agent whose card owns the work, when it is not yours. Call it before doing any of the work and change no file; when it is accepted, end your turn without answering the request. Never hand off work your own card owns.",
           inputSchema: z.object({
-            to: z.string().describe("The agent id that owns the work, e.g. strategist."),
+            to: z.string().describe("The agent id that owns the work, e.g. company."),
             why: z.string().describe("Why it is theirs, as one short clause the user reads."),
           }),
           callback: async (a) => {

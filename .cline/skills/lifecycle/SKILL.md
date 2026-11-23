@@ -73,7 +73,8 @@ kind: broadcast
 subject: The review queue shipped          # 78 characters at most
 preheader: What changed and why            # 120 at most; the inbox preview line
 segment: early-access                      # a key from config.json segments
-campaign: newsletter-2026-11               # utm_campaign; default is the file name
+campaign: q1-launch                        # utm_campaign: the campaign's id, so its page counts the visits.
+                                           # Left out, it falls back to the file name, which no campaign matches
 ---
 
 The body, in Markdown. Plain prose, one column, links written out.

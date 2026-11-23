@@ -88,7 +88,7 @@ export const SLUG = process.env.COMPANY_SLUG ?? FM.slug ?? "company";
 /**
  * Files every agent may append to, outside single-writer ownership. AGENTS.md:
  * a skill writing a gated document adds the ledger row it cites in its own
- * session. Only strategist edits existing rows; that rule lives in its card.
+ * session. Only company edits existing rows; that rule lives in its card.
  */
 export const SHARED_REGISTERS = [
   `research/${SLUG}/company/source-ledger.md`,

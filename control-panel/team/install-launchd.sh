@@ -2,7 +2,7 @@
 # Install (or remove) the team runtime as a launchd agent on the Mac.
 #
 # One long-running process: it holds the Slack socket, ticks the schedule in
-# roster.yaml every 30 seconds and runs the queue. launchd restarts it if it
+# roster.yaml every 30 seconds and runs the conversations and scheduled jobs. launchd restarts it if it
 # exits. The Mac must be awake for scheduled runs; a run missed while asleep
 # fires when it wakes (team.ts, dueSlot).
 #

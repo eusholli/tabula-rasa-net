@@ -32,8 +32,8 @@ slash, so it also catches a symlink). `gtm.py site-sync` refuses to run until it
 ## What still runs here
 
 `site-read`, `seo-check` (as a report: its fixes go to the site repository), `recall`,
-`claims-sweep`, `geo-audit`, `site-ops` and `social-ops` all read `website/` as before.
-`site-audit` needs no checkout at all: it reads the live domain, and its fixes reach the site
+`claims-sweep`, `web-measure` (Answers and Operate modes) and `social-ops` all read `website/` as before.
+`web-measure` Audit mode needs no checkout at all: it reads the live domain, and its fixes reach the site
 repository as change-request files under `research/<slug>/site-audit/requests/`.
 `design-check` stands down, because the site keeps its own design contract. `site-read
 --write-llms` refuses, because the site generates its own `llms.txt`. `changes --path website`
@@ -42,7 +42,7 @@ says that site changes live in the other repository.
 ## What moves to the site repository
 
 Every change to a file under `website/`: pages, components, copy, the design tokens in
-`globals.css`, blog posts, and the IndexNow key file `site-ops init` asks for under `public/`. `website-builder` and `review` stand down here. `brand-kit`
+`globals.css`, blog posts, and the IndexNow key file `site_ops.py init` asks for under `public/`. `website-builder` and `review` stand down here. `brand-kit`
 still extracts and documents the brand but does not write `globals.css`. Rule 2 of
 `02-website.md` still holds: the live site is the truth about what the company says, read with
 `site-read`.

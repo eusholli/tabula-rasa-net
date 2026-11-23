@@ -21,12 +21,14 @@ const under = (p: () => string) => (rel: string) => rel.startsWith(`${p()}/`);
 
 const PROTECTED: Protected[] = [
   { match: exact(() => "company.md"), name: "the company document" },
+  // Legacy: the two files company.md replaced on 2026-11-22. A clone that has not migrated yet
+  // still keeps them behind the gate.
   { match: exact(() => "strategy.md"), name: "the strategy" },
   { match: exact(() => "company_specification.md"), name: "the company specification" },
   // The site, its design tokens and every blog post: a post put here is published.
   { match: under(() => "website"), name: "the website" },
   { match: under(() => `research/${SLUG}/brand-kit`), name: "the brand contract" },
-  { match: exact(() => `research/${SLUG}/cmo/operating-plan.md`), name: "the marketing plan" },
+  { match: exact(() => `research/${SLUG}/campaigns/plan.md`), name: "the campaign plan" },
   { match: exact(() => `research/${SLUG}/kpi-targets.json`), name: "the marketing goals" },
 ];
 

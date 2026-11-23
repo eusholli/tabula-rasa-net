@@ -5,7 +5,7 @@ works. Each step names the one command or action it needs. The detail sits in th
 where you need them:
 
 - [`control-panel/docs/team-guide.md`](control-panel/docs/team-guide.md): the agent team, in full
-- [`control-panel/docs/console-guide.md`](control-panel/docs/console-guide.md): the panel and its chat
+- [`control-panel/docs/console-guide.md`](control-panel/docs/console-guide.md): the panel, page by page
 - [`README.md`](README.md): cloning the template, the skills, and taking engine updates
 
 ## How it fits together
@@ -14,7 +14,7 @@ where you need them:
 |---|---|---|
 | The agents | a marketing team, one agent per role, each owning its own documents | Slack: `#hq`, direct messages, each agent's channel |
 | Approval cards | how an agent asks before it saves, spends, sends or publishes | Slack: `#approvals` |
-| The panel | what waits on you, the plan's figures, the documents library | `http://localhost:3100` |
+| The panel | six pages: Home (the brief and what waits on you), Performance, Campaigns, Documents, Team, Admin | `http://localhost:3100` |
 | The record | one line per step, for when you want to see exactly what ran | Slack: `#team-log` (you need not join it) |
 
 You write to the team in plain words in `#hq`, and it sends each message to the agent that owns
@@ -51,7 +51,6 @@ set up as `README.md`, "Create a company instance", describes.
 
    ```bash
    cd control-panel && npm install
-   cd agent && npm install && cd ..
    cd team && npm install && npm run typecheck && npm test
    ```
 
@@ -78,7 +77,11 @@ runs twice.
 | The panel | `cd control-panel && npm run dev` | `http://localhost:3100`, the Team page included |
 
 The team posts a start line in `#team-log` naming the agents that are on. If a second line says
-files differ from `team-approved`, bring it up to `main` (Part 6, step 5) and restart.
+some skill or agent files "are not on `team-approved`", bring it up to `main` (Part 6, step 5)
+and restart.
+
+On a Mac the panel knows you by `PANEL_USER_EMAIL` in `control-panel/.env.local`: set it to the
+approver email the roster holds, or the panel's approve buttons stay hidden.
 
 Once it has run cleanly for a few days, make the team a background service and stop the terminal
 copy first: `bash control-panel/team/install-launchd.sh install`.
@@ -90,11 +93,11 @@ agent named is the one that will answer.
 
 | Step | Ask in `#hq` | Agent | What you get |
 |---|---|---|---|
-| 1 | "Let's agree what we are testing" | Company | `company.md` section 9: the objectives, each with a target and a kill criterion |
+| 1 | "Let's agree what we are testing" | Company | `company.md`'s "What we are testing now": the objectives, each with a target and a kill criterion |
 | 2 | "Set up the brand contract" | Brand | the voice, words and look every piece follows |
 | 3 | "Agree the campaign plan" | Campaigns | the plan's channels, workstreams and calendar |
 | 4 | "Start a campaign for the first objective" | Campaigns | one campaign bundle: theme, pieces, channels, dates, target and stop rule |
-| 5 | nothing: it runs on its own | Intel | the daily radar of what buyers and competitors say |
+| 5 | nothing: it runs on its own | Intel | the radar of what buyers and competitors say, each weekday |
 | 6 | "Draft a post from the top radar finding" | Content | a draft, offered on a card as Word or PDF |
 
 The first three are conversations: the agent asks, you answer, and it writes only what you agree.
@@ -110,7 +113,8 @@ more agents only when these run cleanly: uncomment the agent under `enabled` in 
 3. Say "yes, save it" when a document is how you want it, or "drop" to throw the changes away.
 4. Decide the cards in `#approvals`. Approve, Reject, or Ask to question it first. A card nobody
    decides in 72 hours is rejected.
-5. Check the panel for what waits on you and how the plan is doing.
+5. Check the panel's Home page: the brief at the top, then what waits on you and how each campaign
+   is doing.
 
 The commands you type in Slack:
 
@@ -120,16 +124,20 @@ The commands you type in Slack:
 | `run <job>` | `#hq` | runs a scheduled job now, for example `run radar-daily` |
 | `restart` | `#hq` | restarts the team, after an update |
 
-Start a job with `b:` to let it save without asking. Spending, sending and publishing always ask.
+An approver can start a message with `b:` to let that run save without asking; from anyone else
+`b:` is ignored. Spending, sending and publishing always ask. `run` and `restart` are for
+approvers only.
 
 ## Part 5. Every week
 
 | When | What happens | What you do |
 |---|---|---|
-| Weekdays | Intel posts the radar | reply under a finding to act on it |
+| Weekdays 07:00 | Intel posts the radar | reply under a finding to act on it |
+| Weekdays 07:30, if you switch it on | Performance writes the brief Home opens with (`brief-daily` in the roster, off by default) | read it on Home |
+| Weekdays 12:30, if you switch it on | Intel's midday radar pass (optional) | as above |
 | Friday afternoon | Performance posts the week in numbers, with the Performance page behind it | read it; ask Campaigns to change the plan if a figure argues for it |
-| Monthly | Web runs the search and AI-answer audit | pick the fixes worth making |
-| Quarterly | Company reviews what we are testing | agree what stays, what goes, and what replaces it |
+| Monthly, if you switch it on | Web runs the site audit and the AI-answer audit (`site-audit-monthly`, `geo-spine-monthly`) | pick the fixes worth making |
+| Quarterly, when you ask | Company reviews what we are testing (no schedule runs it) | agree what stays, what goes, and what replaces it |
 
 On a Mac, approved work waits on the `team-approved` branch. Bring it into `main` when you choose:
 
@@ -162,7 +170,6 @@ When `git fetch upstream && git merge upstream/main` brings engine changes:
 | No reply in Slack | check the team is running; `status` in `#hq` |
 | A direct message goes unanswered | the app lacks the direct-message permissions: Part 6, step 3 |
 | `slack-setup` says `missing_scope` | the app lacks a permission: Part 6, step 3 |
-| "files differ from `team-approved`" in `#team-log` | Part 6, step 5, then `restart` |
+| "... are not on `team-approved`" in `#team-log` | commit the files to `main`, then Part 6, step 5, then `restart` |
 | A usage-limit card | choose wait, continue at extra cost (OpenRouter or the API key), or cancel |
-| The panel's chat says "Reconnecting" | start the panel's chat (Part 2) |
 | Anything else | the team guide's "When something goes wrong" |

@@ -39,9 +39,11 @@ doing anything else.
    and carry on with what this skill owns once `company.md` names it.
 3. Read the bounded state: `uv run $G icp-contract --check` (rules, tags, the decision behind
    the version, staleness) and, when `gtm-os/pipeline.json` exists, `uv run $G pipeline-digest`.
-   If `origin/pipeline-data` exists, merge it first: `git fetch origin && git merge
+   If `origin/pipeline-data` exists, it holds pipeline data the server published and main has not
+   taken yet. In a local session, merge it first: `git fetch origin && git merge
    origin/pipeline-data`, push main, then `git push origin --delete pipeline-data`, so the next
-   run starts again from main.
+   run starts again from main. In a team run, which cannot run git, say in the report that the
+   branch is waiting for the user to merge, and read what main holds.
 4. Pick the mode from the request: **rules**, **messaging**, **batch**, **audience**,
    **setup** or **re-tune**. A first session on an instance runs rules, then setup, then
    messaging, then one batch.
@@ -57,14 +59,15 @@ sections: `uv run $G spec --file company.md --sections 5 6`.
   qualifies an account, costs no enrichment and runs no signal. Park and unpark with a decision
   record.
 - Criteria are account-level Clay columns. Ops: `in`, `contains_any` (whole words),
-  `gte`, `lte`, `within_days`, `true`. Mark a criterion `required` only when the strategy table
-  makes it a gate; everything else is weight.
+  `gte`, `lte`, `within_days`, `true`. Mark a criterion `required` only when `company.md`'s ICP
+  segments and triggers table makes it a gate; everything else is weight.
 - Every criterion carries a tag on its `id` line: `[S#]` when a source stands behind it, `[A#]`
   for a registered assumption, otherwise `[Assumption]` or `[Inferred]`. Until a customer signs,
   most weights are assumptions, and the file should say so rather than dress a guess as a fact.
-- `decision` names what set this version: the commit to `strategy.md` (its short sha), a frozen
-  `strategy/archive/decisions/<id>.md` for a version set before 2026-11-09, or a dated row in
-  `spec/decision-log.md`.
+- `decision` names what set this version: the commit to `company.md` (its short sha), or a dated
+  row in `research/<slug>/company/decision-log.md`. A version set before the 2026-11 areas refactor
+  may still name a `strategy.md` commit or a `strategy/archive/decisions/` file; leave it as
+  history.
 - Register every signal source in `signals.yaml`: `id`, `segment` (a segment id or `all`),
   `run` (`engine`, `manual` or `vendor`), `kind` (`finds` or `refires`), `source`, `query`,
   `cadence`, `owner`. A `run: engine` signal also carries a `brief` whose `{field}` slots the
@@ -116,7 +119,7 @@ One file per segment and channel: `research/<slug>/gtm-os/messaging/<segment>-<c
 Built from `company.md`'s Messaging section and the brand contract's voice, and written for one
 reader at one company. Each block holds:
 
-- `serves:`, the `company.md` §7 buyer the block is written for;
+- `serves:`, the buyer from `company.md`'s Buyers the block is written for;
 - the trigger line, keyed to a `signals.yaml` id: what we saw and why it matters to them;
 - the problem in the buyer's words (`gtm.py voices` and the wiki's signal report);
 - the one claim, at the proof status `company.md` gives it, and no stronger;
@@ -165,7 +168,7 @@ emails or phone numbers, so this skill does not build it.
 
 ## Re-tune mode: closing the context loop
 
-Run when `campaigns` queues one or the user asks why a segment or signal is or is not converting.
+Run when `campaigns` names one as a next step or the user asks why a segment or signal is or is not converting.
 
 1. `uv run $G pipeline-digest`, and compare within one contract version only. `uv run $G funnel`
    puts the outbound counts beside site, social, email and paid ones, by owner and never summed

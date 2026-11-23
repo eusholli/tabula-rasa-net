@@ -28,7 +28,7 @@ and the user named neither, review both and commit them as two commits, site fir
 - **Site:** the uncommitted (staged and unstaged) tracked changes under `website/` and
   `research/<slug>/website/`, plus new untracked files in either. The second path holds the decision
   records and briefs `website-builder` writes in the same session as the page change; a record
-  exists only to give the reason for that change, so it commits with it. When the spec declares
+  exists only to give the reason for that change, so it commits with it. When `company.md` declares
   `site_repo`, the site is reviewed in its own repository (`.cline/shared/references/site-repo.md`):
   say so and skip this scope.
 - **Content:** `company.md` and `research/**` outside `research/<slug>/website/`: findings, the wiki

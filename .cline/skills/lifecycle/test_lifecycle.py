@@ -44,7 +44,7 @@ BODY = ("We shipped the review queue this week. Read how it works at https://exa
 
 with tempfile.TemporaryDirectory() as t:
     root = Path(t).resolve()
-    (root / "research" / "acme" / "cmo").mkdir(parents=True)
+    (root / "research" / "acme" / "campaigns").mkdir(parents=True)
     (root / "company.md").write_text("---\nslug: acme\n---\n")
     d = root / "research" / "acme" / "lifecycle"
     (d / "emails").mkdir(parents=True)
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as t:
     # The plan gate: no Channels row for email refuses push and calls nothing.
     calls: list[tuple] = []
     L.api = lambda method, path, body=None, params=None: calls.append((method, path, body)) or {"id": f"id{len(calls)}"}
-    plan = root / "research" / "acme" / "cmo" / "operating-plan.md"
+    plan = root / "research" / "acme" / "campaigns" / "plan.md"
     plan.write_text("# Plan\n\n## Channels\n\n| Channel | Why |\n|---|---|\n| LinkedIn | reach |\n\n## Next\n")
     args = argparse.Namespace(slug=None, file=str(good), dry_run=False)
     import os

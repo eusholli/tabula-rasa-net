@@ -23,10 +23,10 @@ const main = async () => {
   const G = await import("./git.ts");
 
   // The list.
-  for (const f of ["strategy.md", "strategy.reader.md", "company_specification.md", "website/src/app/globals.css", "website/content/blog/a-post.md", "research/acme/brand-kit/brand-contract.md", "research/acme/cmo/operating-plan.md", "research/acme/kpi-targets.json"]) {
+  for (const f of ["strategy.md", "strategy.reader.md", "company_specification.md", "website/src/app/globals.css", "website/content/blog/a-post.md", "research/acme/brand-kit/brand-contract.md", "research/acme/campaigns/plan.md", "research/acme/campaigns/plan.reader.md", "research/acme/kpi-targets.json"]) {
     check(`${f} waits for an approver`, E.isException(f));
   }
-  for (const f of ["research/acme/spec/source-ledger.md", "research/content/drafts/a-post.md", "research/acme/cmo/budget.md", "research/acme/intel/report.md", "websites.md"]) {
+  for (const f of ["research/acme/spec/source-ledger.md", "research/content/drafts/a-post.md", "research/acme/campaigns/budget.md", "research/acme/campaigns/q1-launch.md", "research/acme/intel/report.md", "websites.md"]) {
     check(`${f} saves freely`, !E.isException(f));
   }
   check("names read as a list", E.namesOf(["strategy.md", "website/a.md", "website/b.md", "research/x.md"]) === "the strategy and the website", E.namesOf(["strategy.md", "website/a.md", "website/b.md"]));

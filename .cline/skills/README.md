@@ -80,7 +80,7 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
   `paid-media/`.
 - **`enablement`** (parked) turns `company.md`'s Buyers and Messaging and the battlecards into
   sales material: one-pagers, talk tracks, objection guides, case studies, launch kits. Output:
-  `enablement/`, with decks in `campaigns/decks/`.
+  `enablement/`, with decks in `enablement/decks/`.
 
 ## 6. Content
 

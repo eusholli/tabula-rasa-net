@@ -1,6 +1,6 @@
 ---
 name: performance
-description: "Say how the work is doing, in numbers with dates. review-week reads the week's site visitors and sources, search impressions and clicks, each campaign's posts and the visitors they sent, against company.md's What we are testing now, writes one dated report and one plain Slack summary. Targets mode changes kpi-targets.json on the user's word. Use when the user asks how the week went, how a campaign is doing, whether an objective is on track, or to set a target. DO NOT USE FOR: changing the campaign plan (campaigns), changing what we are testing (company), a site or answer-engine audit (web-measure)."
+description: "Say how the work is doing, in numbers with dates. review-week reads the week's site visitors and sources, search impressions and clicks, each campaign's posts and the visitors they sent, against company.md's What we are testing now, writes one dated report and one plain Slack summary. brief writes the few lines the console's Home page opens with, each weekday or when the user asks. Targets mode changes kpi-targets.json on the user's word. Use when the user asks how the week went, for today's brief or summary, how a campaign is doing, whether an objective is on track, or to set a target. DO NOT USE FOR: changing the campaign plan (campaigns), changing what we are testing (company), a site or answer-engine audit (web-measure)."
 compatibility: "Requires uv (Python 3.11+). Reads the pulled data files; the pulls themselves need PLAUSIBLE_API_KEY, Search Console credentials and BUFFER_API_KEY, and degrade to a missing-data line without them."
 metadata:
   author: eusholli
@@ -9,7 +9,8 @@ metadata:
 
 # performance
 
-Manually invoked, or run by the `performance` agent on Friday. It replaced the `cmo` skill's
+Manually invoked, or run by the `performance` agent: `review-week` on Friday, `brief` each
+weekday morning. It replaced the `cmo` skill's
 Review and Week modes in the 2026-11 areas refactor. It reads the same files the panel's
 Performance page reads, so the summary and the page never disagree.
 
@@ -51,6 +52,44 @@ Ground rules:
 5. **Gate.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/reports/<date>-week.md`.
 6. **Summarise** in the run's closing message, for Slack: at most six lines, plain words, no
    tags (a source is named, never `[S#]`), ending with the one thing the user might decide.
+
+## brief
+
+The executive summary the console's Home page opens with. Home shows the newest
+`research/<slug>/reports/<date>-brief.md` as written, with evidence tags removed, so every line is
+for a CEO reading it cold: plain words, no file names, no campaign ids, no agent ids.
+
+1. **Read** what `review-week` reads in its steps 1 to 3, plus the newest `<date>-week.md` and the
+   date of the newest market radar (`research/<slug>/intel/radar/latest/findings.md`). Do not
+   re-pull: read what the last pulls left.
+2. **Write `research/<slug>/reports/<date>-brief.md`**, today's date, replacing a brief already
+   written today:
+
+   ```markdown
+   ---
+   type: brief
+   date: <YYYY-MM-DD>
+   ---
+
+   # <One sentence: where marketing stands today.>
+
+   ## Summary
+
+   - <What moved, with its figure and the days it covers.>
+   - <What is at risk: a stop rule within reach, an objective off its target, a channel gone quiet.>
+   - <What ships next, and when.>
+
+   ## For you
+
+   <The one decision the user might take today, naming the area that would act on it, or "Nothing today.">
+   ```
+
+   At most five Summary lines, each one sentence. A campaign is named by its plan name, an
+   objective by its name. Each number keeps its tag on the same line, as everywhere
+   (`[Inferred]` for a figure read from a pulled data file). The page strips the tags. Missing
+   data is one line saying what is not counted yet, never a filled-in guess.
+3. **Gate.** `uv run .cline/shared/scripts/gtm.py verify --file research/<slug>/reports/<date>-brief.md`.
+4. **Close** with the headline sentence alone. The brief is read on Home, not posted in full.
 
 ## Targets mode
 

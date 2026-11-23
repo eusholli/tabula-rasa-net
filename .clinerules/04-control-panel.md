@@ -175,8 +175,10 @@ Architecture invariants (do not undo):
    runtime wrote), the web threads
    `data/team/web/threads/` (read by `server/state/web.ts`, which names an agent by its area and
    drops card ids from the entries; only an approver's view adds the waiting cards' ids and choices,
-   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), and the campaign bundles `research/<slug>/campaigns/<id>/campaign.md` and
-   `company.md` section 9, which `campaigns` and `company` write in the reader's words. The panel cannot gate text
+   `panelCards`, so their buttons can name the card), the library, the numbers site-ops and social-ops pull (`server/state/scorecard.ts`, `server/state/social.ts`; a campaign is named only by its plan name, never its id), the campaign bundles `research/<slug>/campaigns/<id>/campaign.md` and
+   `company.md` section 9, which `campaigns` and `company` write in the reader's words, and the
+   reports `performance` writes for a reader, `reports/<date>-week.md` and the daily
+   `reports/<date>-brief.md` Home opens with, shown with their evidence tags removed. The panel cannot gate text
    itself (invariant 4), so nothing on those pages is computed from a code name, a path or a
    briefing heading, and an empty state says what to ask the team, never what to run. Admin,
    `app/ops/` (spend, budgets, the agent harness switch, Sync now), and the outbound view under

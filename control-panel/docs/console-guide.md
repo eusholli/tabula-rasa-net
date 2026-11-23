@@ -7,9 +7,17 @@ running it on a server, see `deployment.md` in this folder; for the team itself,
 ## The pages
 
 Since 2026-11-03 the panel is built for a reader who never sees the system behind it, and since
-2026-11-22 each fact has one home. Home is what needs you today: what waits on your decision, the
-campaign stop rules due this week or already past, an ended campaign whose stop rule was never read, the pieces coming up in the next two weeks,
-the gaps the latest market radar found that no campaign carries yet, and the targets that are off.
+2026-11-22 each fact has one home. Home is where marketing stands today, read top to bottom. It
+opens with Performance's daily brief: one sentence, up to five lines and the one decision it puts
+to you, falling back to the weekly read when there is no brief. Under it, Needs you lists what
+waits on your decision, the campaign stop rules due or past (an ended campaign's unread one
+included), the targets that are off and the decisions each area's recent report asks of you.
+Then the objectives and the site's reach in figures, each campaign with its next piece and stop
+rule, and the pieces due in the next two weeks. The side column, which on a phone follows Needs
+you, holds a box to ask the team, what each area is on, the latest conversations and documents,
+and the gaps the latest market radar found that no campaign carries yet. Each block's More link
+opens the page with the detail; each Discuss link, and "Ask for today's" under the summary, writes
+a request into Home's own box, sent only when you press Send, which opens the conversation.
 Performance is the week's read, the objectives, the site's week, AI answers that cite the site,
 one row per campaign and the posts outside any campaign. Campaigns lists each campaign in the
 plan's words, and each one opens its own page: what it is, when it stops, its pieces, its posts

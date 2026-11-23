@@ -51,3 +51,56 @@ export function latestWeek(dir = paths.reports): WeekReport | null {
   );
   return { date: name.slice(0, 10), title, summary, file };
 }
+
+// The performance agent's daily brief, research/<slug>/reports/<date>-brief.md: a one-sentence
+// headline, up to five Summary lines and an optional For you line. Home opens with the newest one.
+
+export interface Brief {
+  date: string;
+  headline: string;
+  lines: string[];
+  forYou?: string;
+}
+
+/** The body of one `## Heading` section of a report. */
+function part(body: string, heading: string): string {
+  const lines = body.split("\n");
+  const start = lines.findIndex((l) => new RegExp(`^##\\s+${heading}\\s*$`, "i").test(l.trim()));
+  if (start < 0) return "";
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => /^#{1,2}\s/.test(l));
+  return rest.slice(0, end < 0 ? undefined : end).join("\n").trim();
+}
+
+export function latestBrief(dir = paths.reports): Brief | null {
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(/*turbopackIgnore: true*/ dir);
+  } catch {
+    return null;
+  }
+  const name = names.filter((n) => /^\d{4}-\d{2}-\d{2}-brief\.md$/.test(n)).sort().at(-1);
+  if (!name) return null;
+  let text = "";
+  try {
+    text = fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, name), "utf8");
+  } catch {
+    return null;
+  }
+  const body = text.replace(/^---\n[\s\S]*?\n---\n?/, "");
+  const headline = plain(/^#\s+(.+)$/m.exec(body)?.[1] ?? "");
+  const lines = part(body, "Summary")
+    .split("\n")
+    .filter((l) => /^\s*[-*]\s+/.test(l))
+    .map((l) => plain(l.replace(/^\s*[-*]\s+/, "")))
+    .filter(Boolean)
+    .slice(0, 5);
+  const you = plain(part(body, "For you").replace(/\s*\n\s*/g, " "));
+  if (!headline && !lines.length) return null;
+  return {
+    date: name.slice(0, 10),
+    headline,
+    lines,
+    forYou: you && !/^nothing today\.?$/i.test(you) ? you : undefined,
+  };
+}

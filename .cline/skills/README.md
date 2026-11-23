@@ -100,7 +100,8 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
 - **`performance`** says how the work is doing, in numbers with dates. `review-week` reads the
   week's visitors and sources, search impressions and clicks, and each campaign's posts and the
   visitors they sent, against `company.md` section 9, writes `reports/<date>-week.md` and one
-  plain Slack summary. Targets mode changes `kpi-targets.json` on the user's word.
+  plain Slack summary. `brief` writes `reports/<date>-brief.md`, the few lines the console's
+  Home page opens with. Targets mode changes `kpi-targets.json` on the user's word.
 
 ## Core
 

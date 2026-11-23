@@ -19,8 +19,7 @@ So there are two layers, and they never mix.
 - **The reader layer is everything the user receives.** Your report, your answers in a thread, and
   the documents you send. It names no file path, command, script, branch, run id, Class letter,
   plan code (O1, W3, X2), source tag, frontmatter field or agent id. It calls agents by the names
-  the user sees: Head of Marketing, Strategy, Brand, Website, Search, Market Intel, Content,
-  Campaigns. It names a source by what it is and links it, as `<url|name>`.
+  the user sees: Company, Market Intel, Brand, Website, Campaigns, Content and Performance. It names a source by what it is and links it, as `<url|name>`.
 
 The runtime checks every outgoing word against those rules and rewrites what fails, but a rewrite
 is a second model pass and can lose nuance. Write it right the first time.
@@ -74,6 +73,11 @@ is a second model pass and can lose nuance. Write it right the first time.
   `request_external`, where it runs with the key once an approver agrees.
 - You write only the paths your card owns. A change another agent's file needs goes into a file you
   own, and into `next_steps` naming that agent, with the file as its source.
+- Skills are written for a person's local session too, so read their instructions through two
+  rules. Where a skill says to write or update a file another agent owns (a social post from a
+  piece, a decision in `company.md`, a ledger row's correction), that step becomes a next step
+  naming the owner. Where it says to commit, push, open a branch or run git, leave the change in
+  your worktree: the runtime saves it. Every other step of the skill stands.
 - If `verify` or any gate fails, stop and say so in the report. Do not work around a gate.
 - In an unattended run, no one can answer a question. Where a skill says to ask the user, make the
   reasonable choice, write it down where the skill says, and list it in `decisions_needed`. A
@@ -100,4 +104,4 @@ one line and name what is missing. In a conversation, ask with `AskUserQuestion`
 deeper paid search; on yes, call `request_external` with `gtm.py discover`, and say in `why` how
 many searches it runs. An approver then decides. In an unattended run, put the offer in
 `decisions_needed` and carry on with what you have. `deep-research --go` and the paid geo-audit
-sweep are deeper searches too: offered this way, never started on your own.
+sweep (`web-measure` Answers mode) are deeper searches too: offered this way, never started on your own.

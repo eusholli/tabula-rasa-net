@@ -31,7 +31,7 @@ import * as B from "./budget.ts";
  * hit the same limit, and asks the user what to do.
  */
 
-/** What the Ops page asks of the budgets: new amounts, or more for today. */
+/** What the Admin page asks of the budgets: new amounts, or more for today. */
 export type BudgetChange =
   | { kind: "settings"; defaultUsd?: number; teamUsd?: number; person?: { email: string; usd: number | null | "default" } }
   | { kind: "grant"; who: string; amount: number };
@@ -304,7 +304,7 @@ export class Team {
   readonly approves = (who: string): boolean =>
     who !== B.TEAM && isApprover(who.startsWith("slack:") ? { surface: "slack", slackId: who.slice(6) } : { surface: "web", email: who }, this.roster.approvers, emailOf);
 
-  /** The Ops page's spend and budget files. */
+  /** The Admin page's spend and budget files. */
   writeSpend(): void {
     B.writePeopleSpend(Date.now(), this.approves, this.budgetsOn());
   }
@@ -423,7 +423,7 @@ export class Team {
   }
 
   /**
-   * The Ops page's budget controls (an inbox message, web.ts). The runtime checks again that the
+   * The Admin page's budget controls (an inbox message, web.ts). The runtime checks again that the
    * sender approves, and an approver grants their own request only when nobody else can (D7).
    * A grant to someone with an open request decides that request, and the Slack card says so.
    */
@@ -512,12 +512,12 @@ export class Team {
     }
     for (const k of old.teamKept ?? []) this.enqueue({ ...k, budgetChecked: false });
     this.writeSpend();
-    // D6: the closed day's digest for #team-log and Ops. It informs; nothing waits on it.
+    // D6: the closed day's digest for #team-log and Admin. It informs; nothing waits on it.
     const d = await digestFor(old).catch((e) => void console.error(`[team] digest: ${(e as Error).message}`));
     if (d) await this.approver.log(digestText(d)).catch(() => {});
   }
 
-  /** The team's budget was raised (Ops): the scheduled jobs waiting on it go back in the queue. */
+  /** The team's budget was raised (Admin): the scheduled jobs waiting on it go back in the queue. */
   releaseTeam(): void {
     const kept = B.changeState((s) => {
       const k = s.teamKept ?? [];

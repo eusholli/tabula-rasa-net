@@ -216,8 +216,8 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
             .join("\n");
       note = matched ? copy.returnedOnIt(agent, matched.entry.title, matched.sent.v) : copy.followUp(agent);
     } else {
-      // A live card wins a channel over a parked one that kept its name (company over strategist in
-      // #strategist); a parked card alone in its channel still hands on to its successor.
+      // A live card wins a channel over a parked one that kept its name, and company keeps the retired
+      // strategist's #strategist; a parked card alone in its channel still hands on to its successor.
       const inChannel = [...d.cards.values()].filter((c) => c.channel === m.channelName);
       const byChannel = (inChannel.find((c) => !c.parked) ?? inChannel[0])?.name ?? retiredByChannel(m.channelName);
       const own = docOwner ?? (open || !byChannel ? undefined : activeAgent(byChannel, d.cards, d.roster.enabled));

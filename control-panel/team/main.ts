@@ -148,7 +148,7 @@ async function main(): Promise<void> {
     await ref.slack?.log(`:wastebasket: ${email} deleted the panel conversation "${m.title}", started by ${m.startedBy}${m.held ? ", and the changes it held" : ""}${gone.length ? `, and its drafts: ${gone.join(", ")}` : ""}`).catch(() => {});
   };
 
-  /** The Ops page's harness switch. Approvers only; the result goes to the status file the page reads. */
+  /** The Admin page's harness switch. Approvers only; the result goes to the status file the page reads. */
   const changeHarness = async (want: { harness: string; model?: string }, email: string, id: string): Promise<void> => {
     await catalogue();
     const before = readSetting();
@@ -249,7 +249,7 @@ async function main(): Promise<void> {
   await slack.start();
   team.start();
   // Who the panel offers Delete to; resolved emails, so after slack.start. The runtime still decides.
-  // What the Ops page shows of the harness switch: the setting, whether it is in force, the catalogue.
+  // What the Admin page shows of the harness switch: the setting, whether it is in force, the catalogue.
   const harnessStatus = () => {
     try {
       writeHarnessStatus({ route: paidRoute(), benchDir: path.join(REPO_ROOT, "research", SLUG, "work", "eval", "bench") });
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
   const approvers = () => web.writeApprovers(approverEmails(roster.approvers), roster.approvers.length === 0);
   approvers();
   setInterval(approvers, 3_600_000).unref();
-  // Spend by person for the Ops page; the day rolls over on its own, so it is rewritten on a timer too.
+  // Spend by person for the Admin page; the day rolls over on its own, so it is rewritten on a timer too.
   team.writeSpend();
   setInterval(() => {
     void team

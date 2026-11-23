@@ -9,7 +9,7 @@ import { settings } from "./config.ts";
  * tier to save money. When it is unclear which a step is, it is quality.
  *
  * Cards and skills name no model. The runtime picks the tier from the skill and
- * mode, and a queue row may raise a run to quality but never lower it. .env can
+ * mode. Only a trial (trial.ts) sets a model, and it may raise a run to quality but never lower it. .env can
  * move a tier to another model id (TEAM_MODEL_QUALITY, TEAM_EFFORT_QUALITY,
  * TEAM_MODEL_MECHANICAL, TEAM_EFFORT_MECHANICAL) without a code change.
  */
@@ -38,7 +38,7 @@ export const MECHANICAL_SKILLS = new Set<string>([
 ]);
 
 /**
- * Skill runs the Strands harness may take when the Ops page switches it on (harness-setting.ts), as
+ * Skill runs the Strands harness may take when the Admin page switches it on (harness-setting.ts), as
  * "skill" or "skill:mode". Public-web research only, chosen by the user on 2026-11-17: these read the
  * open web and write findings, where a cheaper model's depth can be measured (npm run bench) before
  * the list grows. Every other run stays on Claude Code.
@@ -60,8 +60,8 @@ export function modelFor(tier: Tier, env: Record<string, string> = settings()): 
 }
 
 /**
- * The tier for one run. `requested` is what a queue row or schedule entry asked
- * for: it may only raise a run to quality. A request for a cheaper model on
+ * The tier for one run. `requested` is the model a trial asked
+ * for (trial.ts): it may only raise a run to quality. A request for a cheaper model on
  * judgment work is ignored, because the quality floor is the user's rule.
  */
 export function tierFor(skill: string | undefined, mode: string | undefined, requested?: string): Tier {

@@ -104,9 +104,9 @@ export function matchLen(rel: string, pattern: string): number {
 
 /**
  * True when the path is this agent's to write: one of its patterns matches, and
- * no other agent holds a more specific one. `content` owns research/content/,
- * but intel's research/content/<star>/findings.md is narrower, so the findings
- * file is intel's.
+ * no other agent holds a more specific one. `web` owns website/,
+ * but brand's website/src/app/globals.css is narrower, so the design tokens are
+ * brand's (the one nesting roster.test.ts allows).
  */
 export function isOwned(rel: string, owns: string[], others: string[] = []): boolean {
   const mine = Math.max(-1, ...owns.map((o) => matchLen(rel, o)));

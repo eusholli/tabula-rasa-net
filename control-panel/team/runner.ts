@@ -65,8 +65,8 @@ export interface Task {
   /** Set when this task already went again on the backup after OpenRouter refused it for credit. */
   creditRetried?: boolean;
   /**
-   * What a queue row or schedule entry asked for. It can only raise the run to the
-   * quality tier, never lower it (tiers.ts).
+   * The model a trial asked for (trial.ts); nothing else sets it. It can only raise the
+   * run to the quality tier, never lower it (tiers.ts).
    */
   model?: string;
   /**

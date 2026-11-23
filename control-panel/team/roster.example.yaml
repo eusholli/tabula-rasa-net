@@ -39,7 +39,10 @@ slack:
   # says so. The usage-limit card is cancelled instead.
   card_expiry_hours: 72
   # Channel ids (right-click a channel, Copy link, take the C... part).
-  # npm run slack-setup creates the channels, joins the bot and fills these in.
+  # npm run slack-setup creates the channels, joins the bot and fills these in. Run it again
+  # after enabling another agent, so its card's channel exists. The company card keeps the
+  # retired strategist's channel, #strategist; performance has no channel of its own and is
+  # reached by name in #hq ("Performance: ...").
   # By hand, invite the app to each channel with /invite @Marketing Team.
   channels:
     hq: C00000000
@@ -83,7 +86,7 @@ caps:
 concurrency: 2
 
 # The company's timezone (an IANA name). Each person's daily budget, and the team's own budget for
-# scheduled jobs, reset at its midnight. The amounts are set on the Ops page, not here.
+# scheduled jobs, reset at its midnight. The amounts are set on the Admin page, not here.
 timezone: America/Los_Angeles
 
 # when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
@@ -113,7 +116,18 @@ schedule:
     when: fri 16:00
     class: B
     skill: performance
-    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report, and post one plain summary: what moved, what did not, and any kill criterion within reach. Change no target."
+    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report, and post one plain summary: what moved, what did not, and any kill criterion within reach. Close the report with how the team itself ran this week, from these numbers: which runs stopped and why, any card type seen more than five times, and what the week cost. Change no target.\n{week_stats}"
+
+  # The daily brief on the console's Home page. Off by default: until it runs, Home shows the
+  # week's read instead. Uncomment it once the site, search and post pulls are wired, because the
+  # brief only says what the last pulls left.
+  # - id: brief-daily
+  #   title: Today's summary
+  #   agent: performance
+  #   when: weekdays 07:30
+  #   class: B
+  #   skill: performance
+  #   task: "performance brief: write today's brief for the console's Home page from what the last pulls left, in plain words, and close with its headline sentence. Change no target."
 
   # Listening at midday, scripts only, so it costs no paid search. Draft replies
   # are for you to post; no agent posts in public.

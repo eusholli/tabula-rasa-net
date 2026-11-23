@@ -8,7 +8,7 @@ running it on a server, see `deployment.md` in this folder; for the team itself,
 
 Since 2026-11-03 the panel is built for a reader who never sees the system behind it, and since
 2026-11-22 each fact has one home. Home is what needs you today: what waits on your decision, the
-campaign stop rules due this week or already past, the pieces coming up in the next two weeks,
+campaign stop rules due this week or already past, an ended campaign whose stop rule was never read, the pieces coming up in the next two weeks,
 the gaps the latest market radar found that no campaign carries yet, and the targets that are off.
 Performance is the week's read, the objectives, the site's week, AI answers that cite the site,
 one row per campaign and the posts outside any campaign. Campaigns lists each campaign in the

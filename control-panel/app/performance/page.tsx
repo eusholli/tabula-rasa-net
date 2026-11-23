@@ -10,7 +10,7 @@ import {
   scorecard,
   siteWeek,
   stopState,
-  stopWords,
+  counted, stopWords,
   today,
 } from "@/server/state/scorecard";
 import { social } from "@/server/state/social";
@@ -207,7 +207,7 @@ export default async function PerformancePage() {
               </thead>
               <tbody>
                 {card.campaigns.map((c) => {
-                  const stop = stopWords(stopState(c, now), Boolean(c.results));
+                  const stop = stopWords(stopState(c, now), counted(c));
                   return (
                     <tr key={c.id} className="border-t border-neutral-200 align-top">
                       <td className="py-2 pr-3">

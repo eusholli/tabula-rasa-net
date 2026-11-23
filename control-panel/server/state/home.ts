@@ -21,11 +21,14 @@ export interface StopDue {
   state: StopState;
 }
 
-/** Running campaigns whose stop rule is due, falls due within a week, or that ran past their end. */
+/**
+ * Running campaigns whose stop rule is due, falls due within a week, or that ran past their end, and
+ * ended campaigns whose stop rule was never read.
+ */
 export function stopsDue(on = today()): StopDue[] {
   return (scorecard()?.campaigns ?? [])
     .map((campaign) => ({ campaign, state: stopState(campaign, on) }))
-    .filter((s) => s.state.kind === "due" || s.state.kind === "soon" || s.state.kind === "overrun");
+    .filter((s) => s.state.kind === "due" || s.state.kind === "soon" || s.state.kind === "overrun" || s.state.kind === "unread");
 }
 
 export interface ComingPiece {

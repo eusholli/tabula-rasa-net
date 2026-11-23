@@ -3,7 +3,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { askHref } from "@/lib/ask";
 import { library } from "@/server/state/documents";
 import { nextPiece } from "@/server/state/home";
-import { longDate, scorecard, stopState, stopWords, today } from "@/server/state/scorecard";
+import { longDate, scorecard, stopState, counted, stopWords, today } from "@/server/state/scorecard";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +62,7 @@ export default function CampaignsPage() {
       ) : (
         <div className="space-y-3">
           {campaigns.map((c) => {
-            const stop = stopWords(stopState(c, now), Boolean(c.results));
+            const stop = stopWords(stopState(c, now), counted(c));
             const next = c.status === "ended" ? undefined : nextPiece(c, now);
             const moves = (c.serves ?? []).map((id) => goal.get(id)).filter(Boolean);
             return (

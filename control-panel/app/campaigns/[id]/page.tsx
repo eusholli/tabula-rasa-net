@@ -11,7 +11,7 @@ import {
   scorecard,
   siteWeek,
   stopState,
-  stopWords,
+  counted, stopWords,
   today,
 } from "@/server/state/scorecard";
 import { social } from "@/server/state/social";
@@ -31,7 +31,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   if (!c) notFound();
   const goal = new Map((scorecard()?.objectives ?? []).map((o) => [o.id, o.name]));
   const moves = (c.serves ?? []).map((o) => goal.get(o)).filter(Boolean);
-  const stop = stopWords(stopState(c, today()), Boolean(c.results));
+  const stop = stopWords(stopState(c, today()), counted(c));
   const site = siteWeek();
   const posts = social()?.groups.find((g) => g.campaign === c.id)?.posts ?? [];
   const docs = new Map(library().map((d) => [d.title.toLowerCase(), d.id]));

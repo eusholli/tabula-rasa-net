@@ -487,10 +487,26 @@ export type StopState =
   | { kind: "later"; on: string }
   | { kind: "soon"; on: string }
   | { kind: "due"; on: string }
-  | { kind: "overrun"; on: string };
+  | { kind: "overrun"; on: string }
+  | { kind: "unread"; on: string };
 
-/** Where a campaign's stop rule stands today. Only a running campaign is watched. */
+/**
+ * Whether a campaign's Results count anything. A Results section that opens "Not counted" is the
+ * campaigns skill's way of writing missing figures as missing, so it reads as no result.
+ */
+export function counted(c: CampaignView): boolean {
+  return Boolean(c.results) && !/^not counted\b/i.test(c.results!.trim());
+}
+
+/**
+ * Where a campaign's stop rule stands today. A running campaign is watched against its dates; an
+ * ended one only until its Results count something, so a stop rule never read stays in view.
+ */
 export function stopState(c: CampaignView, today: string): StopState {
+  if (c.status === "ended") {
+    const on = c.stopCheck ?? c.to;
+    return on && on <= today && !counted(c) ? { kind: "unread", on } : { kind: "none" };
+  }
   if (c.status !== "live") return { kind: "none" };
   if (c.to && c.to < today) return { kind: "overrun", on: c.to };
   if (!c.stopCheck) return { kind: "none" };
@@ -499,7 +515,7 @@ export function stopState(c: CampaignView, today: string): StopState {
   return { kind: "later", on: c.stopCheck };
 }
 
-/** The stop rule's state in words. */
+/** The stop rule's state in words; `hasResult` is `counted(c)`. */
 export function stopWords(s: StopState, hasResult: boolean): string | null {
   switch (s.kind) {
     case "none":
@@ -510,10 +526,12 @@ export function stopWords(s: StopState, hasResult: boolean): string | null {
       return `Stop rule read on ${longDate(s.on)}, within the week.`;
     case "due":
       return hasResult
-        ? `Stop rule was due on ${longDate(s.on)}; its results say where it stands.`
+        ? `Stop rule was due on ${longDate(s.on)}; the results below say where it stands.`
         : `Stop rule was due on ${longDate(s.on)} and no result is recorded.`;
     case "overrun":
       return `Still marked running, though it was due to end on ${longDate(s.on)}.`;
+    case "unread":
+      return `Ended with its stop rule unread: due on ${longDate(s.on)}, and no result is counted.`;
   }
 }
 

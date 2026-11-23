@@ -4,7 +4,7 @@ import { InlineMd } from "@/components/InlineMd";
 import { askHref } from "@/lib/ask";
 import { agoLabel } from "@/lib/when";
 import { comingUp, offTarget, opportunities, stopsDue } from "@/server/state/home";
-import { longDate, stopWords } from "@/server/state/scorecard";
+import { longDate, counted, stopWords } from "@/server/state/scorecard";
 import { plain, waiting, type WaitingItem } from "@/server/state/team";
 
 export const dynamic = "force-dynamic";
@@ -81,7 +81,7 @@ export default function Home() {
             <Link href={`/campaigns/${c.id}`} className="text-h4 hover:text-primary">
               {c.name}
             </Link>
-            <p className="text-small">{stopWords(state, Boolean(c.results))}</p>
+            <p className="text-small">{stopWords(state, counted(c))}</p>
             {c.stop && <p className="text-small text-neutral-600">{c.stop}</p>}
           </li>
         ))}

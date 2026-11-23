@@ -106,7 +106,9 @@ A campaign is one bundle, so it is written once and updated in place.
    carries `campaign: <id>` in its frontmatter and `utm_campaign=<id>` on its link.
 4. **Results.** After each Friday review, write what the campaign earned under Results, from the
    Performance page's sources with their dates, and whether its stop rule fired. A campaign whose
-   `stop_check` has passed with no Results shows on Home as overdue.
+   `stop_check` has passed with no Results shows on Home as overdue. With no figure in, Results
+   opens "Not counted." and says what is missing; the console reads that as no result, and keeps an
+   ended campaign on Home until its Results count something.
 5. **Money.** A campaign that spends adds a line to `budget.md` (`references/budget.md`) with
    `Approved` at zero until the user names a number.
 6. Gate the file with `verify --file`, and hand the commit to `review`.

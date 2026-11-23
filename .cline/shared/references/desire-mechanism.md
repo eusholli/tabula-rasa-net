@@ -115,7 +115,7 @@ Inventing urgency is clickbait. The line between them is evidence, enforced by
 - Every fear-led headline or hero names, in the session that wrote it, the
   evidence that would retire it. A fear claim nothing could retire is a preference
   for alarming copy, not a strategy. Since 2026-09-14 this stays in the session
-  archive rather than in `strategy.md`, which records decisions and not their
+  archive rather than in `company.md` (`strategy.md` then), which records decisions and not their
   falsifiers.
 - Concede-first still applies. A cost-of-inaction paragraph in a piece that
   concedes nothing about the alternative reads as pressure. The same paragraph

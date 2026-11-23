@@ -16,8 +16,8 @@ An untagged sentence containing a statistic **fails the build**. That is deliber
 unsourced numbers are the single most common way these reports mislead.
 
 An assumption worth revisiting on a cadence, rather than restated once and forgotten,
-gets an ID instead of a bare `[Assumption]`: add a row to the spec's `## Assumption
-Ledger` and cite it as `[A1]`, `[A2]`, and so on. (day-1000 retention policy, step 5).
+gets an ID instead of a bare `[Assumption]`: add a row to the Assumption Ledger
+(`research/<slug>/company/assumption-ledger.md`, with `gtm.py ledger-add --assumption`) and cite it as `[A1]`, `[A2]`, and so on. (day-1000 retention policy, step 5).
 `verify` treats `[A#]` exactly like `[S#]`: it must resolve to a ledger row or the
 build fails. Use the bare `[Assumption]` tag for a one-off claim that doesn't need
 tracking; use `[A#]` for anything you expect to check again later — an ICP hypothesis,

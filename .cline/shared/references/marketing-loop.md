@@ -17,7 +17,7 @@ document, a campaign plan and a weekly performance review.
 | Express | `brand-kit` | `brand-contract.md`, `website/src/app/globals.css` | `verify` reports no stale pin, and `design-check` exits 0 |
 | Execute | `website-builder`; `content`; `social-ops`, `comms`, `lifecycle`, `outbound` | `website/`; `research/content/<date>/`; each channel's directory | `design-check` and `seo-check` exit 0, and every Calendar row in the plan dated before today has shipped |
 | Measure | `web-measure`; the Performance page | `site-ops/<domain>/data/`, `social-ops/<domain>/data/posts/`, `geo-audit/citation-report.json` | the daily pulls ran, and an Answers spine run sits inside the plan's review cadence |
-| Review | `performance` | `research/<slug>/reports/<date>-week.md`, and the Friday Slack summary | a week review dated in the last seven days |
+| Review | `performance` | `research/<slug>/reports/<date>-week.md` and the Friday Slack summary; `<date>-brief.md`, the lines Home opens with | a week review dated in the last seven days |
 
 `gtm.py verify` already reports every stale pin in this table as a warning and names the skill
 whose rules govern the fix. The session that sees the warning makes the fix, or raises it with the
@@ -27,10 +27,11 @@ Friday instead of in hindsight.
 
 Precedence among the documents: `company.md`, then `brand-contract.md`. The campaign plan sits
 below `company.md`, beside the brand contract. It chooses what we do in the next ninety days
-inside `company.md` section 9, what we are testing now, and never revises it. When the plan needs a
-decision `company.md` does not hold, or contradicts one it does, `campaigns` says so and offers to
-settle it under the `company` skill's rules in the same session; that part of the plan waits only
-if the user defers it.
+inside `company.md`'s What we are testing now, and never revises it. When the plan needs a
+decision `company.md` does not hold, or contradicts one it does, `campaigns` says so. In a local
+session it offers to settle it under the `company` skill's rules there and then; in a team run it
+names a next step for `company` (`runtime-contract.md`). That part of the plan waits only if the
+user defers it.
 
 The site sits above all of them. `website/` is the statement of record, so a document that
 disagrees with what shipped is the document that gets corrected, in the session that finds the
@@ -45,15 +46,15 @@ buyers sends it a question. Nothing transcribes the site: what it says is read o
 2. `wiki`: bootstrap the vault. Once a sweep or your clipped sources have filled it, produce the
    first signal report, so the next `company` session argues from what the market is saying.
 3. `web-measure` Answers mode: a baseline spine run against the public domain as it stands today,
-   so the first objectives in section 9 have a real baseline.
+   so the first objectives in What we are testing now have a real baseline.
 4. `campaigns` Plan mode: the first campaign plan, debated section by section until you approve it.
-5. `performance` Targets mode: the targets for section 9's objectives, in `kpi-targets.json`.
+5. `performance` Targets mode: the targets for What we are testing now's objectives, in `kpi-targets.json`.
 6. `brand-kit`: `extract`, then `init` or `import`. Long adversarial interviews; run them on
    Opus at high effort.
 7. `website-builder`: builds the site from `company.md` and the brand contract.
 8. `content-radar`, then `content`: the first findings file, and the first piece written from one
    of its briefs.
-9. `performance` `review-week`: the first week review measured against section 9.
+9. `performance` `review-week`: the first week review measured against What we are testing now.
 
 Steps 6 to 8 follow the plan's workstreams. If the approved plan puts content ahead of the site,
 content runs first; the plan decides the order, not this list. Run `update-check` weekly from day
@@ -68,8 +69,9 @@ feed the next round of sensing and debate. The triggers:
 |---|---|
 | Weekly, while the category is young | `wiki` sweep and a fresh signal report; `update-check` |
 | Every Friday | `performance` `review-week`, and one Slack summary |
+| Each weekday, if switched on | `performance` `brief`, the lines Home opens with (`brief-daily` in the roster) |
 | The signal report argues the market changed direction | `company` adopts or declines its proposals, and settles any test whose kill criterion was met; then `campaigns` Plan mode if the plan's pin went stale |
-| `gtm.py diff` shows competitor pages changed | `intel` updates `competitors.md` and the battlecard; `content-radar` turns the change into gaps and briefs; `content` takes the brief the plan ranks first |
+| `gtm.py diff` shows competitor pages changed | `intel` updates `competitors.md` and the battlecard; `content-radar` turns the change into gaps and briefs; `content` takes the top brief in the newest radar findings |
 | A harvest or sweep reports pages it could not fetch | `gtm.py blocked` shows the queue grouped by host. Incumbents that refuse every scraper are expected and get sourced from trade press; say so in the document rather than leaving the gap silent |
 | `company.md` revised | `campaigns` Plan mode, because the plan's `derived_from` pin is now stale. If the queries we must win changed, the Answers spine changes too and trend continuity restarts |
 | An amendment trigger in the plan fires | `campaigns` Plan mode, on your agreement |
@@ -79,7 +81,7 @@ feed the next round of sensing and debate. The triggers:
 | Monthly | `web-measure` Audit mode and the Answers spine |
 | Occasionally, and never in the trend spine | `web-measure` Answers calibration: a capture sheet, you ask the chat products by hand, and the answers are scored against the newest API rows |
 | Quarterly, or when the plan's horizon ends | a full `company.md` revisit; `campaigns` Plan mode renews the plan for the next ninety days |
-| Daily 07:00 (automatic), and whenever you clip sources | the launchd `wiki-scan` queues new `raw/` drops; say "ingest" in a `wiki` session to synthesize them |
+| Daily 07:00 (automatic), and whenever you clip sources | `wiki-scan` (launchd on a Mac, a systemd timer on the server) queues new `raw/` drops; say "ingest" in a `wiki` session to synthesize them |
 | Before committing a session's work | `review`, Content scope for documents and research, Site scope for the site and its decision records |
 
 ## What may run without you: three classes
@@ -92,9 +94,9 @@ drafting run creates Buffer drafts and publishes nothing.
 
 | Class | What it covers | How it runs |
 |---|---|---|
-| A, mechanical | free: `gtm.py validate`, `diff`, `blocked`, `changes`, `wiki-signals`, `wiki-index --check`, `verify` pin warnings, `run_audit.py --summarize`, the daily pulls. Paid: `harvest`, the Answers spine sweep | The free ones run inline. The paid ones carry a cost flag and run only on your explicit go |
+| A, mechanical | free: `gtm.py validate`, `diff`, `blocked`, `changes`, `harvest` (it fetches pages), `wiki-signals`, `wiki-index --check`, `verify` pin warnings, `run_audit.py --summarize`, the daily pulls. Paid: `discover` with a search key, the Answers spine sweep, `deep-research --go` | The free ones run inline. The paid ones run only on your explicit go; in a team run they go through `request_external` and an approval card |
 | B, delegable | `wiki` expert mode; `content-radar`; `performance` `review-week` | They write vault pages, findings or a report and never commit |
-| C, human-gated | `company`, `brand-kit`, `campaigns` Plan mode, `website-builder`, `outbound`, publishing anything, sending any outbound batch or touch, the review commits | Never run unasked. A run names each as a next step, with the objective it serves, and starts one only on your go |
+| C, human-gated | `company`, `brand-kit`, `campaigns` Plan mode, `website-builder`, `outbound`, publishing anything, sending any outbound batch or touch, the review commits | Never run unasked. A run names each as a next step, with the objective it serves, and starts one only on your go. In a local session your request is the go; in the team runtime the save waits for an approver |
 
 The line between B and C is the decision of record. A class B run produces material a later
 decision reads. A class C run is the decision, or ships it, and that stays with a person.

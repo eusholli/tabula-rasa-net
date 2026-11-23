@@ -20,7 +20,7 @@ the detail goes to the appendix.
 ## Evidence and references
 
 Grade every source per `evidence-rules.md`; Tier D is never citable. Any source not already in the
-spec's Source Ledger, `research/<slug>/company/source-ledger.md`, is appended there **before** it is
+Source Ledger, `research/<slug>/company/source-ledger.md`, is appended there **before** it is
 cited, whatever the audience: the ledger is the company's evidence base and every claim still
 resolves against it. Look in this order and stop at the first hit: the ledger, the wiki's source
 pages, `research/.cache/pages/` (grep it, never re-fetch), and only then the web.
@@ -80,7 +80,7 @@ file paths; skill or command names; internal document names; our own proof-gap i
 ### What a `voice: author` piece does with the shape
 
 A piece built from the author's own answers keeps the author's wording, because the method depends
-on it (`content-interviewer/references/own-words.md`). Five house rules would rewrite that wording
+on it (`content/references/own-words.md`). Five house rules would rewrite that wording
 if a model applied them as edits, so in a `voice: author` piece each one becomes a **flag the author
 resolves**, never a free model edit. Person and tense is the one exception: a pronoun swap moves so
 few of the author's words that it is made, measured, and turned into a flag only when it costs a
@@ -108,7 +108,7 @@ Every external piece ends with one, headed so nobody can miss it:
 Its first line instructs the reader to cut it before the piece ships. It holds the reference-number
 to ledger-ID mapping, the proof position, the proof gaps in a table, the kill criteria, what was cut
 or softened for lack of evidence, and, in a `voice: author` piece, the author exceptions log and the
-gates record. Internal tags are correct here and resolve against the spec's ledger as usual.
+gates record. Internal tags are correct here and resolve against the Source Ledger as usual.
 
 The appendix travels with the piece rather than living only in the proof file, so a reviewer reads
 the argument and its weaknesses in one pass. The heading is a hard requirement and `verify` keys on it.
@@ -172,7 +172,7 @@ title: "<Title>"
 subtitle: "<one line stating the claim>"
 date: <today>
 audience: external          # omit entirely for an internal-only piece
-voice: author               # bylined pieces built by content-interviewer only
+voice: author               # bylined pieces built by content's interview mode only
 author: <author id>         # with voice: author
 stance: analyst             # bylined only, from the author's profile: analyst | practitioner | company
 we_means: industry          # bylined only, from the profile: industry | company | none
@@ -180,8 +180,8 @@ status: draft               # draft | review | shipped
 version: 1
 persona: <ICP segment>
 pillar: <message-house pillar it serves>
-serves: <company, or a buyer id from company.md §7 Buyers>
-target_query: <buyer query from §4 or from company.md's queries we must win>
+serves: <company, or a buyer id from company.md's Buyers>
+target_query: <buyer query from company.md's queries we must win, or intel/competitors.md's ICP Search Behaviors>
 venue: <primary venue from distribution.md>
 derived_from: company.md @ <spec last_reviewed> (v<spec version>)
 internal_record: <slug>.proof.md

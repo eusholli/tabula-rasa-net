@@ -8172,7 +8172,7 @@ def recall_files(root: Path) -> Iterable[Path]:
 
 def recall_tier(rel: str) -> tuple[int, str]:
     """Precedence from `data-flow.md`, not similarity. Ranking on score alone would let a
-    superseded decision in a frozen archive outrank the live spec, which is the failure mode of
+    superseded decision in a frozen archive outrank the live company document, which is the failure mode of
     every vector store this repo has looked at. The site is above all of this and is not searched
     here: it is TSX, and `site-read` is its reader.
 
@@ -8182,9 +8182,11 @@ def recall_tier(rel: str) -> tuple[int, str]:
     if "archive" in name or "/archive" in rel:
         return (90, "frozen archives — superseded, ranked last so they cannot outrank a live document")
     if name in ("company.md", "company_specification.md") or "/spec/" in rel or "/company/" in rel:
-        return (10, "the specification and its append-only tail")
-    if name in ("strategy.md", "market-map.md", "competitors.md") or "/strategy/decisions/" in rel:
-        return (20, "the strategy and its market map")
+        # company_specification.md and /spec/ are the legacy names, kept for a clone not yet migrated.
+        return (10, "the company document and its ledgers")
+    if name in ("strategy.md", "market-map.md", "competitors.md"):
+        # strategy.md is the legacy name, kept for a clone not yet migrated.
+        return (20, "the market map and competitors")
     # The live document and its records, not the whole directory: a brand-kit interview or a dated
     # cmo report holds far more hits than the decision it produced, and groups sort by score, so
     # `/brand-kit/` as the test let a 12-point interview rank above the contract itself. Both fall

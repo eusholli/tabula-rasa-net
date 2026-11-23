@@ -12,7 +12,7 @@ Loaded when a session needs to know how the ranking works or why something did n
 
 The pain this repo has is context cost and documents that grow, not failure to recall. `recall`
 exists because Phases 1 and 4 of the 2026-09-27 split stopped skills from reading documents whole:
-once a session reads `spec --sections 1 3 4 7` instead of the file, something has to answer where
+once a session reads `spec --sections Positioning Buyers` instead of the file, something has to answer where
 the rest is. Without that, a session that guesses the wrong section reads three more and the split
 costs more than it saved.
 
@@ -20,10 +20,10 @@ It is deliberately the same ranker `wiki-find` uses, widened past the vault. Sub
 plus the lens boost, plus a heading bonus, sorted inside a precedence group. No embeddings, no
 index to rebuild, no key, no daemon, no new dependency. Two reasons, and either is sufficient:
 
-- **Similarity ranking erases precedence.** `data-flow.md` runs website → spec → strategy →
-  brand-contract → cmo, and a chunk pulled from a frozen brand-kit archive would score the same as
-  one from the live document. `recall` groups before it sorts, so an archive can never outrank the
-  live spec.
+- **Similarity ranking erases precedence.** `data-flow.md` runs website → `company.md` →
+  brand contract → campaign plan, and a chunk pulled from a frozen brand-kit archive would score the
+  same as one from the live document. `recall` groups before it sorts, so an archive can never
+  outrank the live company document.
 - **Every result has to resolve to a path and a heading**, so the session reads the tracked source
   and cites the ledger row. A retrieval layer that returns rewritten assertions with no `[S#]`
   produces text that fails `verify` and has no row to append.
@@ -34,7 +34,8 @@ retrieval at several hundred pages.
 ## Scoring
 
 Per section, where a section is the text under the nearest `#`, `##` or `###` heading above the
-hit, so a `### Pricing signals from the harvest` inside §8 is reported as its own result:
+hit, so a `### Pricing signals` inside `company.md`'s Proven and unproven attributes is reported as
+its own result:
 
 | component | weight |
 |---|---|
@@ -52,8 +53,8 @@ bar" three lines apart. Pass words: `recall stealth launch`.
 
 ## Precedence groups, in output order
 
-1. the specification and its append-only tail
-2. the strategy and its decision records
+1. the company document and its ledgers (`company.md` and `research/<slug>/company/`)
+2. the market map and competitors (`intel/market-map.md`, `intel/competitors.md`)
 3. the brand contract and its decision records
 4. the campaign plan, its decisions and its campaigns
 5. the research wiki

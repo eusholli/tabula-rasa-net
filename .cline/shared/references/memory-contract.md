@@ -43,7 +43,7 @@ and delete the memory in the same change.
 
 Company state is never a memory. A company session's continuity lives in its artifacts, which is
 where the precedence order and the gates already reach. **What the company knows is not in
-`memory/` and never was**: it is the spec, the strategy, the decision records, the brand contract,
+`memory/` and never was**: it is `company.md`, the ledgers and `company/decision-log.md`, the decision records, the brand contract,
 the campaign plan, the wiki and the battlecards, and `uv run .cline/shared/scripts/gtm.py recall
 <terms>` is how a session finds which of them already says something, returning a path, a line and
 a heading to read rather than a paragraph to quote (`.cline/shared/references/recall.md`). That

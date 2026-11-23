@@ -326,7 +326,7 @@ the bylined piece as the author's ("I think").
   present.
 
 A piece built from its author's spoken answers (`voice: author`) applies this rule as a measured
-edit, never a rewrite: `content-interviewer/references/assemble-edit.md`, "Person and tense".
+edit, never a rewrite: `content/references/assemble-edit.md`, "Person and tense".
 
 ## Rule 13 — start where the reader is
 

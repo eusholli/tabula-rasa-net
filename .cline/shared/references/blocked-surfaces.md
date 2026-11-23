@@ -29,7 +29,7 @@ Every scar in those files traces back to that. The model invented URLs, so URL
 extraction moved into a `page.evaluate` DOM pass. It invented post ids, so ids moved
 there too. Pairing model output to DOM rows by id then matched nothing, so pairing
 became positional. Positional pairing misattributes text the moment the model skips a
-pinned post or an ad, and it does that silently. By the end, `x-list.mjs` called the
+pinned post or an ad, and it does that silently. By the end, the X list script (now `gtm.py x-list`) called the
 model and used none of its output: text and handle both fell back to the DOM values
 sitting right there.
 

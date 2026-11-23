@@ -29,7 +29,7 @@ research/<slug>/intel/       ← Intelligence: competitors.md (the landscape and
                                as assessed), market-map.md (every company the wiki follows placed
                                against company.md: rival, benchmark, adjacent, ignore), and
                                battlecards/<competitor>.md, one concede-first dossier each, pinned
-                               to company.md with spec_ref and citing its ledger, and
+                               to company.md with derived_from and citing the Source Ledger, and
                                radar/<date>/findings.md from content-radar, radar/latest the newest
 research/<slug>/brand-kit/   ← brand-contract.md, brand-kit.json, references/, compositions/,
                                interviews/<date>.md, and the frozen archives;
@@ -50,9 +50,10 @@ research/<slug>/deep-research/<date>/  ← findings.{json,md}, every claim re-fe
 research/<slug>/campaigns/   ← campaigns: plan.md (the campaign plan, amended in place),
                                <id>/campaign.md (one bundle per campaign; the id is the join key
                                with a post's campaign: and utm_campaign), budget.md,
-                               decision-log.md (append-only), plans/ and proposals/ (dated), and
-                               decks/. Replaced cmo/ in the 2026-11 areas refactor
-research/<slug>/reports/     ← performance: <date>-week.md, the Friday review
+                               decision-log.md (append-only), plans/ and proposals/ (dated).
+                               Replaced cmo/ in the 2026-11 areas refactor
+research/<slug>/reports/     ← performance: <date>-week.md, the Friday review, and
+                               <date>-brief.md, the lines Home opens with
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
                                icp-contract.json, signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
@@ -77,8 +78,8 @@ research/<slug>/paid-media/   ← paid-media: briefs/ (budget and kill criterion
                                period, no people), raw/ (dropped-in platform reports, ignored),
                                work/ (verify probes, ignored)
 research/<slug>/enablement/   ← enablement: one-pagers/, talk-tracks/, objections.md, battlecards/
-                               (sales summaries of research/<slug>/battlecards/), case-studies/,
-                               launch-kits/, references.md (permission per customer, no contact
+                               (sales summaries of research/<slug>/intel/battlecards/),
+                               case-studies/, launch-kits/, decks/, references.md (permission per customer, no contact
                                details); each file pins company.md with derived_from. Parked
                                under campaigns
 research/<slug>/comms/        ← comms: list.md (media and analyst list, no contact details),
@@ -101,8 +102,9 @@ website/                     ← the company's statement of record. Next.js App 
                                + shadcn/ui, git-native content, no DB. What it says is read out
                                of it with `gtm.py site-read`, never transcribed into a document
 control-panel/               ← status dashboard over the artifacts (Next.js, rebuildable SQLite
-                               projection) plus one read-only strategy chat, whose agent process is
-                               the only thing here that calls a model. See 04-control-panel.md
+                               projection) plus the Team page and the agent team's runtime
+                               (control-panel/team/), the only thing here that calls a
+                               model. See 04-control-panel.md and agent-team.md
 ```
 
 There is no `work/sections/*.md` + assemble step and no dated `gtm-company.md`/
@@ -115,19 +117,19 @@ back into the company ledger.
 
 ## The first coupling: every citation resolves against a Source Ledger
 
-The spec's ledger is `research/<slug>/company/source-ledger.md`, and its assumption register is
+The Source Ledger is `research/<slug>/company/source-ledger.md`, and its assumption register is
 `research/<slug>/company/assumption-ledger.md`. Both used to sit inside
 the old `company_specification.md` and were split out on 2026-09-27, with the Decision Log, the
 Quarantine and the Review History, because all five only ever grow and five skills read the
-spec whole. `verify` reads the document plus that tail as one record, so nothing about
+document whole. `verify` reads the document plus that tail as one record, so nothing about
 resolution changed: `parse_spec_md` unions the rows in, and `render-refs` still names every
 source. The directory is derived from the slug like every other output path, so it follows a
 rename: `gtm.py validate` moves it and rewrites the Appendices table when the frontmatter slug
 stops matching, which is what the bootstrap does immediately after `init`, and `migrate` does
-the same for a repo that has already drifted. A document with its own embedded `## Source Ledger` (a signal report, a client update)
+the same for a repo that has already drifted. A document with its own embedded `## Source Ledger` (a signal report)
 still resolves against that table and numbers from S1 independently. A `content-radar` findings
 file, a `content` piece or a battlecard has no ledger of its own, so its
-citations fall back to the spec's.
+citations fall back to the Source Ledger.
 
 **When you discover a new source mid-session, add it to the ledger before citing it
 anywhere else.** An `[S#]` with no ledger row is a dangling citation and `verify` fails the
@@ -182,8 +184,8 @@ so nothing has to be kept in step with it: what the site says is read out of the
 `uv run .cline/shared/scripts/gtm.py site-read --site website`, which costs about 3KB and cannot
 go stale.
 
-What `verify` contributes is the warning tier: a stale `derived_from`, `spec_ref` or
-`strategy_ref` pin tells you a downstream document was written against a version of an upstream
+What `verify` contributes is the warning tier: a stale `derived_from` pin (or an older `spec_ref` or
+`strategy_ref`) tells you a downstream document was written against a version of an upstream
 one that has since moved, which is the cheap mechanical signal that an edit is owed. Pins name a
 version, and an upstream session bumps `version` only when something downstream documents rely
 on changed: a decision, a figure, what a ledger row says. A reword or a new source row moves

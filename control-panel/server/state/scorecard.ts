@@ -510,7 +510,7 @@ export function stopWords(s: StopState, hasResult: boolean): string | null {
       return `Stop rule read on ${longDate(s.on)}, within the week.`;
     case "due":
       return hasResult
-        ? `Stop rule was due on ${longDate(s.on)}; read the results below.`
+        ? `Stop rule was due on ${longDate(s.on)}; its results say where it stands.`
         : `Stop rule was due on ${longDate(s.on)} and no result is recorded.`;
     case "overrun":
       return `Still marked running, though it was due to end on ${longDate(s.on)}.`;

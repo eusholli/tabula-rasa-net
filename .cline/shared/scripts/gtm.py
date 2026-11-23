@@ -2176,6 +2176,8 @@ def cmd_ledger_add(args, paths: Paths) -> None:
     """Append one row to the spec's Source Ledger or Assumption Ledger and print its ID.
     Dedupes sources by normalised URL, so running it twice returns the existing row."""
     f = parse_spec_md(paths.spec_md)
+    # Its one fetch can land in the blocked queue, which lives under the company's slug.
+    paths.slug = f.slug
 
     if args.assumption:
         if not args.validation:

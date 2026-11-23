@@ -53,6 +53,33 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         {c.theme && <p className="mt-1 text-small">{c.theme}</p>}
       </div>
 
+      <section className="space-y-2">
+        <h2 className="micro-label">Ask the team</h2>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-small">
+          <Link
+            className="underline hover:text-primary"
+            href={askHref(`Campaigns: change the ${c.id} campaign (${file}). `)}
+          >
+            Change this campaign
+          </Link>
+          <Link
+            className="underline hover:text-primary"
+            href={askHref(`Content: draft the next piece for the ${c.id} campaign, with ${file} as the source. `)}
+          >
+            Draft the next piece
+          </Link>
+          <Link
+            className="underline hover:text-primary"
+            href={askHref(`Performance: read the ${c.id} campaign against its stop rule (${file}). `)}
+          >
+            Review against its stop rule
+          </Link>
+        </p>
+        <p className="text-micro text-neutral-600">
+          Each opens the Team page with the request written in. Nothing is sent until you press Send.
+        </p>
+      </section>
+
       <section className="panel space-y-3 p-5">
         <h2 className="micro-label">The campaign</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-small">
@@ -172,33 +199,6 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             No result recorded yet. Campaigns writes it from the Friday review.
           </p>
         )}
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="micro-label">Ask the team</h2>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-small">
-          <Link
-            className="underline hover:text-primary"
-            href={askHref(`Campaigns: change the ${c.id} campaign (${file}). `)}
-          >
-            Change this campaign
-          </Link>
-          <Link
-            className="underline hover:text-primary"
-            href={askHref(`Content: draft the next piece for the ${c.id} campaign, with ${file} as the source. `)}
-          >
-            Draft the next piece
-          </Link>
-          <Link
-            className="underline hover:text-primary"
-            href={askHref(`Performance: read the ${c.id} campaign against its stop rule (${file}). `)}
-          >
-            Review against its stop rule
-          </Link>
-        </p>
-        <p className="text-micro text-neutral-600">
-          Each opens the Team page with the request written in. Nothing is sent until you press Send.
-        </p>
       </section>
     </div>
   );

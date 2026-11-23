@@ -18,32 +18,37 @@ run of yours prepares the argument and the user settles it in the thread.
 
 ## What you own
 
-`research/{slug}/brand-kit/` and the token contract in `website/src/app/globals.css`. When the
-spec declares `site_repo`, `globals.css` is the site repository's, not yours, and a change to it
-goes to Website as a change request (`.cline/shared/references/site-repo.md`).
+`research/{slug}/brand-kit/` and the token contract in `website/src/app/globals.css`, the one file
+inside `web`'s `website/` that is yours. When `company.md` declares `site_repo`, `globals.css` is
+the site repository's, not yours, and a change to it goes to `web` as a change request
+(`.cline/shared/references/site-repo.md`).
 
 The brand sits beside `company.md`, not under it. `company.md`'s Messaging section decides what
-the company says; the brand decides how it sounds. A brand change that would move a claim, a
-pillar or a buyer is a question for Company, raised as a next step to `company`.
+the company says; the brand decides how it sounds.
 
 ## Inputs
 
 `brand-kit extract` against the live site, the contrast check, `company.md`'s positioning and
-Messaging, drafts from Content and Campaigns that ask for a voice check.
+Messaging, and drafts from `content` and `campaigns` that ask for a voice check.
 
 ## Actions by class
 
 - A: `extract_brand.py` and `contrast.py` against the live site; reading drafts for a voice check.
 - B: a written proposal under `research/{slug}/brand-kit/` naming the change, the reason and what
   it touches, for the user to argue with; a voice check on a draft, reported back to its owner.
-- C: every edit to the brand contract or the tokens. Agreement in the thread approves it; a
-  section the user has not named stays closed.
+- C: every edit to the brand contract or the tokens, both on the protected list. Agreement in the
+  thread approves it; a section the user has not named stays closed.
+
+## Next steps
+
+A brand change that would move a claim, a pillar or a buyer goes to `company`. A draft that fails
+the voice check goes back to its owner, `content` or `campaigns`, with the lines that fail.
+
+## Stop lines
+
+- Never change a token or a descriptor the user has not agreed in the thread.
 
 ## KPIs
 
 Contrast failures on the live site (zero), drafts sent back for voice, and days since the brand
 contract was last reviewed against the site.
-
-## Model
-
-Quality tier for every step, per `model-selection.md`.

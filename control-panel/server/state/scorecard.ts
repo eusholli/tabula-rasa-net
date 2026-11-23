@@ -31,14 +31,13 @@ export interface ObjectiveView {
   manualNote?: string;
 }
 
-export interface WorkstreamView {
-  id: string;
-  name: string;
-  serves: string[];
-  owner: string;
-  from: string;
-  to: string;
-  stop: string;
+/** One row of a campaign's "Pieces and channels" table. */
+export interface PieceView {
+  piece: string;
+  writer: string;
+  channel: string;
+  date: string;
+  status: string;
 }
 
 export interface CampaignView {
@@ -55,6 +54,16 @@ export interface CampaignView {
   stop?: string;
   /** Where the campaign runs, in the plan's words. */
   channels?: string[];
+  /** The date its stop rule is read, from `stop_check` in the frontmatter. */
+  stopCheck?: string;
+  /** What it is meant to achieve, in its own words. */
+  target?: string;
+  /** Its Theme section, when written. */
+  theme?: string;
+  /** Its Pieces and channels table, placeholder rows left out. */
+  pieces: PieceView[];
+  /** Its Results section, when written. */
+  results?: string;
 }
 
 export interface Scorecard {
@@ -67,7 +76,6 @@ export interface Scorecard {
   };
   objectives: ObjectiveView[];
   campaigns: CampaignView[];
-  workstreams: WorkstreamView[];
 }
 
 interface RawObjective {
@@ -86,7 +94,6 @@ interface RawScorecard {
   plan: Scorecard["plan"];
   objectives: RawObjective[];
   campaigns?: CampaignView[];
-  workstreams: WorkstreamView[];
 }
 
 function readJson<T>(file: string): T | null {
@@ -359,6 +366,40 @@ function readText(file: string): string | null {
   }
 }
 
+/** The body of one `## Heading` section, up to the next heading of that level. */
+function section(text: string, heading: string): string {
+  const lines = text.replace(/^---\n[\s\S]*?\n---\n?/, "").split("\n");
+  const start = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading.toLowerCase()}`);
+  if (start < 0) return "";
+  const end = lines.findIndex((l, i) => i > start && /^##?\s/.test(l));
+  return lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .join("\n")
+    .trim();
+}
+
+/** A section's words, or nothing when it still holds the template's placeholder. */
+function written(body: string): string | undefined {
+  const t = plain(body);
+  if (!t || /^<[^>]*>$/.test(t) || /^Filled from the Performance page at each Friday review/.test(t)) {
+    return undefined;
+  }
+  return t;
+}
+
+/** The Pieces and channels table: Piece | Writer | Channel | Date | Status. */
+export function pieces(text: string): PieceView[] {
+  const out: PieceView[] = [];
+  for (const line of section(text, "Pieces and channels").split("\n")) {
+    const cells = line.split("|").slice(1, -1).map((c) => plain(c));
+    if (cells.length < 5 || /^-+$/.test(cells[0]) || /^piece$/i.test(cells[0])) continue;
+    if (/^<.*>$/.test(cells[0])) continue;
+    const [piece, writer, channel, date, status] = cells;
+    out.push({ piece, writer, channel, date, status });
+  }
+  return out;
+}
+
 /** One campaign per research/<slug>/campaigns/<id>/campaign.md. */
 export function campaignFiles(dir = paths.campaigns): CampaignView[] {
   let ids: string[] = [];
@@ -385,6 +426,11 @@ export function campaignFiles(dir = paths.campaigns): CampaignView[] {
       result: str(f.result) || undefined,
       stop: str(f.stop) || undefined,
       channels: Array.isArray(f.channels) && f.channels.length ? f.channels : undefined,
+      stopCheck: /^\d{4}-\d{2}-\d{2}$/.test(str(f.stop_check)) ? str(f.stop_check) : undefined,
+      target: str(f.target) || undefined,
+      theme: written(section(text, "Theme")),
+      pieces: pieces(text),
+      results: written(section(text, "Results")),
     });
   }
   return out;
@@ -409,7 +455,6 @@ function fromAreas(): RawScorecard | null {
     },
     objectives,
     campaigns,
-    workstreams: [],
   };
 }
 
@@ -429,8 +474,55 @@ export function scorecard(): Scorecard | null {
             ["live", "planned", "ended"].indexOf(b.status) ||
           a.from.localeCompare(b.from),
       ),
-    workstreams: raw.workstreams ?? [],
   };
+}
+
+/** One campaign by its id, or undefined. */
+export function campaignById(id: string): CampaignView | undefined {
+  return scorecard()?.campaigns.find((c) => c.id === id);
+}
+
+export type StopState =
+  | { kind: "none" }
+  | { kind: "later"; on: string }
+  | { kind: "soon"; on: string }
+  | { kind: "due"; on: string }
+  | { kind: "overrun"; on: string };
+
+/** Where a campaign's stop rule stands today. Only a running campaign is watched. */
+export function stopState(c: CampaignView, today: string): StopState {
+  if (c.status !== "live") return { kind: "none" };
+  if (c.to && c.to < today) return { kind: "overrun", on: c.to };
+  if (!c.stopCheck) return { kind: "none" };
+  if (c.stopCheck <= today) return { kind: "due", on: c.stopCheck };
+  if (c.stopCheck <= daysAfter(today, 7)) return { kind: "soon", on: c.stopCheck };
+  return { kind: "later", on: c.stopCheck };
+}
+
+/** The stop rule's state in words. */
+export function stopWords(s: StopState, hasResult: boolean): string | null {
+  switch (s.kind) {
+    case "none":
+      return null;
+    case "later":
+      return `Stop rule read on ${longDate(s.on)}.`;
+    case "soon":
+      return `Stop rule read on ${longDate(s.on)}, within the week.`;
+    case "due":
+      return hasResult
+        ? `Stop rule was due on ${longDate(s.on)}; read the results below.`
+        : `Stop rule was due on ${longDate(s.on)} and no result is recorded.`;
+    case "overrun":
+      return `Still marked running, though it was due to end on ${longDate(s.on)}.`;
+  }
+}
+
+export function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function daysAfter(date: string, n: number): string {
+  return daysBefore(date, -n);
 }
 
 export interface Ranked {

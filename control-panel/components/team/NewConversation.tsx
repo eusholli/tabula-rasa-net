@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { Composer, sendMessage } from "./Composer";
 
-/** Starts a conversation with the team and opens it. */
-export function NewConversation() {
+/** Starts a conversation with the team and opens it. `initial` only fills the box. */
+export function NewConversation({ initial }: { initial?: string }) {
   const router = useRouter();
   return (
     <Composer
       disabled={false}
       placeholder="Ask the team anything, or say status"
+      initial={initial}
       onSend={async (text, file) => {
         const { thread } = await sendMessage(text, file);
         router.push(`/team/${thread}`);

@@ -116,6 +116,7 @@ channels: ["<channel row from plan.md>"]
 schedule: "<where the dates live, or the dates>"
 target: "<what counts as working, in plain words>"
 stop: "<the kill criterion, in plain words>"
+stop_check: <date>             # the day the stop rule is read; the console's Home flags it from a week before
 ---
 
 # <W1>: <id>
@@ -129,6 +130,10 @@ stop: "<the kill criterion, in plain words>"
 | Piece | Writer | Channel | Date | Status |
 |---|---|---|---|---|
 | <title> | `content` | <channel> | <date> | brief |
+
+One row per piece, the date as YYYY-MM-DD, the status one of `brief`, `drafting`, `approved`,
+`scheduled`, `published` or `cut`. The console shows this table on the campaign's page and the
+next dated rows on Home, and links a piece to its document in the library when the titles match.
 
 ## Results
 

@@ -11,10 +11,12 @@ type Props = {
   disabled: boolean;
   placeholder: string;
   onSend: (text: string, file: File | null) => Promise<void>;
+  /** Words to start the box with, such as a console button's request. Never sent until Send. */
+  initial?: string;
 };
 
-export function Composer({ disabled, placeholder, onSend }: Props) {
-  const [text, setText] = useState("");
+export function Composer({ disabled, placeholder, onSend, initial }: Props) {
+  const [text, setText] = useState(initial ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

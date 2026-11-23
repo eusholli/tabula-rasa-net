@@ -18,6 +18,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const archivedView = one(sp.view) === "archived";
   const q = one(sp.q).slice(0, 200).trim();
+  // A console button's request, put in the box for the person to read and send; nothing is sent.
+  const ask = one(sp.ask).slice(0, 2000);
   const shown = Math.min(10_000, Math.max(ARCHIVED_PAGE, Number(one(sp.n)) || ARCHIVED_PAGE));
   // In use: all of them, few by design, since a quiet one is archived. Archived: a page at a time.
   const { threads, total } = archivedView ? listThreads({ archived: true, q, limit: shown }) : listThreads();
@@ -36,7 +38,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
           conversation. When the work needs an approval, an approver decides it in the conversation or in Slack, and the answer comes back here.
         </p>
         {who ? (
-          <NewConversation />
+          <NewConversation key={ask} initial={ask || undefined} />
         ) : (
           <p className="panel-quiet p-4 text-small text-neutral-600">
             The panel does not know who you are, so you can read these conversations but not start one.

@@ -55,6 +55,10 @@ export const paths = {
   // Each post social-ops sent through Buffer, and its metrics: research/<slug>/social-ops/<domain>/.
   socialOps: research("social-ops"),
   campaigns: research("campaigns"),
+  // The newest content radar, written by intel: research/<slug>/intel/radar/latest/findings.md.
+  radar: research("intel", "radar", "latest", "findings.md"),
+  // The performance agent's weekly read: research/<slug>/reports/<date>-week.md.
+  reports: research("reports"),
   // What the team runtime writes for the panel (control-panel/team/status.ts), read-only here.
   teamStatus: process.env.TEAM_STATUS_DIR ?? path.join(process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team"), "status"),
 };

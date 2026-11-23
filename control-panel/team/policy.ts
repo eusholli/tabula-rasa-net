@@ -156,6 +156,8 @@ export const EXTERNAL: { re: RegExp; title: string }[] = [
   { re: /lifecycle\.py\s+automation\b(?!.*--dry-run)/, title: "Create an automation in the ESP" },
   // The 06:30 server timer runs it outside the sandbox and writes gtm-os/pipeline.json; a run reads that.
   { re: /gtm\.py\s+pipeline-pull\b/, title: "Pull the pipeline from the CRM" },
+  // The 06:45 server timer publishes the site-ops pull to main; a run pulls, if at all, without it.
+  { re: /site_ops\.py\s+pull\b.*--publish\b/, title: "Publish the site-ops pull to main" },
   { re: /paid_media\.py\s+(push|create|enable|launch|budget)\b/, title: "Create a campaign or change spend" },
 ];
 

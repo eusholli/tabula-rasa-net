@@ -1,0 +1,16 @@
+# Daily site-ops pull (Search Console, Bing, Plausible, sitemap), committed to main with git
+# plumbing so the console's Performance page advances without a merge. Deterministic, no model
+# call. Skipped, not failed, for a company that measures no site.
+[Unit]
+Description=mkt-agents site-ops pull (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/etc/mkt-agents/%i.env
+EnvironmentFile=/srv/%i/.env
+ExecCondition=/bin/sh -c 'ls research/*/site-ops/*/site.json >/dev/null 2>&1'
+ExecStart=/usr/local/bin/uv run .cline/skills/web-measure/site_ops.py pull --publish

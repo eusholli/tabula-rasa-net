@@ -1,7 +1,7 @@
 ---
 name: web-measure
 description: "Measure any live site in search and in AI answers, by domain, in three modes. Operate: launch the measurement (Search Console, Bing Webmaster Tools, cookieless analytics, IndexNow-on-deploy), pull search, index-coverage and visitor data daily, and write a weekly report with a ranked improvement plan. Audit: served page rules, AI crawler access, schema, trust pages, thin or near-duplicate pages and split queries, written as a ranked fix list, with optional DataForSEO keyword data. Answers: whether the company gets cited and how it is described in answer-engine responses across personas, stages and regions, logged to citation-report.json, with belief probes and the Plausible AI-referral pull. Works on a site built here and on one in its own repository. Use when the user launches a site, asks for traffic, visitors, rankings, indexing or search-console data, an SEO or GEO audit, why the site is not ranking or cited, keyword data, or an AI-visibility check. DO NOT USE FOR: building or editing pages (website-builder), the in-repo publish gate (gtm.py seo-check), per-campaign results (performance)."
-compatibility: "Requires uv (Python 3.11+) and outbound network access. Every source is key-gated and skipped with a notice when its key is absent: GSC_SERVICE_ACCOUNT_FILE, BING_WEBMASTER_API_KEY, PLAUSIBLE_API_KEY; DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD for keyword data, which spends money per call; at least one of ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, PERPLEXITY_API_KEY for the answers sweep. The optional daily pull job is macOS-only (launchd)."
+compatibility: "Requires uv (Python 3.11+) and outbound network access. Every source is key-gated and skipped with a notice when its key is absent: GSC_SERVICE_ACCOUNT_FILE, BING_WEBMASTER_API_KEY, PLAUSIBLE_API_KEY; DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD for keyword data, which spends money per call; at least one of ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, PERPLEXITY_API_KEY for the answers sweep. The daily pull runs on the server as the mkt-site-pull@ timer, which commits to main; the launchd job is for a company with no server."
 metadata:
   author: eusholli
   version: "1.0.0"
@@ -31,7 +31,8 @@ two. The scripts sit beside this file:
 uv run .cline/skills/web-measure/site_ops.py --help        # operate: init, check, pull, report
 uv run .cline/shared/scripts/gtm.py site-audit --help       # audit
 uv run .cline/skills/web-measure/run_audit.py --help        # answers
-bash .cline/skills/web-measure/install-schedule.sh install <domain>   # the daily pull, outside any agent
+bash .cline/skills/web-measure/install-schedule.sh install <domain>   # daily pull on a Mac, only with no server
+# on a server the daily pull is the mkt-site-pull@ timer: site_ops.py pull --publish, committed to main
 ```
 
 ## What every mode shares

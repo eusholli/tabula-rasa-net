@@ -89,6 +89,8 @@ const cases: { name: string; tool: string; input: Record<string, unknown>; want:
   { name: "a dry-run ESP automation", tool: "Bash", input: { command: "uv run .cline/skills/lifecycle/lifecycle.py automation campaigns/x/seq.md --dry-run" }, want: "allow" },
   { name: "a sitemap submit to Google by name", tool: "Bash", input: { command: "uv run .cline/skills/web-measure/site_ops.py submit-sitemap --site acme.com" }, want: "deny" },
   { name: "a CRM pipeline pull by name", tool: "Bash", input: { command: "uv run .cline/shared/scripts/gtm.py pipeline-pull --publish" }, want: "deny" },
+  { name: "a published site-ops pull by name", tool: "Bash", input: { command: "uv run .cline/skills/web-measure/site_ops.py pull --publish" }, want: "deny" },
+  { name: "a plain site-ops pull", tool: "Bash", input: { command: "uv run .cline/skills/web-measure/site_ops.py pull --source plausible" }, want: "allow" },
   { name: "a geo-audit plan only", tool: "Bash", input: { command: "uv run .cline/skills/web-measure/run_audit.py --plan-only" }, want: "allow" },
   { name: "request_external", tool: REQUEST_EXTERNAL, input: { command: "uv run .cline/shared/scripts/gtm.py discover", why: "x" }, want: "allow" },
   { name: "review may not request_external", tool: REQUEST_EXTERNAL, input: { command: "x", why: "x" }, want: "deny", c: review },

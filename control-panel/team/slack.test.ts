@@ -425,7 +425,7 @@ for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys())
   const id = [...(s as unknown as { cards: Map<string, { thread?: { thread: string } }> }).cards.entries()].find(([, c]) => c.thread?.thread === "wrev1")![0];
   assert.ok(s.waitsOnDiff(panel), "the diff card does not wait on its conversation");
   // Called as a method, as inbound.ts must: the revision reaches the agent as a reply from the conversation.
-  const revising = s.reviseFromThread(panel, "Drop the exo-skeleton creative", { surface: "web", email: "geoff@example.com" });
+  const revising = s.reviseFromThread(panel, "Cut the second section", { surface: "web", email: "geoff@example.com" });
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(vias, ["thread"], "the reply did not reach the agent as a reply from the conversation");
   assert.deepEqual(hooked, [`revising ${id}`], "the panel was not told the card is being revised");

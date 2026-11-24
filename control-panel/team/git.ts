@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { settings } from "./config.ts";
 import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./registers.ts";
 
 /**
@@ -29,11 +30,17 @@ import { hasOwnLedger, reconcileLedger, rewriteTags, type IdMap } from "./regist
 
 const run = promisify(execFile);
 
+/**
+ * MKT_AGENTS_GIT_EMAIL in .env gives an email the git host links to the repo
+ * owner: Vercel blocks a deployment whose commit author it cannot match to an
+ * account, so an approved site change would otherwise never go live.
+ */
+const EMAIL = settings().MKT_AGENTS_GIT_EMAIL || "team@mkt-agents.local";
 const IDENTITY = {
   GIT_AUTHOR_NAME: "mkt-agents team",
-  GIT_AUTHOR_EMAIL: "team@mkt-agents.local",
+  GIT_AUTHOR_EMAIL: EMAIL,
   GIT_COMMITTER_NAME: "mkt-agents team",
-  GIT_COMMITTER_EMAIL: "team@mkt-agents.local",
+  GIT_COMMITTER_EMAIL: EMAIL,
 };
 
 export async function git(cwd: string, args: string[], raw = false): Promise<string> {

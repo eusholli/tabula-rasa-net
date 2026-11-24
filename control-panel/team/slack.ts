@@ -15,7 +15,8 @@ import { findDoc } from "./documents.ts";
 import { heldFile } from "./outbox.ts";
 import { docName } from "./reader.ts";
 import { INBOX, RETURN_LIMIT, storedName } from "./returns.ts";
-import { addWaiting, answeredIn, dropWaiting } from "./status.ts";
+import { addWaiting, answeredIn, dropWaiting, questionOpen } from "./status.ts";
+import { answerText, askSummary, gateSpec, isSimple, MAX_OPTIONS, type AskSpec } from "./ask.ts";
 import type { Actor } from "./identity.ts";
 import { emailOf, resolve as resolveEmail } from "./people.ts";
 
@@ -248,6 +249,75 @@ function buttons(id: string, items: { label: string; value: string; style?: "pri
 // ---- document cards ------------------------------------------------------------------
 
 /** A file size as a person reads it on a phone: 48 KB, 1.2 MB. */
+/** Block Kit's own limits on an option in a checkbox or radio group. */
+const OPTION_TEXT = 75;
+
+/**
+ * The blocks for one AskUserQuestion call, its words already gated. One question with one answer is
+ * a button per option, and a tap is the reply. Anything else is a form: each question with a checkbox
+ * group (multiSelect) or a radio group, and one Send button, whose value names each question so
+ * the reply can say which answer is which without the runtime remembering the message.
+ */
+export function askBlocks(spec: AskSpec): Block[] {
+  const hint: Block = { type: "context", block_id: "ask_hint", elements: [{ type: "mrkdwn", text: copy.askOwnWords }] };
+  if (isSimple(spec)) {
+    const q = spec.questions[0];
+    const blocks: Block[] = [section(q.question)];
+    const described = q.options.filter((o) => o.description);
+    if (described.length) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: clip(described.map((o) => `*${o.label}*: ${o.description}`).join("\n"), MAX_SECTION) }] });
+    if (q.options.length) {
+      blocks.push({
+        type: "actions",
+        elements: q.options.slice(0, MAX_OPTIONS).map((o, i) => ({ type: "button", action_id: `thread_answer_${i}`, text: { type: "plain_text", text: clip(o.label, 75) }, value: o.label.slice(0, 1900) })),
+      });
+    }
+    blocks.push(hint);
+    return blocks;
+  }
+  const blocks: Block[] = [];
+  spec.questions.forEach((q, i) => {
+    blocks.push(section(q.multiSelect ? `${q.question}\n_${copy.askChooseAny}_` : q.question));
+    const options = q.options.slice(0, MAX_OPTIONS).map((o, n) => ({
+      text: { type: "mrkdwn", text: clip(o.label, OPTION_TEXT) },
+      value: String(n),
+      ...(o.description ? { description: { type: "mrkdwn", text: clip(o.description, OPTION_TEXT) } } : {}),
+    }));
+    if (options.length) blocks.push({ type: "actions", block_id: `ask_q${i}`, elements: [{ type: q.multiSelect ? "checkboxes" : "radio_buttons", action_id: `thread_pick_${i}`, options }] });
+  });
+  const names = spec.questions.map((q) => clip(q.header || q.question, 100));
+  const labels = spec.questions.map((q) => q.options.slice(0, MAX_OPTIONS).map((o) => clip(o.label, 100)));
+  let value = JSON.stringify({ names, labels });
+  if (value.length > 1900) value = JSON.stringify({ names: names.map((n) => clip(n, 40)), labels: labels.map((l) => l.map((x) => clip(x, 40))) });
+  blocks.push({ type: "actions", block_id: "ask_send", elements: [{ type: "button", action_id: "thread_submit", style: "primary", text: { type: "plain_text", text: copy.askSend }, value }] });
+  blocks.push(hint);
+  return blocks;
+}
+
+type PickState = Record<string, Record<string, { selected_options?: { value?: string }[]; selected_option?: { value?: string } | null }>>;
+
+/**
+ * The reply a Send press makes, from the button's value and what the person ticked, or the
+ * questions still without an answer.
+ */
+export function formAnswer(value: string, state: PickState | undefined): { text: string } | { missing: string[] } {
+  let parsed: { names?: string[]; labels?: string[][] } = {};
+  try {
+    parsed = JSON.parse(value) as typeof parsed;
+  } catch {
+    return { missing: [] };
+  }
+  const names = parsed.names ?? [];
+  const labels = parsed.labels ?? [];
+  const picks = names.map((_, i) => {
+    const got = state?.[`ask_q${i}`]?.[`thread_pick_${i}`];
+    const values = got?.selected_options?.map((o) => o.value) ?? (got?.selected_option?.value !== undefined ? [got.selected_option.value] : []);
+    return values.map((v) => labels[i]?.[Number(v)]).filter((x): x is string => !!x);
+  });
+  const missing = names.filter((_, i) => (labels[i]?.length ?? 0) > 0 && !picks[i].length);
+  if (missing.length) return { missing };
+  return { text: answerText({ questions: names.map((n, i) => ({ question: n, options: (labels[i] ?? []).map((label) => ({ label })) })) }, picks) };
+}
+
 export function sizeLabel(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -476,15 +546,31 @@ export class SlackApprover implements Approver {
       const thread = b.message?.thread_ts ?? b.message?.ts;
       const user = b.user?.id;
       if (!channelId || !name || !thread || !user || !value) return;
-      answeredIn(thread);
-      // The buttons go, so the question cannot be answered twice.
-      const kept = (b.message?.blocks ?? []).filter((x) => x.type !== "actions");
-      await this.app.client.chat
-        .update({ channel: channelId, ts: b.message!.ts!, text: value, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: `${clip(value, 200)}, chosen by <@${user}>` }] }] as never })
-        .catch(() => {});
-      const ts = b.actions?.[0]?.action_ts ?? String(Date.now() / 1000);
-      const reply = await this.onMessage({ channelName: name, text: value, user, ts, threadTs: thread, from: await this.person(user) });
-      if (reply) await this.reply({ channel: name, thread }, reply);
+      await this.answerAsk({ channelId, name, thread, user, message: b.message!, actionTs: b.actions?.[0]?.action_ts }, value);
+    });
+
+    // A tick in a question's checkbox or radio group: Slack sends every one, and nothing happens until Send.
+    this.app.action(/^thread_pick_/, async ({ ack }) => {
+      await ack();
+    });
+
+    // Send under a form of questions: every answer goes as one reply in that thread.
+    this.app.action("thread_submit", async ({ ack, body, action }) => {
+      await ack();
+      const value = (action as { value?: string }).value ?? "";
+      const b = body as { user?: { id?: string }; channel?: { id?: string }; message?: { ts?: string; thread_ts?: string; blocks?: Block[] }; actions?: { action_ts?: string }[]; state?: { values?: PickState } };
+      const channelId = b.channel?.id;
+      const name = channelId ? this.nameOf(channelId) : undefined;
+      const thread = b.message?.thread_ts ?? b.message?.ts;
+      const user = b.user?.id;
+      if (!channelId || !name || !thread || !user || !b.message?.ts) return;
+      const got = formAnswer(value, b.state?.values);
+      if ("missing" in got) {
+        // The form stays as it is; only the person who pressed Send is told what is left.
+        await this.app.client.chat.postEphemeral({ channel: channelId, user, thread_ts: thread, text: copy.askAnswerEvery(got.missing) }).catch(() => {});
+        return;
+      }
+      await this.answerAsk({ channelId, name, thread, user, message: b.message, actionTs: b.actions?.[0]?.action_ts }, got.text);
     });
 
     this.app.message(async ({ message, say }) => {
@@ -934,21 +1020,36 @@ export class SlackApprover implements Approver {
     }
   }
 
-  async ask(to: ReplyTarget, question: string, options: string[]): Promise<void> {
+  /**
+   * A tap or a Send under a question: the person's reply in that thread. The buttons go either way,
+   * so a question cannot be answered twice from one message; one a newer question replaced says so
+   * instead of starting another turn.
+   */
+  private async answerAsk(at: { channelId: string; name: string; thread: string; user: string; message: { ts?: string; blocks?: Block[] }; actionTs?: string }, answer: string): Promise<void> {
+    const open = questionOpen(at.thread, at.message.ts);
+    const kept = (at.message.blocks ?? []).filter((x) => x.type !== "actions" && x.block_id !== "ask_hint");
+    const line = open ? `${clip(answer.replace(/\n/g, "; "), 200)}, chosen by <@${at.user}>` : copy.askClosed;
+    await this.app.client.chat
+      .update({ channel: at.channelId, ts: at.message.ts!, text: open ? answer : copy.askClosed, blocks: [...kept, { type: "context", elements: [{ type: "mrkdwn", text: line }] }] as never })
+      .catch(() => {});
+    if (!open) return;
+    answeredIn(at.thread);
+    const ts = at.actionTs ?? String(Date.now() / 1000);
+    const reply = await this.onMessage({ channelName: at.name, text: answer, user: at.user, ts, threadTs: at.thread, from: await this.person(at.user) });
+    if (reply) await this.reply({ channel: at.name, thread: at.thread }, reply);
+  }
+
+  async ask(to: ReplyTarget, raw: AskSpec): Promise<void> {
     const channel = this.channel(to.channel);
-    const text = await this.toUser(question);
-    const choices = (await Promise.all(options.slice(0, 5).map(async (o) => (await this.toUser(o)).trim()))).filter(Boolean);
-    const blocks: Block[] = [section(text)];
-    if (choices.length) {
-      blocks.push({
-        type: "actions",
-        elements: choices.map((c, i) => ({ type: "button", action_id: `thread_answer_${i}`, text: { type: "plain_text", text: clip(c, 75) }, value: c.slice(0, 1900) })),
-      });
-    }
-    const posted = await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text, blocks: blocks as never, unfurl_links: false });
+    // Every word the person reads passes the reader gate first: questions, headers, labels, descriptions.
+    const spec = await gateSpec(raw, (t) => this.toUser(t), { label: 1900, header: 100 });
+    if (!spec.questions.length) return;
+    const text = spec.questions.map((q) => q.question).join("\n\n");
+    const posted = await this.app.client.chat.postMessage({ channel, thread_ts: to.thread, text: clip(text, 3900), blocks: askBlocks(spec) as never, unfurl_links: false });
     if (to.thread) {
       const link = posted.ts ? await this.permalink(channel, posted.ts) : undefined;
-      addWaiting({ id: `q:${to.thread}`, kind: "question", what: text.length > 400 ? `${text.slice(0, 397)}...` : text, thread: to.thread, link });
+      const what = askSummary(spec);
+      addWaiting({ id: `q:${to.thread}`, kind: "question", what: what.length > 400 ? `${what.slice(0, 397)}...` : what, thread: to.thread, link, ts: posted.ts });
     }
   }
 

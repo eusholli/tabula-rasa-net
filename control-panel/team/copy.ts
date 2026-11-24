@@ -158,6 +158,16 @@ export const copy = {
   onlyApprovers: "Only the people allowed to approve work can decide this.",
   restartedCard: "This stopped when the team restarted. Ask again if you still want it.",
   restartedCardNote: "Expired: the team restarted while this was open.",
+  /** Under a question the team asked: the person need not pick one of the answers offered. */
+  askOwnWords: "Or reply in this thread in your own words.",
+  /** Under a question that takes several answers. */
+  askChooseAny: "Choose all that apply.",
+  /** The button that sends every answer in a form of questions. */
+  askSend: "Send answers",
+  /** A Send pressed with a question still unanswered, shown only to the person who pressed it. */
+  askAnswerEvery: (missing: string[]) => (missing.length ? `Choose an answer for ${missing.map((m) => `"${m}"`).join(", ")}, then press Send answers again.` : "Choose your answers, then press Send answers again."),
+  /** A tap on a question the team has since replaced with a newer one. */
+  askClosed: "This question was replaced by a newer one below. Answer that one, or reply in the thread in your own words.",
   askHere: 'Reply in this thread with your question, for example "what would a reader object to?" or "does this change anything else?". This stays open until you decide.',
   waitingOnYou: (where: string, what: string) => `:raised_hand: Waiting on your decision ${where}: ${what}`,
   /** A card's opening line: whose request it is, and on a card from the panel what they asked, since there is no thread to open. */

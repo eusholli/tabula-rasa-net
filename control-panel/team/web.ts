@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { WEB, type DocOffer, type ReplyTarget, type SharedFile } from "./approver.ts";
+import { askSummary, gateSpec, type AskQuestion, type AskSpec } from "./ask.ts";
 import { DATA_DIR, REPO_ROOT } from "./config.ts";
 import { copy } from "./copy.ts";
 import { threadOwner } from "./delivery.ts";
@@ -111,7 +112,11 @@ export type WebEntryBody =
   | { kind: "agent"; agent?: string; text: string }
   /** The runtime's own line: an acknowledgement, a refusal, a notice. */
   | { kind: "team"; text: string }
-  | { kind: "ask"; agent?: string; text: string; options: string[] }
+  /**
+   * One AskUserQuestion call. `questions` holds every question as asked; `text` and `options` are
+   * the first question's words and labels, which is all an entry written before 2026-11-23 has.
+   */
+  | { kind: "ask"; agent?: string; text: string; options: string[]; questions?: AskQuestion[] }
   | { kind: "doc"; agent?: string; title: string; v?: number; note?: string; files: WebLink[]; libraryUrl?: string }
   | { kind: "file"; agent?: string; name: string; title?: string; href: string; size: number; comment?: string }
   | { kind: "pending"; card: string; text: string }
@@ -416,11 +421,13 @@ export class WebSurface {
     this.append(to.thread, { kind: "team", text: await this.gate(text) });
   }
 
-  async ask(to: ReplyTarget, question: string, options: string[]): Promise<void> {
-    const text = await this.gate(question);
-    const choices = (await Promise.all(options.slice(0, 5).map(async (o) => (await this.gate(o)).trim()))).filter(Boolean);
-    this.append(to.thread, { kind: "ask", agent: this.speaker(to), text, options: choices.map((c) => c.slice(0, 300)) });
-    addWaiting({ id: `q:${to.thread}`, kind: "question", what: text.length > 400 ? `${text.slice(0, 397)}...` : text, thread: to.thread, where: "panel" });
+  async ask(to: ReplyTarget, spec: AskSpec): Promise<void> {
+    const { questions } = await gateSpec(spec, (t) => this.gate(t));
+    if (!questions.length) return;
+    const first = questions[0];
+    this.append(to.thread, { kind: "ask", agent: this.speaker(to), text: first.question, options: first.options.map((o) => o.label), questions });
+    const what = askSummary({ questions });
+    addWaiting({ id: `q:${to.thread}`, kind: "question", what: what.length > 400 ? `${what.slice(0, 397)}...` : what, thread: to.thread, where: "panel" });
   }
 
   /** A document card: a link per format, and nothing downloads until the person taps one. */

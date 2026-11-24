@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { AskQuestion } from "@/lib/answers";
 import { REPO_ROOT } from "@/server/paths";
 import { areas, plain } from "@/server/state/team";
 
@@ -87,7 +88,8 @@ type Body =
   | { kind: "user"; by: string; text: string; files?: string[] }
   | { kind: "agent"; agent?: string; text: string }
   | { kind: "team"; text: string }
-  | { kind: "ask"; agent?: string; text: string; options: string[] }
+  /** One AskUserQuestion call. An entry from before 2026-11-23 has only `text` and `options`; the projection fills `questions`. */
+  | { kind: "ask"; agent?: string; text: string; options: string[]; questions: AskQuestion[] }
   | { kind: "doc"; agent?: string; title: string; v?: number; note?: string; files: Link[]; libraryUrl?: string }
   | { kind: "file"; agent?: string; name: string; title?: string; href: string; size: number; comment?: string }
   | { kind: "pending"; card?: string; text: string }
@@ -300,6 +302,15 @@ export function readThread(id: string, after = 0): ThreadView | null {
       if ("text" in rest && rest.kind !== "user") rest.text = plain(rest.text);
       if (rest.kind === "doc" && rest.note) rest.note = plain(rest.note);
       if (rest.kind === "file" && rest.comment) rest.comment = plain(rest.comment);
+      if (rest.kind === "ask") {
+        const asked: AskQuestion[] = Array.isArray(rest.questions) && rest.questions.length ? rest.questions : [{ question: rest.text, options: (rest.options ?? []).map((label) => ({ label })) }];
+        rest.questions = asked.map((q) => ({
+          question: plain(q.question),
+          ...(q.header ? { header: q.header } : {}),
+          ...(q.multiSelect ? { multiSelect: true } : {}),
+          options: q.options.map((o) => (o.description ? { label: o.label, description: plain(o.description) } : { label: o.label })),
+        }));
+      }
       // A card's id is the runtime's handle on it. Only an approver needs it, and gets it from panelCards.
       if (rest.kind === "pending" || rest.kind === "decision") delete (rest as { card?: string }).card;
       entries.push({ ...rest, ...(e.kind === "agent" || e.kind === "ask" || e.kind === "doc" || e.kind === "file" ? { from: name(agent) } : {}) } as Entry);

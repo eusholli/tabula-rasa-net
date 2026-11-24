@@ -176,7 +176,9 @@ uninstall`, run from the same repo.
   message, which works like `#hq`.
 - A thread is a conversation. Each reply continues the same agent session, with everything it read
   and said, even days later or after a restart, the way a local Claude Code session does. The agent
-  asks you questions there, sometimes with buttons to press, and offers the document on a card each
+  asks you questions there, sometimes with buttons to press. Where more than one answer fits, or it
+  asks several things at once, tick every answer that applies and press Send answers; you can always
+  reply in your own words instead. It offers the document on a card each
   time it changes: tap Word, PDF or Both, and only that is sent, so a phone on cellular downloads
   nothing you did not ask for. The buttons you have not used stay on the card for later, the card
   never expires, and anyone in the thread can tap it.

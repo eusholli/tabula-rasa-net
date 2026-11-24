@@ -16,7 +16,7 @@ import { isCreditError, markOut, paidRoute, refreshCredit, setPaidActive, type P
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
 import { copy, dn } from "./copy.ts";
 import { Conversation, destinationFor, noteSaid, threadOwner, updateThread } from "./delivery.ts";
-import { noteSentTo, publishDocument, rejectDraft, setStatus, sourcesSentTo, threadKey as docThread, wasSentTo } from "./documents.ts";
+import { isFinishedPdf, noteSentTo, publishDocument, rejectDraft, setStatus, sourcesSentTo, threadKey as docThread, wasSentTo } from "./documents.ts";
 import { settleFinished } from "./drafts.ts";
 import { holdFile } from "./outbox.ts";
 import * as G from "./git.ts";
@@ -709,7 +709,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     const done = exported.get(rel);
     if (done && done.hash === hash) return done;
     let out: Exported;
-    if (/\.mdx?$/i.test(rel)) {
+    if (/\.mdx?$/i.test(rel) || isFinishedPdf(rel)) {
       // The note is shown in the library beside the document, so it passes the reader gate like any word to the user.
       const note = o.note ? await forReader(o.note) : undefined;
       // Stamped with this run and its thread, so the draft ends when they do.

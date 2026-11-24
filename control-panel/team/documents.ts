@@ -287,6 +287,7 @@ export async function publishDocument(opts: {
   if (gated !== opts.rel) opts = { ...opts, rel: gated, sourceHash: undefined };
   const abs = path.join(opts.cwd, opts.rel);
   if (!fs.existsSync(abs)) throw new Error(`no such document: ${opts.rel}`);
+  if (isFinishedPdf(opts.rel)) return publishFinished(opts, abs);
   const sourceHash = opts.sourceHash ?? hashOf(fs.readFileSync(abs));
   const md = oneLinkPerSource(await readerMarkdown(abs, opts.cwd, opts.ctx));
   const id = docIdFor(opts.rel);
@@ -346,6 +347,62 @@ export async function publishDocument(opts: {
   files.push({ kind: "md", name: path.basename(mdPath), path: mdPath });
 
   const version: DocVersion = { v, at: new Date().toISOString(), status: opts.status ?? "draft", note: opts.note, files, textHash, sourceHash, ...(opts.origin ? { origin: opts.origin } : {}) };
+  const entry: DocEntry = prior
+    ? { ...prior, title, agent: opts.agent, area: opts.area ?? prior.area, versions: [...prior.versions, version] }
+    : { id, title, source: opts.rel, agent: opts.agent, area: opts.area, versions: [version] };
+  reg.docs[id] = entry;
+  writeRegistry(reg);
+  return { entry, version };
+}
+
+/**
+ * A PDF a run built itself (a board of pictures, a laid-out report) is the document, not a source to
+ * export. Without this it went out as a plain held file, which the library never listed and the outbox
+ * prunes after 30 days. Word stays out: a returned Word copy is diffed into its source, and a Word
+ * source cannot take the edit (returns.ts).
+ */
+export function isFinishedPdf(rel: string): boolean {
+  return /\.pdf$/i.test(rel);
+}
+
+/**
+ * A finished PDF as a library version: copied as it is, with no reader pass (there is no text to
+ * clean) and no export. Its bytes' hash is both hashes, so the same file offered again keeps its
+ * number and settleDrafts compares the bytes as saved.
+ */
+function publishFinished(
+  opts: Parameters<typeof publishDocument>[0],
+  abs: string,
+): { entry: DocEntry; version: DocVersion; reused?: boolean } {
+  const hash = hashOf(fs.readFileSync(abs));
+  const id = docIdFor(opts.rel);
+  const reg = readRegistry();
+  const prior = reg.docs[id];
+  const stem = path.basename(opts.rel).replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim();
+  const title = opts.title?.trim() || prior?.title || stem.charAt(0).toUpperCase() + stem.slice(1);
+  const last = prior?.versions.at(-1);
+  if (prior && last && last.status !== "rejected" && last.textHash === hash && prior.title === title && last.files.every((f) => fs.existsSync(f.path))) {
+    if (last.status === "draft" && opts.origin && JSON.stringify(last.origin) !== JSON.stringify(opts.origin)) {
+      last.origin = opts.origin;
+      writeRegistry(reg);
+    }
+    return { entry: prior, version: last, reused: true };
+  }
+  const v = (last?.v ?? 0) + 1;
+  const dir = path.join(docsDir(), id, `v${v}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const pdf = path.join(dir, `${safeName(title)}, version ${v}.pdf`);
+  fs.copyFileSync(abs, pdf);
+  const version: DocVersion = {
+    v,
+    at: new Date().toISOString(),
+    status: opts.status ?? "draft",
+    note: opts.note,
+    files: [{ kind: "pdf", name: path.basename(pdf), path: pdf }],
+    textHash: hash,
+    sourceHash: hash,
+    ...(opts.origin ? { origin: opts.origin } : {}),
+  };
   const entry: DocEntry = prior
     ? { ...prior, title, agent: opts.agent, area: opts.area ?? prior.area, versions: [...prior.versions, version] }
     : { id, title, source: opts.rel, agent: opts.agent, area: opts.area, versions: [version] };

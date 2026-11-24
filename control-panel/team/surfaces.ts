@@ -20,6 +20,7 @@ export class Surfaces implements Approver {
     slack.hooks = {
       raised: (e) => this.raised(e),
       decided: (e) => this.decided(e),
+      revising: (e) => (e.thread && isWeb(e.thread) ? this.web.revisingPending(e.thread, e.id) : undefined),
       revised: (e) => (e.thread && isWeb(e.thread) ? this.web.revisedPending(e.thread, e.id, e.what) : undefined),
     };
   }

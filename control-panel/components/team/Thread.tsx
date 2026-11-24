@@ -246,11 +246,15 @@ function Decide({ id, c, onDone }: { id: string; c: PanelCard; onDone: () => voi
   }
   return (
     <div className="panel space-y-3 border-l-4 border-secondary p-4" role="group" aria-label="A decision for an approver">
-      <p className="micro-label">For you to decide</p>
+      <p className="micro-label">{c.revising ? "Being revised" : "For you to decide"}</p>
       <p className="text-small text-ink">
         <InlineMd text={c.what} />
       </p>
-      {sentChoice ? (
+      {c.revising ? (
+        <p className="text-small text-neutral-600" aria-live="polite">
+          The team is revising this after the last message. A new card follows when the work is done, and that is the one to decide.
+        </p>
+      ) : sentChoice ? (
         <p className="text-small text-neutral-600" aria-live="polite">
           Sent: {LABELS[sentChoice] ?? sentChoice}. The decision shows here once the team has it.
         </p>
@@ -278,7 +282,7 @@ function Decide({ id, c, onDone }: { id: string; c: PanelCard; onDone: () => voi
           ))}
         </div>
       )}
-      <p className="text-micro text-neutral-600">The same card waits in Slack. Whoever decides first, here or there, decides it.</p>
+      {c.revising ? null : <p className="text-micro text-neutral-600">The same card waits in Slack. Whoever decides first, here or there, decides it.</p>}
       {err ? <p className="text-small text-secondary">{err}</p> : null}
     </div>
   );
@@ -379,6 +383,10 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
     if (newer.has(e.libraryUrl)) replaced.add(e.seq);
     newer.add(e.libraryUrl);
   }
+  // Each card an approver may decide, keyed by the line it sits on; one whose line is not loaded goes last.
+  const seqs = new Set(entries.map((e) => e.seq));
+  const placed = new Map((data?.decisions ?? []).filter((c) => c.after !== undefined && seqs.has(c.after)).map((c) => [c.after!, c]));
+  const unplaced = (data?.decisions ?? []).filter((c) => c.after === undefined || !seqs.has(c.after));
   // A message sent is shown until the runtime has written it into the conversation.
   const showSent = sent && !(lastUser >= 0 && entries[lastUser].kind === "user" && (entries[lastUser] as { text: string }).text === sent);
 
@@ -425,12 +433,20 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
       ) : null}
 
       <ol className="space-y-4">
-        {entries.map((e, i) => (
-          <li key={e.seq}>
-            <Said e={e} last={i === lastAsk && lastAsk > lastUser} canWrite={canWrite} replaced={replaced.has(e.seq)} onAnswer={(o) => void send(o, null).catch(() => {})} />
-          </li>
-        ))}
-        {(data?.decisions ?? []).map((c) => (
+        {entries.map((e, i) => {
+          // A card an approver decides sits on its latest line, so what was said after it reads below it.
+          const here = e.kind === "pending" ? placed.get(e.seq) : undefined;
+          return (
+            <li key={e.seq}>
+              {here ? (
+                <Decide id={id} c={here} onDone={() => void mutate()} />
+              ) : (
+                <Said e={e} last={i === lastAsk && lastAsk > lastUser} canWrite={canWrite} replaced={replaced.has(e.seq)} onAnswer={(o) => void send(o, null).catch(() => {})} />
+              )}
+            </li>
+          );
+        })}
+        {unplaced.map((c) => (
           <li key={c.card}>
             <Decide id={id} c={c} onDone={() => void mutate()} />
           </li>

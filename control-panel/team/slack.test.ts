@@ -399,5 +399,51 @@ for (const id of (s as unknown as { cards: Map<string, unknown> }).cards.keys())
   await diffed;
 }
 
+// A reply in the conversation revises a waiting diff card, through the real methods. While the agent
+// works, the card has no buttons and nothing may decide it: not the panel, not "save it", not Slack.
+// When the work is done the card is back with its buttons, and the panel is told to show it again.
+{
+  calls.length = 0;
+  // Each post its own ts, as Slack gives, so the card is found by its own and not an earlier one's.
+  const chat = (s as unknown as { app: { client: { chat: { postMessage: (a: Record<string, unknown>) => Promise<{ ts: string }> } } } }).app.client.chat;
+  const post = chat.postMessage;
+  let n = 0;
+  chat.postMessage = async (args) => (calls.push({ method: "postMessage", args }), { ts: `333.${++n}` });
+  const hooked: string[] = [];
+  s.hooks = { revising: (e) => void hooked.push(`revising ${e.id}`), revised: (e) => void hooked.push(`revised ${e.id}`) };
+  let finish: (a: string) => void = () => {};
+  const vias: unknown[] = [];
+  const panel = { channel: "@panel", thread: "wrev1" };
+  const diffed = s.approveDiff({
+    runId: "r12", agent: "brand", task: "a mood board", summary: "Drafted it.",
+    review: "Verdict: A first board.\nDeciding: whether it is right",
+    stat: "1 file changed", committed: ["research/acme/brand-kit/board.md"], dropped: [], costUsd: 0.1,
+    credential: "subscription", landsOn: "team-approved", thread: panel,
+    ask: (_q: string, _from: unknown, via: unknown) => (vias.push(via), new Promise<string>((r) => (finish = r))),
+  } as never);
+  await new Promise((r) => setTimeout(r, 50));
+  const id = [...(s as unknown as { cards: Map<string, { thread?: { thread: string } }> }).cards.entries()].find(([, c]) => c.thread?.thread === "wrev1")![0];
+  assert.ok(s.waitsOnDiff(panel), "the diff card does not wait on its conversation");
+  // Called as a method, as inbound.ts must: the revision reaches the agent as a reply from the conversation.
+  const revising = s.reviseFromThread(panel, "Cut the second section", { surface: "web", email: "geoff@example.com" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(vias, ["thread"], "the reply did not reach the agent as a reply from the conversation");
+  assert.deepEqual(hooked, [`revising ${id}`], "the panel was not told the card is being revised");
+  const withdrawn = calls.filter((c) => c.method === "update").at(-1)!;
+  assert.ok(!(withdrawn.args.blocks as { type: string }[]).some((b) => b.type === "actions"), "the card kept its buttons while being revised");
+  assert.match(JSON.stringify(withdrawn.args.blocks), /Being revised after a request from geoff@example\.com/);
+  assert.equal(await s.decideFromPanel("wrev1", id, "approve", "geoff@example.com"), "revising", "the panel decided a card under revision");
+  assert.equal(await s.approveFromThread(panel, "U1"), "revising", "save it decided a card under revision");
+  finish("I dropped it.");
+  assert.equal(await revising, true);
+  assert.deepEqual(hooked, [`revising ${id}`, `revised ${id}`], "the panel was not told the new card is up");
+  const restored = calls.filter((c) => c.method === "update").at(-1)!;
+  assert.ok((restored.args.blocks as { type: string }[]).some((b) => b.type === "actions"), "the card's buttons did not come back");
+  assert.equal(await s.decideFromPanel("wrev1", id, "approve", "geoff@example.com"), "ok", "the card could not be decided after the revision");
+  assert.equal((await diffed).verdict, "approve");
+  s.hooks = {};
+  chat.postMessage = post;
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("slack: all pass");

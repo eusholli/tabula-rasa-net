@@ -122,7 +122,9 @@ Architecture invariants (do not undo):
    the web thread shows a pending notice with no link, then the decision, and an approver's view of
    it shows the card's own choices (Approve, Reject, Reject with reason). A reply typed in the
    conversation while its diff card waits revises the change in the same run (`reviseFromThread`),
-   an approver's whole-message "save it" there approves it (`approveFromThread`), and a reply that
+   an approver's whole-message "save it" there approves it (`approveFromThread`). A card under
+   revision has no buttons and refuses every decision until its new version is up, shown below the
+   agent's answer (`reviseCard`), and a reply that
    meets a running turn is queued for the next one, never refused. **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver email, or an id entry's

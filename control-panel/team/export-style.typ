@@ -14,3 +14,7 @@
 #show heading: set block(above: 1.4em, below: 0.7em)
 #show heading.where(level: 1): set text(size: 1.3em)
 #show heading.where(level: 2): set text(size: 1.15em)
+// A tall picture is capped at 10cm, so a page of images holds two with their captions, not one.
+#show image: it => layout(size => {
+  if measure(it, width: size.width).height > 10cm { image(it.source, height: 10cm, fit: "contain", alt: it.alt) } else { it }
+})

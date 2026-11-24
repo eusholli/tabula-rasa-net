@@ -146,7 +146,7 @@ check("listThreads", listThreads().some((t) => t.id === id));
 
 // ---- the router: words where the conversation is, cards in Slack ----
 const slackCalls: string[] = [];
-type Hooks = { raised?: (e: unknown) => Promise<void>; decided?: (e: unknown) => Promise<void>; revised?: (e: unknown) => Promise<void> };
+type Hooks = { raised?: (e: unknown) => Promise<void>; decided?: (e: unknown) => Promise<void>; revising?: (e: unknown) => Promise<void>; revised?: (e: unknown) => Promise<void> };
 const fakeSlack = {
   hooks: {} as Hooks,
   reply: async (t: { channel: string }) => void slackCalls.push(`reply:${t.channel}`),
@@ -188,8 +188,12 @@ check("audit: the reason is kept", readAudit().some((r) => r.card === "card-r" &
 // The panel's inline decision: the card's choices are kept for the approver's buttons, a revision retitles its line.
 await fakeSlack.hooks.raised!({ id: "card-p", what: "A colleague asks to save a change to the strategy", thread: to, origin, held: true, choices: ["approve", "reject", "reason"] });
 check("panel: the card's choices are kept, and it waits here", readMeta(id)?.pending.find((p) => p.card === "card-p")?.choices?.join() === "approve,reject,reason" && web.waitsHere(id, "card-p") && !web.waitsHere(id, "card-x"));
+await fakeSlack.hooks.revising!({ id: "card-p", what: "A colleague asks to save a change to the strategy", thread: to });
+check("panel: a card under revision is withdrawn, not decidable", readMeta(id)?.pending.find((p) => p.card === "card-p")?.revising === true, JSON.stringify(readMeta(id)?.pending));
+const linesBefore = readEntries(id).length;
 await fakeSlack.hooks.revised!({ id: "card-p", what: "A colleague asks to save a change to the strategy and the website", thread: to });
 check("panel: a revision retitles the waiting line", /and the website/.test(readMeta(id)?.pending.find((p) => p.card === "card-p")?.what ?? ""), JSON.stringify(readMeta(id)?.pending));
+check("panel: the revised card is back, as a new line after the work", readMeta(id)?.pending.find((p) => p.card === "card-p")?.revising === undefined && readEntries(id).length === linesBefore + 1 && readEntries(id).at(-1)?.kind === "pending");
 await fakeSlack.hooks.decided!({ id: "card-p", what: "x", thread: to, origin, held: true, value: "approve", by: "boss@example.com" });
 check("panel: decided here, the line names the approver without a surface", (readEntries(id).at(-1) as { text: string }).text === "✅ Approved by boss@example.com.", (readEntries(id).at(-1) as { text: string }).text);
 check("panel: a decision message is checked", validDecide({ card: "0f3c-9a", choice: "approve" }) && validDecide({ card: "a", choice: "reason", reason: "not now" }) && !validDecide({ card: "../x", choice: "approve" }) && !validDecide({ card: "a", choice: "APPROVE!" }) && !validDecide({ card: "a", choice: "approve", reason: "x".repeat(3000) }));

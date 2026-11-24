@@ -78,7 +78,15 @@ export const copy = {
   /** A reply that arrived while a turn runs: kept and taken next, never dropped. */
   queuedReply: "It is still working on your last message. Yours is queued, and it takes it up as soon as that is done.",
   /** A reply to work whose card waits: it goes to the agent as a change, and the card follows. */
-  revisingOnCard: (agent: string) => `${dn(agent)} is on it. The changes waiting for a decision will be revised, and approving them then saves the revised version.`,
+  revisingOnCard: (agent: string) => `${dn(agent)} is on it. The card is withdrawn while the changes are revised, and a new card follows here when the work is done.`,
+  /** A reply meant to revise the waiting changes could not reach the agent: it is queued as an ordinary message instead. */
+  reviseFailed: "That did not reach the agent as a change to the waiting card. Your message is queued and will be taken up as soon as the agent is free. The card stays as it was until then.",
+  /** "Save it" while the agent is still revising: there is nothing final to approve yet. */
+  waitForRevision: (agent: string) => `${dn(agent)} is still revising these changes. A new card follows when the work is done; approve that one.`,
+  /** A Slack button pressed on a card that is being revised. */
+  cardBeingRevised: "This change is being revised. A new version of the card follows when the work is done, and that is the one to decide.",
+  /** On the card in #approvals while the agent revises it: the buttons are gone until the new version is up. */
+  cardRevising: (by: string) => `:hourglass_flowing_sand: Being revised after a request from ${by}. The buttons come back on the new version once the work is done.`,
   /** An approver's "save it" decided the waiting card. */
   approvedInThread: "Approved. Saving it now.",
   /** Someone who is not an approver said "save it" while a card waits. */

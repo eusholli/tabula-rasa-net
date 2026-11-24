@@ -66,6 +66,18 @@ export interface CallUsage {
   cacheWrite: number;
 }
 
+/** The usage fields an OpenRouter response may carry, in either the Messages or the Chat shape. */
+interface RawUsage {
+  cost?: unknown;
+  input_tokens?: unknown;
+  output_tokens?: unknown;
+  cache_read_input_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown; cache_write_tokens?: unknown };
+}
+
 /**
  * What one OpenRouter response says it cost, from its JSON or from every event of its stream.
  * The Messages shape (input_tokens, cache_*_input_tokens) and the Chat shape (prompt_tokens,
@@ -75,7 +87,7 @@ export function usageFrom(events: unknown[]): CallUsage {
   const u: CallUsage = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   for (const ev of events) {
     if (!ev || typeof ev !== "object") continue;
-    const e = ev as Record<string, any>;
+    const e = ev as { usage?: RawUsage; message?: { usage?: RawUsage } };
     for (const us of [e.usage, e.message?.usage]) {
       if (!us || typeof us !== "object") continue;
       if (typeof us.cost === "number") u.cost = us.cost;

@@ -39,6 +39,10 @@ function time(at: string): string {
   return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+// Opens a PDF the team sent in a new tab; the routes show it in the browser only for ?view=1.
+const openButton = "rounded-md border-2 border-primary px-3 py-1 text-primary transition-colors hover:bg-primary hover:text-panel";
+const pdfOf = (files: { kind: string; href: string }[]) => files.find((f) => f.kind === "pdf")?.href;
+
 const answerButton = "rounded-md border-2 border-primary px-4 py-2 text-small text-primary transition-colors hover:bg-primary hover:text-panel";
 
 /**
@@ -160,6 +164,11 @@ function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boole
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-3 text-small">
+            {pdfOf(e.files) ? (
+              <a href={`${pdfOf(e.files)}?view=1`} target="_blank" rel="noopener" className={openButton}>
+                Open
+              </a>
+            ) : null}
             {e.files.map((f) => (
               <a key={f.kind} href={f.href} className="rounded-md border-2 border-neutral-300 px-3 py-1 hover:border-primary hover:text-primary">
                 {f.label} ({size(f.size)})
@@ -178,9 +187,16 @@ function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boole
         <div className="panel space-y-1 p-4">
           <p className="micro-label">{e.from ?? "The team"} sent a file</p>
           {e.comment ? <AssistantText text={e.comment} /> : null}
-          <a href={e.href} className="text-small underline hover:text-primary">
-            {e.title ?? e.name} ({size(e.size)})
-          </a>
+          <div className="flex flex-wrap items-center gap-3 text-small">
+            {/\.pdf$/i.test(e.name) ? (
+              <a href={`${e.href}?view=1`} target="_blank" rel="noopener" className={openButton}>
+                Open
+              </a>
+            ) : null}
+            <a href={e.href} className="underline hover:text-primary">
+              {e.title ?? e.name} ({size(e.size)})
+            </a>
+          </div>
         </div>
       );
     case "pending":

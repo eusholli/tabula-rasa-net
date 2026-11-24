@@ -51,6 +51,9 @@ export interface Revision {
 }
 /** An answer to a question on a card, and the revision when the agent changed the work. */
 export type AskAnswer = string | { text: string; revision?: Revision };
+
+/** Where a question on a waiting change came from: the card's own thread, or the conversation the work came from. */
+export type AskVia = "card" | "thread";
 /** A verdict and who gave it: a Slack member id, "expiry" when nobody decided in time, or "operator" from the command line. */
 export interface Decision {
   verdict: Verdict;
@@ -141,7 +144,7 @@ export interface DiffRequest {
    * change, which answers in the conversation the work came from and may revise; a revision
    * rewrites the card.
    */
-  ask: (question: string, from?: Actor) => Promise<AskAnswer>;
+  ask: (question: string, from?: Actor, via?: AskVia) => Promise<AskAnswer>;
   thread?: ReplyTarget;
   origin?: CardOrigin;
 }

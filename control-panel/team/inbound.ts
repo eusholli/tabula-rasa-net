@@ -7,11 +7,11 @@ import { settleFinished } from "./drafts.ts";
 import { noteSaid, registerThread, threadOwner, updateThread } from "./delivery.ts";
 import { attachedText, inspectReturned, returnTask, type Returned } from "./returns.ts";
 import { namedAgent, routeHq, routeTo, skillDescription, type Candidate, type Classify } from "./routing.ts";
-import { DROP, holdTurn, isTurning, keyOf, releaseTurn, wipBranch, type Mode, type ThreadTurn } from "./thread-session.ts";
+import { APPROVE, DROP, holdTurn, isTurning, keyOf, releaseTurn, whenTurnFree, wipBranch, type Mode, type ThreadTurn } from "./thread-session.ts";
 import type { InboundMessage, SlackApprover } from "./slack.ts";
 import { liveRunIds } from "./state.ts";
 import { jobTitle, type Team } from "./team.ts";
-import { isWeb } from "./approver.ts";
+import { isWeb, type ReplyTarget } from "./approver.ts";
 import type { Task } from "./runner.ts";
 import { isApprover, label, logWho, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
@@ -29,8 +29,13 @@ export interface InboundDeps {
   cards: Map<string, AgentCard>;
   classify: Classify;
   team: Pick<Team, "status" | "runCommand" | "enqueue">;
-  /** Slack, once it is up; the ops log and nothing else is used here. */
-  slack: () => Pick<SlackApprover, "log"> | undefined;
+  /**
+   * Slack, once it is up: the ops log, and the diff card that waits on a conversation's work, which a
+   * reply there revises and an approver's "save it" approves.
+   */
+  slack: () => (Pick<SlackApprover, "log"> & Partial<Pick<SlackApprover, "waitsOnDiff" | "reviseFromThread" | "approveFromThread">>) | undefined;
+  /** Posts what a queued reply's late turn says, where the message was written; without it a busy thread turns replies away. */
+  say?: (to: ReplyTarget, text: string) => Promise<void>;
   shutdown: () => Promise<void>;
 }
 
@@ -104,8 +109,36 @@ export function slackOnly(text: string, roster: Pick<Roster, "schedule">): boole
   return (roster.schedule ?? []).some((e) => e.id === want || jobTitle(e).toLowerCase() === want) || /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(want);
 }
 
+/**
+ * Replies that arrived while their thread's turn ran, by conversation key. They are taken together as
+ * one message once the turn is free, so nothing the user wrote is dropped or answered out of order.
+ */
+const queuedReplies = new Map<string, InboundMessage[]>();
+
+/** Several queued replies as the one message the next turn reads: the first author's, the newest file. */
+export function mergeReplies(all: InboundMessage[]): InboundMessage {
+  if (all.length === 1) return all[0];
+  const first = all[0];
+  const last = all[all.length - 1];
+  return { ...first, ts: last.ts, text: all.map((x) => x.text.trim()).filter(Boolean).join("\n\n"), files: [...all].reverse().find((x) => x.files?.length)?.files };
+}
+
+function queueReply(key: string, here: ReplyTarget, m: InboundMessage, handle: (m: InboundMessage) => Promise<string | null>, say: NonNullable<InboundDeps["say"]>): void {
+  const waiting = queuedReplies.get(key);
+  if (waiting) return void waiting.push(m);
+  queuedReplies.set(key, [m]);
+  whenTurnFree(key, () => {
+    const all = queuedReplies.get(key) ?? [];
+    queuedReplies.delete(key);
+    if (!all.length) return;
+    void handle(mergeReplies(all))
+      .then((r) => (r ? say(here, r) : undefined))
+      .catch((e) => console.error(`[team] a queued reply in ${key} failed: ${(e as Error).message}`));
+  });
+}
+
 export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<string | null> {
-  return async (m: InboundMessage): Promise<string | null> => {
+  const handle = async (m: InboundMessage): Promise<string | null> => {
     const text = m.text.trim();
     /** Who wrote this message: the person a save from this turn is checked against, and recorded by. */
     const who: Actor = m.from ?? { surface: "slack", slackId: m.user };
@@ -141,6 +174,30 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     const owner = m.threadTs ? threadOwner(here) : undefined;
     // A thread or channel that belonged to a parked agent goes to the one doing its work now.
     const prior = owner ? { ...owner, agent: activeAgent(owner.agent, d.cards, d.roster.enabled) } : undefined;
+
+    // The conversation's change waits on its card. A reply is the next step of the same work, not a
+    // new ask to turn away: it goes to the agent that made the change, which revises it, and the card
+    // then holds the latest. An approver's "save it" is the card's Approve (AGENTS.md: a request is
+    // the approval). A file still goes the ordinary way, once the turn is free.
+    const slack = d.slack();
+    if (prior && m.threadTs && !m.files?.length && slack?.waitsOnDiff?.(here)) {
+      if (APPROVE.test(body.trim()) && slack.approveFromThread) {
+        if (!isApprover(who, d.roster.approvers, emailOf)) return copy.onlyApproverSaves;
+        noteSaid(here, label(who), body);
+        const user = who.surface === "web" ? who.email : who.surface === "slack" ? who.slackId : m.user;
+        if (await slack.approveFromThread(here, user)) return copy.approvedInThread;
+      } else if (slack.reviseFromThread) {
+        noteSaid(here, label(who), body);
+        const revise = slack.reviseFromThread;
+        void revise(here, body, who)
+          .then(async (ok) => {
+            // Decided between the check and the call: the reply waits for the turn to end, as any other.
+            if (!ok && d.say) queueReply(prior.session?.key ?? keyOf(thread), here, { ...m, text: body }, handle, d.say);
+          })
+          .catch((e) => console.error(`[team] a reply on the card in ${thread} failed: ${(e as Error).message}`));
+        return copy.revisingOnCard(prior.agent);
+      }
+    }
 
     // "drop" discards what a conversation holds unsaved. It is the user's word, so nothing asks again.
     if (prior?.session && DROP.test(body.trim())) {
@@ -237,8 +294,12 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
           ? `${copy.onIt(agent, route.how === "model" ? route.why : undefined)} ${copy.renameTip(dn("company"))}`
           : copy.onIt(agent);
     }
-    // One turn at a time: a reply while the last one runs, or waits on its card, would only queue in silence.
-    if (isTurning(turn.key)) return copy.stillWorking;
+    // One turn at a time. A reply while the last one runs waits for it and is taken next, never dropped.
+    if (isTurning(turn.key)) {
+      if (!d.say) return copy.stillWorking;
+      queueReply(turn.key, here, m, handle, d.say);
+      return copy.queuedReply;
+    }
     noteSaid(here, label(who), file ? `${body}${body ? " " : ""}(sent the file "${file.name}")` : body);
     const err = d.team.enqueue({
       id: `adhoc-${m.ts.replace(".", "")}`,
@@ -253,4 +314,5 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     if (err) return err;
     return `${turn.mode === "task" && !b ? `${note} ${copy.askBeforeSaving}` : note}${fileNote}`;
   };
+  return handle;
 }

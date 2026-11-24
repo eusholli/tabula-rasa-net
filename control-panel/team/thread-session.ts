@@ -73,6 +73,30 @@ export const DROP = /^(?:drop|discard|throw)(?:\s+(?:it|them|these|those|this|th
 /** "save", "save it", "save the changes please": the whole message. It costs a turn but the budget never stops it (agent-team.md, "Budgets"). */
 export const SAVE = /^(?:please\s+)?(?:save|keep)(?:\s+(?:it|them|these|those|this|that|the|all|my|your|now|everything|changes?|edits?|draft|work))*(?:\s+please)?[.!]?$/i;
 
+/**
+ * An approver's agreement to a waiting diff card, said in the thread: "save it", "approve", "looks
+ * good, save it". The whole message, as SAVE is, so "approve it but change the title" is a revision.
+ */
+export const APPROVE = new RegExp(
+  `^(?:${SAVE.source.replace(/^\^|\$$/g, "")}|(?:please\\s+)?approve(?:d)?(?:\\s+(?:it|this|that|them|these|the\\s+changes?))?(?:\\s+please)?[.!]?|(?:looks?\\s+good|lgtm|perfect|great)[,.!]?\\s*(?:please\\s+)?(?:save|approve)(?:\\s+(?:it|this|that|them))?(?:\\s+please)?[.!]?)$`,
+  "i",
+);
+
+/**
+ * Whether the user's latest message asks for a save at all. save_changes needs it: the agent may
+ * not read "yes, do the deeper search" as leave to save (agent-team.md, "Conversations").
+ */
+export function asksToSave(words: string | undefined, heldBefore = false): boolean {
+  const w = (words ?? "").trim();
+  if (SAVE.test(w) || APPROVE.test(w) || /\b(?:save|saved|saving|approve|approved)\b/i.test(w)) return true;
+  // A bare yes answers "save these changes?" only when changes were held before the turn: a tap on
+  // the agent's own question sends its label. A yes to more work, with nothing held, is not a save.
+  return heldBefore && YES.test(w);
+}
+
+/** A short whole-message yes, as a tap on a "save these?" question sends. */
+export const YES = /^(?:yes|yep|yeah|ok(?:ay)?|sure|go ahead|do it|please do|yes,?\s*please|yes,?\s*go ahead)[.!]?$/i;
+
 /** A conversation's key from its thread: names the worktree directory and the branch that holds unsaved work. */
 export function keyOf(thread: string): string {
   return `t${thread.replace(".", "")}`;
@@ -125,6 +149,18 @@ export function isTurning(key: string): boolean {
   return turning.has(key);
 }
 
+/** What to do once a thread's turn is free: the replies that arrived while it was busy. */
+const afterTurn = new Map<string, (() => void)[]>();
+
+/** Runs `fn` once this thread's turn is released, or now if none is running. */
+export function whenTurnFree(key: string, fn: () => void): void {
+  if (!turning.has(key)) return void queueMicrotask(fn);
+  afterTurn.set(key, [...(afterTurn.get(key) ?? []), fn]);
+}
+
 export function releaseTurn(key: string): void {
   turning.delete(key);
+  const next = afterTurn.get(key);
+  afterTurn.delete(key);
+  for (const fn of next ?? []) queueMicrotask(fn);
 }

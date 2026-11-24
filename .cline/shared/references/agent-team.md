@@ -92,6 +92,16 @@ revision is verified and checked against what is approved first; one that fails 
 card on the earlier version, and the conversation is told so. The check beside the card reports verify and lists what changed, by
 document. It never restates the agent's position, so the agent's own summary is the one account of
 the substance.
+
+A reply in the conversation itself, while its change waits on a Class C card, takes the same path
+(decided 2026-11-24, after a user asked for a deeper search under a finished report and the reply was
+turned away until they approved a version they meant to replace). The agent is told it is the next
+step of the same work, revises in the same run, and the card holds the latest, so one Approve saves
+the finished piece and no throwaway version lands. An approver's "save it" or "approve" there, as the
+whole message, is the card's Approve; anyone else's is told only an approver can save it. While the
+card waits the panel shows it waiting, not the agent at work. A reply that arrives while a turn is
+running is never turned away: it is queued, and the replies are taken together as the next turn once
+the thread is free (`team/inbound.ts`).
 `#team-log` stays the ordered record, one line per step.
 
 ### Two layers: what the machine keeps and what the user reads
@@ -113,7 +123,10 @@ path, command, branch, run id, class, plan code, source tag or agent id.
   has no expiry and no approver check, and a version the user rejected is never sent. A model
   never rewords a document. The same words under the same title keep their version number, and a
   version already on a card in the conversation is not sent there again; on the Team page an
-  earlier card for a document folds into one line once a newer one arrives.
+  earlier card for a document folds into one line once a newer one arrives. An offer of a generated
+  `X.reader.md` is recorded as `X.md`, the saved document it came from (decided 2026-11-24, after
+  an approved report's reader copy was never saved, so every version of it was rejected and its
+  cards answered "not found").
 - A library version stays a draft only while the work that made it is undecided: its run is live,
   or a thread it was made or offered in holds unsaved changes. When that work ends it is settled
   (`control-panel/team/drafts.ts`): agreed if its source as saved on the approved branch matches,
@@ -175,7 +188,8 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   It holds no locks while it talks.
 - Its changes are held on `team-thread/<key>` between turns and saved only through `save_changes`,
   which only a turn the user's own message started may call, and only on their words in that
-  message. `verify` runs on every changed gated document first, and a failure goes back to the
+  message: the runtime refuses it when that message does not ask for a save at all (`asksToSave`),
+  so "yes, run the deeper search" never lands work. `verify` runs on every changed gated document first, and a failure goes back to the
   agent to fix: the user's agreement does not waive the gate. The save takes the locks, lands on
   `team-approved` like any run, and sends as agreed versions the documents already offered in that
   conversation, in the order first offered, plus any its report lists; working files the agent never

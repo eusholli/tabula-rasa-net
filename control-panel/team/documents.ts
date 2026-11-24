@@ -246,6 +246,27 @@ export function safeName(title: string): string {
  * shared checkout). Missing pandoc or typst degrades to fewer formats, never
  * to no document.
  */
+/** The typst rules every PDF export carries. */
+const EXPORT_STYLE = path.join(import.meta.dirname, "export-style.typ");
+
+/**
+ * One link per source. A source tag written beside its own link ("[S3] [Name](url)") renders as the
+ * link twice; the bare copy is dropped when the same URL sits right beside it in brackets, as every source renders.
+ */
+export function oneLinkPerSource(md: string): string {
+  const link = String.raw`\[([^\]\n]+)\]\((\S+?)\)`;
+  return md
+    .replace(new RegExp(String.raw`(\(${link}\))\s+${link}`, "g"), (all, kept, _a, u1, _b, u2) => (u1 === u2 ? kept : all))
+    .replace(new RegExp(String.raw`${link}\s+(\(${link}\))`, "g"), (all, _a, u1, kept, _b, u2) => (u1 === u2 ? kept : all));
+}
+
+/** The saved document a generated reader copy was rendered from, or the path itself. */
+export function gatedSourceOf(rel: string, cwd: string): string {
+  if (!rel.endsWith(".reader.md")) return rel;
+  const gated = rel.slice(0, -".reader.md".length) + ".md";
+  return fs.existsSync(path.join(cwd, gated)) ? gated : rel;
+}
+
 export async function publishDocument(opts: {
   rel: string;
   cwd: string;
@@ -259,10 +280,15 @@ export async function publishDocument(opts: {
   sourceHash?: string;
   origin?: { run: string; thread?: string };
 }): Promise<{ entry: DocEntry; version: DocVersion; reused?: boolean }> {
+  // A reader copy (`X.reader.md`) is generated and never saved, so a version made from it could never
+  // be agreed and would vanish once the work ended. Its gated source is the document: the export renders
+  // the same named links from it.
+  const gated = gatedSourceOf(opts.rel, opts.cwd);
+  if (gated !== opts.rel) opts = { ...opts, rel: gated, sourceHash: undefined };
   const abs = path.join(opts.cwd, opts.rel);
   if (!fs.existsSync(abs)) throw new Error(`no such document: ${opts.rel}`);
   const sourceHash = opts.sourceHash ?? hashOf(fs.readFileSync(abs));
-  const md = await readerMarkdown(abs, opts.cwd, opts.ctx);
+  const md = oneLinkPerSource(await readerMarkdown(abs, opts.cwd, opts.ctx));
   const id = docIdFor(opts.rel);
   const reg = readRegistry();
   const prior = reg.docs[id];
@@ -305,7 +331,9 @@ export async function publishDocument(opts: {
       const pdf = path.join(dir, `${base}.pdf`);
       try {
         // typst's bundled font, so a server with no fonts installed still renders.
-        await exec("pandoc", [src, "-f", "gfm", "--pdf-engine=typst", "-V", "mainfont=Libertinus Serif", "-V", "margin.x=2cm", "-V", "margin.y=2cm", "-o", pdf, ...meta], { timeout: 180_000 });
+        // export-style.typ lets a long table run across pages: pandoc's own wraps each table in a
+        // figure, which never breaks, so a table taller than the page printed over itself.
+        await exec("pandoc", [src, "-f", "gfm", "--pdf-engine=typst", "-V", "mainfont=Libertinus Serif", "-V", "margin.x=2cm", "-V", "margin.y=2cm", `--include-in-header=${EXPORT_STYLE}`, "-o", pdf, ...meta], { timeout: 180_000 });
         files.push({ kind: "pdf", name: path.basename(pdf), path: pdf });
       } catch (e) {
         console.error(`[documents] pdf export failed for ${id}: ${(e as Error).message.split("\n")[0]}`);

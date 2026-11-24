@@ -107,12 +107,27 @@ await web.working(to, "content", false);
 check("working: cleared when the run ends", readMeta(id)?.working === undefined && readMeta(id)?.agent === "content");
 check("answeredAt: set when the run ends, in the file and the index", !!readMeta(id)?.answeredAt && (JSON.parse(fs.readFileSync(WEB_INDEX, "utf8")) as { threads: { id: string; answeredAt?: string }[] }).threads.find((x) => x.id === id)?.answeredAt === readMeta(id)?.answeredAt);
 
-await web.ask(to, "Which tone?", ["Plain", "Bold"]);
-const asked = readEntries(id).at(-1) as { kind: string; options: string[] };
+await web.ask(to, { questions: [{ question: "Which tone?", options: [{ label: "Plain" }, { label: "Bold" }] }] });
+const asked = readEntries(id).at(-1) as { kind: string; options: string[]; questions: { question: string }[] };
 check("ask: options become buttons", asked.kind === "ask" && asked.options.join() === "Plain,Bold");
+check("ask: the question is kept whole", asked.questions.length === 1 && asked.questions[0].question === "Which tone?", JSON.stringify(asked));
 check("ask: waits on the panel", readWaiting().some((w) => w.id === `q:${id}` && w.where === "panel"));
 web.appendUser(id, "ceo@example.com", "Plain");
 check("a reply answers the question", !readWaiting().some((w) => w.id === `q:${id}`));
+
+// Several questions in one call are one entry, answered once; multiSelect and descriptions survive.
+const beforeAsk = readEntries(id).length;
+await web.ask(to, {
+  questions: [
+    { question: "Which buyers?", header: "Buyers", multiSelect: true, options: [{ label: "CFO", description: "Owns the budget" }, { label: "CTO" }] },
+    { question: "Which tone?", header: "Tone", options: [{ label: "Plain" }, { label: "Bold" }] },
+  ],
+});
+const form = readEntries(id).slice(beforeAsk) as { kind: string; questions: { header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }[] }[];
+check("ask: several questions are one entry", form.length === 1 && form[0].kind === "ask" && form[0].questions.length === 2, JSON.stringify(form));
+check("ask: multiSelect, header and descriptions kept", form[0].questions[0].multiSelect === true && form[0].questions[0].header === "Buyers" && form[0].questions[0].options[0].description === "Owns the budget");
+check("ask: one waiting item names how many", readWaiting().filter((w) => w.id === `q:${id}`).length === 1 && /1 more question/.test(readWaiting().find((w) => w.id === `q:${id}`)!.what));
+web.appendUser(id, "ceo@example.com", "Buyers: CFO, CTO\nTone: Plain");
 
 await web.offerDocument(to, { title: "Pricing page", files: [{ kind: "docx", label: "Word", size: 100 }, { kind: "pdf", label: "PDF", size: 200 }], ref: { doc: "pricing", v: 3 } });
 const doc = readEntries(id).at(-1) as { kind: string; files: { href: string }[]; libraryUrl?: string };

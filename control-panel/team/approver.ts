@@ -1,3 +1,4 @@
+import type { AskSpec } from "./ask.ts";
 import type { Actor } from "./identity.ts";
 
 /**
@@ -244,11 +245,12 @@ export interface Approver {
   /** Ends a budget card nobody decided, with a note on it ("Expired at reset"). */
   closeBudget?(id: string, note: string): Promise<void>;
   /**
-   * A question in a thread, with a button per answer. Nothing waits on it: a
-   * click arrives as the user's reply in that thread, as if they had typed the
-   * answer, and resumes the conversation. The user can also just write a reply.
+   * One AskUserQuestion call in a thread, posted as one message. Nothing waits on it: one question
+   * with one answer is a button per option and a tap is the reply; several answers or several
+   * questions are a form sent once with every answer (ask.ts, answerText). Either arrives as the
+   * user's reply in that thread and resumes the conversation. The user can also just write a reply.
    */
-  ask(to: ReplyTarget, question: string, options: string[]): Promise<void>;
+  ask(to: ReplyTarget, spec: AskSpec): Promise<void>;
   /**
    * A run started or stopped working in this conversation. The panel shows the agent at work
    * until it stops; Slack has its own "Working on it" line and ignores this.

@@ -10,7 +10,45 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-test-"));
 process.env.TEAM_DOCS_DIR = path.join(dir, "documents");
 process.env.TEAM_DATA_DIR = path.join(dir, "team");
-const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm, grantOf, parseGrant, MAX_GRANT_USD } = await import("./slack.ts");
+const { SlackApprover, afterTap, sizeLabel, changedLines, reasonForm, grantOf, parseGrant, MAX_GRANT_USD, askBlocks, formAnswer } = await import("./slack.ts");
+const { addWaiting, answeredIn, questionOpen } = await import("./status.ts");
+
+// A question the team asks: one answer is a button each; several answers or questions are one form.
+{
+  const simple = askBlocks({ questions: [{ question: "Which tone?", options: [{ label: "Plain" }, { label: "Bold" }] }] });
+  const buttons = simple.find((b) => b.type === "actions") as { elements: { action_id: string; value: string }[] };
+  assert.deepEqual(buttons.elements.map((e) => e.action_id), ["thread_answer_0", "thread_answer_1"], "one answer keeps one-tap buttons");
+  assert.ok(!JSON.stringify(simple).includes("thread_submit"), "one answer has no Send");
+
+  const spec = {
+    questions: [
+      { question: "Which buyers?", header: "Buyers", multiSelect: true, options: [{ label: "CFO", description: "Owns the budget" }, { label: "CTO" }, { label: "COO" }] },
+      { question: "Which tone?", header: "Tone", options: [{ label: "Plain" }, { label: "Bold" }] },
+    ],
+  };
+  const form = askBlocks(spec) as { type: string; block_id?: string; elements?: { type: string; action_id: string; value?: string; options?: { description?: unknown }[] }[] }[];
+  const q0 = form.find((b) => b.block_id === "ask_q0")!.elements![0];
+  const q1 = form.find((b) => b.block_id === "ask_q1")!.elements![0];
+  assert.equal(q0.type, "checkboxes", "multiSelect is a checkbox group");
+  assert.equal(q1.type, "radio_buttons", "one answer among several questions is a radio group");
+  assert.ok(q0.options![0].description, "an option's description is shown");
+  const send = form.find((b) => b.block_id === "ask_send")!.elements![0];
+  assert.equal(send.action_id, "thread_submit");
+
+  const state = { ask_q0: { thread_pick_0: { selected_options: [{ value: "0" }, { value: "2" }] } }, ask_q1: { thread_pick_1: { selected_option: { value: "1" } } } };
+  assert.deepEqual(formAnswer(send.value!, state), { text: "Buyers: CFO, COO\nTone: Bold" }, "Send gives one line per question");
+  assert.deepEqual(formAnswer(send.value!, { ask_q0: state.ask_q0 }), { missing: ["Tone"] }, "an unanswered question holds the form");
+  const one = askBlocks({ questions: [{ question: "Which buyers?", multiSelect: true, options: [{ label: "CFO" }, { label: "CTO" }] }] });
+  const oneSend = (one.find((b) => b.block_id === "ask_send") as { elements: { value: string }[] }).elements[0];
+  assert.deepEqual(formAnswer(oneSend.value, { ask_q0: { thread_pick_0: { selected_options: [{ value: "0" }, { value: "1" }] } } }), { text: "CFO, CTO" }, "one question gives its answers alone");
+
+  // A question replaced by a newer one takes no tap; one with nothing waiting (answered, or a restart) still does.
+  addWaiting({ id: "q:T1", kind: "question", what: "Which tone?", thread: "T1", ts: "100.1" });
+  assert.ok(questionOpen("T1", "100.1"), "the open question takes its answer");
+  assert.ok(!questionOpen("T1", "99.9"), "an older question in the thread does not");
+  answeredIn("T1");
+  assert.ok(questionOpen("T1", "99.9"), "after a restart or a reply, the buttons still answer");
+}
 
 // A budget card's buttons and its typed amount.
 assert.equal(grantOf("grant5", 10), 5);

@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { AskSpec } from "./ask.ts";
 
 // Throwaway runtime state, document store and branches; Haiku for plumbing.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "team-e2e-"));
@@ -35,7 +36,7 @@ const approver = {
   approveAction: async () => "reject" as const,
   approveDiff: async () => ({ verdict: "reject" as const, by: "U1" }),
   chooseFallback: async () => "cancel" as const,
-  ask: async (_t: unknown, q: string, o: string[]) => void log.push(`ASK ${q} [${o.join(" | ")}]`),
+  ask: async (_t: unknown, spec: AskSpec) => void log.push(`ASK ${spec.questions.map((q) => `${q.question}${q.multiSelect ? " (multi)" : ""} [${q.options.map((o) => o.label).join(" | ")}]`).join(" || ")}`),
   approveRequest: async () => ({ choice: "reject" as const, by: "e2e" }),
 };
 const verified: string[] = [];

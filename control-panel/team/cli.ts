@@ -1,5 +1,6 @@
 import readline from "node:readline/promises";
 import type { ActionRequest, Approver, Decision, DiffRequest, FallbackChoice, FallbackRequest, ReplyTarget, SaveRequest, Verdict } from "./approver.ts";
+import { askPlain, type AskSpec } from "./ask.ts";
 import { paidProvider } from "./auth.ts";
 import { loadCards, loadRoster, type RunClass } from "./roster.ts";
 import { runTask } from "./runner.ts";
@@ -63,9 +64,9 @@ const terminal: Approver = {
     console.log(`\nUsage limit reached. Resets ${req.resetsAt ? new Date(req.resetsAt * 1000).toLocaleString() : "at an unknown time"}.`);
     return (await yes(`Continue on ${paidProvider() === "openrouter" ? "OpenRouter" : "the API key"} (cap $${req.perRunCapUsd.toFixed(2)})?`)) ? "api" : "cancel";
   },
-  async ask(_to: ReplyTarget, question: string, options: string[]): Promise<void> {
-    // run-once ends with the turn; the question is shown, and a later turn would carry the answer.
-    console.log(`\n[question] ${await forReader(question)}\n${options.map((o, i) => `  ${i + 1}. ${o}`).join("\n")}\n`);
+  async ask(_to: ReplyTarget, spec: AskSpec): Promise<void> {
+    // run-once ends with the turn; the questions are shown, and a later turn would carry the answers.
+    console.log(`\n[question] ${await forReader(askPlain(spec))}\n`);
   },
   async approveSave(req: SaveRequest): Promise<Decision> {
     console.log(`\n=== ${req.agent} was asked to save: ${req.summary}\n${req.files.join("\n")}\n`);

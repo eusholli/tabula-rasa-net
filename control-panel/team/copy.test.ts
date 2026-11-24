@@ -31,6 +31,7 @@ const args: Record<string, unknown[]> = {
   saveNotApproved: ["geoff@example.com", "drop the date"],
   rejectedOutcome: ["geoff@example.com", "save", "make it one sentence"],
   askedFromApprovals: ["Geoff", "Record Northwind as a benchmark, not a rival."],
+  askAnswerEvery: [["Tone", "Buyers"]],
   approverQuestionPrompt: ["Geoff", "Record Northwind as a benchmark, not a rival."],
   answeredInOrigin: ["Strategy"],
   answeredInOriginOnly: ["Strategy"],

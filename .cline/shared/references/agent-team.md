@@ -144,7 +144,7 @@ each.
 | `request_external` | every run | asks an approver to run one command that spends, sends, posts or creates in a vendor tool |
 | `save_changes` | conversations | saves the held changes, on the user's words in that turn |
 | `hand_off` | a turn the user started | passes the thread to the card that owns the work, before anything changes |
-| `AskUserQuestion` | conversations | posts a question with a button per answer |
+| `AskUserQuestion` | conversations | posts one message: a button per answer for one question, or a form (ticks for `multiSelect`, one Send) for several answers or questions |
 
 The locks a run works under live in `control-panel/team/policy.ts`. It writes only its card's
 `owns` paths, the two ledgers and the shared caches; it cannot read credentials; the repository's git store is
@@ -168,7 +168,11 @@ thread rather than on a card. The runtime (`control-panel/team/thread-session.ts
   self-contained job, saved by its class as above). A reply to a finished task continues as a
   conversation.
 - In a conversation the agent asks as its skill does, in plain words or with `AskUserQuestion`,
-  which posts buttons in the thread. It holds no locks while it talks.
+  which posts one message in the thread. One question with one answer gets a button per option, and
+  a tap is the reply. A question that takes several answers, or several questions asked together,
+  get a form sent once, and the reply names each answer's question on its own line (`team/ask.ts`).
+  A tap on a question a newer one replaced says so and starts nothing.
+  It holds no locks while it talks.
 - Its changes are held on `team-thread/<key>` between turns and saved only through `save_changes`,
   which only a turn the user's own message started may call, and only on their words in that
   message. `verify` runs on every changed gated document first, and a failure goes back to the

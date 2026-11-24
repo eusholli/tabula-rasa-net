@@ -1,4 +1,5 @@
 import { isWeb, type ActionRequest, type Approver, type BudgetChoice, type BudgetRequest, type Decision, type DiffRequest, type DocOffer, type FallbackChoice, type FallbackRequest, type ReplyTarget, type SaveRequest, type SharedFile, type Verdict } from "./approver.ts";
+import type { AskSpec } from "./ask.ts";
 import { audit } from "./audit.ts";
 import { deciderLabel } from "./runner.ts";
 import type { CardEvent, SlackApprover } from "./slack.ts";
@@ -51,8 +52,8 @@ export class Surfaces implements Approver {
     return isWeb(to) ? this.web.offerDocument(to, offer) : this.slack.offerDocument(to, offer);
   }
 
-  ask(to: ReplyTarget, question: string, options: string[]): Promise<void> {
-    return isWeb(to) ? this.web.ask(to, question, options) : this.slack.ask(to, question, options);
+  ask(to: ReplyTarget, spec: AskSpec): Promise<void> {
+    return isWeb(to) ? this.web.ask(to, spec) : this.slack.ask(to, spec);
   }
 
   saveRequested(to: ReplyTarget): void {

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Approver } from "./approver.ts";
+import { askPlain } from "./ask.ts";
 import { defaultCredential } from "./auth.ts";
 import { DATA_DIR, REPO_ROOT, SLUG, settings } from "./config.ts";
 import { KEY_URL } from "./credit.ts";
@@ -322,8 +323,8 @@ async function main(): Promise<void> {
     async chooseFallback() {
       return "cancel";
     },
-    async ask(_to, question, options) {
-      say("question", `${question}\n${options.map((o, i) => `  ${i + 1}. ${o}`).join("\n")}`);
+    async ask(_to, spec) {
+      say("question", askPlain(spec));
     },
     async approveSave() {
       return { verdict: "reject", by: "trial" };

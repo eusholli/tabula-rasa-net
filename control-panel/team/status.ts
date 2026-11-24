@@ -81,6 +81,8 @@ export interface WaitingItem {
   thread?: string;
   /** Where to answer it: in Slack (the default, through `link`), or on the panel's Team page, in that thread. */
   where?: "slack" | "panel";
+  /** For a question in Slack: the message that asked it, so an older question's buttons cannot answer it. */
+  ts?: string;
 }
 
 export interface TeamBoard {
@@ -248,6 +250,16 @@ export async function recordUnsaved(agent: string, key: string, what: string, he
   if (!held) return dropWaiting(id);
   const name = displayName(agent);
   addWaiting({ id, kind: "unsaved", who: name, what: `Changes from your conversation with ${name} about "${(await plain(what)) || "your request"}" are held and not saved yet. Say save in that Slack thread to keep them, or drop to discard them.` });
+}
+
+/**
+ * Whether a tap on the question posted as message `ts` in `thread` may still answer it: no newer
+ * question waits in that thread. A thread with nothing waiting still takes the tap, because the
+ * session lives on disk and a restart, which clears every waiting question, must not close the
+ * buttons the person can see. An item written before questions recorded their message matches any.
+ */
+export function questionOpen(thread: string, ts: string | undefined): boolean {
+  return !readWaiting().some((i) => i.kind === "question" && i.thread === thread && !!i.ts && !!ts && i.ts !== ts);
 }
 
 /** A restart kills every open card and question: the runs they belonged to are gone. Unsaved work stays. */

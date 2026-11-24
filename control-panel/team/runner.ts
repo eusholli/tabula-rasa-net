@@ -9,6 +9,7 @@ import {
   type ModelUsage,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { ASK_POSTED, specFrom, type AskSpec } from "./ask.ts";
 import { isWeb, type Approver, type AskAnswer, type CardOrigin, type DocOffer, type ReplyTarget, type Revision } from "./approver.ts";
 import { defaultCredential, paidProvider, runEnv, runModel, type Credential } from "./auth.ts";
 import { isCreditError, markOut, paidRoute, refreshCredit, setPaidActive, type PaidProvider } from "./credit.ts";
@@ -237,7 +238,7 @@ export function conversationRules(mode: Mode): string {
     "This thread is a session with the user, the way a local Claude Code session is: each message they send resumes it, with everything you read and said before. The rule in the contract that no one can answer a question does not apply here.",
     mode === "answer"
       ? "The user asked a question. Answer it from the company's documents and your sources, briefly. Change no file unless they ask you to."
-      : "You are working on a document with the user. Where the skill says to ask the user, ask: call AskUserQuestion (it is posted in the thread with a button per answer) or end your turn with the question in plain words. Then end your turn and wait for the reply. Ask one thing at a time, the way the skill does in a local session.",
+      : "You are working on a document with the user. Where the skill says to ask the user, ask: call AskUserQuestion or end your turn with the question in plain words. Then end your turn and wait for the reply. AskUserQuestion is posted in the thread as one message: a question with one answer gets a button per option, a question with multiSelect lets the user tick several, and several questions in one call are answered together. Ask what belongs together in one call, set multiSelect wherever more than one answer may apply, and otherwise ask one thing at a time, the way the skill does in a local session.",
     "Your changes are not saved when your turn ends. They are held in this conversation, and your next turn starts with them in your worktree. Offer the document with publish_document whenever it changes, so the user can download the current draft as Word or PDF.",
     "When the user says in the thread that they agree to the changes (for example \"yes, save it\"), call save_changes with a one-line summary. It runs verify on each changed document first; fix what fails and call it again. Never call it on your own judgment or because the work looks finished: only the user's words in their latest message allow it.",
     "Whether a save already waits for an approver is for save_changes to say, never your memory of an earlier turn: a card can lapse, for example when the team restarts. When the user asks to save, call it.",
@@ -352,8 +353,8 @@ export interface QueryOptions {
   persist?: boolean;
   /** The session to resume: a thread's earlier turns. */
   resume?: string;
-  /** Posts a question with answer buttons (AskUserQuestion); absent in a run no one can answer. */
-  ask?: (question: string, options: string[]) => Promise<void>;
+  /** Posts an AskUserQuestion call in the thread, as one message; absent in a run no one can answer. */
+  ask?: (spec: AskSpec) => Promise<void>;
   /** Registers save_changes: a conversation turn the user's reply started. */
   save?: SaveHandler;
 }
@@ -376,16 +377,14 @@ export async function runQuery(opts: QueryOptions): Promise<QueryResult> {
     const tin = (input.tool_input ?? {}) as Record<string, unknown>;
     if (input.tool_name === "AskUserQuestion" && opts.ask) {
       // The question goes to the thread; the answer is the user's next message, which resumes this session.
-      const qs = (Array.isArray(tin.questions) ? tin.questions : []) as { question?: string; options?: { label?: string }[] }[];
-      for (const q of qs) {
-        if (q.question) await opts.ask(q.question, (q.options ?? []).map((o) => o.label ?? "").filter(Boolean));
-      }
-      trace({ tool: input.tool_name, input: qs.map((q) => q.question).join(" | ").slice(0, 500), decision: "posted" });
+      const spec = specFrom(tin);
+      if (spec.questions.length) await opts.ask(spec);
+      trace({ tool: input.tool_name, input: spec.questions.map((q) => `${q.question}${q.multiSelect ? " [multi]" : ""}`).join(" | ").slice(0, 500), decision: "posted" });
       return {
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",
-          permissionDecisionReason: "Not an error: your question has been posted in the thread, with a button for each answer, and the user can see it. Do not repeat it or say it failed. End your turn now in one short line; their answer arrives as their next message in this conversation.",
+          permissionDecisionReason: ASK_POSTED,
         },
       };
     }
@@ -999,9 +998,9 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       prior: resume ? totals : undefined,
       persist: true,
       ask: talk
-        ? async (question, options) => {
+        ? async (spec) => {
             const to = await conv.target();
-            if (to) await approver.ask(to, question, options);
+            if (to) await approver.ask(to, spec);
           }
         : undefined,
       save: talk ? save : undefined,

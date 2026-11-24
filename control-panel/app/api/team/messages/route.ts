@@ -15,7 +15,8 @@ export async function POST(req: Request) {
   if (who instanceof Response) return who;
   const form = await req.formData().catch(() => null);
   if (!form) return Response.json({ error: "The message did not arrive. Try again." }, { status: 400 });
-  const text = String(form.get("text") ?? "").trim();
+  // A browser sends a text field's line breaks as CRLF; the conversation keeps the newline the person typed.
+  const text = String(form.get("text") ?? "").replace(/\r\n?/g, "\n").trim();
   const thread = String(form.get("thread") ?? "") || undefined;
   const file = form.get("file");
   const attached = file instanceof File && file.name && file.size > 0 ? file : null;

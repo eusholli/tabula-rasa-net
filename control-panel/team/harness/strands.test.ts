@@ -33,6 +33,7 @@ fs.writeFileSync(path.join(wt, "research", "acme", "a.md"), "alpha\nbeta\nalpha\
 
 const ctx: PolicyContext = { worktree: wt, sharedRoot: wt, owns: ["research/"] };
 const traced: Record<string, unknown>[] = [];
+const asks: unknown[] = [];
 const opts = {
   prompt: "",
   wt: { dir: wt, branch: "b", base: "main", linked: [] },
@@ -46,7 +47,7 @@ const opts = {
   onAction: async () => false,
   show: async () => "offered",
   report: () => {},
-  ask: async () => {},
+  ask: async (spec: unknown) => void asks.push(spec),
   save: async () => ({ ok: true, text: "saved" }),
   handoff: async () => ({ ok: true, text: "handed" }),
 } as unknown as QueryOptions;
@@ -61,6 +62,22 @@ for (const name of byName.keys()) {
 }
 for (const want of ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "WebFetch", "WebSearch", "Skill", "AskUserQuestion", "mcp__team__request_external", "mcp__team__publish_document", "mcp__team__show_file", "mcp__team__report", "mcp__team__save_changes", "mcp__team__hand_off"]) {
   check(`registers ${want}`, byName.has(want));
+}
+
+// 1b. AskUserQuestion posts every question in one call, with multiSelect and descriptions kept.
+{
+  const out = String(
+    await byName.get("AskUserQuestion")!.invoke({
+      questions: [
+        { question: "Which buyers?", header: "Buyers", multiSelect: true, options: [{ label: "CFO", description: "Owns the budget" }, { label: "CTO" }] },
+        { question: "Which tone?", options: [{ label: "Plain" }, { label: "Bold" }] },
+      ],
+    }),
+  );
+  const got = asks[0] as { questions: { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }[] } | undefined;
+  check("ask: one call for every question", asks.length === 1 && got?.questions.length === 2, JSON.stringify(asks));
+  check("ask: multiSelect and descriptions kept", got?.questions[0].multiSelect === true && got?.questions[0].options[0].description === "Owns the budget" && got?.questions[1].multiSelect === undefined, JSON.stringify(got));
+  check("ask: the model is told answers arrive together", /one line per question/.test(out), out);
 }
 
 // 2. The secret file is refused by the policy for every path-taking tool, as it is for Claude Code.

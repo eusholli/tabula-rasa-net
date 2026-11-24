@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import useSWR from "swr";
 import { InlineMd } from "@/components/InlineMd";
+import { answerText, isSimple, type AskQuestion } from "@/lib/answers";
 import type { Entry, HeldChoice, PanelCard, ThreadAction, ThreadView } from "@/server/state/web";
 import { AssistantText } from "./AssistantText";
 import { Composer, sendMessage } from "./Composer";
@@ -38,6 +39,82 @@ function time(at: string): string {
   return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+const answerButton = "rounded-md border-2 border-primary px-4 py-2 text-small text-primary transition-colors hover:bg-primary hover:text-panel";
+
+/**
+ * A question the team asked. One question with one answer is a button per option, and a press is
+ * the reply. Several answers, or several questions, are a form sent once, as one message, with a
+ * line per question (lib/answers.ts). Either way the person may type their own reply instead.
+ * Only the newest unanswered question takes an answer; the rest show their words.
+ */
+function Asked({ from, questions, open, onAnswer }: { from?: string; questions: AskQuestion[]; open: boolean; onAnswer: (o: string) => void }) {
+  const [picks, setPicks] = useState<string[][]>(() => questions.map(() => []));
+  const simple = isSimple(questions);
+  const ready = questions.every((q, i) => !q.options.length || (picks[i]?.length ?? 0) > 0);
+  function toggle(i: number, label: string, multi: boolean) {
+    setPicks((now) => now.map((p, n) => (n !== i ? p : multi ? (p.includes(label) ? p.filter((x) => x !== label) : [...p, label]) : [label])));
+  }
+  return (
+    <div className="panel space-y-4 p-4">
+      <p className="micro-label">{from ?? "The team"} asks</p>
+      {questions.map((q, i) => (
+        <fieldset key={i} className="space-y-2">
+          <legend className="sr-only">{q.header ?? q.question}</legend>
+          {q.header && questions.length > 1 ? <p className="micro-label">{q.header}</p> : null}
+          <AssistantText text={q.question} />
+          {q.multiSelect && open ? <p className="text-small text-neutral-600">Choose all that apply.</p> : null}
+          {!open ? null : simple ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {q.options.map((o) => (
+                  <button key={o.label} type="button" onClick={() => onAnswer(o.label)} className={answerButton} title={o.description}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {q.options.some((o) => o.description) ? (
+                <ul className="space-y-1 text-small text-neutral-600">
+                  {q.options
+                    .filter((o) => o.description)
+                    .map((o) => (
+                      <li key={o.label}>
+                        <span className="text-ink">{o.label}</span>: {o.description}
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {q.options.map((o) => (
+                <label key={o.label} className="flex cursor-pointer items-start gap-2 text-body text-ink">
+                  <input
+                    type={q.multiSelect ? "checkbox" : "radio"}
+                    name={`ask-${i}`}
+                    className="mt-1 accent-primary"
+                    checked={picks[i]?.includes(o.label) ?? false}
+                    onChange={() => toggle(i, o.label, !!q.multiSelect)}
+                  />
+                  <span>
+                    {o.label}
+                    {o.description ? <span className="block text-small text-neutral-600">{o.description}</span> : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      ))}
+      {open && !simple ? (
+        <button type="button" disabled={!ready} onClick={() => onAnswer(answerText(questions, picks))} className={`${answerButton} disabled:cursor-not-allowed disabled:opacity-50`}>
+          Send answers
+        </button>
+      ) : null}
+      {open ? <p className="text-small text-neutral-600">Or reply below in your own words.</p> : null}
+    </div>
+  );
+}
+
 function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boolean; onAnswer: (o: string) => void; canWrite: boolean; replaced?: boolean }) {
   switch (e.kind) {
     case "user":
@@ -60,26 +137,7 @@ function Said({ e, last, onAnswer, canWrite, replaced }: { e: Entry; last: boole
         <AssistantText text={e.text} note />
       );
     case "ask":
-      return (
-        <div className="panel space-y-3 p-4">
-          <p className="micro-label">{e.from ?? "The team"} asks</p>
-          <AssistantText text={e.text} />
-          {last && canWrite ? (
-            <div className="flex flex-wrap gap-2">
-              {e.options.map((o) => (
-                <button
-                  key={o}
-                  type="button"
-                  onClick={() => onAnswer(o)}
-                  className="rounded-md border-2 border-primary px-4 py-2 text-small text-primary transition-colors hover:bg-primary hover:text-panel"
-                >
-                  {o}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      );
+      return <Asked from={e.from} questions={e.questions} open={last && canWrite} onAnswer={onAnswer} />;
     case "doc":
       // A later card offers the same document: this one steps aside, so only the newest offers files.
       if (replaced)

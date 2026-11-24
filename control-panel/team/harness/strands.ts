@@ -8,6 +8,7 @@ import { Agent, BeforeModelCallEvent, BeforeToolCallEvent, FileStorage, SessionM
 import { AnthropicModel } from "@strands-agents/sdk/models/anthropic";
 import { OpenAIModel } from "@strands-agents/sdk/models/openai";
 import { z } from "zod";
+import { ASK_POSTED, ASK_TOOL_DESCRIPTION, specFrom } from "../ask.ts";
 import { OPENROUTER_BASE_URL, runEnv, runModel } from "../auth.ts";
 import { DATA_DIR, settings } from "../config.ts";
 import { isCreditError } from "../credit.ts";
@@ -514,15 +515,16 @@ export function buildTools(d: ToolDeps) {
     tools.push(
       tool({
         name: "AskUserQuestion",
-        description: "Ask the user one or more questions, each with two to four answer options. They answer with a button; the answer arrives as their next message in this conversation, so end your turn after asking.",
+        description: ASK_TOOL_DESCRIPTION,
         inputSchema: z.object({
           questions: z.array(z.object({ question: z.string(), header: z.string().optional(), multiSelect: z.boolean().optional(), options: z.array(z.object({ label: z.string(), description: z.string().optional() })) })),
         }),
-        callback: async ({ questions }) => {
-          for (const q of questions) await ask(q.question, q.options.map((o) => o.label).filter(Boolean));
-          d.trace({ tool: "AskUserQuestion", input: questions.map((q) => q.question).join(" | ").slice(0, 500), decision: "posted" });
+        callback: async (input) => {
+          const spec = specFrom(input);
+          if (spec.questions.length) await ask(spec);
+          d.trace({ tool: "AskUserQuestion", input: spec.questions.map((q) => `${q.question}${q.multiSelect ? " [multi]" : ""}`).join(" | ").slice(0, 500), decision: "posted" });
           d.asked.value = true;
-          return "Your question has been posted in the thread, with a button for each answer, and the user can see it. Do not repeat it. End your turn now in one short line; their answer arrives as their next message in this conversation.";
+          return ASK_POSTED;
         },
       }),
     );

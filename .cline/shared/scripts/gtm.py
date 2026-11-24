@@ -14834,8 +14834,15 @@ def _gtmos_publish(paths: Paths, rel: str, data: bytes, branch: str, remote: str
         tree = g("write-tree", env=env)
     if tree == g("rev-parse", f"{base}^{{tree}}"):
         return "unchanged"
+    # The box's deploy user has no git identity. MKT_AGENTS_GIT_EMAIL (.env) gives an email the
+    # git host links to the repo owner, as site_ops.py and control-panel/team/git.ts do: Vercel
+    # blocks a deployment whose commit author it cannot match to an account.
+    email = os.environ.get("MKT_AGENTS_GIT_EMAIL") or "pipeline@mkt-agents.local"
+    who = {"GIT_AUTHOR_NAME": "mkt-agents pipeline", "GIT_AUTHOR_EMAIL": email,
+           "GIT_COMMITTER_NAME": "mkt-agents pipeline", "GIT_COMMITTER_EMAIL": email}
     sha = g("commit-tree", tree, "-p", base, "-m",
-            f"Pipeline aggregates {today()} (pipeline-pull, deterministic)")
+            f"Pipeline aggregates {today()} (pipeline-pull, deterministic)",
+            env={**who, **os.environ})
     g("push", "--quiet", remote, f"{sha}:refs/heads/{branch}")
     return sha[:10]
 

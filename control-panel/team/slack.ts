@@ -7,7 +7,7 @@ import { splitReview } from "./review-text.ts";
 import { approvesSlack, isEmailEntry, resolveApprovers } from "./approvers.ts";
 export { splitReview };
 import { label, samePerson } from "./identity.ts";
-import type { ActionRequest, Approver, AskAnswer, BudgetChoice, BudgetRequest, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
+import type { ActionRequest, Approver, AskAnswer, AskVia, BudgetChoice, BudgetRequest, Decision, DiffRequest, DocOffer, FallbackChoice, FallbackRequest, ReplyTarget, Revision, SaveRequest, SharedFile, Verdict } from "./approver.ts";
 import { copy } from "./copy.ts";
 import { diffLanding, type PublishMode } from "./landing-text.ts";
 import { forReader } from "./reader-context.ts";
@@ -419,7 +419,9 @@ export class SlackApprover implements Approver {
   /** Card id -> where the card is and what it was for, so an expired card can be rewritten and logged. */
   private cards = new Map<string, { ts?: string; what: string; blocks: Block[]; fallback: string; thread?: ReplyTarget; budget?: { requester: Actor; limit: number; approverCount: number } }>();
   /** Card ts -> question handler, for "Ask" threads. */
-  private askable = new Map<string, (q: string, from?: Actor) => Promise<AskAnswer>>();
+  private askable = new Map<string, (q: string, from?: Actor, via?: AskVia) => Promise<AskAnswer>>();
+  /** The ids of open diff cards: the cards a reply in their own conversation revises (inbound.ts). */
+  private diffs = new Set<string>();
   /** Per card that offers Ask: the blocks describing its change, rebuilt from a revision. Each block carries a block_id. */
   private revisers = new Map<string, (r: Revision) => Promise<{ blocks: Block[]; what?: string }>>();
   private byName = new Map<string, string>();
@@ -749,6 +751,48 @@ export class SlackApprover implements Approver {
    * has checked the login approves (team.ts, approves); this checks the card is still open, belongs
    * to that conversation and offers the choice. The first decision wins on either surface.
    */
+  /** The diff card that waits on this conversation's work, if one does. */
+  private diffIn(thread: ReplyTarget): { id: string; ts: string; blocks: Block[] } | undefined {
+    for (const id of this.diffs) {
+      const c = this.cards.get(id);
+      if (!c?.ts || !this.waits.has(id) || !c.thread) continue;
+      if (c.thread.channel === thread.channel && c.thread.thread === thread.thread) return { id, ts: c.ts, blocks: c.blocks };
+    }
+    return undefined;
+  }
+
+  /** Whether this conversation's work waits on a diff card: a reply there then revises it. */
+  waitsOnDiff(thread: ReplyTarget): boolean {
+    return !!this.diffIn(thread);
+  }
+
+  /**
+   * A reply in the conversation while its change waits on a card. It goes to the agent that made the
+   * change, in the same run and session, as a question from the card's thread does; the agent answers
+   * in the conversation, a revision rewrites the card, and Approve then saves the latest. False when
+   * no card waits there any more.
+   */
+  async reviseFromThread(thread: ReplyTarget, words: string, from: Actor): Promise<boolean> {
+    const card = this.diffIn(thread);
+    const ask = card && this.askable.get(card.ts);
+    if (!card || !ask) return false;
+    const got = await ask(words, from, "thread");
+    const text = typeof got === "string" ? got : got.text;
+    await this.reply({ channel: "approvals", thread: card.ts }, text).catch((e) => console.error(`[team] could not post a revision on its card: ${(e as Error).message}`));
+    if (typeof got !== "string" && got.revision) await this.revise(card.ts, got.revision);
+    return true;
+  }
+
+  /**
+   * An approver agreed in the conversation ("save it"): the waiting diff card is decided as if they
+   * pressed Approve. The caller has checked they approve. The first decision, anywhere, wins.
+   */
+  async approveFromThread(thread: ReplyTarget, user: string): Promise<boolean> {
+    const card = this.diffIn(thread);
+    if (!card) return false;
+    return this.decide(card.id, "approve", user, this.channel("approvals"), card.ts, card.blocks);
+  }
+
   async decideFromPanel(thread: string, id: string, choice: string, email: string, reason?: string): Promise<"ok" | "gone" | "not-here" | "bad-choice"> {
     const card = this.cards.get(id);
     if (!card || !this.waits.has(id)) return "gone";
@@ -1162,13 +1206,14 @@ export class SlackApprover implements Approver {
     ].filter(Boolean).join("\n"), req.origin);
     if (ts) {
       this.askable.set(ts, req.ask);
+      this.diffs.add(id);
       this.revisers.set(ts, async (r) => ({ blocks: describe(r.review ?? req.review, r.files ?? req.committed) }));
       const to = { channel: "approvals", thread: ts };
       await this.reply(to, `${copy.diffCheckHeading}\n${rest || req.review}`);
       await this.reply(to, `${copy.diffSummaryHeading}\n${req.summary}`);
       for (const d of req.documents ?? []) await this.offerDocument(to, d);
     }
-    const { value, user, reason } = await decided;
+    const { value, user, reason } = await decided.finally(() => this.diffs.delete(id));
     return { verdict: value === "approve" ? "approve" : "reject", by: user || "expiry", reason };
   }
 

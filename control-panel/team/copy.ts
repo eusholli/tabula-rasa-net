@@ -74,7 +74,15 @@ export const copy = {
   heldByOther: (agent: string) =>
     `*${dn(agent)}* is holding unsaved changes in this conversation. Say "save" or "drop" here first, or send the file as a new message.`,
   oneFileAtATime: "I read the first file only; send the others one at a time.",
-  stillWorking: "It is still working on your last message, or waiting for your decision on its card. Say this again once that is done; to ask about the card, use its Ask button.",
+  stillWorking: "It is still working on your last message. Say this again once it has finished.",
+  /** A reply that arrived while a turn runs: kept and taken next, never dropped. */
+  queuedReply: "It is still working on your last message. Yours is queued, and it takes it up as soon as that is done.",
+  /** A reply to work whose card waits: it goes to the agent as a change, and the card follows. */
+  revisingOnCard: (agent: string) => `${dn(agent)} is on it. The changes waiting for a decision will be revised, and approving them then saves the revised version.`,
+  /** An approver's "save it" decided the waiting card. */
+  approvedInThread: "Approved. Saving it now.",
+  /** Someone who is not an approver said "save it" while a card waits. */
+  onlyApproverSaves: "Only an approver can save these changes. They wait for an approver's decision; anything you want changed first, say here and the team will revise them.",
   idleAsk: (agent: string) =>
     `The changes ${dn(agent)} made in this conversation two weeks ago are still not saved. Reply "save" to keep them or "drop" to throw them away.`,
   couldNotStart: (why: string) => `I could not start this: ${why}.`,
@@ -275,6 +283,15 @@ export const copy = {
       `${who}, who decides the change you made in this run, asked this from the approval card: "${question.trim()}"`,
       "Answer them directly, in plain words. If they asked for a change, or stated a direction, make it in the files now: their words are the decision, and you may raise one line of concern, not a debate.",
       "Keep their agreed wording verbatim. Your reply is posted in the conversation the work came from and in the card's thread, and the card then decides the latest version.",
+    ].join("\n"),
+  /** In the card's thread, when a reply in the conversation the work came from revised it. */
+  repliedInOrigin: (who: string, words: string) => `_${who} replied in the conversation this came from:_\n> ${words.trim().replace(/\n/g, "\n> ")}`,
+  /** What the agent is told when the person replies in the conversation while its changes wait on a card. */
+  threadRevisionPrompt: (who: string, words: string) =>
+    [
+      `${who} replied in the conversation while your changes wait for a decision on their approval card: "${words.trim()}"`,
+      "Treat this as the next step of the same piece of work, not a new task. If they asked for more work or a change, do it now in the same files, so the card they approve holds the finished version; if it needs a paid search or deep research, offer it with request_external as you would anyway. If they asked a question, answer it.",
+      "Do not call save_changes: Approve on the card saves the latest version. Keep their agreed wording verbatim. Reply in plain words; your reply is posted in the conversation.",
     ].join("\n"),
   /** In the card's thread, above the agent's answer, when the answer also went to the originating conversation. */
   answeredInOrigin: (agent: string) => `_${agent} answered in the conversation this came from, so whoever started it sees it too:_`,

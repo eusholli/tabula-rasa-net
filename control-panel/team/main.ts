@@ -21,7 +21,7 @@ import { dropOldUvCache, missingCredentials } from "./sandbox.ts";
 import { SlackApprover } from "./slack.ts";
 import { Surfaces } from "./surfaces.ts";
 import { newThreadId, readIndex, readMeta, THREAD_ID, WebSurface, type WebTurn } from "./web.ts";
-import { WEB } from "./approver.ts";
+import { isWeb, WEB, type ReplyTarget } from "./approver.ts";
 import { clearOwnLocks, interruptStale, liveRunIds } from "./state.ts";
 import { clearLiveWaits, clearRunning, dropWaiting } from "./status.ts";
 import { Team } from "./team.ts";
@@ -84,7 +84,9 @@ async function main(): Promise<void> {
     process.exit(0);
   };
   const classify = modelClassifier(creds.subscription ? "subscription" : "api");
-  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown };
+  const inbound = { roster, cards, classify, team: { status: () => ref.team.status(), runCommand: (...a: Parameters<Team["runCommand"]>) => ref.team.runCommand(...a), enqueue: (t: Task) => ref.team.enqueue(t) }, slack: () => ref.slack, shutdown,
+    // A reply queued behind a busy turn is answered when it is taken: a note on the panel, a reply in Slack.
+    say: async (to: ReplyTarget, text: string) => (isWeb(to) ? web.note(to, text) : ref.slack?.reply(to, text)) };
   const onMessage = inboundHandler(inbound);
 
   // An upload from the panel's document library opens a conversation on the panel's Team page,

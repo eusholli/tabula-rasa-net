@@ -451,7 +451,17 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
       ) : null}
 
       {gone ? null : canWrite ? (
-        <Composer disabled={!data} placeholder={data ? "Reply to the team" : "Waiting for the team to take your message"} onSend={send} />
+        <Composer
+          disabled={!data}
+          placeholder={
+            !data
+              ? "Waiting for the team to take your message"
+              : data.thread.state === "waiting"
+                ? "Reply to change this before it is saved"
+                : "Reply to the team"
+          }
+          onSend={send}
+        />
       ) : (
         <p className="panel-quiet p-4 text-small text-neutral-600">
           The panel does not know who you are, so you can read this conversation but not write in it.

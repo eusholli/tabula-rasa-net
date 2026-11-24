@@ -120,7 +120,10 @@ Architecture invariants (do not undo):
    surface, wins and marks the card with who decided and where; all are checked against `roster.approvers`: emails or member ids, one test in `team/approvers.ts`. A card raised from the web stands
    alone: it says it came from the panel, names the requester's email and quotes the request, and
    the web thread shows a pending notice with no link, then the decision, and an approver's view of
-   it shows the card's own choices (Approve, Reject, Reject with reason). **Only an approver may
+   it shows the card's own choices (Approve, Reject, Reject with reason). A reply typed in the
+   conversation while its diff card waits revises the change in the same run (`reviseFromThread`),
+   an approver's whole-message "save it" there approves it (`approveFromThread`), and a reply that
+   meets a running turn is queued for the next one, never refused. **Only an approver may
    land work by agreement** (`save it`, `b:`), judged by the author of the message that started the
    turn; a web author counts when their email equals an approver email, or an id entry's
    resolved Slack email (`team/people.ts`, the `users:read.email` scope). An email entry Slack

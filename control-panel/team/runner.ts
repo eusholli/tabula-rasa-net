@@ -10,7 +10,7 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { ASK_POSTED, specFrom, type AskSpec } from "./ask.ts";
-import { isWeb, type Approver, type AskAnswer, type CardOrigin, type DocOffer, type ReplyTarget, type Revision } from "./approver.ts";
+import { isWeb, type Approver, type AskAnswer, type AskVia, type CardOrigin, type DocOffer, type ReplyTarget, type Revision } from "./approver.ts";
 import { defaultCredential, paidProvider, runEnv, runModel, type Credential } from "./auth.ts";
 import { isCreditError, markOut, paidRoute, refreshCredit, setPaidActive, type PaidProvider } from "./credit.ts";
 import { DATA_DIR, LIBRARY_URL, REPO_ROOT, SHARED_REGISTERS, SITE_REPO, settings } from "./config.ts";
@@ -38,7 +38,7 @@ import { isApprover, label, type Actor } from "./identity.ts";
 import { emailOf } from "./people.ts";
 import { audit, trailers } from "./audit.ts";
 import { cancelIdleCompact, compactsWhenIdle, scheduleIdleCompact } from "./compact.ts";
-import { holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
+import { asksToSave, holdTurn, keyOf, releaseTurn, wipBranch, type Mode, type Session, type ThreadTurn } from "./thread-session.ts";
 
 /**
  * One run of one agent on one task.
@@ -809,6 +809,10 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       if (!turn?.userTurn) {
         return { ok: false, text: "Only a turn the user's own reply started can save. Ask them in plain words whether to save these changes, and end your turn." };
       }
+      // Their latest message has to ask for it: "yes, run the deeper search" is more work, not a save.
+      if (!asksToSave(turn.words, held)) {
+        return { ok: false, text: "The user's latest message did not ask you to save, so nothing is saved. Keep the changes held, tell them in one line what is ready, and ask whether to save it. End your turn." };
+      }
       const here = conv.thread ?? t.replyTo;
       const files = await pendingChanges(REPO_ROOT, roster.approvedBranch, tree, (p) => mayWrite(ctx, p));
       if (files.length === 0) return { ok: false, text: "There is nothing to save: no file you own has changed in this conversation." };
@@ -1228,14 +1232,19 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     let shown: SaveDoc[] = [];
     let asking: Promise<unknown> = Promise.resolve();
     const tree2 = wt;
-    const askAgent = async (question: string, from?: Actor): Promise<AskAnswer> => {
+    const askAgent = async (question: string, from?: Actor, via: AskVia = "card"): Promise<AskAnswer> => {
       const who = from ? label(from) : "An approver";
       const origin = await conv.target();
       const elsewhere = !!origin && origin.channel !== "approvals";
-      if (elsewhere) await answer(copy.askedFromApprovals(who, question));
+      // A reply in the conversation itself is already there; only a question from the card is quoted into it.
+      if (elsewhere && via === "card") await answer(copy.askedFromApprovals(who, question));
       const before = report;
       report = undefined;
-      const q = await go(copy.approverQuestionPrompt(who, question), sessionId);
+      // The panel shows the agent at work while it revises, and the card waiting again once it is done.
+      if (t.replyTo) await approver.working?.(t.replyTo, t.agent, true).catch(() => {});
+      const q = await go(via === "thread" ? copy.threadRevisionPrompt(who, question) : copy.approverQuestionPrompt(who, question), sessionId).finally(async () => {
+        if (t.replyTo) await approver.working?.(t.replyTo, t.agent, false).catch(() => {});
+      });
       sessionId = q.sessionId ?? sessionId;
       extraCost += q.costUsd;
       const reply = report ? renderReport(report) : stripTeamRequests(q.text);
@@ -1244,7 +1253,7 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         if (elsewhere) await answer(copy.askFailed);
         return copy.askFailed;
       }
-      const again = await G.commitOwned(tree2, (p) => mayWrite(ctx, p), `team(${t.agent}): revise after a question from #approvals\n\nrun ${runId}, class ${t.class}`);
+      const again = await G.commitOwned(tree2, (p) => mayWrite(ctx, p), `team(${t.agent}): revise ${via === "thread" ? "after a reply in the conversation" : "after a question from #approvals"}\n\nrun ${runId}, class ${t.class}`);
       let revision: Revision | undefined;
       let check = "";
       if (again.sha) {
@@ -1256,18 +1265,23 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         const { docs, changed } = await reexport(shown, committed, exportDoc, (d, e) => approver.log(`:warning: could not export ${d} for the revised card of run ${runId}: ${e.message.slice(0, 300)}`));
         shown = docs;
         revision = { agent: dn(t.agent), asked: { by: who, words: question }, summary: reply, review: re.text, files: committed, documents: changed };
-        await approver.log(`:pencil2: *${t.agent}* revised run ${runId} after a question from #approvals`, stat.slice(0, 2500));
+        await approver.log(`:pencil2: *${t.agent}* revised run ${runId} ${via === "thread" ? "after a reply in the conversation" : "after a question from #approvals"}`, stat.slice(0, 2500));
       }
       if (elsewhere) {
         await answer(reply);
-        return { text: `${copy.answeredInOrigin(dn(t.agent))}\n\n${reply}${check}`, revision };
+        const lead = via === "thread" ? copy.repliedInOrigin(who, question) : copy.answeredInOrigin(dn(t.agent));
+        return { text: `${lead}\n\n${reply}${check}`, revision };
       }
       return { text: `${reply}${check}`, revision };
     };
-    const ask = (question: string, from?: Actor): Promise<AskAnswer> => {
-      const next = asking.then(() => askAgent(question, from));
+    const ask = (question: string, from?: Actor, via?: AskVia): Promise<AskAnswer> => {
+      const next = asking.then(() => askAgent(question, from, via));
       asking = next.catch(() => {});
-      return next.catch((e) => `${copy.askFailed} (${(e as Error).message.slice(0, 200)})`);
+      return next.catch(async (e) => {
+        // A reply typed in the conversation is answered there too, or its author waits on nothing.
+        if (via === "thread") await answer(copy.askFailed).catch(() => {});
+        return `${copy.askFailed} (${(e as Error).message.slice(0, 200)})`;
+      });
     };
     const forCard = [...new Set([...listed, ...commit.committed.filter(isReadableDoc)])].filter((d) => commit.committed.includes(d) || listed.includes(d)).slice(0, 3);
     // The library versions this card shows take the card's outcome: agreed when saved, rejected
@@ -1285,6 +1299,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
         await approver.log(`:warning: could not export ${d} for the card of run ${runId}: ${(e as Error).message.slice(0, 300)}`);
       }
     }
+    // From here the run waits on a person, not working: the panel shows the card waiting, and a reply
+    // in the conversation revises the change through `ask` (inbound.ts) rather than being turned away.
     const { verdict, by, reason } = await waiting(deps, () => approver.approveDiff({
       runId,
       agent: t.agent,
@@ -1337,7 +1353,6 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
       // What the run cost reaches the panel's badge within seconds, not at the next five-minute read.
       void refreshCredit().catch(() => {});
     }
-    if (turn) releaseTurn(key);
     try {
       // The run's drafts end with it, and so do its thread's, unless the conversation still holds
       // them or another run there is live: agreed when saved, rejected otherwise.
@@ -1373,6 +1388,8 @@ export async function runTask(t: Task, deps: RunnerDeps): Promise<Outcome> {
     } finally {
       // Last, so the panel reads the session this turn just wrote when it records what is held.
       if (t.replyTo) await approver.working?.(t.replyTo, t.agent, false).catch(() => {});
+      // After the session is written, so a reply queued meanwhile (inbound.ts) resumes this turn's session.
+      if (turn) releaseTurn(key);
     }
   }
 }

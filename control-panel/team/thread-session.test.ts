@@ -79,6 +79,29 @@ async function main(): Promise<void> {
   check("a failure comes back with its output", fails.length === 1 && fails[0].file === "strategy.md" && /untagged/.test(fails[0].output));
   check("all passing is no failures", (await verifyChanged(cwd, ["strategy.md"], async () => ({ ok: true, output: "" }))).length === 0);
 
+  // An approver's agreement in the thread, as the whole message; anything more is a revision.
+  for (const w of ["save it", "Save it please.", "approve", "Approve it", "approve the changes", "looks good, save it", "LGTM save it", "keep it"]) check(`"${w}" approves a waiting card`, S.APPROVE.test(w));
+  for (const w of ["yes, do the deeper search", "approve it but change the title", "looks good", "save the battlecard for later and add pricing"]) check(`"${w}" does not approve`, !S.APPROVE.test(w));
+  // save_changes needs the latest message to ask for a save at all.
+  check("a research request is not leave to save", !S.asksToSave("Run the paid search to find series a announcement companies and add them to the report"));
+  check("a plain save is", S.asksToSave("save it") && S.asksToSave("Great, please save that and send it to Sam"));
+  check("no words is not", !S.asksToSave(undefined));
+  check("a tapped yes saves what was held before the turn", S.asksToSave("Yes", true) && S.asksToSave("Go ahead", true));
+  check("a yes with nothing held before is not a save", !S.asksToSave("Yes", false));
+  check("a research request is not a save even with changes held", !S.asksToSave("Run the paid search and add them to the report", true));
+  // A reply waiting on a busy turn runs once the turn is released, and at once when none runs.
+  const order: string[] = [];
+  S.holdTurn("k-q");
+  S.whenTurnFree("k-q", () => order.push("queued"));
+  await Promise.resolve();
+  check("a queued reply waits while the turn runs", order.length === 0);
+  S.releaseTurn("k-q");
+  await Promise.resolve();
+  check("and runs when it is released", order.join() === "queued", order.join());
+  S.whenTurnFree("k-free", () => order.push("free"));
+  await Promise.resolve();
+  check("a free thread runs it at once", order.join() === "queued,free", order.join());
+
   console.log(failed ? `thread-session: ${failed} failed` : "thread-session: all pass");
   process.exit(failed ? 1 : 0);
 }

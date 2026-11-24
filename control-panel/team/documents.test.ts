@@ -29,6 +29,17 @@ const main = async () => {
   const thread = { channel: "@panel", thread: "w1" };
   const other = { channel: "@panel", thread: "w2" };
 
+  check("a tag beside its own link names the source once", D.oneLinkPerSource("x ([A](https://a.io/1)) [A](https://a.io/1) and ([B](https://b.io)) y") === "x ([A](https://a.io/1)) and ([B](https://b.io)) y", D.oneLinkPerSource("x ([A](https://a.io/1)) [A](https://a.io/1) and ([B](https://b.io)) y"));
+  check("different sources side by side both stay", D.oneLinkPerSource("([A](https://a.io)) [B](https://b.io)") === "([A](https://a.io)) [B](https://b.io)");
+
+  // An offer of a generated reader copy is an offer of the saved document it was rendered from.
+  write("report.md", "# The report\n\nWords.\n");
+  write("report.reader.md", "# The report\n\nWords.\n");
+  const r = await D.publishDocument({ rel: rel("report.reader.md"), cwd, agent: "intel", ctx: {} });
+  check("a reader copy is offered as its gated source", r.entry.source === rel("report.md") && r.entry.id === D.docIdFor(rel("report.md")), r.entry.source);
+  write("lonely.reader.md", "# Alone\n");
+  check("a reader copy with no source is left as it is", D.gatedSourceOf(rel("lonely.reader.md"), cwd) === rel("lonely.reader.md"));
+
   write("edit.md", "# The piece\n\nFirst words.\n");
   const a = await D.publishDocument({ rel: rel("edit.md"), cwd, agent: "content", ctx: {} });
   check("first version is 1", a.version.v === 1 && !a.reused);

@@ -75,6 +75,11 @@ export interface WebMeta {
   agent?: string;
   /** Set while an agent works on a turn: its id, which the panel shows as the area's name. */
   working?: string;
+  /**
+   * The agent whose turn waits on a card raised here: it is not working while a person decides, so
+   * the panel shows the card waiting rather than the agent at work, and it is at work again once decided.
+   */
+  paused?: string;
   /** When an agent last finished a turn here; the panel notifies the starter when it moves. */
   answeredAt?: string;
   /** Cards in #approvals waiting on this conversation. */
@@ -466,7 +471,8 @@ export class WebSurface {
   }
 
   async working(to: ReplyTarget, agent: string, busy: boolean): Promise<void> {
-    this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent, ...(busy ? {} : { answeredAt: new Date().toISOString() }) }));
+    // A turn that ends with a card still open stays paused on it; one with nothing waiting is over.
+    this.change(to.thread, (m) => ({ ...m, working: busy ? agent : undefined, agent: busy ? agent : m.agent, ...(busy ? {} : { answeredAt: new Date().toISOString(), ...(m.pending.length ? {} : { paused: undefined }) }) }));
     if (!busy) await this.settle(to);
   }
 
@@ -564,7 +570,12 @@ export class WebSurface {
     const text = await this.gate(copy.pendingOnPanel(what));
     // The drafts this card offers are open until it is decided, so the list shows them meanwhile.
     const drafts = draftsIn(to);
-    this.change(to.thread, (m) => ({ ...m, drafts: drafts.length ? drafts : undefined, pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString(), ...(choices.length ? { choices } : {}) }] }));
+    this.change(to.thread, (m) => ({
+      ...m,
+      ...(m.working ? { working: undefined, paused: m.working, answeredAt: new Date().toISOString() } : {}),
+      drafts: drafts.length ? drafts : undefined,
+      pending: [...m.pending.filter((p) => p.card !== card), { card, what: text, since: new Date().toISOString(), ...(choices.length ? { choices } : {}) }],
+    }));
     this.append(to.thread, { kind: "pending", card, text });
   }
 
@@ -585,11 +596,17 @@ export class WebSurface {
   async decided(to: ReplyTarget, card: string, value: string, o: { by?: string; reason?: string; held?: boolean; hours?: number } = {}): Promise<void> {
     const was = readMeta(to.thread)?.pending.some((p) => p.card === card);
     // The card is decided: from here the approved save's turn, or this, finishes a Save and archive.
-    const m = this.change(to.thread, (x) => ({
+    const m = this.change(to.thread, (x) => {
+      const rest = x.pending.filter((p) => p.card !== card);
+      // The last card decided: the turn that waited on it carries on, so the agent is at work again.
+      const resumed = !rest.length && x.paused ? { working: x.paused, paused: undefined } : {};
+      return {
       ...x,
-      pending: x.pending.filter((p) => p.card !== card),
+      ...resumed,
+      pending: rest,
       ...(x.archiveAfterSave ? { archiveAfterSave: { by: x.archiveAfterSave.by } } : {}),
-    }));
+      };
+    });
     if (was) this.append(to.thread, { kind: "decision", card, text: await this.gate(copy.decidedOnPanel(value, o.by ?? "an approver", o)) });
     if (value !== "approve" && value !== "trust") this.endedUnsaved(to);
     // Approve runs the save, whose end archives; anything else ends a Save and archive here.
@@ -603,7 +620,7 @@ export class WebSurface {
   async afterRestart(): Promise<number> {
     let n = 0;
     for (const m of listThreads()) {
-      if (m.working) this.change(m.id, (x) => ({ ...x, working: undefined }));
+      if (m.working || m.paused) this.change(m.id, (x) => ({ ...x, working: undefined, paused: undefined }));
       await this.settle({ channel: WEB, thread: m.id });
       if (!m.pending.length) continue;
       this.change(m.id, (x) => ({ ...x, pending: [] }));

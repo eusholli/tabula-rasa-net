@@ -154,6 +154,52 @@ const main = async () => {
   check("a return into another agent's unsaved thread is held back", held === copy.heldByOther("intel") && queued.length === 0, String(held));
   check("and that thread is still the other agent's", threadOwner({ channel: "hq", thread: busy })?.agent === "intel");
 
+  // A reply while the conversation's change waits on its card revises it, and never starts a turn.
+  {
+    const { holdTurn, releaseTurn } = await import("./thread-session.ts");
+    const asked: { words: string; who: unknown }[] = [];
+    const approvedBy: string[] = [];
+    let open = true;
+    const said: string[] = [];
+    const parkedRoster = { ...roster, approvers: ["boss@x.io"] } as unknown as Deps["roster"];
+    const handleCard = inboundHandler({
+      roster: parkedRoster,
+      cards,
+      classify: async () => '{"agent": "intel", "skill": "", "mode": "task", "why": "x"}',
+      team: { status: () => "", runCommand: async () => null, enqueue: (t: Task) => (queued.push(t), null) },
+      slack: () => ({
+        log: async () => {},
+        waitsOnDiff: () => open,
+        reviseFromThread: async (_to, words, who) => (asked.push({ words, who }), true),
+        approveFromThread: async (_to, user) => (approvedBy.push(user), (open = false), true),
+      }),
+      say: async (_to, text) => void said.push(text),
+      shutdown: async () => {},
+    });
+    const th = `${ts++}.0001`;
+    const web = { channel: "web", thread: th };
+    registerThread(web, { agent: "intel", task: "a market report", session: { key: "k-card", id: "s9", mode: "task", lastAt: new Date().toISOString() } as never });
+    holdTurn("k-card");
+    queued.length = 0;
+    const wmsg = (text: string, email: string) => ({ channelName: "web", text, user: email, ts: `${ts++}.0001`, threadTs: th, from: { surface: "web" as const, email } });
+    const r1 = await handleCard(wmsg("yes, do the deeper search", "ceo@x.io"));
+    await new Promise((r) => setTimeout(r, 0));
+    check("a reply on a waiting card goes to the agent as a revision", r1 === copy.revisingOnCard("intel") && asked.length === 1 && asked[0].words === "yes, do the deeper search" && queued.length === 0, String(r1));
+    const r2 = await handleCard(wmsg("save it", "ceo@x.io"));
+    check("someone who is not an approver cannot approve it by saying so", r2 === copy.onlyApproverSaves && approvedBy.length === 0, String(r2));
+    const r3 = await handleCard(wmsg("looks good, save it", "boss@x.io"));
+    check("an approver's save it is the card's Approve", r3 === copy.approvedInThread && approvedBy.join() === "boss@x.io", String(r3));
+    // The card is decided and the run is landing: a reply now waits for the turn, and is taken after it.
+    const r4 = await handleCard(wmsg("also send me the PDF", "ceo@x.io"));
+    const r5 = await handleCard(wmsg("and a short summary", "ceo@x.io"));
+    check("a reply while the turn runs is queued, not dropped", r4 === copy.queuedReply && r5 === copy.queuedReply && queued.length === 0, `${r4} ${r5}`);
+    releaseTurn("k-card");
+    await new Promise((r) => setTimeout(r, 20));
+    check("the queued replies run as one turn once it is free", queued.length === 1 && queued[0].task.includes("also send me the PDF") && queued[0].task.includes("and a short summary"), JSON.stringify(queued.map((q) => q.task)));
+    check("and its answer is posted", said.length === 1, said.join(" | "));
+    queued.length = 0;
+  }
+
   // A run hands the user's request on: the thread changes owner and the request starts there, once.
   const handed: Task[] = [];
   const handOver = handOverHandler({

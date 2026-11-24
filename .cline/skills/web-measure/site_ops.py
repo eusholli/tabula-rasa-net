@@ -125,8 +125,18 @@ def read_json(path: Path, default=None):
         return default
 
 
+SECRET_PARAM = re.compile(r"((?:api_?key|key|token|access_token)=)[^&\s'\"]+", re.I)
+
+
+def redact(text: str) -> str:
+    """Strip a credential from a URL quoted in an error. Bing takes its key as ?apikey=, and an
+    httpx error message quotes the whole URL, so without this the key lands in pull.log and the
+    server's journal on every failed call."""
+    return SECRET_PARAM.sub(r"\1[redacted]", text)
+
+
 def log(d: Path, msg: str) -> None:
-    line = f"{dt.datetime.now().isoformat(timespec='seconds')} {msg}"
+    line = f"{dt.datetime.now().isoformat(timespec='seconds')} {redact(msg)}"
     print(line, file=sys.stderr)
     (d / "work").mkdir(parents=True, exist_ok=True)
     with open(d / "work" / "pull.log", "a") as f:
@@ -351,7 +361,7 @@ def cmd_check(args, root: Path) -> int:
                             "verified" if urls.get(want) else
                             f"{want} not verified; listed: {', '.join(map(str, urls)) or 'none'}"))
         except Exception as e:
-            results.append(("Bing Webmaster API", False, str(e)[:200]))
+            results.append(("Bing Webmaster API", False, redact(str(e))[:200]))
 
     for name, ok, detail in results:
         print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}")

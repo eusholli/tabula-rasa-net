@@ -22,15 +22,24 @@ const ERRORS: Record<string, string> = {
 const BUTTON =
   "tag-lockup rounded-md border-2 border-neutral-300 px-3 py-1.5 text-micro transition-colors hover:border-primary hover:text-primary";
 
+const OPEN =
+  "tag-lockup rounded-md border-2 border-primary px-3 py-1.5 text-micro text-primary transition-colors hover:bg-primary hover:text-panel";
+
 function when(at: string): string {
   return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 function Downloads({ id, ver }: { id: string; ver: LibraryVersion }) {
+  const base = `/api/documents/${encodeURIComponent(id)}/${ver.v}`;
   return (
     <div className="flex flex-wrap gap-2">
+      {ver.files.some((f) => f.kind === "pdf") && (
+        <a href={`${base}/pdf?view=1`} target="_blank" rel="noopener" className={OPEN}>
+          Open
+        </a>
+      )}
       {ver.files.map((f) => (
-        <a key={f.kind} href={`/api/documents/${encodeURIComponent(id)}/${ver.v}/${f.kind}`} className={BUTTON}>
+        <a key={f.kind} href={`${base}/${f.kind}`} className={BUTTON}>
           {f.label}
         </a>
       ))}
@@ -60,8 +69,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       <div>
         <h1 className="text-h2">Documents</h1>
         <p className="mt-1 text-small text-neutral-600">
-          Everything the team has sent you. Download a Word copy, edit it, and send it back here; the team reads your
-          changes and answers on the Team page.
+          Everything the team has sent you. Open a document to read it here, or download a Word copy, edit it, and send it
+          back; the team reads your changes and answers on the Team page.
         </p>
       </div>
 

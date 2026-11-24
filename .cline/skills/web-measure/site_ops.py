@@ -628,9 +628,15 @@ def cmd_pull(args, root: Path) -> int:
 # --- publish (the server's daily timer) ------------------------------------------------
 
 PUBLISH_TRIES = 3
-# The box's deploy user has no git identity; the team runtime sets its own the same way (git.ts).
-BOT_IDENTITY = {"GIT_AUTHOR_NAME": "mkt-agents site-ops", "GIT_AUTHOR_EMAIL": "site-ops@mkt-agents.local",
-                "GIT_COMMITTER_NAME": "mkt-agents site-ops", "GIT_COMMITTER_EMAIL": "site-ops@mkt-agents.local"}
+
+
+def bot_identity() -> dict:
+    """The box's deploy user has no git identity; the team runtime sets its own the same way (git.ts).
+    MKT_AGENTS_GIT_EMAIL, read after main() loads .env, gives an email the git host links to the repo
+    owner: Vercel blocks a deployment whose commit author it cannot match to an account."""
+    email = os.environ.get("MKT_AGENTS_GIT_EMAIL") or "site-ops@mkt-agents.local"
+    return {"GIT_AUTHOR_NAME": "mkt-agents site-ops", "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": "mkt-agents site-ops", "GIT_COMMITTER_EMAIL": email}
 
 
 def publish_data(root: Path, dirs: list[Path], branch: str, remote: str) -> str:
@@ -670,7 +676,7 @@ def publish_data(root: Path, dirs: list[Path], branch: str, remote: str) -> str:
         sha = g("commit-tree", tree, "-p", base, "-m",
                 f"site-ops data {today().isoformat()} (site_ops pull, deterministic)\n\n"
                 f"{changed} file(s) under {', '.join(str(d.relative_to(root)) for d in dirs)}/data.",
-                env={**BOT_IDENTITY, **os.environ})
+                env={**bot_identity(), **os.environ})
         if g("push", "--quiet", remote, f"{sha}:refs/heads/{branch}", ok=True).returncode == 0:
             return f"{sha[:10]} on {branch}, {changed} file(s)"
         print(f"publish: {branch} moved, rebuilding ({attempt}/{PUBLISH_TRIES})", file=sys.stderr)

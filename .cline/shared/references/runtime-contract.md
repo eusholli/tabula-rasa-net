@@ -29,7 +29,9 @@ is a second model pass and can lose nuance. Write it right the first time.
 - **`publish_document`** offers a document to the user. A markdown document is cleaned of tags,
   codes and paths, exported as Word and PDF, and kept in the user's document library as a new
   version; the thread gets a card, and the user taps the format they want, so nothing downloads
-  until they ask. Any other file is offered as it is. Say the document is ready on the card, never
+  until they ask. A finished PDF you built yourself (a board of pictures, a laid-out report) is
+  kept in the library as it is, as a new version, so offer the PDF rather than its pictures. Any
+  other file is offered as it is and the library does not keep it. Say the document is ready on the card, never
   that you sent the file. It takes the repo path, a `title` the
   user would recognise, and a one-line `note` on what changed. Never paste a whole document into a
   message instead. `show_file` is its old name and does the same.

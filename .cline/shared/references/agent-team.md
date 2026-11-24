@@ -127,7 +127,10 @@ path, command, branch, run id, class, plan code, source tag or agent id.
   (`gtm.py render-refs --export`), converts it to Word and PDF with pandoc and typst, records the
   version in `control-panel/data/documents/`, and posts a card in the thread with a button per
   format, each showing its size. Only the format the user taps is uploaded, so a reader on a phone
-  pays for what they need. The card reads the library when tapped, so it works after a restart; it
+  pays for what they need. A finished PDF a run built itself goes into the library as it is, one
+  file per version and no reader pass, hashed by its bytes (`isFinishedPdf` in `team/documents.ts`);
+  any other non-markdown file is held in the outbox, which prunes after 30 days, and never reaches
+  the library. The card reads the library when tapped, so it works after a restart; it
   has no expiry and no approver check, and a version the user rejected is never sent. A model
   never rewords a document. The same words under the same title keep their version number, and a
   version already on a card in the conversation is not sent there again; on the Team page an

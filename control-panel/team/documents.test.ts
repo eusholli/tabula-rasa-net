@@ -81,6 +81,29 @@ const main = async () => {
   check("another conversation has its own", JSON.stringify(D.sourcesSentTo(other)) === JSON.stringify([rel("dropped.md")]));
   check("no thread, no documents", D.sourcesSentTo({ channel: "@panel" }).length === 0);
 
+  // A finished PDF a run built is the document: kept as it is, one file, versioned by its bytes.
+  const pdfBytes = (n: string) => Buffer.from(`%PDF-1.7\n${n}\n%%EOF\n`);
+  fs.writeFileSync(path.join(dir, "mood-board.pdf"), pdfBytes("one"));
+  check("a PDF is a finished document", D.isFinishedPdf(rel("mood-board.pdf")) && !D.isFinishedPdf(rel("edit.md")) && !D.isFinishedPdf(rel("pic.png")));
+  const p1 = await D.publishDocument({ rel: rel("mood-board.pdf"), cwd, agent: "brand", ctx: {}, title: "Mood board", origin: { run: "r1", thread: "@panel|w1" } });
+  check("a PDF lands as one pdf file, the bytes it was given", p1.version.files.length === 1 && p1.version.files[0].kind === "pdf" && fs.readFileSync(p1.version.files[0].path).equals(pdfBytes("one")), JSON.stringify(p1.version.files));
+  check("its file carries title and version", p1.version.files[0].name === "Mood board, version 1.pdf", p1.version.files[0].name);
+  check("a PDF keeps the hash of its bytes", p1.version.sourceHash === D.hashOf(pdfBytes("one")) && p1.version.textHash === p1.version.sourceHash);
+  const p1again = await D.publishDocument({ rel: rel("mood-board.pdf"), cwd, agent: "brand", ctx: {}, title: "Mood board" });
+  check("the same PDF again keeps its number", !!p1again.reused && p1again.version.v === 1);
+  fs.writeFileSync(path.join(dir, "mood-board.pdf"), pdfBytes("two"));
+  const p2 = await D.publishDocument({ rel: rel("mood-board.pdf"), cwd, agent: "brand", ctx: {}, origin: { run: "r2", thread: "@panel|w1" } });
+  check("a changed PDF is the next version, under the title it had", p2.version.v === 2 && p2.entry.title === "Mood board" && !p2.reused, JSON.stringify(p2.version));
+  const untitled = await D.publishDocument({ rel: rel("mood-board.pdf"), cwd, agent: "brand", ctx: {} });
+  check("offered again with no title, it is the same document", untitled.entry.id === p1.entry.id && !!untitled.reused);
+  fs.writeFileSync(path.join(dir, "ezra-character_board.pdf"), pdfBytes("x"));
+  const named = await D.publishDocument({ rel: rel("ezra-character_board.pdf"), cwd, agent: "brand", ctx: {} });
+  check("an untitled PDF is named from its file", named.entry.title === "Ezra character board", named.entry.title);
+  // Settling compares the bytes as saved: v2 saved as offered is agreed, v1 under it is rejected.
+  const settled = await D.settleDrafts({ thread: "@panel|w1" }, { live: () => false, saved: async (_e, ver) => ver.sourceHash === D.hashOf(pdfBytes("two")) });
+  const byV = (v: number) => settled.find((s) => s.id === p1.entry.id && s.v === v)?.status;
+  check("a PDF saved as offered is agreed, the one before it rejected", byV(2) === "agreed" && byV(1) === "rejected", JSON.stringify(settled));
+
   fs.rmSync(tmp, { recursive: true, force: true });
   if (failed) {
     console.error(`${failed} documents check(s) failed`);

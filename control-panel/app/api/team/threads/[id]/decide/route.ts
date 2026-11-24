@@ -22,6 +22,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/team/thread
   const body = (await req.json().catch(() => null)) as { card?: unknown; choice?: unknown; reason?: unknown } | null;
   const card = panelCards(id).find((c) => c.card === body?.card);
   if (!card) return Response.json({ error: "That decision has already been made." }, { status: 409 });
+  if (card.revising) return Response.json({ error: "This is being revised. A new card follows when the work is done." }, { status: 409 });
   if (typeof body?.choice !== "string" || !card.choices.includes(body.choice)) return Response.json({ error: "That is not one of the choices." }, { status: 400 });
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, REASON_LIMIT) : undefined;
   return Response.json(dropDecision({ thread: id, email: who.email, card: card.card, choice: body.choice, reason: reason || undefined }), { status: 202 });

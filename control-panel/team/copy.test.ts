@@ -36,6 +36,8 @@ const args: Record<string, unknown[]> = {
   threadRevisionPrompt: ["Geoff", "Yes, run the deeper search and add the companies to the report."],
   repliedInOrigin: ["Geoff", "Yes, run the deeper search and add the companies to the report."],
   revisingOnCard: ["intel"],
+  waitForRevision: ["intel"],
+  cardRevising: ["Geoff"],
   answeredInOrigin: ["Strategy"],
   answeredInOriginOnly: ["Strategy"],
   cardRevised: ["Strategy"],

@@ -99,7 +99,15 @@ turned away until they approved a version they meant to replace). The agent is t
 step of the same work, revises in the same run, and the card holds the latest, so one Approve saves
 the finished piece and no throwaway version lands. An approver's "save it" or "approve" there, as the
 whole message, is the card's Approve; anyone else's is told only an approver can save it. While the
-card waits the panel shows it waiting, not the agent at work. A reply that arrives while a turn is
+card waits the panel shows it waiting, not the agent at work.
+
+While a reply or a question revises it, a card cannot be decided anywhere (decided 2026-11-24, after a
+user could press Approve on a version the agent was still changing). Its buttons go in #approvals and on
+the panel, a press or a "save it" is told a new card follows, and the panel shows the agent at work.
+When the work is done the card comes back with its buttons, as a new line below the agent's answer,
+and the panel draws each card on its latest line, so what was said after it reads below it. A revision
+that cannot reach the agent tells the person and queues their reply as an ordinary turn; it is never
+only logged. A reply that arrives while a turn is
 running is never turned away: it is queued, and the replies are taken together as the next turn once
 the thread is free (`team/inbound.ts`).
 `#team-log` stays the ordered record, one line per step.

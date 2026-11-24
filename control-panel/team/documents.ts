@@ -321,8 +321,10 @@ export async function publishDocument(opts: {
     const src = path.join(dir, ".body.md");
     fs.writeFileSync(src, bodyOnly);
     const docx = path.join(dir, `${base}.docx`);
+    // An image is written relative to the document, so pandoc runs from the document's own folder.
+    const at = path.dirname(abs);
     try {
-      await exec("pandoc", [src, "-f", "gfm", "-t", "docx", "-o", docx, ...meta], { timeout: 120_000 });
+      await exec("pandoc", [src, "-f", "gfm", "-t", "docx", `--resource-path=${at}`, "-o", docx, ...meta], { timeout: 120_000, cwd: at });
       files.push({ kind: "docx", name: path.basename(docx), path: docx });
     } catch (e) {
       console.error(`[documents] docx export failed for ${id}: ${(e as Error).message.split("\n")[0]}`);
@@ -333,7 +335,7 @@ export async function publishDocument(opts: {
         // typst's bundled font, so a server with no fonts installed still renders.
         // export-style.typ lets a long table run across pages: pandoc's own wraps each table in a
         // figure, which never breaks, so a table taller than the page printed over itself.
-        await exec("pandoc", [src, "-f", "gfm", "--pdf-engine=typst", "-V", "mainfont=Libertinus Serif", "-V", "margin.x=2cm", "-V", "margin.y=2cm", `--include-in-header=${EXPORT_STYLE}`, "-o", pdf, ...meta], { timeout: 180_000 });
+        await exec("pandoc", [src, "-f", "gfm", "--pdf-engine=typst", "-V", "mainfont=Libertinus Serif", "-V", "margin.x=2cm", "-V", "margin.y=2cm", `--include-in-header=${EXPORT_STYLE}`, `--resource-path=${at}`, "-o", pdf, ...meta], { timeout: 180_000, cwd: at });
         files.push({ kind: "pdf", name: path.basename(pdf), path: pdf });
       } catch (e) {
         console.error(`[documents] pdf export failed for ${id}: ${(e as Error).message.split("\n")[0]}`);

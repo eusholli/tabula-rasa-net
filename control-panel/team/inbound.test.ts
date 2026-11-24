@@ -157,9 +157,32 @@ const main = async () => {
   // A reply while the conversation's change waits on its card revises it, and never starts a turn.
   {
     const { holdTurn, releaseTurn } = await import("./thread-session.ts");
-    const asked: { words: string; who: unknown }[] = [];
-    const approvedBy: string[] = [];
-    let open = true;
+    // A class, as SlackApprover is: its methods read `this`, so a call detached from the object throws
+    // here as it did in production (2026-11-24, "Cannot read properties of undefined (reading 'diffIn')").
+    class Card {
+      open = true;
+      fail = false;
+      revisingNow = false;
+      asked: { words: string; who: unknown }[] = [];
+      approvedBy: string[] = [];
+      async log(): Promise<void> {}
+      waitsOnDiff(): boolean {
+        return this.open;
+      }
+      async reviseFromThread(_to: unknown, words: string, who: unknown): Promise<boolean> {
+        if (this.fail) throw new Error("the agent could not be reached");
+        this.asked.push({ words, who });
+        return true;
+      }
+      async approveFromThread(_to: unknown, user: string): Promise<"ok" | "gone" | "revising"> {
+        if (this.revisingNow) return "revising";
+        this.approvedBy.push(user);
+        this.open = false;
+        return "ok";
+      }
+    }
+    const card = new Card();
+    const { asked, approvedBy } = card;
     const said: string[] = [];
     const parkedRoster = { ...roster, approvers: ["boss@x.io"] } as unknown as Deps["roster"];
     const handleCard = inboundHandler({
@@ -167,12 +190,7 @@ const main = async () => {
       cards,
       classify: async () => '{"agent": "intel", "skill": "", "mode": "task", "why": "x"}',
       team: { status: () => "", runCommand: async () => null, enqueue: (t: Task) => (queued.push(t), null) },
-      slack: () => ({
-        log: async () => {},
-        waitsOnDiff: () => open,
-        reviseFromThread: async (_to, words, who) => (asked.push({ words, who }), true),
-        approveFromThread: async (_to, user) => (approvedBy.push(user), (open = false), true),
-      }),
+      slack: () => card,
       say: async (_to, text) => void said.push(text),
       shutdown: async () => {},
     });
@@ -185,6 +203,15 @@ const main = async () => {
     const r1 = await handleCard(wmsg("yes, do the deeper search", "ceo@x.io"));
     await new Promise((r) => setTimeout(r, 0));
     check("a reply on a waiting card goes to the agent as a revision", r1 === copy.revisingOnCard("intel") && asked.length === 1 && asked[0].words === "yes, do the deeper search" && queued.length === 0, String(r1));
+    card.revisingNow = true;
+    const rw = await handleCard(wmsg("save it", "boss@x.io"));
+    check("save it while the revision runs is refused until the new card is up", rw === copy.waitForRevision("intel") && approvedBy.length === 0, String(rw));
+    card.revisingNow = false;
+    card.fail = true;
+    const rf = await handleCard(wmsg("make it shorter", "ceo@x.io"));
+    await new Promise((r) => setTimeout(r, 0));
+    check("a revision that fails tells the person, and keeps their words for the agent", rf === copy.revisingOnCard("intel") && said.join() === copy.reviseFailed && queued.length === 0, `${rf} | ${said.join(" | ")}`);
+    card.fail = false;
     const r2 = await handleCard(wmsg("save it", "ceo@x.io"));
     check("someone who is not an approver cannot approve it by saying so", r2 === copy.onlyApproverSaves && approvedBy.length === 0, String(r2));
     const r3 = await handleCard(wmsg("looks good, save it", "boss@x.io"));
@@ -195,8 +222,8 @@ const main = async () => {
     check("a reply while the turn runs is queued, not dropped", r4 === copy.queuedReply && r5 === copy.queuedReply && queued.length === 0, `${r4} ${r5}`);
     releaseTurn("k-card");
     await new Promise((r) => setTimeout(r, 20));
-    check("the queued replies run as one turn once it is free", queued.length === 1 && queued[0].task.includes("also send me the PDF") && queued[0].task.includes("and a short summary"), JSON.stringify(queued.map((q) => q.task)));
-    check("and its answer is posted", said.length === 1, said.join(" | "));
+    check("the queued replies run as one turn once it is free", queued.length === 1 && queued[0].task.includes("make it shorter") && queued[0].task.includes("also send me the PDF") && queued[0].task.includes("and a short summary"), JSON.stringify(queued.map((q) => q.task)));
+    check("and its answer is posted", said.length === 2, said.join(" | "));
     queued.length = 0;
   }
 

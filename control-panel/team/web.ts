@@ -84,7 +84,7 @@ export interface WebMeta {
   answeredAt?: string;
   /** Cards in #approvals waiting on this conversation. */
   /** Cards raised for this conversation, open until decided; `choices` are the decisions an approver may make here. */
-  pending: { card: string; what: string; since: string; choices?: string[] }[];
+  pending: { card: string; what: string; since: string; choices?: string[]; revising?: boolean }[];
   /** The last entry's number; the panel asks for what came after the one it has. */
   seq: number;
   /** It holds changes not yet saved, as of the end of its last turn. The panel asks before archiving it. */
@@ -579,11 +579,23 @@ export class WebSurface {
     this.append(to.thread, { kind: "pending", card, text });
   }
 
-  /** A question revised the card and retitled it: the line an approver reads here says what Approve now does. */
+  /**
+   * A reply or question is revising the card. It is withdrawn here until the new version is up: the
+   * panel offers no buttons on it, and the conversation shows the agent at work, not a decision.
+   */
+  async revisingPending(to: ReplyTarget, card: string): Promise<void> {
+    if (!readMeta(to.thread)?.pending.some((p) => p.card === card)) return;
+    this.change(to.thread, (m) => ({ ...m, pending: m.pending.map((p) => (p.card === card ? { ...p, revising: true } : p)) }));
+  }
+
+  /**
+   * The revision is done: the card is back, as its new version, below the agent's answer. Its line
+   * says what Approve now does, and the panel's buttons sit on this line, not the earlier one.
+   */
   async revisedPending(to: ReplyTarget, card: string, what: string): Promise<void> {
     if (!readMeta(to.thread)?.pending.some((p) => p.card === card)) return;
     const text = await this.gate(copy.pendingOnPanel(what));
-    this.change(to.thread, (m) => ({ ...m, pending: m.pending.map((p) => (p.card === card ? { ...p, what: text } : p)) }));
+    this.change(to.thread, (m) => ({ ...m, pending: m.pending.map((p) => (p.card === card ? { ...p, what: text, revising: undefined } : p)) }));
     this.append(to.thread, { kind: "pending", card, text });
   }
 

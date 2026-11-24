@@ -180,21 +180,31 @@ export function inboundHandler(d: InboundDeps): (m: InboundMessage) => Promise<s
     // then holds the latest. An approver's "save it" is the card's Approve (AGENTS.md: a request is
     // the approval). A file still goes the ordinary way, once the turn is free.
     const slack = d.slack();
-    if (prior && m.threadTs && !m.files?.length && slack?.waitsOnDiff?.(here)) {
+    if (prior && m.threadTs && !m.files?.length && !m.notOnCard && slack?.waitsOnDiff?.(here)) {
       if (APPROVE.test(body.trim()) && slack.approveFromThread) {
         if (!isApprover(who, d.roster.approvers, emailOf)) return copy.onlyApproverSaves;
         noteSaid(here, label(who), body);
         const user = who.surface === "web" ? who.email : who.surface === "slack" ? who.slackId : m.user;
-        if (await slack.approveFromThread(here, user)) return copy.approvedInThread;
+        const got = await slack.approveFromThread(here, user);
+        if (got === "ok") return copy.approvedInThread;
+        if (got === "revising") return copy.waitForRevision(prior.agent);
       } else if (slack.reviseFromThread) {
         noteSaid(here, label(who), body);
-        const revise = slack.reviseFromThread;
-        void revise(here, body, who)
-          .then(async (ok) => {
+        const key = prior.session?.key ?? keyOf(thread);
+        // Called on the object: the approver's methods read its own state, so a detached call throws.
+        void slack
+          .reviseFromThread(here, body, who)
+          .then((ok) => {
             // Decided between the check and the call: the reply waits for the turn to end, as any other.
-            if (!ok && d.say) queueReply(prior.session?.key ?? keyOf(thread), here, { ...m, text: body }, handle, d.say);
+            if (!ok && d.say) queueReply(key, here, { ...m, text: body }, handle, d.say);
           })
-          .catch((e) => console.error(`[team] a reply on the card in ${thread} failed: ${(e as Error).message}`));
+          .catch(async (e) => {
+            // Never only a log line: the person is told, and their words still reach the agent.
+            console.error(`[team] a reply on the card in ${thread} failed: ${(e as Error).message}`);
+            if (!d.say) return;
+            await d.say(here, copy.reviseFailed).catch(() => {});
+            queueReply(key, here, { ...m, text: body, notOnCard: true }, handle, d.say);
+          });
         return copy.revisingOnCard(prior.agent);
       }
     }

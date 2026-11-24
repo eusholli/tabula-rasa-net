@@ -73,7 +73,9 @@ export function deciderOnCard(user: string): string {
 export interface CardHooks {
   raised?(e: CardEvent): void | Promise<void>;
   decided?(e: CardEvent & { value: string; by: string; reason?: string }): void | Promise<void>;
-  /** A question revised the card and retitled it: the panel's line says what Approve now does. */
+  /** A question or reply is revising the card: nobody may decide it until the new version is up. */
+  revising?(e: CardEvent): void | Promise<void>;
+  /** The revision is done (or failed): the card can be decided again, on its latest version. */
   revised?(e: CardEvent): void | Promise<void>;
 }
 
@@ -97,6 +99,8 @@ export interface InboundMessage {
   docHint?: { id: string; v?: number };
   /** Who wrote it, by email where known (identity.ts). Absent only in old tests; read as the Slack member `user`. */
   from?: Actor;
+  /** A reply that failed to reach the agent as a revision, queued to run as an ordinary turn instead. */
+  notOnCard?: boolean;
 }
 
 /** A file attached to a Slack message, as the event carries it. */
@@ -422,6 +426,8 @@ export class SlackApprover implements Approver {
   private askable = new Map<string, (q: string, from?: Actor, via?: AskVia) => Promise<AskAnswer>>();
   /** The ids of open diff cards: the cards a reply in their own conversation revises (inbound.ts). */
   private diffs = new Set<string>();
+  /** Cards being revised, by id, with how many revisions are under way: none of them may be decided meanwhile. */
+  private revising = new Map<string, number>();
   /** Per card that offers Ask: the blocks describing its change, rebuilt from a revision. Each block carries a block_id. */
   private revisers = new Map<string, (r: Revision) => Promise<{ blocks: Block[]; what?: string }>>();
   private byName = new Map<string, string>();
@@ -458,6 +464,10 @@ export class SlackApprover implements Approver {
         if (msg.channel?.id) {
           await this.app.client.chat.postEphemeral({ channel: msg.channel.id, user, text: copy.onlyApprovers });
         }
+        return;
+      }
+      if (choice !== "ask" && this.revising.has(id)) {
+        if (msg.channel?.id) await this.app.client.chat.postEphemeral({ channel: msg.channel.id, user, text: copy.cardBeingRevised }).catch(() => {});
         return;
       }
       if (choice !== "ask" && !open && msg.channel?.id && msg.message?.ts) {
@@ -583,10 +593,10 @@ export class SlackApprover implements Approver {
       if (m.bot_id || (m.subtype && !shared) || (!m.text && !shared) || !m.user) return;
       if (m.thread_ts) answeredIn(m.thread_ts);
       if (m.thread_ts && this.askable.has(m.thread_ts) && m.text && !shared) {
-        const got = await this.askable.get(m.thread_ts)!(slackText(m.text), await this.person(m.user));
-        const answer = typeof got === "string" ? got : got.text;
-        for (const part of chunks(await this.toUser(answer), 3900)) await say({ text: part, thread_ts: m.thread_ts });
-        if (typeof got !== "string" && got.revision) await this.revise(m.thread_ts, got.revision);
+        const ts = m.thread_ts;
+        await this.reviseCard(ts, slackText(m.text), await this.person(m.user), "card", async (answer) => {
+          for (const part of chunks(await this.toUser(answer), 3900)) await say({ text: part, thread_ts: ts });
+        });
         return;
       }
       const name = this.nameOf(m.channel, (message as { channel_type?: string }).channel_type);
@@ -722,6 +732,8 @@ export class SlackApprover implements Approver {
   /** A card decided: the wait ends, and the card says what was chosen, by whom, and why when a reason was given. */
   private async decide(id: string, choice: string, user: string, channel?: string, ts?: string, blocks?: Block[], reason?: string): Promise<boolean> {
     const budget = this.cards.get(id)?.budget;
+    // A card under revision shows no buttons; its new version is the one to decide.
+    if (this.revising.has(id)) return false;
     if (!this.waits.settle(id, choice, user, reason)) return false;
     this.cards.delete(id);
     dropWaiting(id);
@@ -774,28 +786,63 @@ export class SlackApprover implements Approver {
    */
   async reviseFromThread(thread: ReplyTarget, words: string, from: Actor): Promise<boolean> {
     const card = this.diffIn(thread);
-    const ask = card && this.askable.get(card.ts);
-    if (!card || !ask) return false;
-    const got = await ask(words, from, "thread");
-    const text = typeof got === "string" ? got : got.text;
-    await this.reply({ channel: "approvals", thread: card.ts }, text).catch((e) => console.error(`[team] could not post a revision on its card: ${(e as Error).message}`));
-    if (typeof got !== "string" && got.revision) await this.revise(card.ts, got.revision);
+    if (!card || !this.askable.has(card.ts)) return false;
+    await this.reviseCard(card.ts, words, from, "thread", (text) =>
+      this.reply({ channel: "approvals", thread: card.ts }, text).catch((e) => console.error(`[team] could not post a revision on its card: ${(e as Error).message}`)),
+    );
     return true;
+  }
+
+  /**
+   * One question or reply on a card, from its thread in #approvals or from the conversation. The
+   * card is withdrawn while the agent works: its buttons go, a line says it is being revised, and
+   * no surface may decide it. When the work is done the card comes back, revised or as it was,
+   * with its buttons, and the panel shows it again below the agent's answer.
+   */
+  private async reviseCard(ts: string, words: string, from: Actor, via: AskVia, post: (answer: string) => Promise<unknown>): Promise<void> {
+    const ask = this.askable.get(ts);
+    const entry = [...this.cards.entries()].find(([, c]) => c.ts === ts);
+    if (!ask || !entry) return;
+    const [id, card] = entry;
+    const event = () => ({ id, what: card.what, thread: card.thread, choices: choicesOf(card.blocks) });
+    this.revising.set(id, (this.revising.get(id) ?? 0) + 1);
+    try {
+      await this.app.client.chat
+        .update({ channel: this.channel("approvals"), ts, text: card.what, blocks: [...card.blocks.filter((b) => b.type !== "actions"), { type: "context", elements: [{ type: "mrkdwn", text: await this.toUser(copy.cardRevising(label(from))) }] }] as never })
+        .catch((e) => console.error(`[team] could not withdraw a card under revision: ${(e as Error).message}`));
+      await Promise.resolve(this.hooks.revising?.(event())).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
+      const got = await ask(words, from, via);
+      await post(typeof got === "string" ? got : got.text);
+      if (typeof got !== "string" && got.revision) await this.revise(ts, got.revision).catch((e) => console.error(`[team] could not revise a card: ${(e as Error).message}`));
+    } finally {
+      const left = (this.revising.get(id) ?? 1) - 1;
+      if (left > 0) this.revising.set(id, left);
+      else this.revising.delete(id);
+      // The card comes back with its buttons, unless it went meanwhile (expired, or another revision still runs).
+      if (!left && this.cards.has(id) && this.waits.has(id)) {
+        await this.app.client.chat
+          .update({ channel: this.channel("approvals"), ts, text: card.what, blocks: card.blocks as never })
+          .catch((e) => console.error(`[team] could not restore a revised card: ${(e as Error).message}`));
+        await Promise.resolve(this.hooks.revised?.(event())).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
+      }
+    }
   }
 
   /**
    * An approver agreed in the conversation ("save it"): the waiting diff card is decided as if they
    * pressed Approve. The caller has checked they approve. The first decision, anywhere, wins.
    */
-  async approveFromThread(thread: ReplyTarget, user: string): Promise<boolean> {
+  async approveFromThread(thread: ReplyTarget, user: string): Promise<"ok" | "gone" | "revising"> {
     const card = this.diffIn(thread);
-    if (!card) return false;
-    return this.decide(card.id, "approve", user, this.channel("approvals"), card.ts, card.blocks);
+    if (!card) return "gone";
+    if (this.revising.has(card.id)) return "revising";
+    return (await this.decide(card.id, "approve", user, this.channel("approvals"), card.ts, card.blocks)) ? "ok" : "gone";
   }
 
-  async decideFromPanel(thread: string, id: string, choice: string, email: string, reason?: string): Promise<"ok" | "gone" | "not-here" | "bad-choice"> {
+  async decideFromPanel(thread: string, id: string, choice: string, email: string, reason?: string): Promise<"ok" | "gone" | "not-here" | "bad-choice" | "revising"> {
     const card = this.cards.get(id);
     if (!card || !this.waits.has(id)) return "gone";
+    if (this.revising.has(id)) return "revising";
     if (card.budget || !card.thread || !isWeb(card.thread) || card.thread.thread !== thread) return "not-here";
     if (!choicesOf(card.blocks).includes(choice)) return "bad-choice";
     const why = choice === "reason" ? reason?.trim().slice(0, 500) || undefined : undefined;
@@ -878,7 +925,6 @@ export class SlackApprover implements Approver {
     if (got.what) {
       card.what = await this.toUser(got.what);
       addWaiting({ id, kind: "approval", what: card.what, link: await this.permalink(this.channel("approvals"), ts) });
-      await Promise.resolve(this.hooks.revised?.({ id, what: card.what, thread: card.thread })).catch((e) => console.error(`[team] card hook failed: ${(e as Error).message}`));
     }
     for (const b of fresh) {
       const t = (b as { text?: { text?: string } }).text;

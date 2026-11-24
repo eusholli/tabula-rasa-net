@@ -36,7 +36,7 @@ interface RawMeta {
   agent?: string;
   working?: string;
   answeredAt?: string;
-  pending: { card: string; what: string; since: string; choices?: string[] }[];
+  pending: { card: string; what: string; since: string; choices?: string[]; revising?: boolean }[];
   seq: number;
   held?: boolean;
   drafts?: string[];
@@ -105,6 +105,10 @@ export interface PanelCard {
   what: string;
   since: string;
   choices: string[];
+  /** The seq of the card's latest line in the conversation: the page shows the card there, in order. */
+  after?: number;
+  /** The agent is revising it: no one may decide it until the new version is up. */
+  revising?: boolean;
 }
 
 export interface ThreadView {
@@ -142,7 +146,7 @@ function summary(m: RawMeta, name: (a: string | undefined) => string | undefined
     seq: m.seq,
     held: !!m.held,
     drafts: m.drafts ?? [],
-    state: m.working ? "working" : m.pending?.length ? "waiting" : m.held || m.drafts?.length ? "unsaved" : "done",
+    state: m.working || m.pending?.some((p) => p.revising) ? "working" : m.pending?.length ? "waiting" : m.held || m.drafts?.length ? "unsaved" : "done",
     archived: m.archived,
     archiving: !!m.archiveAfterSave,
   };
@@ -260,10 +264,32 @@ export function isApprover(who: string | null): boolean {
  * approver's view carries them (the thread route asks isApprover first); the runtime checks again.
  */
 export function panelCards(id: string): PanelCard[] {
-  return (readMeta(id)?.pending ?? [])
-    .filter((p) => Array.isArray(p.choices) && p.choices.length > 0)
+  const waiting = (readMeta(id)?.pending ?? []).filter((p) => Array.isArray(p.choices) && p.choices.length > 0);
+  if (!waiting.length) return [];
+  // Where each card sits: its latest line, so a revised card shows below the answer that revised it.
+  const at = new Map<string, number>();
+  try {
+    for (const l of fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ THREADS, `${id}.jsonl`), "utf8").split("\n")) {
+      if (!l.includes('"pending"')) continue;
+      try {
+        const e = JSON.parse(l) as { kind?: string; card?: string; seq?: number };
+        if (e.kind === "pending" && e.card && typeof e.seq === "number") at.set(e.card, e.seq);
+      } catch {
+        // A line half-written as it was read.
+      }
+    }
+  } catch {
+    // No log yet: the cards show after the conversation.
+  }
+  return waiting.map((p) => ({
+    card: p.card,
     // The runtime's line reads "Waiting for an approver: ..."; beside the approver's own buttons only the request is said.
-    .map((p) => ({ card: p.card, what: plain(p.what).replace(/^Waiting for an approver:\s*/, ""), since: p.since, choices: p.choices! }));
+    what: plain(p.what).replace(/^Waiting for an approver:\s*/, ""),
+    since: p.since,
+    choices: p.choices!,
+    ...(at.has(p.card) ? { after: at.get(p.card) } : {}),
+    ...(p.revising ? { revising: true } : {}),
+  }));
 }
 
 /** An approver's decision on a card in this conversation, for the runtime (team/web.ts, validDecide). */

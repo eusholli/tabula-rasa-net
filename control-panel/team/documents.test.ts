@@ -32,6 +32,16 @@ const main = async () => {
   check("a tag beside its own link names the source once", D.oneLinkPerSource("x ([A](https://a.io/1)) [A](https://a.io/1) and ([B](https://b.io)) y") === "x ([A](https://a.io/1)) and ([B](https://b.io)) y", D.oneLinkPerSource("x ([A](https://a.io/1)) [A](https://a.io/1) and ([B](https://b.io)) y"));
   check("different sources side by side both stay", D.oneLinkPerSource("([A](https://a.io)) [B](https://b.io)") === "([A](https://a.io)) [B](https://b.io)");
 
+  // A picture written relative to its document is found by the export, wherever the runtime runs from.
+  if (await import("node:child_process").then((cp) => ["pandoc", "typst"].every((b) => cp.spawnSync(b, ["--version"]).status === 0))) {
+    fs.mkdirSync(path.join(dir, "pics"), { recursive: true });
+    // A 1x1 PNG.
+    fs.writeFileSync(path.join(dir, "pics", "dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+    write("board.md", "# The board\n\n![A dot](pics/dot.png)\n");
+    const b = await D.publishDocument({ rel: rel("board.md"), cwd, agent: "brand", ctx: {} });
+    check("a document with a relative picture exports to PDF", b.version.files.some((f) => f.kind === "pdf"), JSON.stringify(b.version.files.map((f) => f.kind)));
+  }
+
   // An offer of a generated reader copy is an offer of the saved document it was rendered from.
   write("report.md", "# The report\n\nWords.\n");
   write("report.reader.md", "# The report\n\nWords.\n");

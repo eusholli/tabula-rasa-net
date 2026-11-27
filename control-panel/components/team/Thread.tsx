@@ -493,6 +493,7 @@ export function Thread({ id, canWrite, who, canDelete = false }: { id: string; c
                 : "Reply to the team"
           }
           onSend={send}
+          draftKey={`thread:${id}`}
         />
       ) : (
         <p className="panel-quiet p-4 text-small text-neutral-600">

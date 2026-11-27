@@ -38,7 +38,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
           conversation. When the work needs an approval, an approver decides it in the conversation or in Slack, and the answer comes back here.
         </p>
         {who ? (
-          <NewConversation key={ask} initial={ask || undefined} />
+          <NewConversation key={ask} initial={ask || undefined} draftKey="new:team" />
         ) : (
           <p className="panel-quiet p-4 text-small text-neutral-600">
             The panel does not know who you are, so you can read these conversations but not start one.

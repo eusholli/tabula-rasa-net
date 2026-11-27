@@ -1,11 +1,31 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * The input. Grows with the message, sends on Enter, keeps a newline on Shift+Enter, and takes one
  * file to send with the words. A message that fails to send is put back rather than lost.
+ * With a `draftKey`, the words typed are kept in the tab's sessionStorage until sent, so a page
+ * reload (the console restarting after a deploy, say) does not lose them. An attached file is not kept.
  */
+
+const DRAFT = "team-draft:";
+function saveDraft(key: string | undefined, text: string): void {
+  if (!key) return;
+  try {
+    if (text) window.sessionStorage.setItem(DRAFT + key, text);
+    else window.sessionStorage.removeItem(DRAFT + key);
+  } catch {
+    // Storage refused: the draft lives only as long as the page.
+  }
+}
+function readDraft(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(DRAFT + key);
+  } catch {
+    return null;
+  }
+}
 
 type Props = {
   disabled: boolean;
@@ -15,15 +35,30 @@ type Props = {
   initial?: string;
   /** A narrow box, as in Home's side column: smaller type, the buttons under the words. */
   compact?: boolean;
+  /** Where the unsent words are kept across a reload, one key per box. */
+  draftKey?: string;
 };
 
-export function Composer({ disabled, placeholder, onSend, initial, compact }: Props) {
+export function Composer({ disabled, placeholder, onSend, initial, compact, draftKey }: Props) {
   const [text, setText] = useState(initial ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
+
+  // A box opened with a Discuss request keeps that request; any other gets back what was typed.
+  useEffect(() => {
+    if (!draftKey || initial) return;
+    // After the first paint, so the server's empty box and the browser's first render agree.
+    const frame = requestAnimationFrame(() => {
+      const saved = readDraft(draftKey);
+      if (!saved) return;
+      setText(saved);
+      requestAnimationFrame(resize);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draftKey, initial]);
 
   function resize() {
     const el = ref.current;
@@ -43,6 +78,7 @@ export function Composer({ disabled, placeholder, onSend, initial, compact }: Pr
     requestAnimationFrame(resize);
     try {
       await onSend(value, sending);
+      saveDraft(draftKey, "");
     } catch (err) {
       setText(value);
       setFile(sending);
@@ -74,6 +110,7 @@ export function Composer({ disabled, placeholder, onSend, initial, compact }: Pr
           aria-label="Message"
           onChange={(e) => {
             setText(e.target.value);
+            saveDraft(draftKey, e.target.value);
             resize();
           }}
           onKeyDown={(e) => {

@@ -332,7 +332,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           <h2 className="micro-label">Ask the team</h2>
           {who ? (
             <>
-              <NewConversation key={ask} initial={ask || undefined} compact />
+              <NewConversation key={ask} initial={ask || undefined} draftKey="new:home" compact />
               <p className="text-micro text-neutral-600">
                 Each Discuss link writes a request here. Nothing is sent until you press Send.
               </p>

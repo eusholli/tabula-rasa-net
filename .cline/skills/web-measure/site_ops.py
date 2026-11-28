@@ -594,6 +594,15 @@ def plausible_signups_30d(key: str, sid: str, end: str, goal: str) -> dict:
     return out
 
 
+def signups_or_error(key: str, sid: str, end: str, goal: str) -> dict:
+    """The signups block, or why it is missing. A goal not yet set up in Plausible (the API
+    answers 400) costs only this block: the day's visitors and sources are still written."""
+    try:
+        return plausible_signups_30d(key, sid, end, goal)
+    except Exception as e:
+        return {"goal": goal, "error": str(e)[:200]}
+
+
 def conversion_rows(rows: list[dict]) -> list[dict]:
     """Pure: signups over visitors per row. A row with visits and no signups is 0%; a row
     with signups and no visit figure is named, with no rate."""
@@ -634,7 +643,7 @@ def pull_plausible(d: Path, site: dict, since: dt.date | None) -> None:
                 "day": plausible_block(key, sid, [iso, iso], goal),
                 "week": plausible_block(key, sid, week, goal),
                 "ai_30d": plausible_ai_30d(key, sid, iso),
-                **({"signups_30d": plausible_signups_30d(key, sid, iso, signup)} if signup else {}),
+                **({"signups_30d": signups_or_error(key, sid, iso, signup)} if signup else {}),
             })
             n += 1
         except Exception as e:
@@ -822,7 +831,10 @@ def build_report(d: Path, site: dict, weeks: int) -> dict:
                                                  for r in ai.get("by_source", [])[:6]],
                                    "note": "lower bound: zero-click answers leave no referral"}
         su = cur.get("signups_30d")
-        if su:
+        if su and su.get("error"):
+            rep["signups_30d"] = (f"goal {su.get('goal')!r} could not be read ({su['error'][:120]}): "
+                                  "add it in Plausible as a custom-event goal")
+        elif su:
             rep["signups_30d"] = {"goal": su.get("goal"), "window": su.get("range"),
                                   "signups": su.get("signups"),
                                   "by_source": conversion_rows(su.get("by_source", []))[:10],

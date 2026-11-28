@@ -16283,7 +16283,7 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
     # Each note and gap also carries a code, so a reader (the console) can say it in its own words
     # without parsing the prose: no_social, no_newsletter, no_site; per week no_audience_file,
     # followers_<x_token|x_handle|x_api|csv|other>, no_totals[_buffer_key], no_newsletter_week,
-    # no_site_week, no_signups.
+    # no_site_week, no_signups, signup_goal_missing.
     gap_codes: list[dict] = []
     if not socials:
         gaps.append("no social-ops site: no follower or post figures")
@@ -16385,7 +16385,10 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
                            "signups_30d": su.get("signups"),
                            "signups_by_source_30d": su.get("by_source") or None,
                            "source": rel(f)}
-            if not su:
+            if su.get("error"):
+                row["notes"].append(f"site {d.name}: signup goal {su.get('goal')!r} not readable in Plausible")
+                issue("signup_goal_missing", site=d.name, goal=su.get("goal"))
+            elif not su:
                 row["notes"].append(f"site {d.name}: no signups (no signup_goal, or not pulled)")
                 issue("no_signups", site=d.name)
         imp = [c["impressions"] for c in row["channels"].values() if isinstance(c["impressions"], (int, float))]

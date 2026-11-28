@@ -199,8 +199,10 @@ Strength ranks accounts beside the score and never changes it (`gtm-os.md`, "War
    are out.
 5. **Read back.** The user sets `intro_status` and `intro_group` on the CRM company, and adds the
    target as a person with `contact_source = warm_intro` once the connector agrees. `pipeline-pull`
-   counts them; the panel shows `outbound.intros_asked` and `outbound.intros_made` against their
-   targets.
+   counts them. The panel's `/campaigns/outbound?tab=warm` shows `outbound.intros_asked` and
+   `outbound.intros_made` against their targets, the intro funnel, every held company ranked by
+   buyer paths with its intro status, and each run's counts. It reads the pushed CRM fields, so
+   run `accounts --push` after `warm-paths`.
 
 Register the plays in `signals.yaml`: `warm-path` (`run: engine`, `via: warm-paths`, no
 `brief`), `inbound-warm` (`run: engine`, `via: warm-paths`, for `--csv` lists),

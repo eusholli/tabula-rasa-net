@@ -32,6 +32,10 @@ export const STAGES = [
 ] as const;
 // The funnel a company climbs once it qualifies. Each count is "reached at least this stage".
 export const FUNNEL = ["qualifies", "batched", "contacted", "replied", "deal"] as const;
+// Mirrors GTMOS_INTRO_STATUSES in gtm.py. A person sets intro_status in the CRM; the engine never
+// moves it. Introduced and meeting both count as an intro made.
+export const INTRO_STATUSES = ["asked", "introduced", "meeting", "declined", "no_reply"] as const;
+export const INTRO_MADE: string[] = ["introduced", "meeting"];
 // Fewer than this many companies in a cell is noise, per the outbound skill's re-tune mode.
 export const NOISE_FLOOR = 20;
 
@@ -53,7 +57,10 @@ export interface Company {
   block: string;
   warmPaths: number | null;
   warmBuyerPaths: number | null;
+  warmStrength: number | null;
+  warmGroups: string;
   introStatus: string;
+  introGroup: string;
   crmStrength: string;
   fit: Record<string, string>;
   replies: Record<string, number>;
@@ -81,6 +88,12 @@ export interface Run {
   seconds?: number;
   fields?: Record<string, { proposed: number; verified: number }>;
   stages_now?: Record<string, number>;
+  // kind "warm": one warm-paths run (signal "") or one --finds list (signal "finds").
+  reached?: number;
+  buyer_paths?: number;
+  hops?: number;
+  unknown?: number;
+  groups?: Record<string, number>;
 }
 
 export interface Rate {
@@ -106,6 +119,8 @@ export interface OutboundView {
   pipelineFrom: string | null;
   stageCounts: Record<string, number>;
   rates: Record<string, Rate>;
+  // CRM companies outside the outbound loop that carry the CRM's own connection strength.
+  strengthOutsideLoop: number;
 }
 
 type Tracked = { generated?: string };
@@ -204,9 +219,13 @@ export function loadOutbound(): OutboundView {
 
   const fitFields = new Set<string>();
   const companies: Company[] = [];
+  let strengthOutsideLoop = 0;
   for (const r of records) {
     const stage = text(r, "outbound_stage");
-    if (!stage) continue;
+    if (!stage) {
+      if (text(r, "strongest_connection_strength")) strengthOutsideLoop++;
+      continue;
+    }
     const id = r.id?.record_id ?? "";
     const fit: Record<string, string> = {};
     for (const [k, v] of Object.entries(r.values ?? {})) {
@@ -237,7 +256,10 @@ export function loadOutbound(): OutboundView {
       block: text(r, "outbound_block"),
       warmPaths: num(text(r, "warm_paths")),
       warmBuyerPaths: num(text(r, "warm_buyer_paths")),
-      introStatus: text(r, "intro_status"),
+      warmStrength: num(text(r, "warm_strength")),
+      warmGroups: text(r, "warm_groups"),
+      introStatus: text(r, "intro_status").toLowerCase(),
+      introGroup: text(r, "intro_group"),
       // Attio's own reading of the team's synced mail and calendar, beside the warm-paths count.
       crmStrength: text(r, "strongest_connection_strength"),
       fit,
@@ -291,7 +313,7 @@ export function loadOutbound(): OutboundView {
     introsMade: count(
       "outbound.intros_made",
       "Intros made",
-      companies.filter((c) => ["introduced", "meeting"].includes(c.introStatus.toLowerCase())).length,
+      companies.filter((c) => INTRO_MADE.includes(c.introStatus)).length,
     ),
   };
 
@@ -307,5 +329,6 @@ export function loadOutbound(): OutboundView {
     pipelineFrom: pipe.from,
     stageCounts,
     rates,
+    strengthOutsideLoop,
   };
 }

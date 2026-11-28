@@ -14588,6 +14588,16 @@ def gtmos_runs(paths: Paths, contract: dict, accs: list[dict]) -> list[dict]:
             with f.with_suffix(".csv").open(newline="", encoding="utf-8") as fh:
                 rows = list(csv.DictReader(fh))
         doms = [(r.get("domain") or "").strip().lower() for r in rows if r.get("domain")]
+        if doc.get("backend"):
+            # warm-paths --finds: no page check ran, so it is no signal run and stays out of the
+            # pass rate. Counted as a warm line: companies found, and how many have a domain yet.
+            signal_stamps[f.stem] = sig(doc.get("signal"))
+            backend = doc["backend"] if doc["backend"] in GTMOS_WARM_BACKENDS else "other"
+            runs.append({"at": _gtmos_stamp(f.name), "kind": "warm", "signal": "finds",
+                         "source": backend, "contract_version": ver(doc.get("contract_version")),
+                         "proposed": len(rows), "passed": len(doms),
+                         "stages_now": now_stages(doms)})
+            continue
         why: dict[str, int] = {}
         for rj in doc.get("rejected") or []:
             k = _gtmos_reason(rj.get("why"))
@@ -15092,6 +15102,9 @@ def cmd_warm_paths(args, paths: Paths) -> None:
                                     groups, args.max_pages)
         if not groups:
             notes.append("no raw/network/groups.csv: every Swarm connector counts as `others`")
+        if not conns:
+            notes.append("The Swarm returned no connections: check that connectors have joined "
+                         "the team and connected their LinkedIn")
     else:
         conns, notes = warm_csv_connections(net)
         if not conns:

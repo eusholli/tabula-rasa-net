@@ -118,6 +118,21 @@ with tempfile.TemporaryDirectory() as t:
     check("legacy record carried to state.json", (d / "state.json").exists()
           and json.loads((d / "state.json").read_text())["pushed"] == st["pushed"])
 
+# Scoring rules and the follower CSV reader, offline.
+import contextlib, io
+with contextlib.redirect_stdout(io.StringIO()):
+    check("report --selftest passes", S.selftest() == 0)
+with tempfile.TemporaryDirectory() as t:
+    d = Path(t)
+    (d / "inbox").mkdir()
+    (d / "inbox" / "company-page_followers.csv").write_text(
+        "Date,Organic followers,Total followers\n11/20/2026,1,10\n11/27/2026,2,12\n")
+    n, src, day = S.inbox_followers(d, "li", {"name": "Company Page", "handle": "company-page"},
+                                    S.dt.date(2026, 11, 21))
+    check("LinkedIn export: newest dated row in the week wins", (n, day) == (12, "2026-11-27"), (n, src, day))
+    n, src, _ = S.inbox_followers(d, "x", {"name": "other", "handle": "other"}, S.dt.date(2026, 11, 21))
+    check("a CSV for another channel is not read as this one", n is None and src.startswith("missing"))
+
 # The real verify gate, from the repo, on a site dir with no work/ yet (a fresh team-run worktree).
 if "--with-verify" in sys.argv:
     os.chdir(REPO)

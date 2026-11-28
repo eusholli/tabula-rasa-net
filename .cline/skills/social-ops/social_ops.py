@@ -16,8 +16,10 @@ this; a publish mode would be a different tool.
   draft   new feed entries -> post files in posts/, filled from the site's templates
   push    post files -> Buffer drafts, each gated by `gtm.py verify` and UTM-tagged
   run     draft, then push (what the daily job runs)
-  pull    status, link and metrics for every post this site pushed
-  report  bounded digest for the model (--json for the raw numbers)
+  pull    status, link and metrics for every post this site pushed, then `audience`
+  audience  follower counts and 7-day channel totals per channel -> data/audience/<date>.json
+  report  bounded digest for the model (--json for the raw numbers, --score for each post
+          against its channel's median)
 
 Usage:
   uv run .cline/skills/social-ops/social_ops.py init --domain example.org \\
@@ -25,11 +27,20 @@ Usage:
       --feed https://example.org/blog/rss.xml=site-linkedin
   uv run .cline/skills/social-ops/social_ops.py check [--site example.org]
   uv run .cline/skills/social-ops/social_ops.py push [--site example.org] [--dry-run]
-  uv run .cline/skills/social-ops/social_ops.py report [--site example.org]
+  uv run .cline/skills/social-ops/social_ops.py report [--site example.org] [--score]
+  uv run .cline/skills/social-ops/social_ops.py report --selftest
 
 Keys (repo-root .env):
   BUFFER_API_KEY   personal Buffer API key (Settings -> API). Without it, `draft` still
                    writes post files and `push`, `pull` and `check` stop with a notice.
+  X_API_BEARER_TOKEN  app-only X key. `audience` reads the X channel's follower count with
+                   it; without it the X row says `source: missing`. Buffer has no follower
+                   field for any network (checked against its schema 2026-11-28).
+
+LinkedIn follower counts come from a hand export: drop LinkedIn's follower CSV (page or
+profile analytics) or a plain `date,channel,followers` CSV into
+research/<slug>/social-ops/<domain>/inbox/. A week with no new file says `source: missing`;
+last week's number is never carried forward.
 """
 from __future__ import annotations
 
@@ -51,6 +62,14 @@ import httpx
 from dotenv import load_dotenv
 
 BUFFER_API = "https://api.buffer.com"
+X_API = "https://api.x.com/2"
+# Scoring: a post younger than this, or seen by fewer people than min_reach, is not yet a
+# result; a median over fewer posts than NORM_MIN is reported but is not a norm.
+SCORE_MIN_AGE_H = 24
+SCORE_WINDOW_D = 90
+DEFAULT_MIN_REACH = 100
+GROUP_MIN = 3
+NORM_MIN = 5
 UA = "social-ops/1.0 (+https://github.com/eusholli/mkt-agents)"
 # Characters a network accepts in one post. X counts every link as 23, whatever its length.
 LIMITS = {"twitter": 280, "linkedin": 3000, "bluesky": 300, "threads": 500, "mastodon": 500}
@@ -209,7 +228,7 @@ def cmd_init(args, root: Path) -> int:
             sys.exit(f"error: no single Buffer channel named {name!r}")
         c = hit[0]
         channels[key] = {"id": c["id"], "service": c["service"], "type": c["type"],
-                         "name": c["displayName"],
+                         "name": c["displayName"], "handle": c["name"],
                          "utm_source": "x" if c["service"] == "twitter" else c["service"]}
     feeds = site.get("feeds") or []
     for spec in args.feed or []:
@@ -531,9 +550,12 @@ def cmd_pull(args, root: Path) -> int:
                 p = {"id": pid, "status": "gone"}
             p.update({"file": name, "channel": key})
             rows.append(p)
+    meta = {name: post_meta(d, name) for name in st["pushed"]}
+    for r in rows:
+        r.update(meta.get(r["file"], {}))
     write_json(d / "data" / "posts" / f"{dt.date.today().isoformat()}.json", rows)
     log(d, f"pull: {len(rows)} post(s) read from Buffer")
-    return 0
+    return cmd_audience(args, root)
 
 
 def site_ops_campaigns(root: Path, domain: str) -> list:
@@ -547,6 +569,8 @@ def site_ops_campaigns(root: Path, domain: str) -> list:
 
 
 def cmd_report(args, root: Path) -> int:
+    if args.selftest:
+        return selftest()
     d = resolve_site(root, args.site)
     site = json.loads((d / "site.json").read_text())
     st = load_state(d)
@@ -564,12 +588,21 @@ def cmd_report(args, root: Path) -> int:
         sent.append({"file": r["file"], "channel": r["channel"], "sent": (r.get("sentAt") or "")[:10],
                      "link": r.get("externalLink"),
                      **{k: m.get(k) for k in ("impressions", "reactions", "comments", "reposts",
-                                              "shares", "engagementRate")}})
+                                              "shares", "clicks", "engagementRate")}})
     rep = {"site": site["domain"], "pulled": files[-1].stem if files else None,
            "post_files": len(posts),
            "not_pushed": [p for p in posts if not st["pushed"].get(p)],
            "buffer_status": status, "sent": sent,
            "visitors_by_campaign_7d": site_ops_campaigns(root, site["domain"])}
+    aud = sorted((d / "data" / "audience").glob("*.json"))
+    rep["audience"] = read_json(aud[-1], None) if aud else None
+    if args.score:
+        meta = {n: post_meta(d, n) for n in {r.get("file") for r in rows}}
+        flat = [flat_post(r, {**meta.get(r.get("file"), {}),
+                              **{k: r[k] for k in ("campaign", "format", "topic") if r.get(k)}})
+                for r in rows if r.get("status") == "sent"]
+        rep["score"] = score_posts(flat, dt.datetime.now(dt.timezone.utc),
+                                   int(site.get("min_reach") or DEFAULT_MIN_REACH))
     if args.json:
         print(json.dumps(rep, indent=1))
         return 0
@@ -580,14 +613,279 @@ def cmd_report(args, root: Path) -> int:
     print("  in Buffer: " + (", ".join(f"{k} {v}" for k, v in status.items()) or "nothing"))
     for s in sent[:15]:
         print(f"  sent {s['sent']} {s['channel']:<20} imp {s['impressions']} react "
-              f"{s['reactions']} comm {s['comments']} rep {s['reposts']}  {s['file']}")
+              f"{s['reactions']} comm {s['comments']} rep {s['reposts']} clk {s['clicks']}  {s['file']}")
     if rep["visitors_by_campaign_7d"]:
         print("  visitors by utm_campaign, last 7 days (site-ops):")
         for label, v in rep["visitors_by_campaign_7d"]:
             print(f"    {v:>5}  {label}")
     else:
         print("  visitors by utm_campaign: none yet in site-ops' Plausible pull")
+    a = rep["audience"]
+    if a:
+        print(f"  audience ({a['at'][:10]}):")
+        for k, r in a["channels"].items():
+            t = r.get("period_totals") or {}
+            print(f"    {k:<20} followers {r['followers'] if r['followers'] is not None else '-'} "
+                  f"({r['source']})  7d posts {t.get('postCount', '-')} imp {t.get('impressions', '-')}")
+    else:
+        print("  audience: never pulled (`pull` or `audience`)")
+    if args.score:
+        sc = rep["score"]
+        print(f"  scoring (sent over {SCORE_MIN_AGE_H}h ago, reach {sc['rules']['min_reach']}+, "
+              f"last {SCORE_WINDOW_D} days):")
+        if not sc["channels"]:
+            print("    no post is old enough and seen widely enough to score yet")
+        for k, c in sc["channels"].items():
+            norm = "" if c["is_norm"] else f" (n={c['n']}: not a norm yet)"
+            print(f"    {k}: median rate {c['median_rate']}%{norm}")
+            for tag, lst in (("top", c["top"]), ("bottom", c["bottom"])):
+                for p in lst:
+                    print(f"      {tag:<6} {p['ratio']}x  {p['rate']}%  {p.get('format') or '-'}"
+                          f"/{p.get('topic') or '-'}  {p['file']}")
+            for dim, g in c["groups"].items():
+                for v, s in g.items():
+                    print(f"      {dim} {v}: " + (f"{s['median_ratio']}x median (n={s['n']})"
+                                                  if s["median_ratio"] is not None else
+                                                  f"not enough posts (n={s['n']})"))
+        if sc["skipped"]:
+            print(f"    not scored: {len(sc['skipped'])} post(s) "
+                  f"({', '.join(sorted({s['why'] for s in sc['skipped']}))})")
+        print("    posts published outside Buffer are invisible to the pull, not zero")
     return 0
+
+
+# --- audience: follower counts and channel totals --------------------------------------
+
+AGG_Q = ("query($o: OrganizationId!, $c: [ChannelId!], $s: DateTime!, $e: DateTime!){ "
+         "aggregatedPostMetrics(input:{organizationId:$o, channelIds:$c, startDateTime:$s, "
+         "endDateTime:$e}){ metrics { type value unit } metricsUpdatedAt } }")
+FOLLOWER_COLS = ("total followers", "followers", "follower count", "total_followers")
+
+
+def x_followers(handle: str) -> tuple[int | None, str]:
+    """The X account's own follower count, from its public profile. App-only bearer key."""
+    tok = (os.environ.get("X_API_BEARER_TOKEN") or "").strip().strip('"')
+    if not tok:
+        return None, "missing: X_API_BEARER_TOKEN not set"
+    if not handle:
+        return None, "missing: no handle in site.json (re-run init for this channel)"
+    try:
+        r = httpx.get(f"{X_API}/users/by/username/{urllib.parse.quote(handle)}",
+                      params={"user.fields": "public_metrics"},
+                      headers={"Authorization": f"Bearer {tok}", "User-Agent": UA}, timeout=30)
+    except httpx.HTTPError as e:
+        return None, f"missing: X API {str(e)[:80]}"
+    if r.status_code != 200:
+        return None, f"missing: X API HTTP {r.status_code}"
+    n = ((r.json().get("data") or {}).get("public_metrics") or {}).get("followers_count")
+    return (int(n), "x-api") if n is not None else (None, "missing: no public_metrics")
+
+
+def parse_day(s: str) -> str | None:
+    s = s.strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%b %d, %Y", "%d %b %Y"):
+        try:
+            return dt.datetime.strptime(s, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def inbox_followers(d: Path, key: str, ch: dict, since: dt.date) -> tuple[int | None, str, str | None]:
+    """The newest follower figure for this channel in inbox/*.csv dated on or after `since`.
+    Accepts a plain `date,channel,followers` file, or LinkedIn's follower export (a Date
+    column and a total-followers column; the newest dated row wins). A file names its channel
+    in a `channel` column, or by carrying the channel key or handle in its file name."""
+    import csv
+    best: tuple[str, int, str] | None = None
+    names = {key.lower(), str(ch.get("handle") or "").lower(), str(ch.get("name") or "").lower()} - {""}
+    for f in sorted((d / "inbox").glob("*.csv")):
+        try:
+            rows = list(csv.DictReader(f.read_text(encoding="utf-8-sig").splitlines()))
+        except Exception:
+            continue
+        if not rows:
+            continue
+        cols = {c.lower().strip(): c for c in rows[0].keys() if c}
+        fcol = next((cols[c] for c in FOLLOWER_COLS if c in cols), None)
+        dcol, ccol = cols.get("date"), cols.get("channel")
+        if not fcol:
+            continue
+        file_hit = any(n in f.stem.lower() for n in names)
+        for r in rows:
+            if ccol:
+                if str(r.get(ccol, "")).strip().lower() not in names:
+                    continue
+            elif not file_hit:
+                continue
+            raw = str(r.get(fcol, "")).replace(",", "").strip()
+            if not raw.isdigit():
+                continue
+            day = parse_day(str(r.get(dcol, "")) if dcol else "") or \
+                dt.date.fromtimestamp(f.stat().st_mtime).isoformat()
+            if day < since.isoformat():
+                continue
+            if best is None or day > best[0]:
+                best = (day, int(raw), f.name)
+    if best is None:
+        return None, "missing: no inbox CSV with a figure this week", None
+    return best[1], f"inbox:{best[2]}", best[0]
+
+
+def metric_map(ms) -> dict:
+    return {m["type"]: m["value"] for m in ms or [] if m.get("type")}
+
+
+def cmd_audience(args, root: Path) -> int:
+    d = resolve_site(root, args.site)
+    site = json.loads((d / "site.json").read_text())
+    today = dt.date.today()
+    end = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    start = end - dt.timedelta(days=7)
+    have_buffer = bool((os.environ.get("BUFFER_API_KEY") or "").strip())
+    z = lambda t: t.isoformat().replace("+00:00", "Z")
+    out = {"at": z(end), "period": [start.date().isoformat(), end.date().isoformat()],
+           "channels": {}}
+    for key, ch in (site.get("channels") or {}).items():
+        row: dict = {"service": ch["service"], "type": ch.get("type"), "name": ch.get("name")}
+        if ch["service"] == "twitter":
+            row["followers"], row["source"] = x_followers(ch.get("handle") or "")
+        else:
+            n, src, day = inbox_followers(d, key, ch, today - dt.timedelta(days=7))
+            row["followers"], row["source"] = n, src
+            if day:
+                row["as_of"] = day
+        row["period_totals"] = None
+        if have_buffer and site.get("organization_id"):
+            try:
+                agg = gql(AGG_Q, {"o": site["organization_id"], "c": [ch["id"]],
+                                  "s": z(start), "e": z(end)})["aggregatedPostMetrics"]
+                row["period_totals"] = metric_map(agg.get("metrics"))
+            except (RuntimeError, httpx.HTTPError) as e:
+                row["period_note"] = f"Buffer: {str(e)[:120]}"
+        else:
+            row["period_note"] = "BUFFER_API_KEY not set"
+        out["channels"][key] = row
+    write_json(d / "data" / "audience" / f"{today.isoformat()}.json", out)
+    got = sum(1 for r in out["channels"].values() if r["followers"] is not None)
+    log(d, f"audience: {got} of {len(out['channels'])} channel follower count(s) read")
+    return 0
+
+
+# --- scoring: each post against its channel's median -----------------------------------
+
+def post_meta(d: Path, name: str) -> dict:
+    """campaign, format and topic from a post file's frontmatter. `format` (text, link,
+    image, thread, video, article, poll, document) and `topic` are optional; they let the
+    score compare like with like."""
+    p = d / "posts" / str(name)
+    if not p.exists():
+        return {}
+    meta = split_front(p.read_text())[0]
+    return {k: meta.get(k) for k in ("campaign", "format", "topic") if meta.get(k)}
+
+
+def flat_post(r: dict, meta: dict) -> dict:
+    m = metric_map(r.get("metrics"))
+    rep_ = m.get("reposts", m.get("shares"))
+    react = m.get("reactions", m.get("likes"))
+    eng = sum(v for v in (react, m.get("comments"), rep_, m.get("clicks"))
+              if isinstance(v, (int, float)))
+    imp = m.get("impressions")
+    rate = m.get("engagementRate")
+    if rate is None and imp:
+        rate = round(100 * eng / imp, 2)
+    return {"file": r.get("file"), "channel": r.get("channel"),
+            "service": r.get("channelService"), "sent": r.get("sentAt"),
+            "link": r.get("externalLink"), "impressions": imp, "reactions": react,
+            "comments": m.get("comments"), "reposts": rep_, "clicks": m.get("clicks"),
+            "engagements": eng, "rate": rate, **meta}
+
+
+def median(xs: list[float]) -> float | None:
+    xs = sorted(xs)
+    if not xs:
+        return None
+    k = len(xs) // 2
+    return xs[k] if len(xs) % 2 else (xs[k - 1] + xs[k]) / 2
+
+
+def score_posts(posts: list[dict], now: dt.datetime, min_reach: int) -> dict:
+    """Pure: rank sent posts against their channel's median engagement rate. A post under a
+    day old or under min_reach impressions is listed as not scored, with the reason."""
+    elig, skipped = [], []
+    for p in posts:
+        try:
+            t = dt.datetime.fromisoformat(str(p.get("sent")).replace("Z", "+00:00"))
+        except ValueError:
+            skipped.append({**p, "why": "no send time"})
+            continue
+        age_h = (now - t).total_seconds() / 3600
+        if age_h > SCORE_WINDOW_D * 24:
+            continue
+        if age_h < SCORE_MIN_AGE_H:
+            skipped.append({**p, "why": "under 24 hours old"})
+        elif not p.get("impressions") or p["impressions"] < min_reach or p.get("rate") is None:
+            skipped.append({**p, "why": f"reach under {min_reach}"})
+        else:
+            elig.append(dict(p))
+    channels: dict = {}
+    for key in sorted({p["channel"] for p in elig}):
+        ps = [p for p in elig if p["channel"] == key]
+        med = median([p["rate"] for p in ps])
+        for p in ps:
+            p["ratio"] = round(p["rate"] / med, 2) if med else None
+        ranked = sorted(ps, key=lambda p: (p["ratio"] or 0), reverse=True)
+        groups: dict = {}
+        for dim in ("format", "topic"):
+            vals: dict = {}
+            for p in ps:
+                if p.get(dim):
+                    vals.setdefault(p[dim], []).append(p["ratio"] or 0)
+            groups[dim] = {v: {"n": len(r), "median_ratio": round(median(r), 2)
+                               if len(r) >= GROUP_MIN else None} for v, r in sorted(vals.items())}
+        channels[key] = {"n": len(ps), "median_rate": med, "is_norm": len(ps) >= NORM_MIN,
+                         "top": ranked[:3], "bottom": ranked[-3:][::-1] if len(ranked) > 3 else [],
+                         "groups": groups}
+    return {"channels": channels, "scored": elig, "skipped": skipped,
+            "rules": {"min_age_h": SCORE_MIN_AGE_H, "window_d": SCORE_WINDOW_D,
+                      "min_reach": min_reach, "group_min": GROUP_MIN, "norm_min": NORM_MIN}}
+
+
+def selftest() -> int:
+    now = dt.datetime(2026, 11, 28, 12, tzinfo=dt.timezone.utc)
+
+    def p(ch, days, imp, rate, fmt=None):
+        return {"file": f"{ch}-{days}-{imp}.md", "channel": ch, "impressions": imp, "rate": rate,
+                "format": fmt, "sent": (now - dt.timedelta(days=days)).isoformat()}
+    posts = [p("x", 2, 500, 2.0, "thread"), p("x", 3, 400, 4.0, "thread"), p("x", 4, 300, 1.0, "link"),
+             p("x", 5, 900, 3.0, "thread"), p("x", 6, 200, 6.0, "link"),
+             p("x", 0.5, 800, 9.0), p("x", 2, 50, 9.0), p("x", 200, 900, 9.0), p("li", 2, 1000, 1.5)]
+    res = score_posts(posts, now, 100)
+    x = res["channels"]["x"]
+    ok = True
+
+    def check(cond, msg):
+        nonlocal ok
+        print(("PASS " if cond else "FAIL ") + msg)
+        ok = ok and bool(cond)
+    check(x["n"] == 5, "five X posts scored; under-24h, low-reach and out-of-window excluded")
+    check(x["median_rate"] == 3.0, "X median engagement rate is 3.0")
+    check(x["top"][0]["rate"] == 6.0 and x["top"][0]["ratio"] == 2.0, "top post is 2x the median")
+    check(x["bottom"][0]["rate"] == 1.0, "bottom post is the weakest")
+    check(x["is_norm"], "five posts make a norm")
+    check(res["channels"]["li"]["is_norm"] is False and res["channels"]["li"]["bottom"] == [],
+          "one LinkedIn post is not a norm and has no bottom list")
+    check(x["groups"]["format"]["thread"]["median_ratio"] == 1.0, "thread median ratio from three posts")
+    check(x["groups"]["format"]["link"]["median_ratio"] is None, "two link posts are too few to group")
+    check(sorted(s["why"] for s in res["skipped"]) == ["reach under 100", "under 24 hours old"],
+          "skipped posts say why")
+    f = flat_post({"file": "a.md", "channel": "x", "sentAt": "2026-11-20T00:00:00Z",
+                   "metrics": [{"type": "impressions", "value": 200}, {"type": "reactions", "value": 4},
+                               {"type": "clicks", "value": 6}]}, {"format": "link"})
+    check(f["engagements"] == 10 and f["rate"] == 5.0 and f["format"] == "link",
+          "engagement counts clicks; rate computed when Buffer gives none")
+    return 0 if ok else 1
 
 
 def main() -> int:
@@ -601,7 +899,7 @@ def main() -> int:
     p.add_argument("--channel", action="append", help="key=<Buffer channel name>")
     p.add_argument("--feed", action="append",
                    help="<RSS or Atom url>=<channel key>[,<key>]: a feed and where its posts go")
-    for name in ("check", "draft", "push", "run", "pull", "report"):
+    for name in ("check", "draft", "push", "run", "pull", "audience", "report"):
         p = sub.add_parser(name)
         p.add_argument("--site")
         if name in ("draft", "run"):
@@ -611,12 +909,16 @@ def main() -> int:
             p.add_argument("--dry-run", action="store_true")
         if name == "report":
             p.add_argument("--json", action="store_true")
+            p.add_argument("--score", action="store_true",
+                           help="rank each sent post against its channel's median rate")
+            p.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     root = find_root()
     # Keys live in the repo-root .env. override=False so an exported shell variable wins.
     load_dotenv(root / ".env", override=False)
     return {"init": cmd_init, "check": cmd_check, "draft": cmd_draft, "push": cmd_push,
-            "run": cmd_run, "pull": cmd_pull, "report": cmd_report}[args.cmd](args, root)
+            "run": cmd_run, "pull": cmd_pull, "audience": cmd_audience,
+            "report": cmd_report}[args.cmd](args, root)
 
 
 if __name__ == "__main__":

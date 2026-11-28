@@ -15416,12 +15416,20 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
     plaus = [(d, _g_files(d / "data" / "plausible")) for d in sites]
     all_days = [k for _, f in soc_aud + soc_posts + plaus for k in f] + list(life)
     gaps: list[str] = []
+    # Each note and gap also carries a code, so a reader (the console) can say it in its own words
+    # without parsing the prose: no_social, no_newsletter, no_site; per week no_audience_file,
+    # followers_<x_token|x_handle|x_api|csv|other>, no_totals[_buffer_key], no_newsletter_week,
+    # no_site_week, no_signups.
+    gap_codes: list[dict] = []
     if not socials:
         gaps.append("no social-ops site: no follower or post figures")
+        gap_codes.append({"code": "no_social"})
     if not life:
         gaps.append("no lifecycle audience file: run `lifecycle.py audience` (or `pull`)")
+        gap_codes.append({"code": "no_newsletter"})
     if not sites:
         gaps.append("no site-ops site: no visitor or signup figures")
+        gap_codes.append({"code": "no_site"})
     weeks = sorted({_g_week(d) for d in all_days})
     if weeks:  # every week from the first to this one, so a silent week shows as a gap
         w, end = weeks[0], _g_week(today.isoformat())
@@ -15444,7 +15452,8 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
     for w in weeks:
         start, end = _g_bounds(w)
         row: dict = {"week": w, "start": start, "end": end, "partial": end >= today.isoformat(),
-                     "channels": {}, "newsletter": None, "site": None, "notes": []}
+                     "channels": {}, "newsletter": None, "site": None, "notes": [], "issues": []}
+        issue = lambda code, **kw: row["issues"].append({"code": code, **kw})
         for d, files in soc_aud:
             day, f = _g_last_in(files, w)
             doc = _g_json(f) or {}
@@ -15469,10 +15478,18 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
                     "window": doc.get("period"), "source": rel(f)}
                 if not f:
                     row["notes"].append(f"{k}: no social-ops audience file this week")
+                    issue("no_audience_file", channel=k)
                 elif ch.get("followers") is None:
-                    row["notes"].append(f"{k}: followers {ch.get('source') or 'missing'}")
+                    src = str(ch.get("source") or "")
+                    row["notes"].append(f"{k}: followers {src or 'missing'}")
+                    issue("followers_" + ("x_token" if "X_API_BEARER_TOKEN" in src else
+                                          "x_handle" if "handle" in src else
+                                          "x_api" if "X API" in src else
+                                          "csv" if "CSV" in src else "other"), channel=k)
                 if f and not pt:
                     row["notes"].append(f"{k}: no channel totals ({ch.get('period_note') or 'not pulled'})")
+                    issue("no_totals_buffer_key" if "BUFFER_API_KEY" in str(ch.get("period_note") or "")
+                          else "no_totals", channel=k)
         day, f = _g_last_in(life, w)
         a = _g_json(f)
         if a:
@@ -15482,6 +15499,7 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
             row["newsletter"].update(as_of=day, source=rel(f))
         else:
             row["notes"].append("newsletter: no lifecycle audience file this week")
+            issue("no_newsletter_week")
         for d, files in plaus:
             f = files.get(end)
             win = "the ISO week"
@@ -15491,6 +15509,7 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
             p = _g_json(f)
             if not p:
                 row["notes"].append(f"site {d.name}: no Plausible file this week")
+                issue("no_site_week", site=d.name)
                 continue
             wk = p.get("week") or {}
             tot = wk.get("totals") or {}
@@ -15504,6 +15523,7 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
                            "source": rel(f)}
             if not su:
                 row["notes"].append(f"site {d.name}: no signups (no signup_goal, or not pulled)")
+                issue("no_signups", site=d.name)
         imp = [c["impressions"] for c in row["channels"].values() if isinstance(c["impressions"], (int, float))]
         eng = [c["engagements"] for c in row["channels"].values() if isinstance(c["engagements"], (int, float))]
         row["totals"] = {"impressions": sum(imp) if imp else None, "engagements": sum(eng) if eng else None,
@@ -15600,7 +15620,7 @@ def growth_doc(out: Path, today: date | None = None) -> dict:
     return {"generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "rule": "derived from the daily pull files; a missing input is null with a note, never carried forward",
             "weeks": rows, "posts": sorted(posts.values(), key=lambda p: str(p.get("sent") or ""), reverse=True),
-            "medians": medians, "gaps": gaps}
+            "medians": medians, "gaps": gaps, "gap_codes": gap_codes}
 
 
 def growth_working(doc: dict) -> dict:
@@ -15733,6 +15753,8 @@ def growth_selftest() -> int:
               "a median from fewer than five posts is not a norm")
         wk = growth_working(doc)
         check(isinstance(wk["x"]["format"], str), "a format with under three posts gives no verdict")
+        check({"code": "followers_csv", "channel": "li"} in w["2026-W47"]["issues"] and
+              {"code": "no_newsletter"} in doc["gap_codes"], "each note and gap carries a code for the console")
     return 0 if ok else 1
 
 

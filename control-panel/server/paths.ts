@@ -59,6 +59,11 @@ export const paths = {
   radar: research("intel", "radar", "latest", "findings.md"),
   // The performance agent's weekly read: research/<slug>/reports/<date>-week.md.
   reports: research("reports"),
+  // The weekly audience rows `gtm.py growth --write` derives from the daily pulls; the Growth page
+  // charts it and the sync records its newest full week as audience.* metrics for the flags.
+  growth: research("reports", "growth.json"),
+  // The persona rules compiled from company.md's buyers: each persona's plain name and target flag.
+  personaContract: research("gtm-os", "persona-contract.json"),
   // What the team runtime writes for the panel (control-panel/team/status.ts), read-only here.
   teamStatus: process.env.TEAM_STATUS_DIR ?? path.join(process.env.TEAM_DATA_DIR ?? path.join(REPO_ROOT, "control-panel", "data", "team"), "status"),
 };

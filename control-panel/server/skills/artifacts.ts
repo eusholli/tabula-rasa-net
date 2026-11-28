@@ -212,3 +212,85 @@ export function importPipelineArtifacts(): { keys: string[]; skipped: boolean } 
 
   return { keys, skipped: false };
 }
+
+// The audience figures of the newest full week in reports/growth.json (`gtm.py growth --write`),
+// recorded so the shared targets can flag them (`flagFor`, Home's Off target). Only the newest
+// full week is recorded, because a metric row is stamped with the import time, not the week: the
+// Growth page charts the weeks from the file itself. A figure the week does not have (a LinkedIn
+// count with no export, say) is not recorded, and every row carries its week in meta, so a reader
+// can tell last week's number from this week's (`isCurrentAudience`).
+interface GrowthWeekRow {
+  week: string;
+  partial: boolean;
+  channels: Record<
+    string,
+    { followers: number | null; new_followers: number | null; impressions: number | null; engagements: number | null; posts: number }
+  >;
+  newsletter: {
+    subscribers?: number | null;
+    new_7d?: number | null;
+    target_share?: number | null;
+    target_share_new_7d?: number | null;
+    by_persona_new_7d?: Record<string, number> | null;
+  } | null;
+}
+
+const AUDIENCE_GATE = "audience.imported";
+
+function alreadyImportedGrowth(sig: { mtimeMs: number; size: number }): boolean {
+  const latest = latestMetrics("audience.").find((m) => m.key === AUDIENCE_GATE);
+  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
+  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
+}
+
+export function importGrowthArtifacts(): { keys: string[]; skipped: boolean } {
+  if (!fs.existsSync(paths.growth)) return { keys: [], skipped: true };
+  const sig = signature(paths.growth);
+  if (alreadyImportedGrowth(sig)) return { keys: [], skipped: true };
+
+  let doc: { weeks?: GrowthWeekRow[] };
+  try {
+    doc = JSON.parse(fs.readFileSync(paths.growth, "utf8"));
+  } catch {
+    return { keys: [], skipped: true };
+  }
+  const weeks = doc.weeks ?? [];
+  const row = [...weeks].reverse().find((w) => !w.partial) ?? weeks.at(-1);
+  const metaBase = {
+    source: path.relative(REPO_ROOT, paths.growth),
+    sourceMtimeMs: sig.mtimeMs,
+    sourceSize: sig.size,
+    week: row?.week ?? null,
+  };
+  const keys: string[] = [];
+  const put = (key: string, value: unknown, unit?: string) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return;
+    recordMetric(key, value, unit, metaBase);
+    keys.push(key);
+  };
+  const safe = (k: string) => k.replace(/[^a-z0-9_-]+/gi, ".");
+  if (row) {
+    for (const [k, c] of Object.entries(row.channels ?? {})) {
+      const ch = `audience.${safe(k)}`;
+      put(`${ch}.followers`, c.followers, "followers");
+      put(`${ch}.new`, c.new_followers, "followers");
+      put(`${ch}.impressions`, c.impressions, "impressions");
+      put(`${ch}.engagements`, c.engagements, "engagements");
+      put(`${ch}.posts`, c.posts, "posts");
+    }
+    const nl = row.newsletter;
+    if (nl) {
+      put("audience.newsletter.subscribers", nl.subscribers, "subscribers");
+      put("audience.newsletter.new_per_week", nl.new_7d, "subscribers");
+      put("audience.newsletter.target_share", nl.target_share, "ratio");
+      put("audience.newsletter.target_share_new", nl.target_share_new_7d, "ratio");
+      for (const [slug, n] of Object.entries(nl.by_persona_new_7d ?? {})) {
+        put(`audience.persona.${safe(slug)}.new`, n, "subscribers");
+      }
+    }
+  }
+  // Last, because the signature gate reads this key's meta.
+  recordMetric(AUDIENCE_GATE, keys.length, "count", metaBase);
+  keys.push(AUDIENCE_GATE);
+  return { keys, skipped: false };
+}

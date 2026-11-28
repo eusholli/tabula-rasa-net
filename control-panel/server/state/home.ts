@@ -128,10 +128,14 @@ export function offTarget(): OffTarget[] {
     return [];
   }
   const byKey = new Map(latest.map((m) => [m.key, m]));
+  // An audience figure counts only for the newest week imported: one the week did not have (no
+  // LinkedIn export, say) is missing, never last week's number flagged again.
+  const audienceWeek = (byKey.get("audience.imported")?.meta as { week?: string } | null)?.week;
   const out: OffTarget[] = [];
   for (const t of readTargetsFile().targets) {
     const m = byKey.get(t.key);
     if (!m) continue;
+    if (t.key.startsWith("audience.") && (m.meta as { week?: string } | null)?.week !== audienceWeek) continue;
     const flag = flagFor(m.value, t);
     if (flag !== "watch" && flag !== "alert") continue;
     out.push({

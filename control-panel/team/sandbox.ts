@@ -56,6 +56,9 @@ export const VENDORS: Record<string, { hosts: string[]; why: string }> = {
   // Not a .env key: site_ops.py keeps the IndexNow key in site.json.
   INDEXNOW: { hosts: ["api.indexnow.org", "www.bing.com"], why: "submits URLs to search engines" },
   RESEND_API_KEY: { hosts: ["api.resend.com"], why: "creates and sends email" },
+  // lifecycle.py audience: a match spends a credit; the Clay webhook sends a subscriber's email out.
+  APOLLO_API_KEY: { hosts: ["api.apollo.io"], why: "paid person enrichment" },
+  CLAY_WEBHOOK_URL: { hosts: ["api.clay.com"], why: "sends subscriber emails for paid enrichment" },
   // gtm.py keywords: the login and password are one credential, so both block the same host.
   DATAFORSEO_LOGIN: { hosts: ["api.dataforseo.com"], why: "paid keyword and results data" },
   DATAFORSEO_PASSWORD: { hosts: ["api.dataforseo.com"], why: "paid keyword and results data" },
@@ -76,7 +79,7 @@ export const NOT_VENDOR = [
   "CONTROL_DB_PATH", "CONTROL_PANEL_TOKEN", "ENRICH_PROFILE", "ENRICH_REUSE_DAYS", "ENRICH_TIMEOUT",
   "GEO_AUDIT_TARGET_DOMAIN", "GOOGLE_MODEL", "HYPERFRAMES_NO_TELEMETRY", "HYPERFRAMES_SKIP_SKILLS",
   "MANUS_AGENT_PROFILE", "MANUS_TIMEOUT", "MKT_AGENTS_GIT_EMAIL", "MKT_AGENTS_ROOT", "OPENAI_MODEL", "PERPLEXITY_MODEL",
-  "PIPELINE_BRANCH", "PIPELINE_GIT_REMOTE", "PLAUSIBLE_GOAL", "PLAUSIBLE_SITE_ID", "SCORE_PORT",
+  "AUDIENCE_ENRICH_DAILY_CAP", "PERSON_ENRICH_PROVIDER", "PIPELINE_BRANCH", "PIPELINE_GIT_REMOTE", "PLAUSIBLE_GOAL", "PLAUSIBLE_SITE_ID", "SCORE_PORT",
   "SIGNAL_PROFILE", "SIGNAL_TIMEOUT", "SKIP_CHANNELS", "TEAM_DATA_DIR", "TEAM_DOCS_DIR", "TEAM_EFFORT_MECHANICAL", "TEAM_EFFORT_QUALITY", "TEAM_HARNESS", "TEAM_MODEL_MECHANICAL", "TEAM_MODEL_OPUS", "TEAM_MODEL_QUALITY", "TEAM_OPENROUTER_MODEL_MECHANICAL", "TEAM_OPENROUTER_MODEL_QUALITY", "TEAM_PUBLISH",
   "TEAM_IDLE_COMPACT", "TEAM_IDLE_COMPACT_MS", "TEAM_IDLE_COMPACT_TOKENS", "TEAM_INBOX_DIR", "TEAM_SIMULATE_CREDIT_OUT", "TEAM_SIMULATE_USAGE_LIMIT", "TEAM_STATUS_DIR", "WIKI_JUDGE_MODEL", "X_LIST_IDS", "X_OAUTH_REDIRECT", "X_SEARCH",
   // The runtime's own credentials, hidden from every command by MODEL_ENV below.

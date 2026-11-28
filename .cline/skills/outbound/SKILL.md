@@ -1,6 +1,6 @@
 ---
 name: outbound
-description: "Own the engine's half of lead generation: the ICP as versioned scoring rules, the signal registry, messaging blocks per segment and channel, batch review sheets a person approves before anything is sent, ad-audience company lists, and re-tuning the rules on pipeline evidence. The engine sources accounts from signals, enriches them (each value checked against its source page) or takes a Clay or vendor export, scores them and reads pipeline results back; a rented CRM and sequencer hold people and send. Use when the user asks to set up or change outbound, prospecting, lead scoring, the ICP rules, a Clay or CRM integration, a cold email or LinkedIn sequence, an outbound batch, ad audiences from a target list, or why pipeline is or is not converting by segment or signal. DO NOT USE FOR: deciding who the ICP is or adding a segment (company), public content (content; social derivatives of posts are out of scope), or the loop-wide status read (performance, which reads this skill's counts)."
+description: "Own the engine's half of lead generation: the ICP as versioned scoring rules, the signal registry, messaging blocks per segment and channel, batch review sheets a person approves before anything is sent, ad-audience company lists, warm-intro paths through the founders' and investors' networks, and re-tuning the rules on pipeline evidence. The engine sources accounts from signals, enriches them (each value checked against its source page) or takes a Clay or vendor export, scores them and reads pipeline results back; a rented CRM and sequencer hold people and send. Use when the user asks to set up or change outbound, prospecting, lead scoring, the ICP rules, a Clay or CRM integration, a cold email or LinkedIn sequence, warm intros or The Swarm, an outbound batch, ad audiences from a target list, or why pipeline is or is not converting by segment or signal. DO NOT USE FOR: deciding who the ICP is or adding a segment (company), public content (content; social derivatives of posts are out of scope), or the loop-wide status read (performance, which reads this skill's counts)."
 compatibility: "Requires uv (Python 3.11+). Scoring and rules need no keys. Enrichment needs MANUS_API_KEY. The pull needs ATTIO_API_KEY; the endpoint needs SCORE_API_TOKEN; the digest's Slack post needs SLACK_WEBHOOK_URL. Execution runs in rented tools the user operates."
 metadata:
   author: eusholli
@@ -44,8 +44,8 @@ doing anything else.
    origin/pipeline-data`, push main, then `git push origin --delete pipeline-data`, so the next
    run starts again from main. In a team run, which cannot run git, say in the report that the
    branch is waiting for the user to merge, and read what main holds.
-4. Pick the mode from the request: **rules**, **messaging**, **batch**, **audience**,
-   **setup** or **re-tune**. A first session on an instance runs rules, then setup, then
+4. Pick the mode from the request: **rules**, **messaging**, **batch**, **intros**,
+   **audience**, **setup** or **re-tune**. A first session on an instance runs rules, then setup, then
    messaging, then one batch.
 
 ## Rules mode: the ICP as a contract
@@ -105,7 +105,14 @@ Walk the user through it; the engine holds no vendor credential apart from the C
    contract's `field` names only; the recipe is `gtm-os.md`, "Wiring".
 4. **Sending domain and sequencer.** A separate domain, warmed, SPF, DKIM and DMARC set; a
    sequencer whose replies sync to the CRM. CAN-SPAM: postal address, opt-out, suppression list.
-5. **The timers.** `pipeline-pull --publish` daily, and `pipeline-pull --raw-only` with a `git
+5. **Connectors.** Name who will introduce us (founders, employees, investors, advisors who
+   agree), and ask each for their LinkedIn connections export. Place each file at
+   `gtm-os/raw/network/<group>/<connector>.csv` and list every connector's group in
+   `raw/network/groups.csv` (connector, group). A connector's file is theirs: it stays in `raw/`,
+   is never pushed to the CRM, and is deleted the day they ask. The Swarm, when bought, replaces
+   the exports: invite the connectors there, set `SWARM_API_KEY`, and run `warm-paths --backend
+   swarm`. Start its trial only once the target list and the connectors are ready.
+6. **The timers.** `pipeline-pull --publish` daily, and `pipeline-pull --raw-only` with a `git
    fetch origin` hourly, from the deployment doc. The second feeds the panel's `/campaigns/outbound`
    grid, which is why the console sits behind basic auth before any company reaches it.
 
@@ -128,7 +135,16 @@ reader at one company. Each block holds:
   connection note and one follow-up, written to be sent by hand and edited before sending.
 
 Variables are `{{company}}`, `{{signal_detail}}` and `{{first_name}}`, filled in the sequencer,
-never here. Gate each file with `uv run $G verify --file <path>`: the house style, the lexicon and
+never here.
+
+The `intro` channel, `<segment>-intro.md`, is the one block a connector forwards. It holds two
+parts split by a bare `---` line: a covering note to the connector (two or three lines, asking
+whether they would forward it), then the forwardable body: who we want to meet and why, three
+value points each with its proof at `company.md`'s status, and `{{ideas}}`, the three ideas
+specific to the account. Its variables are `{{connector_first_name}}`, `{{target_first_name}}`,
+`{{target_title}}`, `{{company}}` and `{{ideas}}`, which `warm-paths --merge` fills in the
+ignored sheet. A forwarded note travels past the founder: while the company is in stealth, write
+nothing in it you would not put on the site. Gate each file with `uv run $G verify --file <path>`: the house style, the lexicon and
 the em-dash rule apply to cold email exactly as to the site.
 
 ## Batch mode: a person releases every batch
@@ -160,6 +176,46 @@ the em-dash rule apply to cold email exactly as to the site.
    sequencer, delete the sheet: the sequencer and the CRM hold the record from then on.
 5. Replies come back through the sequencer's CRM sync. Draft a reply on request, in session; a
    person sends it.
+
+## Intros mode: asking a connector for an introduction
+
+The aim is a few intros a month from people who know the buyer, counted like any other channel.
+Strength ranks accounts beside the score and never changes it (`gtm-os.md`, "Warm paths").
+
+1. **Map.** `uv run $G warm-paths` runs every held account against the connectors (`--backend
+   swarm` when The Swarm is set). The digest is counts only: accounts reached, buyer paths, hops,
+   by group. `uv run $G accounts --sort warm` shows them beside the score; `--domain <d>` writes
+   that account's paths to `raw/warm/<d>.md` for the user to open. Do not open it yourself.
+2. **Find.** `warm-paths --finds --resolve` writes buyer paths at companies we do not hold as a
+   signal handoff, `raw/signals/<stamp>-warm-path.csv`, which goes to `enrich` and `score` like
+   any signal. Before the cut it leaves out each connector's own past employers (their LinkedIn
+   `Positions.csv`, saved as `raw/network/<group>/<connector>.positions.csv`), the companies in
+   `raw/network/exclude.txt` (carriers, large integrators, anyone outside the ICP; a name also
+   drops its regional arms) and fields that name no company. `--max-connections N` drops
+   companies where the connectors know more than N people, a proxy for too large. It keeps the
+   top `--top` (50) by buyer paths; `--resolve` fills each domain from one web search, cached in
+   `raw/warm/domains.json`, and leaves it blank unless a result is plainly the company's own
+   site. Fill or strike the blanks, then enrich. The newest finds list replaces the earlier
+   ones, so a rerun with a different cut does not queue the last run's companies. `warm-paths --csv <list>` runs an inbound list (a waitlist, event leads) the same way.
+3. **Sheet.** `warm-paths --sheet --top 10` writes `raw/batches/<date>-intro-<id>-accounts.md`:
+   qualifying accounts with buyer paths, their use-case facts and empty idea slots, and no person.
+   Write three ideas per account into the slots, each tied to the account's own facts and at the
+   proof status `company.md` gives the claim behind it.
+4. **Merge.** `warm-paths --merge <id>` joins the ideas with the paths and the `intro` block into
+   `raw/batches/<date>-intro-<id>.md`. The user reads it, strikes rows and says go; the founder
+   sends each ask to the connector. The engine sends nothing. Delete the sheets once the asks
+   are out.
+5. **Read back.** The user sets `intro_status` and `intro_group` on the CRM company, and adds the
+   target as a person with `contact_source = warm_intro` once the connector agrees. `pipeline-pull`
+   counts them. The panel's `/campaigns/outbound?tab=warm` shows `outbound.intros_asked` and
+   `outbound.intros_made` against their targets, the intro funnel, every held company ranked by
+   buyer paths with its intro status, and each run's counts. It reads the pushed CRM fields, so
+   run `accounts --push` after `warm-paths`.
+
+Register the plays in `signals.yaml`: `warm-path` (`run: engine`, `via: warm-paths`, no
+`brief`), `inbound-warm` (`run: engine`, `via: warm-paths`, for `--csv` lists),
+`former-champion` (manual: a past user or buyer who moved company) and `referral` (manual, an
+introduction nobody asked for).
 
 ## Audience mode: ad retargeting from a scored list
 

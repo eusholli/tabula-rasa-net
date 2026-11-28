@@ -23,6 +23,7 @@ downstream changes.
 | Enrich | `gtm.py enrich` by default; Clay or a data vendor when one is bought | the field questions in `enrich.yaml`, and a quote check on every value |
 | Score | the engine | `icp-rules.yaml` compiled to `icp-contract.json`; one function behind `gtm.py score` and `POST /score` |
 | Cockpit | the CRM for records; the control panel's `/campaigns/outbound` page for signals, enrichment and pipeline | `accounts --push` (every company past the signal check, with its stage), the count-only `runs.json`, the attribution fields and `pipeline.json` |
+| Warm paths | `gtm.py warm-paths`, from connectors' LinkedIn exports or The Swarm; a founder asks the connector | `raw/network/` and `raw/warm/` (ignored), the `warm_*` counts on the CRM company, and the intro sheet |
 | Execute | a sequencer for email; a person for LinkedIn and X; an ad account for audiences | messaging blocks and batch review sheets; a company-list audience export |
 | Response | the sequencer's CRM sync, with reply categories set in the CRM | counts per category, through the pull |
 | Context loop | an `outbound` or `company` session | a new contract version and a decision record, made by hand on evidence |
@@ -211,6 +212,55 @@ ICP weights. `persona-contract --check` fails on a buyer with no rule.
 A person record with `contact_source = newsletter` is never added to an outbound batch or a
 sequencer list, and the Clay table that builds batches filters it out. A subscriber who later
 replies to outbound, or asks for a call, becomes a contact by their own act, recorded by a person.
+
+## Warm paths: who can introduce us, kept apart from the score
+
+A connector is someone who will introduce us: a founder, an employee, an investor, an advisor.
+`gtm.py warm-paths` runs the accounts we hold against the people those connectors know, and
+counts per account how many paths land on a buyer (a title that matches a persona in
+`persona-contract.json`) and how many are hops (someone at the company who can pass us on).
+Strength is a separate column. It never enters `icp_score`, because the score is a claim about
+who buys (rule 5), and who we know says nothing about that. `accounts --sort warm` puts both
+side by side.
+
+Two backends feed one output:
+
+- **csv (default, free).** Each connector exports their own LinkedIn connections and sends the
+  file. A person places it at `raw/network/<group>/<connector>.csv`, `<group>` one of
+  employees, investors, advisors, customers, portfolio or others. Companies match by name, then
+  by domain stem; an ambiguous match is listed, never guessed. Strength is blank unless a person
+  writes `raw/network/strength.csv` (connector, profile URL, 1 to 3).
+- **swarm (when bought).** The Swarm maps connectors' networks from their mail, calendar and
+  LinkedIn, and scores each path. Its relationships endpoint spends no credits; the engine
+  calls only that, filters by company domain, caches each page under `raw/warm/swarm/` and
+  reads the connector's group from `raw/network/groups.csv`. The free plan has no API.
+
+Attio scores the team's own connection to each company from synced mail and calendar
+(`strongest_connection_strength`). The pull already carries it, and the panel's pipeline grid
+shows it beside the warm-path count. It covers only the people who connected their mailbox.
+
+Rule 1 holds as for any list of people. Connection lists stay in `raw/`, are deleted when a
+connector asks, and are never pushed to the CRM in bulk. The printed digest and `runs.json` hold
+counts only. A target becomes a CRM person only once a connector agrees to ask them, with
+`contact_source = warm_intro`. `intro_status` (asked, introduced, meeting, declined, no_reply)
+and `intro_group` are set by a person in the CRM; the pull counts them into `pipeline.json` and
+the panel's `outbound.intros_asked` and `outbound.intros_made` tiles.
+
+`--finds` turns buyer paths at companies we do not hold into a signal handoff, the one way a
+network finds accounts rather than ranking them. Ranked by buyer paths alone, a founder's network
+puts their former employers and the incumbents of their old industry first, so the list is cut
+before it is kept: connectors' own employers (`<connector>.positions.csv`), `exclude.txt`, an
+optional size proxy (`--max-connections`), then the top N. `--resolve` finds each domain by web
+search and keeps a guess only when the domain's label carries the company's name; a company name
+is the only thing the query sends. `--sheet` and `--merge` build the intro
+request in two files, so a session writes the account-specific ideas without reading any name:
+the outbound skill's intros mode has the order.
+
+**MCP is optional and not the integration.** The Swarm also publishes a remote MCP server. A
+person may add it to their own client for a one-off lookup in a local session; the repo commits
+no MCP configuration. Every lookup through it puts people into the model's context and the
+transcript, which rule 1 and invariant 1 keep out, and team runs carry only their own `team`
+server. The command works the same under every agent client because it is a shell command.
 
 ## What runs on a timer
 

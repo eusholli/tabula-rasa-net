@@ -3,6 +3,10 @@
 import { useMemo, useState } from "react";
 import type { Company } from "@/server/state/outbound";
 
+// The CRM's own connection-strength options, weakest first. Kept here: this is a client module,
+// and the state module it types against reads the disk.
+const CRM_STRENGTHS = ["Very weak", "Weak", "Good", "Strong", "Very strong"];
+
 // The named grid: one row per company the CRM holds for the outbound loop. Rows arrive as props
 // from the server page; filtering and sorting happen here and never leave the browser.
 //
@@ -23,7 +27,7 @@ export function StageChip({ stage }: { stage: string }) {
   return <span className={`flag ${STAGE_CLS[stage] ?? "flag-none"}`}>{stage.replace("_", " ")}</span>;
 }
 
-type Mode = "signals" | "enrichment" | "pipeline";
+type Mode = "signals" | "enrichment" | "pipeline" | "warm";
 type SortKey = string;
 
 interface Col {
@@ -81,6 +85,45 @@ const scoreCol: Col = {
   ),
 };
 
+// Warm-path columns, shared by the pipeline and warm views. "–" means no path found, or not checked.
+const warmCol: Col = {
+  key: "warm",
+  head: "Warm",
+  get: (c) => (c.warmPaths === null ? null : (c.warmBuyerPaths ?? 0) * 1000 + c.warmPaths),
+  cell: (c) => (
+    <span className="font-mono-data" title="Buyer paths / all paths, from warm-paths">
+      {c.warmPaths === null ? "–" : `${c.warmBuyerPaths ?? 0}/${c.warmPaths}`}
+    </span>
+  ),
+};
+
+const crmStrengthCol: Col = {
+  key: "crmStrength",
+  head: "CRM strength",
+  get: (c) => (c.crmStrength ? CRM_STRENGTHS.indexOf(c.crmStrength) : null),
+  cell: (c) => <span className="font-mono-data">{c.crmStrength || "–"}</span>,
+};
+
+const INTRO_CLS: Record<string, string> = {
+  asked: "flag-ok",
+  introduced: "flag-met",
+  meeting: "flag-met",
+  declined: "flag-watch",
+  no_reply: "flag-watch",
+};
+
+const introCol: Col = {
+  key: "intro",
+  head: "Intro",
+  get: (c) => c.introStatus || null,
+  cell: (c) =>
+    c.introStatus ? (
+      <span className={`flag ${INTRO_CLS[c.introStatus] ?? "flag-none"}`}>{c.introStatus.replace("_", " ")}</span>
+    ) : (
+      <span className="text-neutral-400">not asked</span>
+    ),
+};
+
 const crmCol: Col = {
   key: "crm",
   head: "CRM",
@@ -124,6 +167,26 @@ function colsFor(mode: Mode, fitFields: string[]): Col[] {
       crmCol,
     ];
   }
+  if (mode === "warm") {
+    const [company, , stage] = baseCols();
+    return [
+      company,
+      stage,
+      scoreCol,
+      warmCol,
+      {
+        key: "warmStrength",
+        head: "Path strength",
+        get: (c) => c.warmStrength,
+        cell: (c) => <span className="font-mono-data">{c.warmStrength ?? "–"}</span>,
+      },
+      { key: "warmGroups", head: "Through", get: (c) => c.warmGroups, cell: (c) => <span className="font-mono-data">{c.warmGroups || "–"}</span> },
+      crmStrengthCol,
+      introCol,
+      { key: "introGroup", head: "Asked via", get: (c) => c.introGroup, cell: (c) => <span className="font-mono-data">{c.introGroup || "–"}</span> },
+      crmCol,
+    ];
+  }
   if (mode === "pipeline") {
     return [
       ...baseCols(),
@@ -131,6 +194,9 @@ function colsFor(mode: Mode, fitFields: string[]): Col[] {
       { key: "segment", head: "Segment", get: (c) => c.segment, cell: (c) => <span className="font-mono-data">{c.segment || "–"}</span> },
       { key: "signal", head: "Signal", get: (c) => c.signal, cell: (c) => <span className="font-mono-data">{c.signal || "–"}</span> },
       { key: "block", head: "Block", get: (c) => c.block, cell: (c) => <span className="font-mono-data">{c.block || "–"}</span> },
+      warmCol,
+      crmStrengthCol,
+      introCol,
       {
         key: "replies",
         head: "Replies",
@@ -191,6 +257,7 @@ export function CompanyGrid({ companies, fitFields, mode }: { companies: Company
   const [stage, setStage] = useState("");
   const [segment, setSegment] = useState("");
   const [signal, setSignal] = useState("");
+  const [intro, setIntro] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
   const cols = useMemo(() => colsFor(mode, fitFields), [mode, fitFields]);
@@ -203,6 +270,7 @@ export function CompanyGrid({ companies, fitFields, mode }: { companies: Company
         (!stage || c.stage === stage) &&
         (!segment || c.segment === segment) &&
         (!signal || c.signal === signal) &&
+        (!intro || (intro === "not asked" ? !c.introStatus : c.introStatus === intro)) &&
         (!needle || `${c.name} ${c.domain} ${c.summary}`.toLowerCase().includes(needle)),
     );
     if (!sort) return out;
@@ -216,7 +284,7 @@ export function CompanyGrid({ companies, fitFields, mode }: { companies: Company
       if (y === null || y === "") return -1;
       return (x < y ? -1 : 1) * sort.dir;
     });
-  }, [companies, stage, segment, signal, q, sort, cols]);
+  }, [companies, stage, segment, signal, intro, q, sort, cols]);
 
   const toggle = (key: SortKey) =>
     setSort((s) => (s?.key === key ? (s.dir === 1 ? { key, dir: -1 } : null) : { key, dir: 1 }));
@@ -226,7 +294,11 @@ export function CompanyGrid({ companies, fitFields, mode }: { companies: Company
       <div className="mb-3 flex flex-wrap items-center gap-4">
         <Select label="Stage" value={stage} options={uniq((c) => c.stage)} onChange={setStage} />
         <Select label="Segment" value={segment} options={uniq((c) => c.segment)} onChange={setSegment} />
-        <Select label="Signal" value={signal} options={uniq((c) => c.signal)} onChange={setSignal} />
+        {mode === "warm" ? (
+          <Select label="Intro" value={intro} options={["not asked", ...uniq((c) => c.introStatus)]} onChange={setIntro} />
+        ) : (
+          <Select label="Signal" value={signal} options={uniq((c) => c.signal)} onChange={setSignal} />
+        )}
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}

@@ -28,6 +28,95 @@ the default team until it pays, under the rules in the Resend row below.
 Shared keys also share spend. Where a company is billed separately, or a spend cap has to hold
 per company, give it its own key even where the table says "shared".
 
+## How they connect
+
+The engine's scripts sit in the middle; every outside service hangs off the script that calls it.
+A plain arrow reads, a thick arrow writes or spends, and a dotted arrow is a service calling us.
+Only three services ever call in: Clay calls `score-serve`, GitHub deploys to Vercel, and Slack
+talks to the team over its socket. Everything else is reached from the engine, so a missing key
+stops one arrow and nothing past it.
+
+```mermaid
+flowchart LR
+  subgraph engine["The engine, in this repo"]
+    gtm["gtm.py: research, outbound, social"]
+    serve["gtm.py score-serve"]
+    life["lifecycle.py"]
+    ops["site_ops.py"]
+    audit["run_audit.py: geo-audit"]
+    team["control panel and agent team"]
+    web["website/"]
+  end
+
+  subgraph found["Foundation"]
+    gh["GitHub"]
+    claude["Claude subscription"]
+    anth["Anthropic API"]
+    orr["OpenRouter"]
+    dns["Domain registrar and DNS"]
+    box["Server and Caddy"]
+  end
+
+  subgraph site["The website"]
+    vercel["Vercel"]
+    plaus["Plausible"]
+    gsc["Google Search Console"]
+    bing["Bing Webmaster Tools"]
+    inow["IndexNow"]
+    dfs["DataForSEO"]
+  end
+
+  subgraph research["Research and listening"]
+    search["Exa, Brave, Serper"]
+    reddit["Reddit"]
+    xr["X: read"]
+    xw["X: list owner"]
+    answer["OpenAI, Google AI Studio, Perplexity"]
+    manus["Manus"]
+    pangram["Pangram"]
+  end
+
+  subgraph out["Email, social, outbound and CRM"]
+    resend["Resend"]
+    buffer["Buffer"]
+    attio["Attio"]
+    apollo["Apollo"]
+    swarm["The Swarm"]
+    clay["Clay"]
+  end
+
+  slack["Slack: app and webhook"]
+
+  gtm --> search & reddit & xr & dfs & pangram
+  gtm ==>|"x-list --add"| xw
+  gtm ==>|"deep-research, enrich, signal-run"| manus
+  gtm <==>|"accounts --push, pipeline-pull"| attio
+  gtm -->|"warm-paths"| swarm
+  gtm ==>|"social-ops drafts"| buffer
+  gtm ==>|"pipeline-digest"| slack
+  gtm -->|"wiki-judge"| anth
+  clay -.->|"scores a row"| serve
+  life ==>|"drafts, contacts"| resend
+  life -->|"person match"| apollo
+  life ==>|"people, counts back"| attio
+  life ==>|"rows"| clay
+  clay ==>|"writes people"| attio
+  ops --> plaus & gsc & bing
+  ops ==> inow
+  audit --> answer & anth & plaus
+  web ==>|"signup form"| resend
+  web -->|"page script"| plaus
+  gh -.->|"deploys"| vercel
+  vercel ==>|"hosts"| web
+  dns --> vercel & resend & gsc & bing
+  slack -.->|"socket"| team
+  team ==> slack
+  team -->|"runs"| gtm
+  team ==> claude & orr & anth
+  team ==>|"publish"| gh
+  box ==>|"hosts"| team
+```
+
 ## The inventory
 
 Where: `.env` is the clone's repo-root `.env`; "host" is the website host's environment
@@ -87,6 +176,7 @@ signup list counts against the marketing side.
 | Buffer | `social-ops` drafts | One account can hold several companies' channels; each company's channel IDs live in its `site.json`. The key reaches every channel on the account | `BUFFER_API_KEY` in `.env`, a personal key. It creates drafts only |
 | Attio | `pipeline-pull`, `lifecycle audience` | One workspace per company: it holds people | `ATTIO_API_KEY` in `.env`, read and write attributes |
 | Apollo | `lifecycle audience` enrichment | Shared credits | `APOLLO_API_KEY` in `.env`; set `PERSON_ENRICH_PROVIDER=apollo` |
+| The Swarm | `warm-paths --backend swarm` | One team per company: it holds people and their connections | `SWARM_API_KEY` in `.env`, Team Settings, API, by an Owner or Admin. A paid plan; read only. Set up after Attio, once connectors have joined |
 | Clay | enrichment, the scorer's caller | One table per company | `CLAY_WEBHOOK_URL` in `.env` (the table's webhook). `SCORE_API_TOKEN`, a secret you generate, per company; Clay sends it to `score-serve` |
 
 ### The agent team and the console
@@ -118,7 +208,8 @@ Each step needs the ones before it. Stop at any step: the engine runs on what is
 7. **Research keys.** Any search key, Reddit, X, the answer engines. These can be copied from
    another company's `.env` where the table says shared.
 8. **The team.** Slack workspace and app, then `QUICKSTART.md`.
-9. **Outbound and CRM**, when the campaign plan admits them: Attio, Clay or Apollo, Buffer.
+9. **Outbound and CRM**, when the campaign plan admits them: Attio, Clay or Apollo, Buffer, then
+   The Swarm once the connectors are named.
 10. **A server**, when the team should run without the Mac: `control-panel/docs/deployment.md`,
     then `remote.sh env` to send the keys.
 
@@ -135,5 +226,5 @@ Each step needs the ones before it. Stop at any step: the engine runs on what is
 ## Keeping this file current
 
 A change that adds an outside service, a key, a host variable or a dashboard setting a feature
-depends on adds its row here in the same commit, and its key to `.env.example` and `keys-check`
-where it has one.
+depends on adds its row here in the same commit, its node and arrows to the diagram under "How
+they connect", and its key to `.env.example` and `keys-check` where it has one.

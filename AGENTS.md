@@ -232,6 +232,7 @@ uv run $G site-read --site website            # what the site says in public, ~3
 uv run $G recall pricing procurement          # lens-ranked search across every artifact, by precedence
 uv run $G wiki-find "verification gate"       # lens-ranked search across the wiki
 uv run $G harvest --pages 10 --competitors 8  # fetch + extract + cache; prints the digest
+uv run $G growth --write                      # weekly audience rows -> reports/growth.json; --working for briefs
 uv run $G changes --path website              # bounded digest of uncommitted changes (review skills)
 uv run $G ledger-add <wiki-page|url>          # add a Source (or --assumption) Ledger row, deduped
 uv run $G render-refs company.md              # write the reader copy; --refs S1 S2 names them in chat

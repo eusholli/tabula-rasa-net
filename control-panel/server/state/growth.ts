@@ -177,6 +177,11 @@ function issueWords(code: string, ch: string): Omit<Health, "key"> | null {
         text: "Website: signups are not counted, so no source can be given a conversion rate.",
         ask: "Web: count newsletter signups on the site so each source gets a conversion rate.",
       };
+    case "signup_goal_missing":
+      return {
+        text: "Website: Plausible has no goal under the signup name the site uses, so signups are not counted.",
+        ask: "Web: Plausible has no signup goal yet. What do I add, and where?",
+      };
     case "no_social":
       return {
         text: "No social channel is set up, so no followers or posts are counted.",

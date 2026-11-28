@@ -47,6 +47,9 @@ set up as `README.md`, "Create a company instance", describes.
 
    Then check every key you have, without printing any of them:
    `uv run .cline/shared/scripts/gtm.py keys-check`.
+
+   Every other outside account (site host, email, analytics, CRM), which of them a second company
+   can share, and the order to set them up in: `.cline/shared/references/accounts.md`.
 6. Install and test:
 
    ```bash

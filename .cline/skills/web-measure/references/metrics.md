@@ -23,6 +23,7 @@ failure `marketing-loop.md` rejects. Change a definition here, in the script, an
 | Views per visit | Plausible `views_per_visit` | Same |
 | Scroll depth | Plausible `scroll_depth` by `event:page`, the average deepest point reached on a page | Same |
 | **Engaged visitors** | Visitors who triggered the `Engaged` goal. The browser fires it after a second pageview or 60 seconds with a page visible, holding its state in memory and writing nothing to the device (`templates/engaged.tsx`). **Engaged share** is engaged visitors divided by unique visitors, and it is the headline quality number | Same |
+| Signups by source | Visitors who fired the goal named in `site.json`'s optional `signup_goal` (the signup form's success event), by `visit:source` and by `visit:utm_campaign`, beside each row's visitors. Conversion is signups over visitors; a source with visits and no signups reads 0%, and one with no visit figure is named with no rate. With no `signup_goal`, `pull` logs a skip and the report says how to add one | Rolling 30 days ending yesterday |
 | AI-assistant referrals | `visitors` filtered to `visit:channel` AI Assistants, by source and entry page. Answers mode reads this block rather than querying Plausible | Rolling 30 days ending yesterday |
 
 **Limits, stated in every report that leans on them.** A cookieless tool cannot tell a returning

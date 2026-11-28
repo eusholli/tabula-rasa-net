@@ -40,8 +40,10 @@ research/<slug>/site-audit/  ← web-measure Audit mode: reports/<date>-audit.md
 research/<slug>/site-ops/<domain>/  ← web-measure Operate mode, one per live site: site.json, data/<source>/<date>.json
                                from the daily pull, inbox/ for hand exports, reports/<date>-weekly.md
 research/<slug>/social-ops/<domain>/  ← social-ops, one per site: site.json, templates/, posts/,
-                               data/posts/<date>.json, state.json (feed entries drafted, Buffer
-                               ids, tracked), work/ (run.log, ignored)
+                               data/posts/<date>.json, data/audience/<date>.json (followers and
+                               seven-day channel totals), inbox/ (LinkedIn follower exports),
+                               state.json (feed entries drafted, Buffer ids, tracked), work/
+                               (run.log, ignored)
 research/<slug>/website/     ← dated notes and web-measure Claims mode's <date>-site-audit.md. Nothing here
                                describes the site: the site describes itself.
                                decisions/<id>.md from 2026-10-17, written by website-builder:
@@ -53,9 +55,13 @@ research/<slug>/campaigns/   ← campaigns: plan.md (the campaign plan, amended 
                                decision-log.md (append-only), plans/ and proposals/ (dated).
                                Replaced cmo/ in the 2026-11 areas refactor
 research/<slug>/reports/     ← performance: <date>-week.md, the Friday review, and
-                               <date>-brief.md, the lines Home opens with
+                               <date>-brief.md, the lines Home opens with; growth.json (weekly
+                               rows and each post's series, derived from the daily pulls by
+                               `gtm.py growth --write`, rebuildable)
 research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) compiled to
-                               icp-contract.json, signals.yaml, enrich.yaml (the questions
+                               icp-contract.json, persona-rules.yaml compiled to
+                               persona-contract.json (buyer personas by job title, from
+                               `gtm.py persona-contract`, read by `lifecycle.py audience`), signals.yaml, enrich.yaml (the questions
                                `gtm.py enrich` asks per field), messaging/<segment>-<channel>.md,
                                pipeline.json (PII-free CRM counts, from `pipeline-pull`),
                                funnel.json (counts by owner from site-ops, social-ops,
@@ -71,7 +77,9 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
 research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment
                                ids), emails/ and sequences/ (the gated sources), out/ (rendered
                                HTML), data/<date>.json (counts from the daily pull, no addresses),
-                               pushed.json (Resend ids, tracked), work/ (run.log, ignored)
+                               data/audience/<date>.json (subscribers by persona, counts only),
+                               pushed.json (Resend ids, tracked), work/ (run.log and
+                               audience-state.json, hashed contact ids, ignored)
 research/<slug>/paid-media/   ← paid-media: briefs/ (budget and kill criterion per campaign),
                                ads/ (the gated copy), out/<campaign>-<platform>.csv (upload
                                files, every ad paused, tracked), spend.json (campaign totals per

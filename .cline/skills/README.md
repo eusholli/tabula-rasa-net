@@ -62,14 +62,18 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
   `campaigns/decision-log.md`. The campaign `id` is the join key between posts, links and results.
 - **`social-ops`** drafts a site's social posts through Buffer, by domain, gates each with
   `verify` and the network's length limit, UTM-tags the site's links with the campaign `id`, and
-  creates them as Buffer drafts a person approves. It never publishes. Output: `social-ops/<domain>/`.
+  creates them as Buffer drafts a person approves. It never publishes. Its daily pull also records
+  each post's figures and a weekly follower snapshot per channel, and `report --score` ranks posts
+  against their channel's normal. Output: `social-ops/<domain>/`.
 - **`comms`** keeps the media and analyst list and the calendar of calls for speakers and
   awards, and drafts pitches, releases and briefing packs from `company.md`'s Messaging. It acts
   on the earned-media actions `campaigns` takes up, logs coverage won into the Source Ledger, and
   sends nothing. Output: `comms/`.
 - **`lifecycle`** writes and stages email through Resend: newsletters from published pieces, and
   nurture and onboarding sequences from `company.md`'s Messaging, each created as an unsent
-  broadcast or unpublished template a person sends. Output: `lifecycle/`.
+  broadcast or unpublished template a person sends. `audience` enriches new subscribers through a
+  person-enrichment vendor into the CRM and keeps only counts by persona in the repo. Output:
+  `lifecycle/`.
 - **`outbound`** owns the engine's half of lead generation: the ICP as scoring rules
   (`gtm-os/icp-rules.yaml`, compiled by `gtm.py icp-contract`), the signal registry, messaging
   blocks, batch review sheets a person approves, and a company-list export for ad audiences. It
@@ -98,9 +102,10 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
 ## 7. Performance
 
 - **`performance`** says how the work is doing, in numbers with dates. `review-week` reads the
-  week's visitors and sources, search impressions and clicks, and each campaign's posts and the
-  visitors they sent, against `company.md`'s "What we are testing now", writes `reports/<date>-week.md` and one
-  plain Slack summary. `brief` writes `reports/<date>-brief.md`, the few lines the console's
+  week's visitors and sources, search impressions and clicks, followers and subscribers by channel
+  and persona, each post against its channel's median, and each campaign's posts and the
+  visitors they sent, against `company.md`'s "What we are testing now", writes `reports/<date>-week.md`,
+  its actions file and `reports/growth.json`, and one plain Slack summary. `brief` writes `reports/<date>-brief.md`, the few lines the console's
   Home page opens with. Targets mode changes `kpi-targets.json` on the user's word.
 
 ## Core
@@ -133,10 +138,12 @@ every skill was before the team. These scheduled jobs are not skill runs and cal
   hourly, refreshes the ignored `gtm-os/raw/last-*.json` the console's `/campaigns/outbound` grid reads.
 - `web-measure`'s `install-schedule.sh` fires `site_ops.py pull` at 06:30 local, writing the
   day's Search Console, URL Inspection, Bing, Plausible and sitemap files.
-- `social-ops`' `install-schedule.sh` fires `social_ops.py run` at 07:15 local, pushing new
-  feed entries to Buffer as drafts. Nothing is published.
+- `social-ops`' `install-schedule.sh` fires `social_ops.py run`, then `pull`, at 07:15 local, pushing new
+  feed entries to Buffer as drafts, then reading each post's figures and the follower counts.
+  Nothing is published.
 - `lifecycle`'s `install-schedule.sh` fires `lifecycle.py pull` at 07:30 local, reading the
-  status and metrics of what this repo pushed to Resend. Nothing is created or sent.
+  status and metrics of what this repo pushed to Resend, then running `audience` within its daily
+  enrichment cap. Nothing is created or sent.
 
 ## Adding a skill
 

@@ -16,8 +16,8 @@ document, a campaign plan and a weekly performance review.
 | Plan | `campaigns` | `research/<slug>/campaigns/plan.md`; each `campaigns/<id>/campaign.md` | `status: approved`, today inside its `horizon`, and its `derived_from` pin on `company.md` current |
 | Express | `brand-kit` | `brand-contract.md`, `website/src/app/globals.css` | `verify` reports no stale pin, and `design-check` exits 0 |
 | Execute | `website-builder`; `content`; `social-ops`, `comms`, `lifecycle`, `outbound` | `website/`; `research/content/<date>/`; each channel's directory | `design-check` and `seo-check` exit 0, and every Calendar row in the plan dated before today has shipped |
-| Measure | `web-measure`; the Performance page | `site-ops/<domain>/data/`, `social-ops/<domain>/data/posts/`, `geo-audit/citation-report.json` | the daily pulls ran, and an Answers spine run sits inside the plan's review cadence |
-| Review | `performance` | `research/<slug>/reports/<date>-week.md` and the Friday Slack summary; `<date>-brief.md`, the lines Home opens with | a week review dated in the last seven days |
+| Measure | `web-measure`, `social-ops`, `lifecycle`; the Performance and Growth pages | `site-ops/<domain>/data/`, `social-ops/<domain>/data/posts/` and `data/audience/`, `lifecycle/data/audience/`, `geo-audit/citation-report.json` | the daily pulls ran, a follower snapshot is dated in the last seven days, and an Answers spine run sits inside the plan's review cadence |
+| Review | `performance` | `research/<slug>/reports/<date>-week.md`, its `<date>-week.json` actions and `growth.json`, and the Friday Slack summary; `<date>-brief.md`, the lines Home opens with | a week review dated in the last seven days |
 
 `gtm.py verify` already reports every stale pin in this table as a warning and names the skill
 whose rules govern the fix. The session that sees the warning makes the fix, or raises it with the
@@ -68,7 +68,7 @@ feed the next round of sensing and debate. The triggers:
 | Trigger | What runs, in order |
 |---|---|
 | Weekly, while the category is young | `wiki` sweep and a fresh signal report; `update-check` |
-| Every Friday | `performance` `review-week`, and one Slack summary |
+| Every Friday | `performance` `review-week` (audience, who subscribed, what worked and next week's actions), and one Slack summary |
 | Each weekday, if switched on | `performance` `brief`, the lines Home opens with (`brief-daily` in the roster) |
 | The signal report argues the market changed direction | `company` adopts or declines its proposals, and settles any test whose kill criterion was met; then `campaigns` Plan mode if the plan's pin went stale |
 | `gtm.py diff` shows competitor pages changed | `intel` updates `competitors.md` and the battlecard; `content-radar` turns the change into gaps and briefs; `content` takes the top brief in the newest radar findings |

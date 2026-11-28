@@ -125,5 +125,11 @@ with tempfile.TemporaryDirectory() as t:
     st = json.loads((d / "pushed.json").read_text())
     check("state records template ids", len(st["pushed"][str(seq.relative_to(root))]["steps"]) == 2)
 
+import contextlib
+import io
+with contextlib.redirect_stdout(io.StringIO()) as buf:
+    rc = L.audience_selftest()
+check("audience selftest: caps, backfill gate and no person field on disk", rc == 0, buf.getvalue()[-300:])
+
 print(f"lifecycle: {failed} failed" if failed else "lifecycle: all pass")
 sys.exit(1 if failed else 0)

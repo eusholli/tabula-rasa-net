@@ -65,7 +65,10 @@ findings ("a company.md change, or a page choice?") rather than a change made he
 
 Read `company.md`'s "What we are testing now" (already in the Phase 1 read) for the objectives, and
 the Execution Plan in `research/<slug>/campaigns/plan.md` when it is approved. A gap is ranked by the objective it would move, and one that moves none is still
-reported, marked outside the plan.
+reported, marked outside the plan. Between two gaps that move the same objective, the one whose
+topic ran ahead of its channel's normal in the newest `research/<slug>/reports/<date>-week.md`
+("What's working") ranks first; say so in its row. A topic scored on fewer than three posts breaks
+no tie.
 
 If a research wiki exists, read `research/<slug>/wiki/signal-report.md` in full: its `## What
 changed` and `## What this means for us` are the community read this sweep builds on, and its

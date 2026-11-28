@@ -193,6 +193,25 @@ used at all the audience is built inside the CRM or sequencer, never by the engi
 **Hosting.** `gtm.py score-serve` binds to loopback; Caddy exposes `/score` with TLS. The
 systemd units are in `control-panel/docs/deployment.md`.
 
+## Newsletter subscribers: persona by rules, kept out of outbound
+
+`lifecycle.py audience` enriches each new newsletter subscriber through a person-enrichment
+vendor (`PERSON_ENRICH_PROVIDER`: Apollo's match endpoint, or a Clay webhook that writes the CRM
+itself) and upserts the person into the CRM with `persona`, `seniority`, `newsletter_status` and
+`contact_source = newsletter`. Rule 1 holds unchanged: the address, name and title live in the
+vendor and the CRM, and the repo keeps counts by persona under `lifecycle/data/audience/`.
+
+The persona is rules, like the scorer (rule 5). `gtm.py persona-contract` writes
+`gtm-os/persona-rules.yaml` with one entry per buyer in `company.md`'s Buyers section and
+compiles it to `persona-contract.json`; a title no pattern matches is `other`, and no title is
+`unknown`, never a guess. The patterns are a decision of record, agreed with the user like the
+ICP weights. `persona-contract --check` fails on a buyer with no rule.
+
+**A subscriber is never an outbound contact.** They asked for the newsletter, not a sequence.
+A person record with `contact_source = newsletter` is never added to an outbound batch or a
+sequencer list, and the Clay table that builds batches filters it out. A subscriber who later
+replies to outbound, or asks for a call, becomes a contact by their own act, recorded by a person.
+
 ## What runs on a timer
 
 Two jobs. Hourly, `pipeline-pull --raw-only` refreshes the ignored `raw/last-*.json` the panel's

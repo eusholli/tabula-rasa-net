@@ -116,7 +116,7 @@ schedule:
     when: fri 16:00
     class: B
     skill: performance
-    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report, and post one plain summary: what moved, what did not, and any kill criterion within reach. Close the report with how the team itself ran this week, from these numbers: which runs stopped and why, any card type seen more than five times, and what the week cost. Change no target.\n{week_stats}"
+    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report with its audience, newsletter, what's-working and next-week sections and its actions file, and post one plain summary: what moved, what did not, how the audience grew, and any kill criterion within reach. Close the report with how the team itself ran this week, from these numbers: which runs stopped and why, any card type seen more than five times, and what the week cost. Change no target.\n{week_stats}"
 
   # The daily brief on the console's Home page. Off by default: until it runs, Home shows the
   # week's read instead. Uncomment it once the site, search and post pulls are wired, because the

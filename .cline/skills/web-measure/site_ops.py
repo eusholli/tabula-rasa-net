@@ -576,12 +576,45 @@ def plausible_ai_30d(key: str, sid: str, end: str) -> dict:
                                   "pagination": {"limit": 10}})}
 
 
+def plausible_signups_30d(key: str, sid: str, end: str, goal: str) -> dict:
+    """Signups (the site's `signup_goal` conversions) over 30 days, by source and by
+    utm_campaign, beside each row's visitors, so the report can give a conversion rate."""
+    start = (dt.date.fromisoformat(end) - dt.timedelta(days=29)).isoformat()
+    q = lambda body: plausible_query(key, sid, {"date_range": [start, end], **body})
+    gf = [["is", "event:goal", [goal]]]
+    out: dict = {"range": [start, end], "goal": goal,
+                 "signups": (q({"metrics": ["visitors"], "filters": gf}) or [{}])[0].get("visitors")}
+    for dim in ("visit:source", "visit:utm_campaign"):
+        page = {"dimensions": [dim], "order_by": [["visitors", "desc"]], "pagination": {"limit": 50}}
+        visits = {r["label"]: r.get("visitors") for r in q({"metrics": ["visitors"], **page})}
+        signs = {r["label"]: r.get("visitors") for r in q({"metrics": ["visitors"], "filters": gf, **page})}
+        out["by_" + dim.split(":")[1]] = [{"label": k, "visitors": visits.get(k), "signups": signs.get(k, 0)}
+                                         for k in sorted(set(visits) | set(signs),
+                                                         key=lambda k: -(signs.get(k) or 0))]
+    return out
+
+
+def conversion_rows(rows: list[dict]) -> list[dict]:
+    """Pure: signups over visitors per row. A row with visits and no signups is 0%; a row
+    with signups and no visit figure is named, with no rate."""
+    out = []
+    for r in rows:
+        v, n = r.get("visitors"), r.get("signups") or 0
+        out.append({"label": r.get("label"), "visitors": v, "signups": n,
+                    "rate_pct": round(100 * n / v, 1) if v else None,
+                    **({} if v else {"note": "no visit data"})})
+    return out
+
+
 def pull_plausible(d: Path, site: dict, since: dt.date | None) -> None:
     key = os.environ.get("PLAUSIBLE_API_KEY")
     if not key:
         log(d, "SKIP plausible: PLAUSIBLE_API_KEY not set")
         return
     sid, goal = site["plausible_site_id"], site.get("engaged_goal") or ENGAGED_GOAL
+    signup = site.get("signup_goal")
+    if not signup:
+        log(d, "SKIP plausible signups: no signup_goal in site.json")
     out = d / "data" / "plausible"
     have = {p.stem for p in out.glob("*.json")}
     end = today() - dt.timedelta(days=1)  # yesterday is the last complete day
@@ -601,6 +634,7 @@ def pull_plausible(d: Path, site: dict, since: dt.date | None) -> None:
                 "day": plausible_block(key, sid, [iso, iso], goal),
                 "week": plausible_block(key, sid, week, goal),
                 "ai_30d": plausible_ai_30d(key, sid, iso),
+                **({"signups_30d": plausible_signups_30d(key, sid, iso, signup)} if signup else {}),
             })
             n += 1
         except Exception as e:
@@ -787,6 +821,15 @@ def build_report(d: Path, site: dict, weeks: int) -> dict:
                                    "by_source": [(r["label"], r.get("visitors"))
                                                  for r in ai.get("by_source", [])[:6]],
                                    "note": "lower bound: zero-click answers leave no referral"}
+        su = cur.get("signups_30d")
+        if su:
+            rep["signups_30d"] = {"goal": su.get("goal"), "window": su.get("range"),
+                                  "signups": su.get("signups"),
+                                  "by_source": conversion_rows(su.get("by_source", []))[:10],
+                                  "by_utm_campaign": conversion_rows(su.get("by_utm_campaign", []))[:10]}
+        else:
+            rep["signups_30d"] = ("no signup_goal in site.json: name the Plausible goal the "
+                                  "signup form fires to count signups by source")
     else:
         rep["visitors"] = "no Plausible data yet"
 
@@ -900,6 +943,7 @@ def print_report(rep: dict) -> None:
     for key, title in (("visitors", "Unique visitors and quality (Plausible, rolling week)"),
                        ("entry_pages", "Entry pages"), ("scroll_depth", "Scroll depth by page"),
                        ("ai_referrals_30d", "AI-assistant referrals, 30 days"),
+                       ("signups_30d", "Signups and conversion by source, 30 days"),
                        ("google", "Google search"), ("coverage", "Google index coverage"),
                        ("bing", "Bing"), ("ai_report_exports", "AI report exports (inbox)")):
         if key in rep:

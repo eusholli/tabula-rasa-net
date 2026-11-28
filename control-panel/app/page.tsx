@@ -8,6 +8,7 @@ import { agoLabel, dayLabel } from "@/lib/when";
 import { panelUser } from "@/server/identity";
 import { syncArtifacts } from "@/server/skills/import";
 import { library, type LibraryVersion } from "@/server/state/documents";
+import { growthHome } from "@/server/state/growth";
 import { attention, comingUp, nextPiece, opportunities, type Attention } from "@/server/state/home";
 import { latestBrief, latestWeek } from "@/server/state/reports";
 import {
@@ -60,7 +61,33 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const plan = library().find((d) => /operating plan|marketing plan|campaign plan/i.test(d.title));
   const brief = latestBrief();
   const week = latestWeek();
-  const needs = attention(now);
+  // The audience: the headline figures for Reach, and the newest review's actions and the missing
+  // figures for Needs you. An action counts for eight days after its review, then it is history.
+  const aud = growthHome();
+  const fresh = aud?.actionsWeek && aud.actionsWeek >= daysAfter(now, -8);
+  const needs: Attention[] = [
+    ...attention(now),
+    ...(fresh ? aud!.actions : []).map((a) => ({
+      key: `growth-${a.key}`,
+      label: a.kind,
+      text: a.text,
+      since: `${aud!.actionsWeek}T12:00:00Z`,
+      href: "/performance/growth#todo",
+      action: "See the figures",
+      discuss: a.ask,
+    })),
+    ...(aud?.health ?? [])
+      .filter((h) => h.ask)
+      .slice(0, 2)
+      .map((h) => ({
+        key: `growth-${h.key}`,
+        label: "Figures missing",
+        text: h.text,
+        href: "/performance/growth#health",
+        action: "See what is missing",
+        discuss: h.ask,
+      })),
+  ];
   const site = siteWeek();
   const answers = answersCited();
   const posts = social();
@@ -224,12 +251,22 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
         <section className="order-6 space-y-3 lg:order-none">
           <Heading title={site ? `Reach, the 7 days to ${longDate(site.date)}` : "Reach"} more="/performance#site" />
-          {!site && !answers && !posts ? (
+          {!site && !answers && !posts && !aud ? (
             <p className="text-small text-neutral-600">
               No reach figures yet. They appear once the site counts visits and posts go out through Buffer.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+              <Figure
+                label="Followers"
+                value={aud?.followers != null ? aud.followers.toLocaleString("en-GB") : undefined}
+                note={aud ? `${aud.newFollowers != null ? `${aud.newFollowers >= 0 ? "+" : ""}${aud.newFollowers} new, ` : ""}week to ${longDate(aud.end)}` : undefined}
+              />
+              <Figure
+                label="Newsletter subscribers"
+                value={aud?.subscribers != null ? aud.subscribers.toLocaleString("en-GB") : undefined}
+                note={aud?.newSubscribers != null ? `+${aud.newSubscribers} new, week to ${longDate(aud.end)}` : undefined}
+              />
               <Figure
                 label="Visitors"
                 value={site ? String(site.visitors) : undefined}

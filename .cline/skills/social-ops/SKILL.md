@@ -24,15 +24,19 @@ uv run $S init --domain example.org --channel site-linkedin=<Buffer channel name
 uv run $S check --site example.org             # launch gate, exits 1 on any failure
 uv run $S draft --site example.org [--backfill 3]
 uv run $S push --site example.org [--dry-run]
-uv run $S pull --site example.org
-uv run $S report --site example.org [--json]
+uv run $S pull --site example.org             # posts, then audience
+uv run $S audience --site example.org         # follower counts and 7-day channel totals only
+uv run $S report --site example.org [--json] [--score]
+uv run $S report --selftest                   # the scoring rules on a fixture
 uv run .cline/skills/social-ops/test_social_ops.py --with-verify   # after any change to the script
-bash .cline/skills/social-ops/install-schedule.sh install example.org
+bash .cline/skills/social-ops/install-schedule.sh install example.org   # daily 07:15: run, then pull
 ```
 
 Everything for one site lands in `research/<slug>/social-ops/<domain>/`: `site.json` (channels and
 feeds), `templates/` (the feed templates), `posts/` (one file per post), `data/posts/<date>.json`
-(status and metrics from `pull`), `state.json` (which feed entries are drafted and which post files
+(status and metrics from `pull`, with each post file's `campaign`, `format` and `topic`),
+`data/audience/<date>.json` (follower count and 7-day Buffer totals per channel), `inbox/` (the
+LinkedIn follower CSVs a person drops in), `state.json` (which feed entries are drafted and which post files
 are in Buffer under which ids; tracked, because a team run's worktree is deleted after it lands)
 and `work/` (`run.log`, ignored). A site set up before 2026-11-01 kept that record in
 `work/state.json`; the script reads it once and writes it forward.
@@ -59,6 +63,7 @@ Buffer.
 | Likes, reshares, comments, replies, follows | Never | Always. LinkedIn's terms forbid automating them, and a comment that reads as automated damages the account |
 | Tagging a person or company page | Text only; the tag is added in Buffer's editor | Adding the tag before approving |
 | Results | `pull` reads status, link, impressions, reactions, comments, reposts and clicks for every post this site pushed | Reading the weekly digest and choosing what to change |
+| Followers | X from the X API (`X_API_BEARER_TOKEN`, the handle `init` stored); Buffer has no follower field for any network | LinkedIn: export the follower CSV from LinkedIn analytics each week and drop it in `inbox/`. A week with no file reads `source: missing`, never last week's number |
 | Visitors a post sent to the site | Every own-domain link carries `utm_source`, `utm_medium=social`, `utm_campaign`; `web-measure` pulls the Plausible breakdown | none |
 
 ## Post files
@@ -72,6 +77,8 @@ campaign: q1-launch                  # utm_campaign: the campaign's id, so its p
 channels: [site-linkedin, founder-x]  # keys from site.json; default is every channel
 when: 2026-11-04T08:30:00Z            # optional; Buffer pre-fills this time on the draft
 hold: true                            # optional; push skips the file until removed
+format: thread                        # optional; text, link, image, thread, video, article, poll, document
+topic: verification                   # optional; one short topic, reused across posts so they group
 ---
 
 ## linkedin
@@ -122,13 +129,21 @@ Each file passes three gates before it leaves:
 ## Operate mode (weekly)
 
 1. Run `pull`, then `report`. The digest lists post files not yet in Buffer, Buffer status counts,
-   each sent post's results, and visitors by `utm_campaign` from `web-measure`'s newest Plausible pull.
+   each sent post's results, visitors by `utm_campaign` from `web-measure`'s newest Plausible pull,
+   and the newest audience snapshot. `--score` adds each post against its channel's median.
 2. Ask the user to clear Buffer's drafts: approve, edit or delete. A draft older than two weeks is
    usually stale; say so.
 3. When `performance`'s review or the user asks how promotion is doing, report the numbers from the
    digest, by campaign. A post's impressions are Buffer's number and its visitors are Plausible's;
    never add the two.
-4. A new canonical piece or page gets its post written in the session that ships it
+4. **Scoring.** `report --score` ranks every sent post by engagement rate (reactions, comments,
+   reposts or shares, and clicks, over impressions; Buffer's own rate where it gives one) against
+   its channel's median over the last 90 days. A post under 24 hours old, or seen by fewer than
+   `min_reach` people (`site.json`, default 100), is listed as not scored, with the reason. A
+   median from fewer than five posts is printed with "not a norm yet", and a format or topic
+   group needs three posts before it gets a median. `gtm.py growth` and `performance` read the
+   `--json` form. A post published natively, outside Buffer, is invisible here, not zero.
+5. A new canonical piece or page gets its post written in the session that ships it
    (`content` write mode Phase 6, interview mode Phase 7). That post goes into `posts/` and
    `push` sends it; nothing else here writes one.
 

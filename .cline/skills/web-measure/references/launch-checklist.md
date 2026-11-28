@@ -12,6 +12,8 @@ launch. `site_ops.py check` is the gate over all three.
    - Add the site. The dashboard's site settings, "Review installation", give the snippet: an
      inline `window.plausible` stub and a `pa-<hash>.js` script. Keep the script URL for part B.
    - Settings, Goals: add a custom-event goal named `Engaged`.
+   - Where the site collects signups (a newsletter or waitlist form), add a goal for the form's
+     success event too, and set its name as `signup_goal` in `site.json`.
    - Account settings, API keys: create a Stats API key and set `PLAUSIBLE_API_KEY` in this repo's
      `.env`. One key reads every site on the account.
 2. **Google Search Console.**

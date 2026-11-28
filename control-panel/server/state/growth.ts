@@ -617,7 +617,7 @@ export function growth(f: GrowthFilters = { weeks: 12 }): GrowthView | null {
 }
 
 /** For Home: the headline audience figures, the week's actions and the gaps, or null. */
-export function growthHome(): { followers: number | null; newFollowers: number | null; subscribers: number | null; newSubscribers: number | null; end: string; actions: ActionView[]; health: Health[] } | null {
+export function growthHome(): { followers: number | null; newFollowers: number | null; subscribers: number | null; newSubscribers: number | null; end: string; actions: ActionView[]; actionsWeek: string | null; health: Health[] } | null {
   const g = growth({ weeks: 2 });
   if (!g || !g.week) return null;
   // A total only over the channels counted this week; new followers only when every one of them
@@ -632,6 +632,7 @@ export function growthHome(): { followers: number | null; newFollowers: number |
     newSubscribers: g.newsletter?.now.newThisWeek ?? null,
     end: g.week.end,
     actions: g.actions,
+    actionsWeek: g.actionsWeek,
     health: g.health,
   };
 }

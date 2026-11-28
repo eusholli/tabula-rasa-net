@@ -219,7 +219,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             <Heading title="Objectives" more="/performance#objectives" />
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               {card.objectives.map((o) => {
-                const late = !o.now && o.by < now;
+                const late = !o.now && /^\d{4}-\d{2}-\d{2}/.test(o.by) && o.by < now;
                 return (
                   <Link
                     key={o.id}
@@ -510,6 +510,7 @@ function bare(t: string): string {
 
 /** "20 Nov". */
 function shortDate(d: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return d; // a milestone, such as "Readiness check"
   return new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 

@@ -76,8 +76,9 @@ export default async function PerformancePage() {
           <GrowthLink />
         </div>
         <p className="mt-1 text-small text-neutral-600">
-          The marketing plan you agreed on {longDate(card.plan.approved)},
-          running to {longDate(card.plan.horizon)}.
+          {card.plan.approved
+            ? `The marketing plan you agreed on ${longDate(card.plan.approved)}${card.plan.horizon ? `, running to ${longDate(card.plan.horizon)}` : ""}.`
+            : "No marketing plan agreed yet. The objectives below come from the company page."}
           {card.plan.nextReview
             ? ` Next review: ${longDate(card.plan.nextReview)}.`
             : ""}{" "}
@@ -138,12 +139,24 @@ export default async function PerformancePage() {
               )}
               {o.manualNote && <p className="text-small">{o.manualNote}</p>}
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-small">
-                <dt className="text-neutral-600">Started from</dt>
-                <dd>{o.baseline}</dd>
-                <dt className="text-neutral-600">Aim</dt>
-                <dd>{o.target}</dd>
-                <dt className="text-neutral-600">By</dt>
-                <dd>{longDate(o.by)}</dd>
+                {o.baseline && (
+                  <>
+                    <dt className="text-neutral-600">Started from</dt>
+                    <dd>{o.baseline}</dd>
+                  </>
+                )}
+                {o.target && (
+                  <>
+                    <dt className="text-neutral-600">Aim</dt>
+                    <dd>{o.target}</dd>
+                  </>
+                )}
+                {o.by && (
+                  <>
+                    <dt className="text-neutral-600">By</dt>
+                    <dd>{longDate(o.by)}</dd>
+                  </>
+                )}
               </dl>
             </article>
           ))}
@@ -266,7 +279,7 @@ export default async function PerformancePage() {
       </section>
 
       <p className="font-mono-data text-micro text-neutral-600">
-        Plan as of {longDate(card.date)}. Site and post figures refresh each day.
+        {card.date ? `Plan as of ${longDate(card.date)}. ` : ""}Site and post figures refresh each day.
       </p>
     </div>
   );

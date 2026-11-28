@@ -25,7 +25,11 @@ uv run $L check [--live]                 # launch gate on the config, exits 1 on
 uv run $L render <file>                  # gate one file and write its HTML to out/, exits 1 when held
 uv run $L push <file> [--dry-run]        # a broadcast draft, or unpublished templates for a sequence
 uv run $L automation <sequence> [--dry-run]   # after a person publishes the templates
-uv run $L pull                           # status, metrics and segment counts, no addresses
+uv run $L pull                           # status, metrics and segment counts, no addresses, then audience
+uv run $L audience [--dry-run] [--limit N]   # new subscribers enriched, classed by persona, sent to the CRM
+uv run $L audience --backfill [--go]     # the list as it stood at the first run: estimate, then spend
+uv run $L audience --setup               # create the CRM person attributes, once
+uv run $L audience --selftest            # fails if a person field reaches any file written
 uv run $L report [--json]
 uv run .cline/skills/lifecycle/test_lifecycle.py   # offline tests, after any change to the script
 bash .cline/skills/lifecycle/install-schedule.sh install
@@ -35,7 +39,25 @@ Everything lands in `research/<slug>/lifecycle/`: `config.json` (sender, domain,
 segments), `emails/` (one file per broadcast), `sequences/` (one file per sequence), `out/` (the
 rendered HTML and text, for reading before a push), `data/<date>.json` (what `pull` read),
 `pushed.json` (which files are in Resend under which ids; tracked, because a team run's worktree is
-deleted after it lands) and `work/` (`run.log`, ignored).
+deleted after it lands), `data/audience/<date>.json` (subscribers by persona and seniority, new in
+seven days, target-persona share, credits spent; counts only) and `work/` (`run.log` and
+`audience-state.json`, hashed contact ids and statuses, ignored).
+
+## Audience: who subscribes
+
+`audience` answers the question a subscriber count cannot: are the right people signing up. Each new
+contact's address goes to the enrichment vendor named in `PERSON_ENRICH_PROVIDER` and nowhere else;
+the vendor's title is matched against `research/<slug>/gtm-os/persona-contract.json`, compiled by
+`gtm.py persona-contract` from `company.md`'s Buyers. The person is upserted into Attio with
+`persona`, `seniority`, `job_title`, `newsletter_status` and `contact_source = newsletter`. The
+repo keeps counts. A title the vendor does not return is `unknown`; a title no pattern matches is
+`other`; neither is guessed. Without a compiled contract every title counts as `unclassified`.
+
+The first run takes the list as it stands as a backlog and enriches nobody in it. `--backfill`
+prints what enriching it would cost and spends only with `--go`, at most the daily cap per run.
+`AUDIENCE_ENRICH_DAILY_CAP` (default 25) holds every run on a day together; a contact over the cap
+waits for the next day unclassified. A subscriber is never an outbound contact
+(`.cline/shared/references/gtm-os.md`).
 
 ## The one rule
 
@@ -154,7 +176,8 @@ changes nothing in Resend, so make later edits there.
 ## Operate mode (weekly)
 
 1. Run `pull`, then `report`. The digest lists files not yet in Resend, each broadcast's status and
-   metrics, each sequence's automation state, and each segment's contact and unsubscribe counts.
+   metrics, each sequence's automation state, each segment's contact and unsubscribe counts, and
+   the audience line: subscribers by persona and the share in a target persona.
 2. Ask the user to clear Resend's drafts: send, edit or delete. A draft older than two weeks is
    usually stale; say so.
 3. Report results by campaign. Opens are Resend's estimate and undercount where clients block
@@ -165,8 +188,8 @@ changes nothing in Resend, so make later edits there.
 
 ## Rules
 
-- **Addresses stay in Resend.** `pull` keeps counts, never addresses or names. No contact list is
-  written to the repo.
+- **Addresses stay in Resend, the vendor and the CRM.** `pull` and `audience` keep counts, never
+  addresses, names or titles. No contact list is written to the repo.
 - **Consent before contact.** A person joins a segment by asking to; nothing here adds one.
 - **One owner per number.** Email metrics are read here; site visitors stay with `web-measure`;
   pipeline stays with `outbound`.

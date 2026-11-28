@@ -15366,6 +15366,11 @@ def _kc_check(name: str, v: str, root: Path) -> tuple[str, str]:
     if name == "RESEND_API_KEY":
         return _kc_verdict(*_kc_http("GET", "https://api.resend.com/domains",
                                      headers={"Authorization": f"Bearer {v}"}))
+    if name == "APOLLO_API_KEY":
+        return _kc_verdict(*_kc_http("GET", "https://api.apollo.io/v1/auth/health",
+                                     headers={"x-api-key": v}))
+    if name == "CLAY_WEBHOOK_URL":
+        return "set", "not verifiable for free: the only check is a post, which enriches a row"
     if name == "ATTIO_API_KEY":
         return _kc_verdict(*_kc_http("GET", "https://api.attio.com/v2/self",
                                      headers={"Authorization": f"Bearer {v}"}))
@@ -15396,7 +15401,7 @@ KEYS_CHECKED = [
     "OPENAI_API_KEY", "GOOGLE_API_KEY", "PERPLEXITY_API_KEY", "PANGRAM_API_KEY",
     "PLAUSIBLE_API_KEY", "GSC_SERVICE_ACCOUNT_FILE", "BING_WEBMASTER_API_KEY",
     "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD", "BUFFER_API_KEY", "RESEND_API_KEY",
-    "MANUS_API_KEY", "SCORE_API_TOKEN", "ATTIO_API_KEY", "SLACK_WEBHOOK_URL",
+    "APOLLO_API_KEY", "CLAY_WEBHOOK_URL", "MANUS_API_KEY", "SCORE_API_TOKEN", "ATTIO_API_KEY", "SLACK_WEBHOOK_URL",
 ]
 
 

@@ -14357,6 +14357,12 @@ def gtmos_accounts(paths: Paths, contract: dict) -> list[dict]:
                 ev["at"] >= a["fields"].get(field, {}).get("at", ""):
             a["fields"][field] = ev
 
+    # A newer warm-paths --finds list replaces the older ones: a rerun with a different cut
+    # must not leave the last run's companies queued for enrich. An older list's row still
+    # counts for an account enriched since, so its signal stays attributed (see below).
+    finds = sorted((raw / "signals").glob("*-warm-path.csv"))
+    stale = set(finds[:-1])
+    later: list[tuple[str, dict]] = []
     for f in sorted((raw / "signals").glob("*.csv")):
         at = _gtmos_stamp(f.name)
         with f.open(newline="", encoding="utf-8") as fh:
@@ -14364,6 +14370,9 @@ def gtmos_accounts(paths: Paths, contract: dict) -> list[dict]:
         for r in rows:
             dom = (r.get("domain") or "").strip().lower()
             if not dom:
+                continue
+            if f in stale:
+                later.append((at, r))
                 continue
             a = acc(dom, r.get("company_name") or "")
             a["signals"].append({"id": r.get("source_signal") or "", "date": r.get("signal_date")
@@ -14398,6 +14407,12 @@ def gtmos_accounts(paths: Paths, contract: dict) -> list[dict]:
                 a["enriched"], a["error"] = at, e.get("error") or ""
             for field, ev in (e.get("fields") or {}).items():
                 keep(a, field, {**ev, "from": ev.get("from") or "manus", "at": ev.get("at") or at})
+    for at, r in later:
+        a = accs.get((r.get("domain") or "").strip().lower())
+        if a and a["enriched"] and not any(x["id"] == "warm-path" for x in a["signals"]):
+            a["signals"].append({"id": "warm-path", "date": r.get("signal_date") or "",
+                                 "detail": r.get("signal_detail") or "", "url": "",
+                                 "found": at})
     asked = set(gtmos_enrich_fields(contract, paths))
     warm = warm_latest(paths)
     for a in accs.values():
@@ -14785,6 +14800,8 @@ def warm_csv_connections(net: Path) -> tuple[list[dict], list[str]]:
                              f"({', '.join(GTMOS_NETWORK_GROUPS)}): skipped")
                 continue
             for f in sorted(d.glob("*.csv")):
+                if f.name.endswith(".positions.csv"):
+                    continue
                 for r in warm_read_export(f):
                     name = " ".join(x for x in (r.get("First Name"), r.get("Last Name")) if x)
                     conns.append({"connector": f.stem, "group": d.name, "name": name.strip(),
@@ -14924,10 +14941,128 @@ def warm_summary(conns: list[dict]) -> dict[str, dict]:
     return out
 
 
-def warm_finds(conns: list[dict], held: set[str], persona_version: str) -> list[dict]:
+# Company fields that name no company: a find on one of these could never be enriched.
+_WARM_NO_COMPANY = re.compile(r"\b(stealth|self[- ]?employed|freelance|independent|consultant|"
+                              r"consulting|retired|confidential|various|none|n/?a)\b", re.I)
+
+
+def warm_excluded(net: Path) -> tuple[set[str], int, int]:
+    """Companies --finds leaves out, as normalised names: every employer in a connector's own
+    LinkedIn Positions.csv, saved beside their export as <connector>.positions.csv (their
+    former colleagues are known to them, not prospects), and each line of
+    raw/network/exclude.txt (companies too large or otherwise outside the ICP).
+    Returns the set and how many names came from each source."""
+    import csv
+    import io
+    out: set[str] = set()
+    n_pos = n_list = 0
+    if net.is_dir():
+        for f in sorted(net.glob("*/*.positions.csv")):
+            text = f.read_text(encoding="utf-8-sig", errors="replace")
+            for r in csv.DictReader(io.StringIO(text)):
+                k = _warm_norm(r.get("Company Name") or r.get("Company"))
+                if k and k not in out:
+                    out.add(k)
+                    n_pos += 1
+        ex = net / "exclude.txt"
+        if ex.exists():
+            for ln in ex.read_text(encoding="utf-8").splitlines():
+                k = _warm_norm(ln.split("#")[0])
+                if k and k not in out:
+                    out.add(k)
+                    n_list += 1
+    return out, n_pos, n_list
+
+
+def _warm_is_excluded(company: str, excluded: set[str]) -> bool:
+    """An excluded name also covers its regional arms: excluding `globex` drops
+    Globex Mobile and Globex India."""
+    k = _warm_norm(company)
+    return any(k == e or k.startswith(e + " ") for e in excluded)
+
+
+# Hosts a search returns for a company name that are never the company's own site.
+_WARM_NOT_SITE = ("linkedin.", "wikipedia.", "crunchbase.", "bloomberg.", "facebook.",
+                  "twitter.", "x.com", "instagram.", "youtube.", "glassdoor.", "indeed.",
+                  "zoominfo.", "pitchbook.", "apollo.io", "rocketreach.", "craft.co", "cbinsights.",
+                  "tracxn.", "owler.", "dnb.com", "github.com", "medium.com", "reddit.",
+                  "builtin", "wellfound.", "ycombinator.com", "g2.com", "capterra.", "yelp.",
+                  "mapquest.", "forbes.", "techcrunch.", "prnewswire.", "businesswire.")
+
+
+def warm_domain_guess(name: str, results: list[dict]) -> str:
+    """The company's own domain from search results, or "" when no result is plainly it.
+    A result counts only when its domain's main label carries the name: the compact name (four
+    letters or more) is inside the label, the label is at least half the compact name and
+    inside it, or the label starts with the name's first word, when that word is the whole name
+    (Zed Labs, its suffix stripped, is zedlabs.com) or five letters or more (Kestrel IoT
+    Networks is kestrel.ie; ivo-rail is not ivo.com). Only the first word counts, since later
+    ones are generic (Marketing, Networks). A guess that fails this is left blank, never kept."""
+    k = _warm_norm(name)
+    compact = k.replace(" ", "")
+    first = k.split()[0] if k else ""
+    if not compact:
+        return ""
+    for r in results:
+        host = _warm_dom(r.get("url"))
+        if not host or any(b in host for b in _WARM_NOT_SITE):
+            continue
+        parts = host.split(".")
+        if len(parts) < 2:
+            continue
+        # acme.co.uk keeps three labels, shop.acme.com two.
+        keep = 3 if len(parts) > 2 and parts[-2] in ("co", "com", "net", "org") else 2
+        label = parts[-keep]
+        flat = label.replace("-", "")
+        if ((len(compact) >= 4 and compact in flat)
+                or (len(flat) >= max(4, len(compact) // 2) and flat in compact)
+                or (flat.startswith(first) and len(first) >= 3
+                    and (first == k or len(first) >= 5))):
+            return ".".join(parts[-keep:])
+    return ""
+
+
+def warm_resolve(rows: list[dict], cache_file: Path, search=None) -> tuple[int, int, int]:
+    """Fill each blank `domain` from a web search for the company's site. The result URLs are
+    cached by normalised name in raw/warm/domains.json, so a rerun, or a change to the guess
+    rule, spends nothing. Company names leave the laptop as search queries; no person does.
+    Returns (looked up, from cache, found)."""
+    search = search or (lambda q: web_search(q, 6))
+    cache = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.exists() else {}
+    cache = {k: v for k, v in cache.items() if isinstance(v, list)}
+    looked = cached = found = 0
+    for r in rows:
+        if r["domain"]:
+            continue
+        k = _warm_norm(r["company_name"])
+        if k in cache:
+            cached += 1
+        else:
+            looked += 1
+            cache[k] = [x.get("url", "") for x in search(f"{r['company_name']} official website")]
+        r["domain"] = warm_domain_guess(r["company_name"], [{"url": u} for u in cache[k]])
+        found += bool(r["domain"])
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding="utf-8")
+    return looked, cached, found
+
+
+def warm_finds(conns: list[dict], held: set[str], persona_version: str,
+               excluded: set[str] | None = None, max_connections: int | None = None,
+               ) -> tuple[list[dict], dict[str, int]]:
     """Buyer-persona connections at companies we do not hold, one signal row per company in
     the handoff shape `enrich --csv` reads. The detail names groups and counts, never a person.
-    A CSV export carries no domain, so a person fills it before enrich; The Swarm fills it."""
+    A CSV export carries no domain, so `--resolve` or a person fills it before enrich; The
+    Swarm fills it. Left out, and counted: excluded companies, fields that name no company,
+    and, with max_connections, companies where the connectors know more than that many people
+    in any role, a proxy for a company too large for the segment. Returns (rows, dropped)."""
+    excluded = excluded or set()
+    size: dict[str, int] = {}
+    for c in conns:
+        k = c["domain"] or _warm_norm(c["company"])
+        if k:
+            size[k] = size.get(k, 0) + 1
+    dropped = {"excluded": 0, "no company": 0, "too many connections": 0}
     by: dict[str, dict] = {}
     for c in conns:
         if c["role"] != "buyer" or (c["domain"] and c["domain"] in held) or not c["company"]:
@@ -14935,19 +15070,29 @@ def warm_finds(conns: list[dict], held: set[str], persona_version: str) -> list[
         k = c["domain"] or _warm_norm(c["company"])
         if not k:
             continue
+        if k not in by:
+            why = ("no company" if _WARM_NO_COMPANY.search(c["company"])
+                   else "excluded" if _warm_is_excluded(c["company"], excluded)
+                   else "too many connections" if max_connections and size[k] > max_connections
+                   else "")
+            if why:
+                dropped[why] += 1
+                by[k] = {"drop": True}
         r = by.setdefault(k, {"company_name": c["company"], "domain": c["domain"], "n": 0,
                               "groups": set()})
+        if r.get("drop"):
+            continue
         r["n"] += 1
         r["groups"].add(c["group"])
     rows = []
-    for r in sorted(by.values(), key=lambda r: -r["n"]):
+    for r in sorted((r for r in by.values() if not r.get("drop")), key=lambda r: -r["n"]):
         rows.append({"company_name": r["company_name"], "domain": r["domain"],
                      "source_signal": "warm-path", "signal_date": today(),
                      "signal_detail": f"{r['n']} buyer-persona connection"
                                       f"{'s' if r['n'] != 1 else ''} via "
                                       f"{', '.join(sorted(r['groups']))} (persona {persona_version})",
                      "signal_url": ""})
-    return rows
+    return rows, dropped
 
 
 def warm_run_line(doc: dict) -> dict:
@@ -15120,8 +15265,43 @@ def cmd_warm_paths(args, paths: Paths) -> None:
     for n in notes:
         eprint(f"warm-paths: {n}")
     if args.finds:
-        held = {a["domain"] for a in (accs or gtmos_accounts(paths, contract))}
-        rows = warm_finds(conns, held, pv)
+        # Held: in the loop for some other reason. An account only on the last finds list
+        # (warm-path, not enriched) is not held, so a rerun gives the same list back.
+        held = {a["domain"] for a in (accs or gtmos_accounts(paths, contract))
+                if a["enriched"] or a["rejected"]
+                or any(x["id"] != "warm-path" for x in a["signals"])}
+        excluded, n_pos, n_list = warm_excluded(net)
+        excluded |= {_warm_norm(x) for x in args.exclude or []} - {""}
+        rows, dropped = warm_finds(conns, held, pv, excluded, args.max_connections)
+        before = len(rows)
+        top = args.top or 50
+        rows = rows[:top]
+        print(f"warm-path finds: {before} companies with a buyer-persona connection after "
+              f"leaving out " + ", ".join(f"{v} {k}" for k, v in dropped.items())
+              + f" (exclusions: {n_pos} from connectors' positions files, {n_list} from "
+              f"exclude.txt); kept the top {len(rows)} by buyer paths.")
+        if args.resolve:
+            if not search_provider()[0]:
+                eprint("warm-paths: --resolve needs a search key (SERPER_API_KEY, EXA_API_KEY "
+                       "or BRAVE_API_KEY); domains left blank.")
+            else:
+                looked, cached, found = warm_resolve(rows, wdir / "domains.json")
+                have = sum(1 for r in rows if r["domain"])
+                print(f"domains: {have} of {len(rows)} known ({have - found} already, {found} from "
+                      f"search results: {looked} new searches, {cached} cached); a blank one had "
+                      f"no result plainly the company's own site.")
+                # A resolved domain can turn out to be held, or two names one company.
+                seen: set[str] = set()
+                kept = []
+                for r in rows:
+                    if r["domain"] and (r["domain"] in held or r["domain"] in seen):
+                        continue
+                    seen.add(r["domain"]) if r["domain"] else None
+                    kept.append(r)
+                if len(kept) < len(rows):
+                    print(f"{len(rows) - len(kept)} dropped: already held, or a second name "
+                          f"for the same domain.")
+                rows = kept
         dest = raw / "signals" / f"{stamp}-warm-path.csv"
         dest.parent.mkdir(parents=True, exist_ok=True)
         cols = ["company_name", "domain", "source_signal", "signal_date", "signal_detail",
@@ -15132,13 +15312,17 @@ def cmd_warm_paths(args, paths: Paths) -> None:
             w.writerows(rows)
         dest.with_suffix(".json").write_text(json.dumps(
             {"signal": "warm-path", "contract_version": contract["version"], "proposed": len(rows),
-             "rejected": [], "backend": backend}, indent=2), encoding="utf-8")
+             "rejected": [], "backend": backend, "top": top, "before_cut": before,
+             "dropped": dropped}, indent=2), encoding="utf-8")
         blank = sum(1 for r in rows if not r["domain"])
         print(f"warm-path finds ({backend}): {len(rows)} companies we do not hold with a "
               f"buyer-persona connection -> {dest.relative_to(paths.root)}")
         if blank:
-            print(f"{blank} have no domain: fill the `domain` column, then "
+            print(f"{blank} have no domain: fill the `domain` column"
+                  + ("" if args.resolve else " or rerun with --resolve") + ", then "
                   f"`gtm.py enrich --csv {dest.relative_to(paths.root)}`.")
+        else:
+            print(f"next: `gtm.py enrich --csv {dest.relative_to(paths.root)}`, then `score`.")
         return
     doc = {"at": stamp, "backend": backend, "persona_version": pv,
            "contract_version": contract["version"], "checked": len(targets),
@@ -15176,7 +15360,7 @@ def cmd_warm_paths(args, paths: Paths) -> None:
 def _warm_sheet(args, paths: Paths, accs: list[dict], bdir: Path) -> None:
     warm = warm_latest(paths)
     summaries = gtmos_summaries(paths, [a["domain"] for a in accs if a["domain"] in warm])
-    pick, text = warm_sheet_accounts(accs, warm, summaries, args.top)
+    pick, text = warm_sheet_accounts(accs, warm, summaries, args.top or 10)
     if not pick:
         print("No qualifying account has a warm path yet: nothing to ask for.")
         return
@@ -15269,9 +15453,44 @@ def warm_selftest() -> int:
         line = json.dumps(warm_run_line(doc))
         check(not _GTMOS_UNSAFE.search(line) and "Quill" not in line and "acme" not in line,
               "the runs.json line is counts only")
-        rows = warm_finds(conns, {"acme.com", "globex.io"}, "t@1")
+        rows, _ = warm_finds(conns, {"acme.com", "globex.io"}, "t@1")
         check([r["company_name"] for r in rows] == ["Hooli"] and "Sable" not in json.dumps(rows),
               "finds: an unheld buyer company, no person in the signal")
+        (net / "employees" / "pat.positions.csv").write_text(
+            "Company Name,Title,Description,Location,Started On,Finished On\n"
+            "Hooli,VP,,,Jan 2020,\n", encoding="utf-8")
+        (net / "exclude.txt").write_text("Umbrella  # too big\n", encoding="utf-8")
+        check(len(warm_csv_connections(net)[0]) == 5, "a positions file is not read as connections")
+        ex, n_pos, n_list = warm_excluded(net)
+        more = [{"role": "buyer", "domain": "", "company": co, "group": "employees"}
+                for co in ("Hooli", "Umbrella Asia", "Stealth Startup", "Massive", "Massive",
+                           "Massive", "Tiny")]
+        rows, dropped = warm_finds(more, set(), "t@1", ex, 2)
+        check(ex == {"hooli", "umbrella"} and (n_pos, n_list) == (1, 1)
+              and [r["company_name"] for r in rows] == ["Tiny"]
+              and dropped == {"excluded": 2, "no company": 1, "too many connections": 1},
+              "finds leave out employers, the exclude list and its arms, no-company fields and "
+              "companies too large")
+        check(warm_domain_guess("Tiny Labs", [{"url": "https://www.linkedin.com/company/tiny"},
+                                              {"url": "https://tinyhq.io/about"}]) == "tinyhq.io"
+              and warm_domain_guess("Tiny", [{"url": "https://unrelated.com"}]) == ""
+              and warm_domain_guess("Acme", [{"url": "https://shop.acme.co.uk/"}]) == "acme.co.uk"
+              and warm_domain_guess("Brindle Marketing", [{"url": "https://brindel-marketing.com"}])
+              == "" and warm_domain_guess("Q7", [{"url": "https://q7cream.com"}]) == ""
+              and warm_domain_guess("ivo-rail", [{"url": "https://ivo.com"}]) == ""
+              and warm_domain_guess("Zed Labs", [{"url": "https://www.zedlabs.com"}]) == "zedlabs.com"
+              and warm_domain_guess("Brindle Marketing", [{"url": "https://zandrbrindle.com"}]) == ""
+              and warm_domain_guess("Tundra Networks", [{"url": "https://tundra-networks.com"}])
+              == "tundra-networks.com",
+              "a domain guess needs the name in the site's label, never a directory")
+        calls = []
+        rs = [{"company_name": "Tiny", "domain": ""}, {"company_name": "Nada", "domain": ""}]
+        res = warm_resolve(rs, Path(td) / "d.json",
+                           lambda q: calls.append(q) or [{"url": "https://tiny.com"}])
+        again = warm_resolve([{"company_name": "Tiny", "domain": ""}], Path(td) / "d.json",
+                             lambda q: calls.append(q) or [])
+        check(res == (2, 0, 1) and rs[0]["domain"] == "tiny.com" and rs[1]["domain"] == ""
+              and again == (0, 1, 1) and len(calls) == 2, "domains are looked up once, then cached")
         swarm = {"items": [{"profile": {"full_name": "Uma Rook", "current_title": "CTO",
                                         "current_company_name": "Acme",
                                         "current_company_website": "https://www.acme.com/",
@@ -17381,7 +17600,18 @@ def main() -> None:
                         "signal CSV for enrich")
     p.add_argument("--sheet", action="store_true",
                    help="after the run, write an intro request's accounts file (no people)")
-    p.add_argument("--top", type=int, default=10, help="with --sheet: how many accounts")
+    p.add_argument("--top", type=int,
+                   help="with --sheet: how many accounts (default 10); with --finds: keep the "
+                        "top N by buyer paths (default 50)")
+    p.add_argument("--exclude", action="append", metavar="COMPANY",
+                   help="with --finds: leave this company out (repeatable); also read from "
+                        "raw/network/exclude.txt and each <connector>.positions.csv")
+    p.add_argument("--max-connections", type=int, metavar="N",
+                   help="with --finds: leave out companies where the connectors know more than N "
+                        "people, a proxy for too large for the segment")
+    p.add_argument("--resolve", action="store_true",
+                   help="with --finds: look up each blank domain by web search (one query per "
+                        "company, cached in raw/warm/domains.json)")
     p.add_argument("--merge", metavar="ID",
                    help="join a filled accounts file with its people for the founder")
     p.add_argument("--max-pages", type=int, default=50,

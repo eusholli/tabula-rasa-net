@@ -186,9 +186,17 @@ Strength ranks accounts beside the score and never changes it (`gtm-os.md`, "War
    swarm` when The Swarm is set). The digest is counts only: accounts reached, buyer paths, hops,
    by group. `uv run $G accounts --sort warm` shows them beside the score; `--domain <d>` writes
    that account's paths to `raw/warm/<d>.md` for the user to open. Do not open it yourself.
-2. **Find.** `warm-paths --finds` writes buyer paths at companies we do not hold as a signal
-   handoff, `raw/signals/<stamp>-warm-path.csv`, which goes to `enrich` and `score` like any
-   signal. `warm-paths --csv <list>` runs an inbound list (a waitlist, event leads) the same way.
+2. **Find.** `warm-paths --finds --resolve` writes buyer paths at companies we do not hold as a
+   signal handoff, `raw/signals/<stamp>-warm-path.csv`, which goes to `enrich` and `score` like
+   any signal. Before the cut it leaves out each connector's own past employers (their LinkedIn
+   `Positions.csv`, saved as `raw/network/<group>/<connector>.positions.csv`), the companies in
+   `raw/network/exclude.txt` (carriers, large integrators, anyone outside the ICP; a name also
+   drops its regional arms) and fields that name no company. `--max-connections N` drops
+   companies where the connectors know more than N people, a proxy for too large. It keeps the
+   top `--top` (50) by buyer paths; `--resolve` fills each domain from one web search, cached in
+   `raw/warm/domains.json`, and leaves it blank unless a result is plainly the company's own
+   site. Fill or strike the blanks, then enrich. The newest finds list replaces the earlier
+   ones, so a rerun with a different cut does not queue the last run's companies. `warm-paths --csv <list>` runs an inbound list (a waitlist, event leads) the same way.
 3. **Sheet.** `warm-paths --sheet --top 10` writes `raw/batches/<date>-intro-<id>-accounts.md`:
    qualifying accounts with buyer paths, their use-case facts and empty idea slots, and no person.
    Write three ideas per account into the slots, each tied to the account's own facts and at the

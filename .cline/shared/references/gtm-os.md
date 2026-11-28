@@ -247,7 +247,12 @@ and `intro_group` are set by a person in the CRM; the pull counts them into `pip
 the panel's `outbound.intros_asked` and `outbound.intros_made` tiles.
 
 `--finds` turns buyer paths at companies we do not hold into a signal handoff, the one way a
-network finds accounts rather than ranking them. `--sheet` and `--merge` build the intro
+network finds accounts rather than ranking them. Ranked by buyer paths alone, a founder's network
+puts their former employers and the incumbents of their old industry first, so the list is cut
+before it is kept: connectors' own employers (`<connector>.positions.csv`), `exclude.txt`, an
+optional size proxy (`--max-connections`), then the top N. `--resolve` finds each domain by web
+search and keeps a guess only when the domain's label carries the company's name; a company name
+is the only thing the query sends. `--sheet` and `--merge` build the intro
 request in two files, so a session writes the account-specific ideas without reading any name:
 the outbound skill's intros mode has the order.
 

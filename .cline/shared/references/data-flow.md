@@ -72,8 +72,9 @@ research/<slug>/gtm-os/       ← outbound: icp-rules.yaml (the ICP as rules) co
                                naming a person or a target company: account lists, raw/signals/
                                (signal-run's lists, the CSV enrich reads), enriched CSVs,
                                raw/enrich/ evidence, raw/summaries.json (homepage one-liners),
-                               raw/network/ (connectors' LinkedIn exports, groups.csv),
-                               raw/warm/ (warm-paths output and The Swarm's cached pages),
+                               raw/network/ (connectors' LinkedIn exports and positions
+                               files, groups.csv, exclude.txt), raw/warm/ (warm-paths
+                               output, The Swarm's cached pages, domains.json),
                                and the pull's last-companies, last-deals, last-engagement and
                                last-meta files, which the console's /campaigns/outbound grid reads
 research/<slug>/lifecycle/    ← lifecycle: config.json (sender, domain, postal address, segment

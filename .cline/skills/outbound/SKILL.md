@@ -154,7 +154,9 @@ the em-dash rule apply to cold email exactly as to the site.
    messaging block chosen, and the filled first touch for that account.
 4. The user reads it, strikes rows, edits lines and says go. That go is the approval; then the
    user imports the batch into the sequencer with `outbound_batch` set, or sends the LinkedIn and
-   X touches by hand. This skill never sends, and never imports. Once the batch is in the
+   X touches by hand, choosing people for each account in the CRM or Clay with every record whose
+   `contact_source` is `newsletter` left out (`gtm-os.md`: a subscriber is never an outbound
+   contact). This skill never sends, and never imports. Once the batch is in the
    sequencer, delete the sheet: the sequencer and the CRM hold the record from then on.
 5. Replies come back through the sequencer's CRM sync. Draft a reply on request, in session; a
    person sends it.

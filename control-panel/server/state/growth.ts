@@ -289,7 +289,8 @@ export interface ActionView {
   ask: string;
   /** What to do before sending, when the request carries a file. */
   hint?: string;
-  evidence?: { label: string; href: string };
+  /** A link to the figures behind it: an anchor on the page, or a post to open. */
+  evidence?: { label: string; href: string; post?: string };
 }
 
 export interface GrowthView {
@@ -556,7 +557,7 @@ export function growth(f: GrowthFilters = { weeks: 12 }): GrowthView | null {
       let evidence: ActionView["evidence"];
       if (ev.post) {
         const p = (doc.posts ?? []).find((x) => x.id === ev.post);
-        if (p) evidence = { label: "The post", href: `?post=${ref(p.id)}#post` };
+        if (p) evidence = { label: "The post", href: "#post", post: ref(p.id) };
       } else if (ev.metric?.startsWith("audience.newsletter") || ev.metric?.startsWith("audience.persona")) {
         evidence = { label: "Newsletter figures", href: "#newsletter" };
       } else if (ev.metric?.startsWith("audience.")) {

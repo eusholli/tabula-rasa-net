@@ -51,6 +51,7 @@ export default async function PerformancePage() {
           No plan has been agreed yet. Ask Campaigns in #hq on Slack
           to draw one up with you.
         </div>
+        <GrowthLink />
       </div>
     );
   }
@@ -70,7 +71,10 @@ export default async function PerformancePage() {
     <div className="space-y-section-sm">
       <AutoRefresh seconds={300} />
       <div>
-        <h1 className="text-h2">Performance</h1>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-h2">Performance</h1>
+          <GrowthLink />
+        </div>
         <p className="mt-1 text-small text-neutral-600">
           The marketing plan you agreed on {longDate(card.plan.approved)},
           running to {longDate(card.plan.horizon)}.
@@ -265,6 +269,15 @@ export default async function PerformancePage() {
         Plan as of {longDate(card.date)}. Site and post figures refresh each day.
       </p>
     </div>
+  );
+}
+
+// The audience workspace: followers, subscribers by buyer, each post against its channel's normal.
+function GrowthLink() {
+  return (
+    <Link href="/performance/growth" className="text-small text-primary underline">
+      Audience growth and what&apos;s working →
+    </Link>
   );
 }
 

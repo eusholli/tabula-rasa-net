@@ -68,7 +68,7 @@ feed the next round of sensing and debate. The triggers:
 | Trigger | What runs, in order |
 |---|---|
 | Weekly, while the category is young | `wiki` sweep and a fresh signal report; `update-check` |
-| Every Friday | `performance` `review-week`, and one Slack summary |
+| Every Friday | `performance` `review-week` (audience, who subscribed, what worked and next week's actions), and one Slack summary |
 | Each weekday, if switched on | `performance` `brief`, the lines Home opens with (`brief-daily` in the roster) |
 | The signal report argues the market changed direction | `company` adopts or declines its proposals, and settles any test whose kill criterion was met; then `campaigns` Plan mode if the plan's pin went stale |
 | `gtm.py diff` shows competitor pages changed | `intel` updates `competitors.md` and the battlecard; `content-radar` turns the change into gaps and briefs; `content` takes the top brief in the newest radar findings |

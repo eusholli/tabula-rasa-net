@@ -3296,6 +3296,55 @@ def record_warnings(target: Path, doc: str, notes: list[str]) -> str:
         f"nothing to record; frontmatter {RECORDED_KEY} cleared"
 
 
+WEEK_ACTION_KINDS = ("do-more", "post-idea", "fix-data", "target", "stop-rule")
+
+
+def week_actions_problems(doc: str, side: Path, root: Path) -> tuple[list[str], list[str]]:
+    """`<date>-week.json` beside a Friday review: each action's text must be in the report
+    (do-more and post-idea in its Next week section), its agent a real card, and its prefill
+    a request the user can send as written. The console shows these, so they cannot drift."""
+    if not side.exists():
+        return [], [f"no {side.name}: the console cannot show this week's actions as cards"]
+    try:
+        data = json.loads(side.read_text(encoding="utf-8"))
+    except ValueError as e:
+        return [f"{side.name} is not JSON: {e}"], []
+    acts = data.get("actions") if isinstance(data, dict) else data
+    if not isinstance(acts, list):
+        return [f"{side.name}: expected {{\"actions\": [...]}}"], []
+    norm = lambda t: re.sub(r"\s+", " ", re.sub(r"\[(S|A)\d+\]|\[Inferred\]|\[Assumption\]|[*_`]", "",
+                                             str(t))).strip().lower()
+    body = norm(strip_frontmatter(doc))
+    nxt = norm(find_section(strip_frontmatter(doc), "Next week") or "")
+    cards = {f.stem for f in (root / ".cline" / "agents").glob("*.md") if f.stem != "README"}
+    probs, seen = [], set()
+    if not nxt:
+        probs.append("week report has no Next week section, but its actions file lists actions")
+    for i, a in enumerate(acts):
+        tag = f"{side.name} action {a.get('id') or i}" if isinstance(a, dict) else f"{side.name} item {i}"
+        if not isinstance(a, dict):
+            probs.append(f"{tag}: not an object")
+            continue
+        for k in ("id", "kind", "agent", "text", "prefill"):
+            if not str(a.get(k) or "").strip():
+                probs.append(f"{tag}: no {k}")
+        if a.get("id") in seen:
+            probs.append(f"{tag}: id used twice")
+        seen.add(a.get("id"))
+        if a.get("kind") and a["kind"] not in WEEK_ACTION_KINDS:
+            probs.append(f"{tag}: kind {a['kind']!r} is not one of {', '.join(WEEK_ACTION_KINDS)}")
+        if cards and a.get("agent") and a["agent"] not in cards:
+            probs.append(f"{tag}: agent {a['agent']!r} has no card in .cline/agents/")
+        t = norm(a.get("text") or "")
+        where = nxt if a.get("kind") in ("do-more", "post-idea") else body
+        if t and t not in where:
+            probs.append(f"{tag}: its text is not in the report"
+                         f"{chr(39) + 's Next week section' if where is nxt else ''}, word for word")
+        if a.get("evidence") is not None and not isinstance(a.get("evidence"), dict):
+            probs.append(f"{tag}: evidence must be an object (metric, post or chart)")
+    return probs, []
+
+
 def cmd_verify(args, paths: Paths) -> None:
     """The quality gate. Exits non-zero so it can't be politely ignored."""
     f = parse_spec_md(paths.spec_md)
@@ -3542,6 +3591,12 @@ def cmd_verify(args, paths: Paths) -> None:
             problems.append("Execution Plan has no kill criteria — every experiment needs one")
         if not re.search(r"(?i)owner", body):
             warnings.append("Execution Plan names no owners")
+
+    # 3d. A Friday review carries its actions as data beside it, for the console's cards.
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}-week\.md", target.name):
+        wp, ww = week_actions_problems(doc, target.with_suffix(".json"), paths.root)
+        problems += wp
+        warnings += ww
 
     # 3c. A bylined piece built from its author's own answers (`voice: author`, written by
     # content-interviewer) may keep a word a house rule bans, because rewording the author to

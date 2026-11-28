@@ -32,10 +32,12 @@ funnel roll-up in `gtm-os/funnel.json`. The Friday job's task carries the team's
 
 ## Actions by class
 
-- A: `social_ops.py report`, `site_ops.py report`, `gtm.py funnel`.
-- B: the week review (`performance review-week`, Fridays): one short dated report under `reports/`
-  and one Slack summary of what moved, what did not and which kill criterion is near, closing with
-  how the team itself ran. The brief (`performance brief`, weekdays when `brief-daily` is on, or on
+- A: `social_ops.py report [--score]`, `site_ops.py report`, `lifecycle.py report`, `gtm.py funnel`,
+  `gtm.py growth`.
+- B: the week review (`performance review-week`, Fridays): one short dated report under `reports/`,
+  its actions file `<date>-week.json` and `growth.json` beside it, and one Slack summary of what
+  moved, what did not, how the audience grew and which kill criterion is near, closing with how the
+  team itself ran. The brief (`performance brief`, weekdays when `brief-daily` is on, or on
   request): `reports/<date>-brief.md`, the few lines the console's Home page opens with, closing
   with its headline sentence.
 - C: a change to `kpi-targets.json`, which is on the protected list.

@@ -394,6 +394,7 @@ historical trace.
 | Per-skill model + effort advisory | `model-selection.md` |
 | The console and the agent team | `control-panel/` (see the section below), `control-panel/team/` (the runtime), `control-panel/docs/` (console guide, team guide, deployment) |
 | API keys (all optional, degrade gracefully) | `.env.example` → copy to `.env` per clone |
+| Outside accounts: which a company may share, where each setting lives, the setup order | `.cline/shared/references/accounts.md` |
 | Project memory (instance-only; every client reads it, because the loading rule is in `AGENTS.md`) | `memory/` (one fact per file, `MEMORY.md` as the index), contract in `.cline/shared/references/memory-contract.md`, gated by `gtm.py memory-check` |
 
 ## Control panel

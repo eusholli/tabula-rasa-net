@@ -250,7 +250,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         )}
 
         <section className="order-6 space-y-3 lg:order-none">
-          <Heading title={site ? `Reach, the 7 days to ${longDate(site.date)}` : "Reach"} more="/performance/growth" />
+          <Heading title={site ? `Reach, the 7 days to ${longDate(site.date)}` : "Reach"} more="/performance#site" />
           {!site && !answers && !posts && !aud ? (
             <p className="text-small text-neutral-600">
               No reach figures yet. They appear once the site counts visits and posts go out through Buffer.

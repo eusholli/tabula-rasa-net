@@ -29,7 +29,7 @@ uv run $S audience --site example.org         # follower counts and 7-day channe
 uv run $S report --site example.org [--json] [--score]
 uv run $S report --selftest                   # the scoring rules on a fixture
 uv run .cline/skills/social-ops/test_social_ops.py --with-verify   # after any change to the script
-bash .cline/skills/social-ops/install-schedule.sh install example.org
+bash .cline/skills/social-ops/install-schedule.sh install example.org   # daily 07:15: run, then pull
 ```
 
 Everything for one site lands in `research/<slug>/social-ops/<domain>/`: `site.json` (channels and

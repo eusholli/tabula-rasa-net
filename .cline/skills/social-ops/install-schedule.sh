@@ -4,8 +4,9 @@
 # The job is deterministic only: `social_ops.py run --site <domain>` turns new feed
 # entries into post files from the site's templates, then pushes every post file not yet
 # in Buffer as a Buffer DRAFT. It makes no model call and publishes nothing: each draft
-# waits in Buffer until a person schedules or deletes it. A missed run costs nothing;
-# the next run picks up every feed entry it has not seen.
+# waits in Buffer until a person schedules or deletes it. Then `pull` reads each post's
+# figures and the channels' follower counts, which the Friday review scores; it only reads.
+# A missed run costs nothing; the next run picks up every feed entry it has not seen.
 #
 # Usage:
 #   bash .cline/skills/social-ops/install-schedule.sh install <domain> [repo-root]
@@ -43,11 +44,11 @@ cat > "$PLIST" <<EOF
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>"\$0" run "\$1" run --site "\$2"; "\$0" run "\$1" pull --site "\$2"</string>
     <string>$UV</string>
-    <string>run</string>
     <string>$ROOT/.cline/skills/social-ops/social_ops.py</string>
-    <string>run</string>
-    <string>--site</string>
     <string>$DOMAIN</string>
   </array>
   <key>WorkingDirectory</key><string>$ROOT</string>

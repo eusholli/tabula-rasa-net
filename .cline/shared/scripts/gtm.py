@@ -13046,6 +13046,166 @@ def cmd_icp_contract(args, paths: Paths) -> None:
           f"Anti-ICP rules: {len(contract['anti_icp'])}.")
 
 
+# ---------------------------------------------------------------- persona contract (audience)
+#
+# Who a newsletter subscriber is, as rules: a job title matched against patterns per buyer in
+# company.md's Buyers section. `lifecycle.py audience` reads the compiled JSON and counts
+# subscribers by persona; the person and their title stay in the vendor and the CRM.
+
+PERSONA_RESERVED = ("other", "unknown")
+
+
+def persona_buyers(spec_text: str) -> list[tuple[str, str]]:
+    """(slug, heading) for each `###` buyer under Buyers, less the queries table."""
+    text = find_section(strip_frontmatter(spec_text), "Buyers") or ""
+    return [(heading_slug(ln[4:]), ln[4:].strip()) for ln in text.splitlines()
+            if ln.startswith("### ") and "queries" not in ln.lower()]
+
+
+def persona_compile(rules: dict) -> dict:
+    personas = []
+    for p in rules.get("personas") or []:
+        personas.append({"id": str(p.get("id") or ""), "name": str(p.get("name") or p.get("id") or ""),
+                         "target": bool(p.get("target")),
+                         "titles": [str(t) for t in p.get("titles") or []],
+                         "seniority": [str(t).lower() for t in p.get("seniority") or []]})
+    body = json.dumps(personas, sort_keys=True)
+    return {"version": f"{rules.get('decision') or 'draft'}@{hashlib.sha256(body.encode()).hexdigest()[:8]}",
+            "personas": personas, "reserved": list(PERSONA_RESERVED)}
+
+
+def persona_problems(rules: dict, buyers: list[tuple[str, str]]) -> list[str]:
+    probs = []
+    ids = [str(p.get("id") or "") for p in rules.get("personas") or []]
+    have = set(ids)
+    for slug, head in buyers:
+        if slug not in have:
+            probs.append(f"buyer '{head}' ({slug}) has no persona rule")
+    for p in rules.get("personas") or []:
+        pid = str(p.get("id") or "")
+        if pid in PERSONA_RESERVED:
+            probs.append(f"'{pid}' is reserved: an unmatched title is other, no title is unknown")
+        if not p.get("titles"):
+            probs.append(f"persona '{pid}' has no title patterns: agree them with the user")
+        for t in p.get("titles") or []:
+            try:
+                re.compile(str(t), re.I)
+            except re.error as e:
+                probs.append(f"persona '{pid}' pattern {t!r}: {e}")
+    if len(ids) != len(have):
+        probs.append("a persona id appears twice")
+    if not any(p.get("target") for p in rules.get("personas") or []):
+        probs.append("no persona is marked target: true, so the target share cannot be counted")
+    return probs
+
+
+def persona_of(title: str | None, seniority: str | None, contract: dict) -> str:
+    """The first persona whose title pattern matches, and whose seniority list (when it has
+    one) holds the person's seniority. No title is `unknown`; no match is `other`."""
+    if not title or not str(title).strip():
+        return "unknown"
+    sen = (seniority or "").lower()
+    for p in contract.get("personas") or []:
+        if any(re.search(t, title, re.I) for t in p["titles"]) and \
+                (not p["seniority"] or not sen or sen in p["seniority"]):
+            return p["id"]
+    return "other"
+
+
+def persona_stub(buyers: list[tuple[str, str]], old: dict) -> dict:
+    keep = {str(p.get("id")): p for p in old.get("personas") or []}
+    personas = [keep.pop(slug, {"id": slug, "name": head, "target": True, "titles": [],
+                                "seniority": []}) for slug, head in buyers]
+    personas += list(keep.values())
+    return {"decision": old.get("decision") or "", "personas": personas}
+
+
+PERSONA_HEADER = """\
+# Persona rules: who a newsletter subscriber is, from their job title.
+# One entry per buyer in company.md's Buyers section, compiled by `gtm.py persona-contract`.
+# `titles` are case-insensitive regular expressions, tried in file order; the first hit wins.
+# `seniority` (optional) narrows a match to the vendor's seniority values (c_suite, vp, head,
+# director, manager, senior, entry). A title nothing matches is `other`; no title is `unknown`.
+# `target: true` marks a persona we sell to. Patterns are a decision of record: agree them with
+# the user and name the record in `decision`.
+"""
+
+
+def cmd_persona_contract(args, paths: Paths) -> None:
+    _gtmos_slug(paths)
+    if args.selftest:
+        sys.exit(persona_selftest())
+    if not paths.spec_md.exists():
+        die("no company.md: the personas come from its Buyers section")
+    buyers = persona_buyers(paths.spec_md.read_text(encoding="utf-8"))
+    if not buyers:
+        die("company.md has no Buyers section with `###` buyers")
+    d = gtmos_dir(paths)
+    src, out = d / "persona-rules.yaml", d / "persona-contract.json"
+    rules = (yaml.safe_load(src.read_text(encoding="utf-8")) or {}) if src.exists() else {}
+    if not args.check:
+        missing = [s for s, _ in buyers if s not in {str(p.get("id")) for p in rules.get("personas") or []}]
+        if missing or not src.exists():
+            rules = persona_stub(buyers, rules)
+            d.mkdir(parents=True, exist_ok=True)
+            src.write_text(PERSONA_HEADER + yaml.safe_dump(rules, sort_keys=False, allow_unicode=True),
+                           encoding="utf-8")
+            print(f"Wrote {src.relative_to(paths.root)}: added {', '.join(missing) or 'every buyer'}.")
+    probs = persona_problems(rules, buyers)
+    contract = persona_compile(rules)
+    if args.check:
+        if not out.exists():
+            probs.append("persona-contract.json has not been compiled")
+        elif json.loads(out.read_text(encoding="utf-8")).get("version") != contract["version"]:
+            probs.append("persona-contract.json is stale against persona-rules.yaml: recompile")
+        for p in probs:
+            print(f"FAIL  {p}")
+        print(f"{len(probs)} failures. Persona contract {contract['version']}.")
+        sys.exit(1 if probs else 0)
+    if probs:
+        for p in probs:
+            print(f"FAIL  {p}")
+        die("persona contract not compiled; fill the rules and agree them with the user first")
+    out.write_text(json.dumps(contract, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {out.relative_to(paths.root)}: {contract['version']}. "
+          + ", ".join(f"{p['id']} ({len(p['titles'])} patterns{', target' if p['target'] else ''})"
+                      for p in contract["personas"]))
+
+
+def persona_selftest() -> int:
+    spec = ("## 7. Buyers\n\nIntro.\n\n### CTO / Head of Engineering\n\n| a | b |\n\n"
+            "### Senior Engineer\n\ntext\n\n### The queries we must win\n\n| q |\n\n## 8. Next\n")
+    buyers = persona_buyers(spec)
+    ok = True
+
+    def check(cond, msg):
+        nonlocal ok
+        print(("PASS " if cond else "FAIL ") + msg)
+        ok = ok and bool(cond)
+    check([b[0] for b in buyers] == ["cto-head-of-engineering", "senior-engineer"],
+          "buyers read from ### headings, queries table left out")
+    stub = persona_stub(buyers, {})
+    check(any("no title patterns" in p for p in persona_problems(stub, buyers)),
+          "a stub with empty patterns fails the check")
+    rules = {"decision": "fixture", "personas": [
+        {"id": "cto-head-of-engineering", "target": True,
+         "titles": [r"\bcto\b", r"chief technology", r"(vp|head|director).{0,20}engineering"],
+         "seniority": []},
+        {"id": "senior-engineer", "target": True,
+         "titles": [r"(senior|staff|principal|lead).{0,10}(engineer|developer)", r"architect"]}]}
+    check(persona_problems(rules, buyers) == [], "a filled contract passes")
+    c = persona_compile(rules)
+    check(persona_of("VP of Engineering", "vp", c) == "cto-head-of-engineering", "VP Engineering is the CTO persona")
+    check(persona_of("Staff Software Engineer", None, c) == "senior-engineer", "staff engineer matches")
+    check(persona_of("Account Executive", "senior", c) == "other", "an unmatched title is other")
+    check(persona_of("", None, c) == "unknown", "no title is unknown")
+    check(any("no persona rule" in p for p in persona_problems({"personas": rules["personas"][:1]}, buyers)),
+          "a buyer with no rule fails")
+    kept = persona_stub(buyers, rules)
+    check(kept["personas"][0]["titles"] == rules["personas"][0]["titles"], "re-stubbing keeps agreed patterns")
+    return 0 if ok else 1
+
+
 # Fixture for `score --selftest`: two segments and one refusal, the shape every instance has.
 _GTMOS_FIXTURE = {
     "decision": "fixture",
@@ -16013,6 +16173,13 @@ def main() -> None:
                    help="exit 1 on an untagged weight, a segment company.md names with no "
                         "rules, a version with no decision record, or a stale compile")
     p.set_defaults(fn=cmd_icp_contract)
+
+    p = sub.add_parser("persona-contract",
+                       help="compile gtm-os/persona-rules.yaml (buyer personas by job title)")
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 on a buyer with no rule, an empty pattern list or a stale compile")
+    p.add_argument("--selftest", action="store_true")
+    p.set_defaults(fn=cmd_persona_contract)
 
     p = sub.add_parser("score", help="score accounts against the ICP contract (CSV or one row)")
     p.add_argument("--csv", help="account list to score; writes <name>.scored.csv beside it")

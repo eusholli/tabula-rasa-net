@@ -103,7 +103,9 @@ A campaign is one bundle, so it is written once and updated in place.
 3. **Name the pieces.** One row per piece in Pieces and channels, kept current as each piece
    moves, because the campaign's console page and Home read the table. Each piece `content` writes is
    a next step to `content` naming this file as its `source`; each post `social-ops` drafts
-   carries `campaign: <id>` in its frontmatter and `utm_campaign=<id>` on its link.
+   carries `campaign: <id>` in its frontmatter and `utm_campaign=<id>` on its link, and a
+   `format` and `topic` chosen from `gtm.py growth --working` where it has three or more posts
+   behind a choice, so the Friday review can score what worked.
 4. **Results.** After each Friday review, when `performance` names the update as a next step or the
    user asks, write what the campaign earned under Results, from the
    Performance page's sources with their dates, and whether its stop rule fired. A campaign whose

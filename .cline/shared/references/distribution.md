@@ -100,6 +100,7 @@ person's own act and is never automated.
 
 ## The publication record
 
-Each piece's frontmatter names its `venue:`. Phase 7 of `content` (interview mode) writes
-`<slug>.metrics.json` beside the piece once it is live, and `campaigns` review mode reads those records.
+Each piece's frontmatter names its `venue:`. `content` writes `<slug>.metrics.json` beside the
+piece once it is live (Phase 6 in write mode, Phase 7 in interview mode), and `performance` reads
+those records in `review-week`, with each promotion post scored against its channel's normal.
 After six to ten pieces, the company's own numbers replace the `[Assumption]` lines above.

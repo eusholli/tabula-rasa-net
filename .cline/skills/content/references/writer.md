@@ -184,9 +184,28 @@ into `content/blog/` in the site repository (`.cline/shared/references/site-repo
 next step for `campaigns` instead (`.cline/shared/references/runtime-contract.md`). In a local
 session, write them as follows. Once the canonical URL is live, write its promotion posts into
 `research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel the
-campaign plan names, and run `social_ops.py push`. Each lands in Buffer as a draft the user
-approves there (`.cline/skills/social-ops/SKILL.md`, "Post files"). Write no post before the URL
-resolves.
+campaign plan names (LinkedIn and X at least), and run `social_ops.py push`. Each lands in Buffer
+as a draft the user approves there (`.cline/skills/social-ops/SKILL.md`, "Post files"). Write no
+post before the URL resolves. When the plan admits email, name the newsletter mention as a next
+step for `lifecycle`.
+Before writing them, run `uv run .cline/shared/scripts/gtm.py growth --working`: it prints, per
+channel, the formats and topics that ran ahead of the channel's normal over three or more posts.
+Choose each channel's format from it where it has evidence, and from the campaign plan where it
+prints "not enough posts". Each file's frontmatter carries `campaign`, `format` and `topic` (one
+short topic, reused across pieces so posts group); when two channels want different formats, write
+one file per format. Those tags are how next week's review learns what worked.
+
+**Write the publication record.** Once the piece is live, write
+`research/content/<date>/<slug>.metrics.json` beside it, leaving every figure the venue has not
+reported as `null`:
+
+```json
+{"slug": "...", "venue": "...", "url": "...", "published": "<date>", "campaign": "...",
+ "topic": "...", "words": 0, "checked": "<date>",
+ "views": null, "reads": null, "reactions": null, "comments": null}
+```
+
+`performance` reads these records in `review-week`, beside each post's own figures from Buffer.
 
 ---
 

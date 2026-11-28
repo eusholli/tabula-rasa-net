@@ -216,18 +216,23 @@ session, write them as follows. Once the canonical URL is live, put the gated pr
 `research/<slug>/social-ops/<domain>/posts/<date>-<piece slug>.md`, one section per channel, and
 run `social_ops.py push`. Each lands in Buffer as a draft the author approves there. The post text
 is the author's words as `gates` passed them; `push` adds UTM tags to the link and changes nothing
-else.
+else. Before writing them, run `uv run .cline/shared/scripts/gtm.py growth --working`: it prints, per
+channel, the formats and topics that ran ahead of the channel's normal over three or more posts.
+Choose each channel's format, never its words, from it where it has evidence, and from the campaign plan where it
+prints "not enough posts". Each file's frontmatter carries `campaign`, `format` and `topic` (one
+short topic, reused across pieces so posts group); when two channels want different formats, write
+one file per format. Those tags are how next week's review learns what worked.
 
 After publication, the author or `campaigns` records what each venue reports in
 `research/content/<date>/<slug>.metrics.json`:
 
 ```json
-{"slug": "...", "venue": "...", "url": "...", "published": "<date>", "tier": "overview",
+{"slug": "...", "venue": "...", "url": "...", "published": "<date>", "campaign": "...", "topic": "...", "tier": "overview",
  "words": 0, "own_words": 0.0, "ai_marked_share": 0.0, "detector_human": 0.0,
  "checked": "<date>", "views": null, "reads": null, "reactions": null, "comments": null, "profile_visits": null}
 ```
 
-`campaigns` review mode reads these against `kpi-targets.json`. After six to ten pieces, the length and
+`performance` reads these in `review-week` against `kpi-targets.json`. After six to ten pieces, the length and
 series defaults in `depth-tiers.md` are replaced with the company's own numbers.
 
 ## Reporting back

@@ -145,77 +145,6 @@ function daysBefore(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/**
- * Visitors per week: each Plausible file carries the seven days to its date, so the
- * weeks are the files 0, 7, 14 ... days back from the newest. Daily files are never summed.
- */
-export function weeklyVisitors(weeks = 8): Point[] {
-  const files = new Map(dated("plausible").map((f) => [f.date, f.file]));
-  const latest = [...files.keys()].at(-1);
-  if (!latest) return [];
-  const out: Point[] = [];
-  for (let w = weeks - 1; w >= 0; w--) {
-    const date = daysBefore(latest, w * 7);
-    const file = files.get(date);
-    const v = file
-      ? readJson<{ week?: { totals?: { visitors?: number } } }>(file)?.week
-          ?.totals?.visitors
-      : undefined;
-    if (typeof v === "number") out.push({ date, value: v });
-  }
-  // Weeks before the site had a visitor are before measurement began, not a week of zero.
-  const first = out.findIndex((p) => p.value > 0);
-  return first < 0 ? [] : out.slice(first);
-}
-
-/** Search impressions per week: the daily Search Console files, summed seven at a time back from the newest. */
-export function weeklyImpressions(weeks = 8): Point[] {
-  const days = new Map(
-    dated("gsc").map((f) => [
-      f.date,
-      readJson<{ totals?: { impressions?: number } }>(f.file)?.totals
-        ?.impressions ?? 0,
-    ]),
-  );
-  const latest = [...days.keys()].at(-1);
-  if (!latest) return [];
-  const out: Point[] = [];
-  for (let w = weeks - 1; w >= 0; w--) {
-    const end = daysBefore(latest, w * 7);
-    let sum = 0;
-    let seen = 0;
-    for (let d = 0; d < 7; d++) {
-      const v = days.get(daysBefore(end, d));
-      if (v !== undefined) {
-        sum += v;
-        seen++;
-      }
-    }
-    if (seen === 7) out.push({ date: end, value: sum });
-  }
-  const first = out.findIndex((p) => p.value > 0);
-  return first < 0 ? [] : out.slice(first);
-}
-
-/** The share of checked pages Google has indexed, from the newest inspection. */
-export function indexedShare(): {
-  indexed: number;
-  checked: number;
-  date: string;
-} | null {
-  const latest = dated("inspect").at(-1);
-  const rows = latest
-    ? readJson<Record<string, { coverage?: string }>>(latest.file)
-    : null;
-  if (!latest || !rows) return null;
-  const all = Object.values(rows);
-  return {
-    indexed: all.filter((r) => r.coverage === "Submitted and indexed").length,
-    checked: all.length,
-    date: latest.date,
-  };
-}
-
 export function longDate(d: string): string {
   return new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -235,47 +164,6 @@ function view(o: RawObjective): ObjectiveView {
     by: o.by,
     trend: [] as Point[],
   };
-  if (o.source === "site-visitors") {
-    const weeks = weeklyVisitors();
-    const last4 = weeks.slice(-4);
-    if (!last4.length) return base;
-    const avg = Math.round(
-      last4.reduce((s, p) => s + p.value, 0) / last4.length,
-    );
-    const span =
-      last4.length === 4
-        ? "the four weeks"
-        : last4.length === 1
-          ? "the one week measured so far, of four"
-          : `the ${last4.length} weeks measured so far, of four`;
-    return {
-      ...base,
-      trend: weeks,
-      now: {
-        value: `${avg} visitors a week`,
-        covers: `Average over ${span}, to ${longDate(last4.at(-1)!.date)}`,
-      },
-    };
-  }
-  if (o.source === "search-impressions") {
-    const weeks = weeklyImpressions();
-    const idx = indexedShare();
-    const last = weeks.at(-1);
-    if (!last && !idx) return base;
-    return {
-      ...base,
-      trend: weeks,
-      now: {
-        value: last
-          ? `${last.value} impressions a week`
-          : "No search impressions yet",
-        covers: last ? `The 7 days to ${longDate(last.date)}` : "",
-        extra: idx
-          ? `${idx.indexed} of ${idx.checked} checked pages indexed, as of ${longDate(idx.date)}`
-          : undefined,
-      },
-    };
-  }
   if (o.source === "manual" && o.manual) {
     return {
       ...base,

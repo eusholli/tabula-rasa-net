@@ -16,8 +16,8 @@ document, a campaign plan and a weekly performance review.
 | Plan | `campaigns` | `research/<slug>/campaigns/plan.md`; each `campaigns/<id>/campaign.md` | `status: approved`, today inside its `horizon`, and its `derived_from` pin on `company.md` current |
 | Express | `brand-kit` | `brand-contract.md`, `website/src/app/globals.css` | `verify` reports no stale pin, and `design-check` exits 0 |
 | Execute | `website-builder`; `content`; `social-ops`, `comms`, `lifecycle`, `outbound` | `website/`; `research/content/<date>/`; each channel's directory | `design-check` and `seo-check` exit 0, and every Calendar row in the plan dated before today has shipped |
-| Measure | `web-measure`; the Performance page | `site-ops/<domain>/data/`, `social-ops/<domain>/data/posts/`, `geo-audit/citation-report.json` | the daily pulls ran, and an Answers spine run sits inside the plan's review cadence |
-| Review | `performance` | `research/<slug>/reports/<date>-week.md` and the Friday Slack summary; `<date>-brief.md`, the lines Home opens with | a week review dated in the last seven days |
+| Measure | `web-measure`, `social-ops`, `lifecycle`; the Performance and Growth pages | `site-ops/<domain>/data/`, `social-ops/<domain>/data/posts/` and `data/audience/`, `lifecycle/data/audience/`, `geo-audit/citation-report.json` | the daily pulls ran, a follower snapshot is dated in the last seven days, and an Answers spine run sits inside the plan's review cadence |
+| Review | `performance` | `research/<slug>/reports/<date>-week.md`, its `<date>-week.json` actions and `growth.json`, and the Friday Slack summary; `<date>-brief.md`, the lines Home opens with | a week review dated in the last seven days |
 
 `gtm.py verify` already reports every stale pin in this table as a warning and names the skill
 whose rules govern the fix. The session that sees the warning makes the fix, or raises it with the

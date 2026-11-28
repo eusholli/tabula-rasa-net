@@ -145,7 +145,9 @@ function daysBefore(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** A YYYY-MM-DD date in words; anything else (an objective's "By" can be a milestone) as written. */
 export function longDate(d: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return d;
   return new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
@@ -219,7 +221,11 @@ function plain(cell: string): string {
     .trim();
 }
 
-/** The objectives table under company.md's "What we are testing now": ID | Objective | Measure | Baseline | Target | By. */
+/**
+ * The objectives table under company.md's "What we are testing now". Columns are read by their
+ * header names (ID, Objective, Measure, Baseline, Target, By; any order, any missing but ID),
+ * and a row counts when its ID is a short prefix and a number: O1, L2, KR3.
+ */
 export function companyObjectives(text: string): RawObjective[] {
   const start = text.search(/^## (?:\d+\.\s*)?What we are testing now\s*$/m);
   if (start < 0) return [];
@@ -227,19 +233,33 @@ export function companyObjectives(text: string): RawObjective[] {
   const next = rest.slice(3).search(/^## /m);
   const section = next < 0 ? rest : rest.slice(0, next + 3);
   const out: RawObjective[] = [];
+  let col: Record<string, number> | null = null;
   for (const line of section.split("\n")) {
+    if (!line.trim().startsWith("|")) {
+      col = null; // a table ended
+      continue;
+    }
     const cells = line.split("|").slice(1, -1).map((c) => c.trim());
-    if (cells.length < 6 || !/^O\d+$/.test(cells[0])) continue;
-    const manual = /^manual\b[^:]*:\s*/i.exec(cells[2]);
-    const measure = plain(manual ? cells[2].slice(manual[0].length) : cells[2]);
+    if (!col) {
+      const names = cells.map((c) => c.toLowerCase());
+      if (names[0] !== "id") continue;
+      col = {};
+      for (const k of ["objective", "measure", "baseline", "target", "by"]) col[k] = names.indexOf(k);
+      continue;
+    }
+    if (!/^[A-Z]{1,3}\d+$/.test(cells[0])) continue;
+    const at = (k: string) => (col![k] >= 0 ? (cells[col![k]] ?? "") : "");
+    const raw = at("measure");
+    const manual = /^manual\b[^:]*:\s*/i.exec(raw);
+    const measure = plain(manual ? raw.slice(manual[0].length) : raw);
     out.push({
       id: cells[0],
-      name: plain(cells[1]),
+      name: plain(at("objective")),
       measure: measure.charAt(0).toUpperCase() + measure.slice(1),
       source: manual ? "manual" : "",
-      baseline: plain(cells[3]),
-      target: plain(cells[4]),
-      by: plain(cells[5]),
+      baseline: plain(at("baseline")),
+      target: plain(at("target")),
+      by: plain(at("by")),
     });
   }
   return out;

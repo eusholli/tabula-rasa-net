@@ -87,6 +87,7 @@ signup list counts against the marketing side.
 | Buffer | `social-ops` drafts | One account can hold several companies' channels; each company's channel IDs live in its `site.json`. The key reaches every channel on the account | `BUFFER_API_KEY` in `.env`, a personal key. It creates drafts only |
 | Attio | `pipeline-pull`, `lifecycle audience` | One workspace per company: it holds people | `ATTIO_API_KEY` in `.env`, read and write attributes |
 | Apollo | `lifecycle audience` enrichment | Shared credits | `APOLLO_API_KEY` in `.env`; set `PERSON_ENRICH_PROVIDER=apollo` |
+| The Swarm | `warm-paths --backend swarm` | One team per company: it holds people and their connections | `SWARM_API_KEY` in `.env`, Team Settings, API, by an Owner or Admin. A paid plan; read only. Set up after Attio, once connectors have joined |
 | Clay | enrichment, the scorer's caller | One table per company | `CLAY_WEBHOOK_URL` in `.env` (the table's webhook). `SCORE_API_TOKEN`, a secret you generate, per company; Clay sends it to `score-serve` |
 
 ### The agent team and the console
@@ -118,7 +119,8 @@ Each step needs the ones before it. Stop at any step: the engine runs on what is
 7. **Research keys.** Any search key, Reddit, X, the answer engines. These can be copied from
    another company's `.env` where the table says shared.
 8. **The team.** Slack workspace and app, then `QUICKSTART.md`.
-9. **Outbound and CRM**, when the campaign plan admits them: Attio, Clay or Apollo, Buffer.
+9. **Outbound and CRM**, when the campaign plan admits them: Attio, Clay or Apollo, Buffer, then
+   The Swarm once the connectors are named.
 10. **A server**, when the team should run without the Mac: `control-panel/docs/deployment.md`,
     then `remote.sh env` to send the keys.
 

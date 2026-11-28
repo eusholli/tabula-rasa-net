@@ -51,6 +51,10 @@ export interface Company {
   signalUrl: string;
   fails: string;
   block: string;
+  warmPaths: number | null;
+  warmBuyerPaths: number | null;
+  introStatus: string;
+  crmStrength: string;
   fit: Record<string, string>;
   replies: Record<string, number>;
   crmUrl: string;
@@ -58,7 +62,7 @@ export interface Company {
 
 export interface Run {
   at: string;
-  kind: "signal" | "enrich" | "hiring";
+  kind: "signal" | "enrich" | "hiring" | "warm";
   signal: string;
   source: string;
   calibration?: boolean;
@@ -142,13 +146,14 @@ function readTracked<T extends Tracked>(file: string, refs: string[]): { doc: T 
 }
 
 // Attio's raw record shape: every attribute is an array of versioned values.
-type AttioValue = { value?: unknown; domain?: string };
+type AttioValue = { value?: unknown; domain?: string; option?: { title?: string } };
 type AttioRecord = { id?: { record_id?: string }; values?: Record<string, AttioValue[] | undefined> };
 
 function text(r: AttioRecord, key: string): string {
   const v = r.values?.[key]?.[0];
   if (!v) return "";
   if (typeof v.domain === "string") return v.domain;
+  if (typeof v.option?.title === "string") return v.option.title;
   return v.value === undefined || v.value === null ? "" : String(v.value);
 }
 
@@ -166,6 +171,23 @@ function rate(key: string, label: string, num: number, den: number, fmt: "pct" |
     flag: value === null || den < NOISE_FLOOR ? "no_target" : flagFor(value, t),
   };
 }
+
+// A count against its target, for a goal set as a number reached rather than a rate.
+function count(key: string, label: string, n: number): Rate {
+  const t = readTargetsFile().targets.find((x) => x.key === key);
+  return {
+    key,
+    label,
+    value: n,
+    n,
+    display: String(n),
+    target: t?.target,
+    direction: t?.direction,
+    flag: t ? flagFor(n, t) : "no_target",
+  };
+}
+
+const num = (s: string): number | null => (s === "" || Number.isNaN(Number(s)) ? null : Number(s));
 
 export function loadOutbound(): OutboundView {
   const records = readJson<AttioRecord[]>(path.join(paths.outboundRaw, "last-companies.json")) ?? [];
@@ -213,6 +235,11 @@ export function loadOutbound(): OutboundView {
       signalUrl: text(r, "signal_url"),
       fails: text(r, "outbound_fails"),
       block: text(r, "outbound_block"),
+      warmPaths: num(text(r, "warm_paths")),
+      warmBuyerPaths: num(text(r, "warm_buyer_paths")),
+      introStatus: text(r, "intro_status"),
+      // Attio's own reading of the team's synced mail and calendar, beside the warm-paths count.
+      crmStrength: text(r, "strongest_connection_strength"),
       fit,
       replies: engagement[id] ?? {},
       crmUrl: meta?.record_url && id ? meta.record_url.replace("{id}", id) : "",
@@ -259,6 +286,13 @@ export function loadOutbound(): OutboundView {
     reply: rate("outbound.reply_rate", "Reply rate", replied, contacted, "pct"),
     positiveReply: rate("outbound.positive_reply_rate", "Positive reply rate", positive, contacted, "pct"),
     deal: rate("outbound.deal_rate", "Deals per contacted", atLeast("deal"), contacted, "pct"),
+    // A person sets intro_status in the CRM; every value means an ask went out.
+    introsAsked: count("outbound.intros_asked", "Intros asked", companies.filter((c) => c.introStatus).length),
+    introsMade: count(
+      "outbound.intros_made",
+      "Intros made",
+      companies.filter((c) => ["introduced", "meeting"].includes(c.introStatus.toLowerCase())).length,
+    ),
   };
 
   return {

@@ -132,6 +132,23 @@ function colsFor(mode: Mode, fitFields: string[]): Col[] {
       { key: "signal", head: "Signal", get: (c) => c.signal, cell: (c) => <span className="font-mono-data">{c.signal || "–"}</span> },
       { key: "block", head: "Block", get: (c) => c.block, cell: (c) => <span className="font-mono-data">{c.block || "–"}</span> },
       {
+        key: "warm",
+        head: "Warm",
+        get: (c) => c.warmBuyerPaths ?? c.warmPaths,
+        cell: (c) => (
+          <span className="font-mono-data" title="Buyer paths / all paths, from warm-paths">
+            {c.warmPaths === null ? "–" : `${c.warmBuyerPaths ?? 0}/${c.warmPaths}`}
+          </span>
+        ),
+      },
+      {
+        key: "crmStrength",
+        head: "CRM strength",
+        get: (c) => ["Very weak", "Weak", "Good", "Strong", "Very strong"].indexOf(c.crmStrength),
+        cell: (c) => <span className="font-mono-data">{c.crmStrength || "–"}</span>,
+      },
+      { key: "intro", head: "Intro", get: (c) => c.introStatus, cell: (c) => <span className="font-mono-data">{c.introStatus || "–"}</span> },
+      {
         key: "replies",
         head: "Replies",
         get: (c) => Object.values(c.replies).reduce((a, b) => a + b, 0),

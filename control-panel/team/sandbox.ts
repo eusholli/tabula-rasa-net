@@ -71,6 +71,9 @@ export const FREE_READS = [
   "X_CLIENT_ID", "X_CLIENT_SECRET", "X_OAUTH_REFRESH_TOKEN",
   // Our own scoring endpoint.
   "SCORE_API_TOKEN",
+  // gtm.py warm-paths reads The Swarm's relationships endpoint, which spends no credits. A write
+  // (add-connector) or the credit-charging search would move it to VENDORS, bee.theswarm.com blocked.
+  "SWARM_API_KEY",
 ];
 
 /** Keys that hold no credential for an outside service: settings, model names, local ports, our own tokens. */

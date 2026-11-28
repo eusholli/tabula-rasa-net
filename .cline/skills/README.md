@@ -76,7 +76,9 @@ The market map, `competitors.md` and the battlecards live in `intel/`.
   `lifecycle/`.
 - **`outbound`** owns the engine's half of lead generation: the ICP as scoring rules
   (`gtm-os/icp-rules.yaml`, compiled by `gtm.py icp-contract`), the signal registry, messaging
-  blocks, batch review sheets a person approves, and a company-list export for ad audiences. It
+  blocks, batch review sheets a person approves, warm-intro paths through connectors' networks
+  (`gtm.py warm-paths`, from LinkedIn exports or The Swarm), and a company-list export for ad
+  audiences. It
   sources, enriches, scores (`gtm.py score`, `POST /score`) and reads results back
   (`pipeline-pull`), and sends nothing. See `.cline/shared/references/gtm-os.md`.
 - **`paid-media`** (parked) writes LinkedIn and Google Search advertising as files, every ad

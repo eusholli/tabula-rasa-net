@@ -494,6 +494,11 @@ function PipelineTab({ v }: { v: OutboundView }) {
         <RateTile r={v.rates.deal} />
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <RateTile r={v.rates.introsAsked} note="Companies with an intro_status set in the CRM." />
+        <RateTile r={v.rates.introsMade} note="Introduced or meeting." />
+      </div>
+
       {p && (
         <div className="grid gap-section-sm lg:grid-cols-2">
           <Section title="Replies by category">

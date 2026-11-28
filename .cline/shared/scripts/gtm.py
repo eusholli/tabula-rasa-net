@@ -15277,6 +15277,410 @@ def cmd_funnel(args, paths: Paths) -> None:
         eprint(f"wrote {dest.relative_to(paths.root)}")
 
 
+# ---------------------------------------------------------------- growth (weekly rows)
+#
+# The weekly snapshot table, derived. The daily pulls already write dated files: social-ops
+# `data/audience/` (followers, seven-day totals) and `data/posts/` (each post's metrics as of
+# that day), lifecycle `data/audience/` (subscribers by persona) and site-ops `data/plausible/`
+# (visitors, signups by source). `growth` folds them into one row per ISO week, Monday to
+# Sunday, and stores nothing of its own, so a row can be rebuilt any time. A missing input is
+# null with a note, never carried forward or interpolated. As in `funnel`, nothing is summed
+# across owners: impressions add up within Buffer's channels, and never with site visitors.
+
+GROWTH_MIN_AGE_H, GROWTH_WINDOW_D, GROWTH_GROUP_MIN = 24, 90, 3
+
+
+def _g_files(d: Path) -> dict[str, Path]:
+    """date -> file for every YYYY-MM-DD.json under d."""
+    out = {}
+    for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+        try:
+            date.fromisoformat(f.stem)
+            out[f.stem] = f
+        except ValueError:
+            pass
+    return out
+
+
+def _g_json(f: Path | None) -> Any:
+    if not f:
+        return None
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _g_week(day: str) -> str:
+    y, w, _ = date.fromisoformat(day).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def _g_bounds(week: str) -> tuple[str, str]:
+    y, w = week.split("-W")
+    mon = date.fromisocalendar(int(y), int(w), 1)
+    return mon.isoformat(), (mon + timedelta(days=6)).isoformat()
+
+
+def _g_last_in(files: dict[str, Path], week: str) -> tuple[str | None, Path | None]:
+    days = [d for d in files if _g_week(d) == week]
+    return (max(days), files[max(days)]) if days else (None, None)
+
+
+def _g_metric(r: dict) -> dict:
+    m = {x.get("type"): x.get("value") for x in r.get("metrics") or [] if isinstance(x, dict)}
+    rep = m.get("reposts", m.get("shares"))
+    react = m.get("reactions", m.get("likes"))
+    eng = sum(v for v in (react, m.get("comments"), rep, m.get("clicks")) if isinstance(v, (int, float)))
+    imp = m.get("impressions")
+    rate = m.get("engagementRate")
+    if rate is None and imp:
+        rate = round(100 * eng / imp, 2)
+    return {"impressions": imp, "reactions": react, "comments": m.get("comments"), "reposts": rep,
+            "clicks": m.get("clicks"), "engagements": eng if m else None, "rate": rate}
+
+
+def _g_median(xs: list[float]) -> float | None:
+    xs = sorted(xs)
+    if not xs:
+        return None
+    k = len(xs) // 2
+    return xs[k] if len(xs) % 2 else (xs[k - 1] + xs[k]) / 2
+
+
+def growth_doc(out: Path, today: date | None = None) -> dict:
+    today = today or date.today()
+    root = out.parents[1]
+    rel = lambda f: str(f.relative_to(root)) if f else None
+    socials = sorted(p.parent for p in out.glob("social-ops/*/site.json"))
+    sites = sorted(p.parent for p in out.glob("site-ops/*/site.json"))
+    multi = len(socials) > 1
+    soc_aud = [(d, _g_files(d / "data" / "audience")) for d in socials]
+    soc_posts = [(d, _g_files(d / "data" / "posts")) for d in socials]
+    life = _g_files(out / "lifecycle" / "data" / "audience")
+    plaus = [(d, _g_files(d / "data" / "plausible")) for d in sites]
+    all_days = [k for _, f in soc_aud + soc_posts + plaus for k in f] + list(life)
+    gaps: list[str] = []
+    if not socials:
+        gaps.append("no social-ops site: no follower or post figures")
+    if not life:
+        gaps.append("no lifecycle audience file: run `lifecycle.py audience` (or `pull`)")
+    if not sites:
+        gaps.append("no site-ops site: no visitor or signup figures")
+    weeks = sorted({_g_week(d) for d in all_days})
+    if weeks:  # every week from the first to this one, so a silent week shows as a gap
+        w, end = weeks[0], _g_week(today.isoformat())
+        weeks = []
+        while True:
+            weeks.append(w)
+            if w >= end:
+                break
+            nxt = date.fromisoformat(_g_bounds(w)[0]) + timedelta(days=7)
+            w = _g_week(nxt.isoformat())
+
+    # The newest posts file holds every post's latest metrics; count each in its sent week.
+    latest_posts: list[dict] = []
+    for d, files in soc_posts:
+        f = files[max(files)] if files else None
+        for r in _g_json(f) or []:
+            latest_posts.append({**r, "_site": d.name})
+
+    rows: list[dict] = []
+    for w in weeks:
+        start, end = _g_bounds(w)
+        row: dict = {"week": w, "start": start, "end": end, "partial": end >= today.isoformat(),
+                     "channels": {}, "newsletter": None, "site": None, "notes": []}
+        for d, files in soc_aud:
+            day, f = _g_last_in(files, w)
+            doc = _g_json(f) or {}
+            chans = doc.get("channels") or {}
+            keys = set(chans) | set((json.loads((d / "site.json").read_text()).get("channels") or {}))
+            for key in sorted(keys):
+                ch = chans.get(key) or {}
+                pt = ch.get("period_totals") or {}
+                k = f"{d.name}/{key}" if multi else key
+                posts = [p for p in latest_posts if p.get("channel") == key and p.get("_site") == d.name
+                         and str(p.get("sentAt") or "")[:10] and start <= str(p.get("sentAt"))[:10] <= end]
+                row["channels"][k] = {
+                    "service": ch.get("service"), "name": ch.get("name"),
+                    "followers": ch.get("followers"), "followers_source": ch.get("source"),
+                    "as_of": ch.get("as_of") or day, "new_followers": None, "posts": len(posts),
+                    "impressions": pt.get("impressions"),
+                    "engagements": (sum(v for v in (pt.get("reactions", pt.get("likes")), pt.get("comments"),
+                                                     pt.get("reposts", pt.get("shares")), pt.get("clicks"))
+                                        if isinstance(v, (int, float))) if pt else None),
+                    "reactions": pt.get("reactions", pt.get("likes")), "comments": pt.get("comments"),
+                    "reposts": pt.get("reposts", pt.get("shares")), "clicks": pt.get("clicks"),
+                    "window": doc.get("period"), "source": rel(f)}
+                if not f:
+                    row["notes"].append(f"{k}: no social-ops audience file this week")
+                elif ch.get("followers") is None:
+                    row["notes"].append(f"{k}: followers {ch.get('source') or 'missing'}")
+                if f and not pt:
+                    row["notes"].append(f"{k}: no channel totals ({ch.get('period_note') or 'not pulled'})")
+        day, f = _g_last_in(life, w)
+        a = _g_json(f)
+        if a:
+            row["newsletter"] = {k: a.get(k) for k in ("subscribers", "unsubscribed", "new_7d", "by_persona",
+                                                      "by_persona_new_7d", "target_share",
+                                                      "target_share_new_7d", "not_classified", "credits")}
+            row["newsletter"].update(as_of=day, source=rel(f))
+        else:
+            row["notes"].append("newsletter: no lifecycle audience file this week")
+        for d, files in plaus:
+            f = files.get(end)
+            win = "the ISO week"
+            if not f:
+                day, f = _g_last_in(files, w)
+                win = f"seven days to {day}" if f else None
+            p = _g_json(f)
+            if not p:
+                row["notes"].append(f"site {d.name}: no Plausible file this week")
+                continue
+            wk = p.get("week") or {}
+            tot = wk.get("totals") or {}
+            su = p.get("signups_30d") or {}
+            row["site"] = {"site": d.name, "window": win, "visitors": tot.get("visitors"),
+                           "visits": tot.get("visits"), "pageviews": tot.get("pageviews"),
+                           "by_source": [{"source": r.get("source"), "visitors": r.get("visitors")}
+                                         for r in (wk.get("source") or [])[:8]],
+                           "signups_30d": su.get("signups"),
+                           "signups_by_source_30d": su.get("by_source") or None,
+                           "source": rel(f)}
+            if not su:
+                row["notes"].append(f"site {d.name}: no signups (no signup_goal, or not pulled)")
+        imp = [c["impressions"] for c in row["channels"].values() if isinstance(c["impressions"], (int, float))]
+        eng = [c["engagements"] for c in row["channels"].values() if isinstance(c["engagements"], (int, float))]
+        row["totals"] = {"impressions": sum(imp) if imp else None, "engagements": sum(eng) if eng else None,
+                         "excluded": sorted(k for k, c in row["channels"].items() if c["impressions"] is None),
+                         "rule": "summed across social channels only; site visitors are another owner's count"}
+        rows.append(row)
+
+    # Deltas against the previous row: new followers, then a change for each headline figure.
+    def num(v):
+        return v if isinstance(v, (int, float)) else None
+    for prev, row in zip(rows, rows[1:]):
+        dl: dict = {}
+
+        def put(key, cur, old):
+            cur, old = num(cur), num(old)
+            if cur is None or old is None:
+                return
+            dl[key] = {"prev": old, "delta": round(cur - old, 3),
+                       "pct": round(100 * (cur - old) / old, 1) if old else None}
+        for k, c in row["channels"].items():
+            o = prev["channels"].get(k) or {}
+            if num(c["followers"]) is not None and num(o.get("followers")) is not None:
+                c["new_followers"] = c["followers"] - o["followers"]
+            for m in ("followers", "impressions", "engagements", "posts"):
+                put(f"{k}.{m}", c.get(m), o.get(m))
+        nl, onl = row["newsletter"] or {}, prev["newsletter"] or {}
+        for m in ("subscribers", "new_7d", "target_share"):
+            put(f"newsletter.{m}", nl.get(m), onl.get(m))
+        put("site.visitors", (row["site"] or {}).get("visitors"), (prev["site"] or {}).get("visitors"))
+        put("totals.impressions", row["totals"]["impressions"], prev["totals"]["impressions"])
+        put("totals.engagements", row["totals"]["engagements"], prev["totals"]["engagements"])
+        row["deltas"] = dl
+    if rows:
+        rows[0]["deltas"] = {}
+        rows[0]["notes"].append("first week: the baseline, nothing to compare against")
+
+    # Posts: each post's metric series across the daily files, and its ratio to the median.
+    posts: dict = {}
+    for d, files in soc_posts:
+        site = json.loads((d / "site.json").read_text())
+        min_reach = int(site.get("min_reach") or 100)
+        for day, f in files.items():
+            for r in _g_json(f) or []:
+                if r.get("status") == "gone":
+                    continue
+                k = f"{d.name}/{r.get('channel')}/{r.get('file')}" if multi else f"{r.get('channel')}/{r.get('file')}"
+                p = posts.setdefault(k, {"id": k, "file": r.get("file"), "channel": r.get("channel"),
+                                         "service": r.get("channelService"), "series": [],
+                                         "_min": min_reach})
+                p.update({x: r.get(x) for x in ("campaign", "format", "topic") if r.get(x)})
+                p.update(sent=r.get("sentAt"), link=r.get("externalLink"), status=r.get("status"))
+                p["series"].append({"date": day, **_g_metric(r)})
+    utm: dict = {}
+    for d, files in plaus:
+        p = _g_json(files[max(files)]) if files else None
+        su = (p or {}).get("signups_30d") or {}
+        for r in su.get("by_utm_campaign") or []:
+            utm[r.get("label")] = {"visitors_30d": r.get("visitors"), "signups_30d": r.get("signups")}
+        if not su:
+            for r in ((p or {}).get("week") or {}).get("utm_campaign") or []:
+                utm.setdefault(r.get("utm_campaign"), {"visitors_7d": r.get("visitors")})
+    now = datetime.now(timezone.utc)
+    by_ch: dict = {}
+    for p in posts.values():
+        p["series"].sort(key=lambda x: x["date"])
+        p["latest"] = p["series"][-1] if p["series"] else {}
+        camp = p.get("campaign") or slugify(Path(str(p.get("file") or "")).stem)
+        p["visitors"] = utm.get(camp)
+        why = None
+        try:
+            sent = datetime.fromisoformat(str(p.get("sent")).replace("Z", "+00:00"))
+            age_h = (now - sent).total_seconds() / 3600
+            why = ("under a day old" if age_h < GROWTH_MIN_AGE_H else
+                   "older than 90 days" if age_h > GROWTH_WINDOW_D * 24 else None)
+        except ValueError:
+            why = "not sent"
+        imp = p["latest"].get("impressions")
+        if not why and (not isinstance(imp, (int, float)) or imp < p["_min"]):
+            why = f"under {p['_min']} impressions"
+        if not why and p["latest"].get("rate") is None:
+            why = "no engagement rate"
+        p["not_scored"] = why
+        if not why:
+            by_ch.setdefault(p["channel"], []).append(p)
+    medians = {}
+    for ch, ps in by_ch.items():
+        med = _g_median([p["latest"]["rate"] for p in ps])
+        medians[ch] = {"n": len(ps), "median_rate": med, "is_norm": len(ps) >= 5}
+        for p in ps:
+            p["ratio"] = round(p["latest"]["rate"] / med, 2) if med else None
+    for p in posts.values():
+        p.pop("_min", None)
+        p.setdefault("ratio", None)
+    return {"generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "rule": "derived from the daily pull files; a missing input is null with a note, never carried forward",
+            "weeks": rows, "posts": sorted(posts.values(), key=lambda p: str(p.get("sent") or ""), reverse=True),
+            "medians": medians, "gaps": gaps}
+
+
+def growth_working(doc: dict) -> dict:
+    """Per channel, format and topic by median ratio to the channel's normal, where n >= 3."""
+    out: dict = {}
+    for p in doc["posts"]:
+        if p.get("ratio") is None:
+            continue
+        ch = out.setdefault(p["channel"], {"format": {}, "topic": {}})
+        for dim in ("format", "topic"):
+            if p.get(dim):
+                ch[dim].setdefault(p[dim], []).append(p["ratio"])
+    res: dict = {}
+    for ch, dims in out.items():
+        res[ch] = {}
+        for dim, vals in dims.items():
+            ranked = sorted(((v, round(_g_median(r), 2), len(r)) for v, r in vals.items()
+                             if len(r) >= GROWTH_GROUP_MIN), key=lambda x: -x[1])
+            res[ch][dim] = ranked or f"not enough posts (n under {GROWTH_GROUP_MIN} per {dim})"
+    return res
+
+
+def cmd_growth(args, paths: Paths) -> None:
+    if args.selftest:
+        sys.exit(growth_selftest())
+    _gtmos_slug(paths)
+    doc = growth_doc(paths.out)
+    if args.working:
+        w = growth_working(doc)
+        if not w:
+            print("No scored posts yet: choose formats from the plan, not from evidence.")
+        for ch, dims in w.items():
+            for dim, ranked in dims.items():
+                if isinstance(ranked, str):
+                    print(f"{ch} {dim}: {ranked}")
+                else:
+                    print(f"{ch} {dim}: " + ", ".join(f"{v} {r}x (n={n})" for v, r, n in ranked))
+        return
+    if args.json:
+        print(json.dumps(doc, indent=2))
+    else:
+        for r in doc["weeks"][-6:]:
+            ch = "; ".join(f"{k} {c['followers'] if c['followers'] is not None else '-'}"
+                           f"{' (+' + str(c['new_followers']) + ')' if c.get('new_followers') else ''}"
+                           for k, c in r["channels"].items())
+            nl = r["newsletter"] or {}
+            st = r["site"] or {}
+            print(f"{r['week']}{' (to date)' if r['partial'] else ''}: followers {ch or '-'}; "
+                  f"impressions {r['totals']['impressions']}; newsletter {nl.get('subscribers', '-')} "
+                  f"(+{nl.get('new_7d', 0) or 0}); site visitors {st.get('visitors', '-')}")
+            for n in r["notes"]:
+                print(f"    note: {n}")
+        print(f"{len(doc['posts'])} post(s); medians: " + (", ".join(
+            f"{c} {m['median_rate']}% (n={m['n']}{'' if m['is_norm'] else ', not a norm'})"
+            for c, m in doc["medians"].items()) or "none scored yet"))
+        for g in doc["gaps"]:
+            print(f"gap: {g}")
+    if args.write:
+        dest = paths.out / "reports" / "growth.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        eprint(f"wrote {dest.relative_to(paths.root)}")
+
+
+def growth_selftest() -> int:
+    import tempfile
+    ok = True
+
+    def check(cond, msg):
+        nonlocal ok
+        print(("PASS " if cond else "FAIL ") + msg)
+        ok = ok and bool(cond)
+    with tempfile.TemporaryDirectory() as t:
+        out = Path(t) / "research" / "s"
+        so = out / "social-ops" / "ex.test"
+        (so / "data" / "audience").mkdir(parents=True)
+        (so / "data" / "posts").mkdir(parents=True)
+        (so / "site.json").write_text(json.dumps({"channels": {"x": {"service": "twitter"},
+                                                                "li": {"service": "linkedin"}}}))
+        wj = lambda f, o: f.write_text(json.dumps(o))
+        # Week 46 (Sun 2026-11-15) and week 47 (Sun 2026-11-22); LinkedIn has no CSV in week 47.
+        wj(so / "data" / "audience" / "2026-11-15.json", {"period": ["2026-11-08", "2026-11-15"], "channels": {
+            "x": {"service": "twitter", "followers": 100, "source": "x-api",
+                  "period_totals": {"impressions": 1000, "likes": 10, "comments": 2, "reposts": 1, "clicks": 3}},
+            "li": {"service": "linkedin", "followers": 50, "source": "inbox/li.csv",
+                   "period_totals": {"impressions": 400, "reactions": 8}}}})
+        wj(so / "data" / "audience" / "2026-11-22.json", {"period": ["2026-11-15", "2026-11-22"], "channels": {
+            "x": {"service": "twitter", "followers": 120, "source": "x-api",
+                  "period_totals": {"impressions": 1500, "likes": 20, "comments": 4, "reposts": 2, "clicks": 4}},
+            "li": {"service": "linkedin", "followers": None, "source": "missing: no LinkedIn CSV",
+                   "period_totals": {"impressions": 300, "reactions": 5}}}})
+        sent = lambda d: f"{d}T10:00:00Z"
+        mk = lambda f, ch, d, imp, likes, fmt, topic: {
+            "file": f, "channel": ch, "channelService": "twitter", "status": "sent", "sentAt": sent(d),
+            "format": fmt, "topic": topic,
+            "metrics": [{"type": "impressions", "value": imp}, {"type": "likes", "value": likes}]}
+        day1 = [mk("a.md", "x", "2026-11-10", 500, 10, "thread", "evals"),
+                mk("b.md", "x", "2026-11-11", 400, 4, "text", "evals"),
+                mk("c.md", "x", "2026-11-17", 600, 30, "thread", "ops"),
+                mk("d.md", "x", "2026-11-18", 30, 5, "thread", "ops")]
+        wj(so / "data" / "posts" / "2026-11-20.json", day1)
+        wj(so / "data" / "posts" / "2026-11-22.json",
+           [{**p, "metrics": [{"type": "impressions", "value": p["metrics"][0]["value"] * 2},
+                              p["metrics"][1]]} for p in day1])
+        sp = out / "site-ops" / "ex.test"
+        (sp / "data" / "plausible").mkdir(parents=True)
+        (sp / "site.json").write_text("{}")
+        wj(sp / "data" / "plausible" / "2026-11-22.json", {"week": {"totals": {"visitors": 40},
+                                                                    "source": [{"source": "X", "visitors": 20}]}})
+        doc = growth_doc(out, today=date(2026, 11, 23))
+        w = {r["week"]: r for r in doc["weeks"]}
+        check(list(w) == ["2026-W46", "2026-W47", "2026-W48"], "one row per ISO week, through this week")
+        check(w["2026-W47"]["channels"]["x"]["new_followers"] == 20, "new followers are this week minus last")
+        check(w["2026-W47"]["channels"]["li"]["followers"] is None and
+              any("li: followers missing" in n for n in w["2026-W47"]["notes"]),
+              "a missing LinkedIn count is null with a note, not last week's number")
+        check(w["2026-W47"]["deltas"]["x.followers"]["pct"] == 20.0, "deltas carry a percent change")
+        check(w["2026-W46"]["newsletter"] is None and "no lifecycle" in " ".join(doc["gaps"]),
+              "a missing source is a gap, never zero")
+        check(w["2026-W47"]["totals"]["impressions"] == 1800, "impressions summed across social channels only")
+        check(w["2026-W47"]["site"]["visitors"] == 40 and w["2026-W47"]["site"]["window"] == "the ISO week",
+              "site visitors from the Sunday file's week block")
+        check(w["2026-W46"]["site"] is None, "no site file is no site figure")
+        check(w["2026-W47"]["channels"]["x"]["posts"] == 2, "posts counted in the week they were sent")
+        a = next(p for p in doc["posts"] if p["file"] == "a.md")
+        check(len(a["series"]) == 2 and a["latest"]["impressions"] == 1000, "each post keeps its daily series")
+        d = next(p for p in doc["posts"] if p["file"] == "d.md")
+        check(d["not_scored"] == "under 100 impressions" and d["ratio"] is None, "a low-reach post is not scored")
+        check(doc["medians"]["x"]["n"] == 3 and not doc["medians"]["x"]["is_norm"],
+              "a median from fewer than five posts is not a norm")
+        wk = growth_working(doc)
+        check(isinstance(wk["x"]["format"], str), "a format with under three posts gives no verdict")
+    return 0 if ok else 1
+
+
 # ---------------------------------------------------------------- cli
 
 
@@ -16259,6 +16663,14 @@ def main() -> None:
     p = sub.add_parser("pipeline-digest", help="print the pipeline digest from pipeline.json")
     p.add_argument("--slack", action="store_true", help="also post it to SLACK_WEBHOOK_URL")
     p.set_defaults(fn=cmd_pipeline_digest)
+
+    p = sub.add_parser("growth", help="weekly rows: followers, reach, newsletter, site; derived from the daily pulls")
+    p.add_argument("--json", action="store_true", help="print the rows and posts as JSON")
+    p.add_argument("--write", action="store_true", help="also write reports/growth.json (the console reads it)")
+    p.add_argument("--working", action="store_true",
+                   help="per channel, the formats and topics above the channel's median (n >= 3)")
+    p.add_argument("--selftest", action="store_true")
+    p.set_defaults(fn=cmd_growth)
 
     p = sub.add_parser("funnel", help="counts by owner across site, social, email, paid and pipeline; never summed")
     p.add_argument("--json", action="store_true", help="print the rollup as JSON")

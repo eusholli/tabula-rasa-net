@@ -1,0 +1,3 @@
+- [The user founded the company and wrote the engine](user-founder-and-engine-author.md) — who the user is; the site sells the engine in this repo
+- [Split engine and company commits](upstream-commit-split.md) — commit generic changes separately and offer them for upstream cherry-pick
+- [Public instance, private template](public-instance-private-template.md) — link readers to tabula-rasa-net, never the private template

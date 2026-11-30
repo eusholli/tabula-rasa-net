@@ -1,0 +1,11 @@
+# Make /srv/%i match GitHub main: fetch, reset, rebuild what changed, restart what is idle.
+# GitHub is the master. The script never merges, so it can never meet a merge conflict, and
+# it rolls back to the last good commit when a build or a health check fails.
+[Unit]
+Description=mkt-agents sync from GitHub (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/mkt-agents/sync-company.sh %i

@@ -2,9 +2,10 @@
   "repo": "petergyang/no-ai-slop",
   "url": "https://github.com/petergyang/no-ai-slop",
   "license": "MIT (vendored alongside as LICENSE; copyright Peter Yang)",
-  "pinned_sha": "61c21c351da4dcb40946a11fead978f2078a2c65",
-  "pinned_date": "2026-07-22",
+  "pinned_sha": "000650b156983f5159695b441477f4e63b25dc85",
+  "pinned_date": "2026-09-02",
   "files": ["SKILL.md", "eval.md", "LICENSE"],
+  "upstream_paths": "at this SHA the three files live under skills/no-ai-slop/ upstream; they are vendored here flat, content identical",
   "binding_digest": ".cline/shared/references/writing-style.md (rule 9)",
   "check_for_drift_with": ".cline/skills/update-check",
   "note": "Files vendored verbatim from upstream main. Do not hand-edit them here; adopt upstream changes by re-vendoring at a new pinned SHA and refreshing the rule-9 digest and the gtm.py STYLE gate in the same commit."

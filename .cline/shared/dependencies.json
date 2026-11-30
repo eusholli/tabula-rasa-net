@@ -1,31 +1,34 @@
 {
   "version": 1,
-  "last_checked": "2026-08-30",
+  "last_checked": "2026-10-31",
   "dependencies": [
     {
       "name": "no-ai-slop",
       "type": "github-files",
       "repo": "petergyang/no-ai-slop",
       "branch": "main",
-      "pinned_sha": "61c21c351da4dcb40946a11fead978f2078a2c65",
-      "pinned_date": "2026-07-22",
+      "pinned_sha": "000650b156983f5159695b441477f4e63b25dc85",
+      "pinned_date": "2026-09-02",
       "vendored_to": ".cline/shared/vendor/no-ai-slop/",
       "check": "GET https://api.github.com/repos/petergyang/no-ai-slop/commits?per_page=1 and compare [0].sha against pinned_sha",
       "on_drift": "Re-vendor SKILL.md/eval.md/LICENSE at the new SHA, refresh writing-style.md rule 9 and the gtm.py STYLE gate against the new upstream text, re-run verify on every gated doc, bump pinned_sha here and in PIN.json. One atomic commit."
     },
     {
-      "name": "cline-memory-bank-snippet",
-      "type": "doc-page",
-      "url": "https://docs.cline.bot/prompting/cline-memory-bank",
-      "local_copy": ".clinerules/05-custom-instructions.md (upstream section: \"Cline's Memory Bank\" through the REMEMBER paragraph, everything above \"Local additions\")",
-      "synced_date": "2026-07-27",
-      "check": "Fetch the url, extract the \"Memory Bank Custom Instructions\" block, diff it against the upstream section of .clinerules/05-custom-instructions.md. The extension itself ships none of this text; the docs page is the only upstream.",
-      "on_drift": "Report the diff. On approval, adopt the upstream text into .clinerules/05-custom-instructions.md, keep the Local additions section intact (re-apply, never silently drop), bump synced_date. One commit; instances receive it via the normal upstream merge."
+      "name": "hyperframes",
+      "type": "github-files",
+      "repo": "heygen-com/hyperframes",
+      "branch": "main",
+      "pinned_sha": "6fe3c2ce94f5d2e926cc7fcf79d3e62f4e68dac7",
+      "pinned_date": "2026-10-06",
+      "cli_version": "0.8.137",
+      "vendored_to": ".cline/shared/vendor/hyperframes/",
+      "check": "GET https://registry.npmjs.org/hyperframes/latest and compare version against cli_version; GET https://api.github.com/repos/heygen-com/hyperframes/commits?per_page=1 for the commit to re-vendor at",
+      "on_drift": "Report the new CLI version only; moving a film's pin is the user's call per film. On approval: re-vendor the five skill directories and LICENSE at the commit matching the new CLI release, check .cline/skills/video/references/hyperframes.md against the new text (commands, flags, the quoted motion rules), re-run one smoke render with npm run check and review_film.py, bump pinned_sha and cli_version here and in PIN.json. One atomic commit; a cherry-pick candidate for the template upstream."
     },
     {
       "name": "next",
       "type": "npm",
-      "current": "16.3.0",
+      "current": "16.3.4",
       "manifest": "website/package.json",
       "check": "GET https://registry.npmjs.org/next/latest and compare version",
       "on_drift": "Report only, never auto-upgrade. Read website/node_modules/next/dist/docs/ and the release notes first; a major line change is its own planned website-builder run."
@@ -49,10 +52,18 @@
     {
       "name": "control-panel npm manifest",
       "type": "npm-manifest",
-      "current": "next ^16.3.0, react ^19.2.4, drizzle-orm ^0.45.2, better-sqlite3 ^13.0.1, tailwindcss ^4.3.3",
+      "current": "next ^16.3.0, react ^19.2.4, drizzle-orm ^0.45.2, better-sqlite3 ^13.0.1, tailwindcss ^4.3.3, swr ^2.4.2, drizzle-kit ^0.31.10, tsx ^4.23.1 (last three added 2026-10-31)",
       "manifest": "control-panel/package.json",
       "check": "Compare control-panel/package.json against website/package.json: the two Next.js apps are expected to track the same next/react/tailwind line, and a silent split is the drift worth catching. Then GET https://registry.npmjs.org/drizzle-orm/latest and .../better-sqlite3/latest for the two deps only this app has.",
       "on_drift": "Report only. A next/react/tailwind split between the two apps is the finding: .clinerules/04-control-panel.md tells agents to read website/node_modules/next docs for both, which is wrong the moment the versions diverge. better-sqlite3 is native and rebuilds on a Node major change."
+    },
+    {
+      "name": "website npm manifest (remaining packages)",
+      "type": "npm-manifest",
+      "current": "shadcn ^4.21.0, lucide-react ^1.42.0, radix-ui ^1.6.7, class-variance-authority ^0.7.1, clsx ^2.1.1, tailwind-merge ^3.6.0, tw-animate-css ^1.4.0, @tailwindcss/postcss ^4, gray-matter ^4.0.3, image-size ^2.0.4, react-markdown ^10.1.0, remark-gfm ^4.0.1 (the blog stack website-builder/references/blog.md prescribes, added 2026-10-31)",
+      "manifest": "website/package.json",
+      "check": "The next/react/tailwindcss rows above cover the three that matter; this row covers the rest of website/package.json, which no row watched until 2026-09-14. Every entry is a caret range, so none of them drifts inside its own range by definition: check only whether one has fallen a major line behind its npm latest (GET https://registry.npmjs.org/<package>/latest), which means the site is pinned to a stack the docs have moved past.",
+      "on_drift": "Report only. A major-line bump goes through npm run build && npm run lint plus a visual pass; a component-library major (radix-ui, shadcn, lucide-react) is its own website-builder run, since it can change the primitives the site is built from."
     },
     {
       "name": "@vercel analytics package",
@@ -63,19 +74,32 @@
       "on_drift": "Report only; bump with a website build."
     },
     {
-      "name": "keystatic",
-      "type": "npm",
-      "current": null,
-      "note": "Not yet installed (website-builder target). Start checking once it lands in website/package.json.",
-      "check": "GET https://registry.npmjs.org/@keystatic%2fcore/latest",
-      "on_drift": "Report only until installed."
-    },
-    {
       "name": "python-dotenv",
       "type": "pypi",
       "current": ">=1.0 (PEP 723 floors in gtm.py / run_audit.py)",
       "check": "GET https://pypi.org/pypi/python-dotenv/json and read info.version",
       "on_drift": "Report only. uv resolves the latest compatible release per run; raise a floor only for a security fix or a breaking API change."
+    },
+    {
+      "name": "google-auth",
+      "type": "pypi",
+      "current": ">=2.30 (PEP 723 floor in site-ops/site_ops.py, with requests>=2.31 for its transport)",
+      "check": "GET https://pypi.org/pypi/google-auth/json and read info.version",
+      "on_drift": "Report only. uv resolves the latest compatible release per run; raise the floor only for a security fix or a breaking change to service_account or AuthorizedSession."
+    },
+    {
+      "name": "site-ops external APIs",
+      "type": "doc-page",
+      "url": "https://plausible.io/docs/stats-api",
+      "also": [
+        "https://developers.google.com/webmaster-tools/v1/api_reference_index",
+        "https://learn.microsoft.com/en-us/bingwebmaster/",
+        "https://www.indexnow.org/documentation"
+      ],
+      "local_copy": ".cline/skills/web-measure/site_ops.py",
+      "synced_date": "2026-10-28",
+      "check": "Fetch each url and look for a changed endpoint, metric or dimension name site_ops.py sends (Plausible v2 query fields, scroll_depth, visit:channel; Search Analytics and URL Inspection request shapes; Bing GetQueryStats, GetPageStats, GetRankAndTrafficStats, GetCrawlIssues; the IndexNow POST body). Also note whether Bing AI Performance or the Search Console generative-AI report has gained an API, which would retire the inbox/ manual export.",
+      "on_drift": "Report only. A changed field is a site_ops.py fix run against `site_ops.py check` and one `pull`."
     },
     {
       "name": "httpx",
@@ -94,9 +118,9 @@
     {
       "name": "selectolax",
       "type": "pypi",
-      "current": ">=0.3.21 (gtm.py, extract_brand.py)",
+      "current": ">=0.3.21,<1.0 (gtm.py, extract_brand.py)",
       "check": "GET https://pypi.org/pypi/selectolax/json",
-      "on_drift": "Report only; same policy as httpx."
+      "on_drift": "Report only. Pinned below 1.0 on 2026-10-03: a fresh 1.x install failed to import selectolax.parser.HTMLParser with 'Modest backend is deprecated'. Lift the cap only after moving both scripts to selectolax.lexbor and running a harvest and a brand-kit extract."
     },
     {
       "name": "pyyaml",
@@ -120,6 +144,34 @@
       "on_drift": "Report only; same policy as httpx."
     },
     {
+      "name": "anthropic",
+      "type": "pypi",
+      "current": ">=0.111 (gtm.py)",
+      "check": "GET https://pypi.org/pypi/anthropic/json",
+      "on_drift": "Report only. Watch for a major line past the floor: the floor carries no cap, so uv resolves the newest major per run (2.x as of 2026-10-31). Confirm the gtm.py paths that call the SDK still run, or cap below the breaking major."
+    },
+    {
+      "name": "numpy",
+      "type": "pypi",
+      "current": ">=2.0 (video/review_film.py)",
+      "check": "GET https://pypi.org/pypi/numpy/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "requests",
+      "type": "pypi",
+      "current": ">=2.31 (site-ops/site_ops.py, transport for google-auth)",
+      "check": "GET https://pypi.org/pypi/requests/json",
+      "on_drift": "Report only; same policy as httpx."
+    },
+    {
+      "name": "node runtime",
+      "type": "runtime",
+      "current": "local: nvm's default Node; website: engines.node in website/package.json when the instance pins one (Vercel reads it over the dashboard setting)",
+      "check": "node -v, the engines field in website/package.json, and GET https://nodejs.org/dist/index.json for the newest release with lts set",
+      "on_drift": "Report only. A new LTS major moves the website engines pin (and @types/node) with a build, lint and preview deploy, and moves the local default with npm rebuild better-sqlite3 in control-panel/, since that module is native."
+    },
+    {
       "name": "template-upstream",
       "type": "git",
       "remote": "upstream",
@@ -139,6 +191,31 @@
       "synced_date": "2026-08-25",
       "check": "Fetch each url and diff against the corresponding section of v0-method.md: design-systems-2 against §4 and §9, how-to-prompt-v0 against §5, the shadcn registry docs against §9, the mirrored system prompt against §5 and §6. The mirror is Tier C and moves without notice; a changed mirror is a signal to re-check, not a fact.",
       "on_drift": "Report the diff. On approval, update the quoted rules in v0-method.md rather than paraphrasing around them, re-check §8 in case a conflict resolved itself, bump synced_date and the 'Verified' line at the top of the file."
+    },
+    {
+      "name": "manus-api",
+      "type": "doc-page",
+      "url": "https://open.manus.ai/docs/v2/introduction.md",
+      "also": [
+        "https://open.manus.ai/docs/v2/task.create.md",
+        "https://open.manus.ai/docs/v2/task.detail.md",
+        "https://open.manus.ai/docs/v2/task.listMessages.md",
+        "https://open.manus.ai/docs/v2/rate-limits.md",
+        "https://open.manus.ai/docs/v2/structured-output.md"
+      ],
+      "local_copy": ".cline/shared/references/deep-research.md (\"Wiring notes\"), implemented in .cline/shared/scripts/gtm.py (manus_dispatch / manus_detail / manus_messages / manus_schema)",
+      "synced_date": "2026-09-04",
+      "check": "Fetch each url and compare against the Wiring notes: base https://api.manus.ai, header x-manus-api-key, the three v2 endpoints, the rate limits (task.create 10/min, task.detail 100/min), the agent_profile names, the four statuses (running/stopped/waiting/error), the structured_output_schema constraints, and the response envelopes (task.detail nests under `task`; listMessages returns {messages, has_more} and takes order=asc). The envelope shapes were measured against the live API, not read from the docs, so a doc change there is a signal to re-measure.",
+      "on_drift": "Report only, never auto-adopt. A changed envelope or endpoint breaks the deep-research subcommand silently rather than loudly, so a drift report is checked against one --collect run on a cached payload, which costs nothing. Update the Wiring notes and gtm.py together, then bump synced_date."
+    },
+    {
+      "name": "geo-audit provider models",
+      "type": "provider-models",
+      "current": "anthropic=claude-haiku-4-5-20251001, openai=gpt-4.1, google=gemini-3.5-flash, perplexity=perplexity/sonar (Agent API; the Sonar-era id sonar-pro retires with Sonar on 2026-09-27)",
+      "manifest": ".cline/skills/web-measure/run_audit.py (ENGINES table)",
+      "pinned_date": "2026-09",
+      "check": "For each provider whose key is set in .env, list the models the API offers and confirm the pinned id still resolves: Anthropic GET https://api.anthropic.com/v1/models, OpenAI GET https://api.openai.com/v1/models, Google GET https://generativelanguage.googleapis.com/v1beta/models, Perplexity GET https://api.perplexity.ai/v1/models with `Authorization: Bearer $PERPLEXITY_API_KEY` (OpenAI List Models format; this endpoint appeared with the Agent API, replacing the earlier 'Perplexity publishes no list endpoint' note). A provider with no key in .env is 'not installed', not drift. Note PERPLEXITY_MODEL may also be set to a preset name, which this check cannot verify, since presets are not model ids.",
+      "on_drift": "Report only. A retired or superseded model id makes that engine fail at run time while the others still answer, so the run looks partial rather than broken. On approval, bump the id in run_audit.py's ENGINES table and its dated comment, then re-run geo-audit --plan-only to confirm every keyed engine still resolves. Never change a model id mid-trend without noting it in the citation report, since a model change breaks trend comparability."
     }
   ]
 }

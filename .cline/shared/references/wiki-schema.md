@@ -6,8 +6,9 @@ skill loads it before writing any page. It co-evolves with use: when a conventio
 the work, propose a change to this file and make it an engine commit of its own.
 
 The vault lives at `research/<slug>/wiki/` in each company instance and opens directly as
-an Obsidian vault. It is instance-tracked company data; `work/` inside it is gitignored
-regenerable staging.
+an Obsidian vault. It is instance-tracked company data. `work/` inside it is gitignored
+regenerable staging, with one exception: `work/lens.json` is tracked, because its `pinned`
+terms and its `press` and `x` blocks are the user's curation and no command can derive them again.
 
 ## The three layers
 
@@ -19,55 +20,128 @@ regenerable staging.
    entirely: creates pages, updates them on every ingest, maintains cross-references,
    keeps the index and log current. The user reads; the skill writes.
 3. **work/** — gitignored staging the scripts own: `wiki-state.json`, `pending.json`,
-   `extracted/`, `lens.json`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
-   `wiki-accepted.json`, `wiki-scan.log`.
+   `extracted/`, `sweep-candidates.json`, `signal-bundle.md`, `chatter/`,
+   `wiki-accepted.json`, `wiki-scan.log`. `lens.json` lives here too and is the one tracked
+   file (the instance `.gitignore` re-includes it).
+
+   `pending.json` is the ingest queue, and an entry stays in it across scans until it is
+   filed: until a `log.md` entry or `sources/` page that did not exist when it was queued names
+   its `raw/` path (a page's `raw:` field does). The scan counts those mentions at queue time,
+   so an older page or log line naming the same path never takes a re-clipped file off.
+   Hashing a file in `wiki-state.json` is not filing it.
 
 ## The interest lens
 
 Everything the wiki surfaces (entities, themes, watchlist ranking, sweep terms) is judged
-against the focus company's interest lens, derived from `company_specification.md`
-(§1 category, §4 ICP queries, §5 communities and media, §7 competitors, §8 vectors) and
-`strategy.md` §1/§3 when present. Machine form: `work/lens.json`. Human form: the
+against the focus company's interest lens, derived from `company.md`'s
+Positioning, Messaging, ICP segments and triggers, and Buyers sections (`LENS_COMPANY_SECTIONS` in
+`gtm.py`). Machine form: `work/lens.json`. Human form: the
 `## Interest lens` section of `overview.md`.
 
-**The lens is stale when the spec's `last_reviewed` is newer than the lens's
-`spec_reviewed`** (falling back to `generated` when the lens predates that field).
-`gtm.py wiki-sweep` and `gtm.py wiki-signals` both compute and print this, so the check
-never depends on a skill remembering to run it, and the signal bundle carries it into the
-report's `## Check these`. A stale lens is not cosmetic: it decides what the sweep
+**The lens is stale when a source it was derived from has changed since.** `derived_from`
+holds a short content hash of each: `company.md`'s Positioning, Messaging, ICP segments and Buyers sections, what the site says in public (the `site-read` pages and posts), and the list of theme
+pages in the vault. The check names the source that moved, and a spec review that touched
+nothing the lens reads leaves it fresh. The spec v3 review of 2026-10-21 changed ownership
+facts, flagged the lens under the old date rule, and the refresh it forced changed no term.
+A lens with no `derived_from` falls back to the old rule: stale when the spec's
+`last_reviewed` is newer than the lens's `spec_reviewed` (or `generated`). Voice terms are not
+hashed, because they live in the lens itself.
+`gtm.py wiki-sweep` refuses to run while the lens is stale, missing or undated (exit 2;
+`--stale-lens` overrides, and the digest then says so), and `gtm.py wiki-signals` prints the
+check into its bundle, which carries it into the report's `## Check these`. The check used
+to be a printed warning only, and the 2026-10-27 expert run swept on a lens it had already
+called stale, so the sweep now stops the way `verify` does. A stale lens is not cosmetic: it decides what the sweep
 proposes, how `wiki-find` ranks and what expert mode auto-files, and all three fail
 quietly. Refresh it before anything else in the session runs.
 
 `pinned` is the one part of the lens a refresh never touches. A term or theme lands there
 when the user put it in by hand, or argued for keeping it against a re-derivation that
-wanted it gone. Everything else is re-derivable from the spec; this is not.
+wanted it gone. Everything else is re-derivable from `company.md`; this is not.
 
 ```json
 {
   "generated": "2026-07-26",
   "spec_reviewed": "2026-07-20",
-  "terms": ["category keywords for sweeps, beyond the spec-derived ones"],
+  "terms": ["category keywords for sweeps, beyond the company.md-derived ones"],
   "themes": ["the 3-7 discussions this company cares about"],
   "pinned": {
     "terms": ["never dropped by a refresh, attended or expert"],
     "themes": ["same"]
   },
+  "anchor": {
+    "words": ["field words, one of which a post must also carry: code, agent, repo"],
+    "terms": ["terms other trades use too, kept only beside a field word"],
+    "press": "optional: the words a press query adds to an anchored term"
+  },
+  "voice": {
+    "terms": ["buyer-worded phrases mined by wiki-voice and chosen with the user"],
+    "chosen": "2026-10-20"
+  },
   "watch": {
-    "people": ["names the spec already tracks (analysts, founders, standards voices)"],
-    "companies": ["competitors, partners, adjacents from §7/§5"]
-  }
+    "people": ["names company.md already tracks (analysts, founders, standards voices)"],
+    "companies": ["competitors, partners, adjacents from company.md and intel/competitors.md"]
+  },
+  "press": {
+    "queries": ["optional: the trade-press searches, worded for a news index"],
+    "exclude_domains": ["optional: hosts whose results are always noise"]
+  },
+  "x": {
+    "query": "optional: the one X recent-search query wiki-sweep runs with X_SEARCH=1"
+  },
+  "derived_from": {"spec": "f2c8a33a3b23", "strategy": "…", "website": "…", "wiki": "…"}
 }
 ```
 
+`anchor` is curated like `pinned`, and a refresh never removes a term the user anchored. It
+exists because some of our phrases belong to other trades as well. On 2026-10-23 "incident
+response", "onboarding" and "keeping the lights on" brought in posts about infosec, hotel
+sign-up and energy prices, and every one of the 195 press rows that day was off-lens. An
+anchored term stays a search term and stays pinned if it was, but the gate passes it only when
+the post also carries one of `anchor.words` outside the term itself (so "developer portal"
+cannot confirm itself on "developer"), and its searches carry those words too. Replayed
+over that day's chatter, anchoring ten terms cut the X search rows the gate passed from 146 to 62, the
+recall set held at 7 of 10, and every row it turned away was off the field. A word that is
+also an abbreviation in other trades ("PR") does not belong in `words`, and neither does a
+word every trade now uses: in the first live run "AI" and "engineering" let through infosec,
+power-grid and banking posts, and dropping them cut the anchored query's passes from 21 to 7.
+
+`press` and `x` are curated like `pinned` and a refresh never touches them. Without
+`x.query` the sweep runs two X queries, phrases only. The first ORs the terms the gate keeps
+without an anchor; the second ORs the anchored terms and ANDs them with the anchor words,
+`("incident response" OR ...) (code OR agent OR ...)`. Each keeps its own `since_id` in
+`x-state.json`. `x.query` replaces both with one query. A query holds 512 characters, about
+nineteen phrases, so order decides which terms X ever hears. Terms go in by yield, not by pin:
+three proven terms, then one unproven, repeating. Proven ranks by the vault's source pages
+that carry the term, then by matches in the last eight chatter files; chatter alone would
+rank "software factory" (141 rows, nearly all noise) above "comprehension debt". Unproven
+terms rotate by date, so each gets a turn every few sweeps. Before this, the pinned list filled the query by itself and no distinctive term ever
+reached X.
+
+Without `press.queries` the sweep's press channel searches the same terms in the same yield
+order, each multi-word term quoted so the news index matches the phrase, and then each
+anchored term as `"<term>" <anchor.press>`. Search and gate read one list, so nothing is
+searched that the gate cannot keep.
+
+Every chatter row records `fetched_by`, the term or query group that brought it. `gtm.py
+wiki-recall --yield` reads that and the gate's matches back over the chatter files and prints,
+per term, the source pages filed that carry it, chatter matches by channel, the sweeps that
+searched it and what those searches fetched. Then it proposes noisy terms to anchor and dead
+ones to drop, with the recall cost of the cut. A term is dead only when it was searched in
+four sweeps (`LENS_DEAD_SWEEPS`) and matched nothing there or in any source page, and it is
+never pinned, anchored or the only phrase keeping a recall case. Quiet is not dead: until
+2026-10-23 most terms never reached a query, so their silence said nothing, and the report
+lists them as not yet tried. It proposes and never writes. After a refresh, `wiki-recall --stamp`
+writes `derived_from`, `generated` and `spec_reviewed` together.
+
 `generated` is when the derivation ran; `spec_reviewed` is the spec revision it ran
-against. Both get set on every refresh, and `spec_reviewed` is the one the staleness check
-reads, so setting `generated` alone leaves the lens permanently stale.
+against. `wiki-recall --stamp` sets both with the hashes, so no field is left behind; setting
+`generated` alone by hand leaves an unhashed lens permanently stale.
 
 ### `terms` are the on-lens gate, so their wording carries weight
 
 `terms` do two jobs. They are search terms the sweep issues, and they are the gate every
 returned post has to clear before it can be proposed: `gtm.py wiki-sweep` builds a
-`LensGate` from `terms` plus the spec category, and a post passes when any one term
+`LensGate` from `terms` plus the company's category, and a post passes when any one term
 appears in it **as a phrase**, in written order, with at most two other words between
 adjacent parts. Themes never enter the gate; they are sentences describing a discussion,
 not strings a post would contain.
@@ -75,23 +149,72 @@ not strings a post would contain.
 Two consequences for anyone writing or refreshing the list:
 
 - **A term keeps only its distinctive words.** Words in `GENERIC_TECH` (software,
-  platform, data, cloud, api and the rest), anything under three characters, and any
+  platform, data, cloud, api and the rest), anything under three characters other than a
+  network generation (`2G` to `6G` are kept), and any
   parenthetical qualifier are stripped before matching, so "blast radius (software)"
-  matches on "blast radius". A term left with fewer than two distinctive words is dropped
-  from the gate entirely, because one ordinary English word standing in for a three-word
-  term matches half the internet. On a real lens that drops a handful of the terms
-  outright: anything shaped like "software understanding platform", "software verifier"
-  or "software factory" reduces to one word once the generic parts come off. They still
-  work as search terms, and the sweep still uses them as such.
+  matches on "blast radius". A term left with fewer than two distinctive words matches as
+  the literal phrase instead, hyphen and spacing variants only, because one ordinary
+  English word standing in for a three-word term matches half the internet. So "software
+  factory" and "tech debt" match as written and never on "factory" or "debt" alone. Until
+  2026-10-23 such terms were dropped from the gate while the sweep still searched them,
+  which billed X for posts that could never be kept; the spec's own category name was one
+  of seven. A one-word term matches as that word, so it gates loosely: "brownfield" also
+  matches Brownfield Ag News. Anchor such a term or reword it.
 - **A term worded as the market words it gates well; a term worded as a category label
   gates badly.** "comprehension debt" and "regression test selection" are things people
   write. "software intelligence" is a label, and it buys nothing at the gate.
+
+### `voice.terms`: the market's words beside ours
+
+`terms` are re-derived from `company.md`, so they name the market the way we name it. People post
+in other words. On 2026-10-20 the sweep missed a 559-point Ask HN thread, "How to deal with
+shipping AI-written code you don't understand?", because no term carried its words and no
+phrase in the gate matched it. `voice.terms` holds phrases taken from what people actually
+wrote: `gtm.py wiki-voice` mines phrases that recur across the clips in `raw/` and are rare
+in the week's chatter, and the user picks from that list. The sweep searches them and the gate
+passes on them exactly as it does for `terms`. A spec refresh does not touch them, because the
+spec is not where they came from. Like `pinned`, the block is the user's choice.
+
+Adding a phrase because one post was missed fits the lens to that post and says nothing about
+the next one. So a voice term is chosen from the mined list, never written from the missed
+post, and it is measured first: `gtm.py wiki-recall --try "<phrase>" ...` scores the lens with
+and without it on every known on-lens post (the clips found by hand, which by definition the
+sweep did not bring, plus the held-out posts in `work/recall-set.json`) and prices it as the
+chatter rows it would let through. A phrase earns its place when recall rises and the rows it
+admits read as signal. To keep a missed post as a fair test, add it with
+`wiki-recall --add <url> --note "<why>"` and mine with `wiki-voice --holdout <its id>`.
+`recall-set.json` is tracked, like `lens.json`, because it is the user's judgment too.
+
+Clips are a poor source of buyer wording: most are a vendor or analyst writing. With
+`--threads`, `wiki-voice` reads HN comments instead. The foreground is every comment under the
+HN threads the vault links, plus the HN discussions of the vault's sources (found by URL,
+five comments or more). The background is the comments under the best-read HN threads the gate
+turned away into chatter (`--bg-threads`, default 60). Threads cache under `work/threads/`. On
+2026-10-20 it found 17 on-lens threads, too few for buyer phrases to recur: the top of the
+list was conversation ("come back", "learn something"), and none raised recall. It improves
+as the vault grows, and `wiki-recall` keeps a weak phrase out meanwhile.
 
 The gate is deliberately strict, and the cost is real: a post that argues the category
 without naming it lands in chatter rather than in candidates. That is the right trade,
 because chatter is still counted by `wiki-signals`, while a candidate list full of noise
 gets skimmed and then ignored. If the sweep starts proposing nothing, widen the lens
 rather than the gate.
+
+### `wiki-judge`: a model for what the gate cannot read
+
+A phrase gate passes a post only when it carries one of our phrases. A post that makes the
+lens's argument in other words fails, and no list of phrases fixes that without letting
+noise in. `gtm.py wiki-judge` hands the posts a sweep term found and the gate turned away
+(chatter rows with reason `below-bar` or `off-lens`, newest file by default) to a model, in
+batches of 40, with the lens's themes as the brief. It keeps the ones on a theme and says
+which. Without `--go` it prints the request count and a price and spends nothing; a session
+offers that price to the user and runs only on a yes. `--cases` runs the same judge on the
+recall set, which is how the judge is measured. On 2026-10-20 it kept 6 of 8 known on-lens
+posts, both held-out threads among them, for two cents. A full pass over one sweep's 839
+turned-away posts priced at about $0.76 on `claude-opus-5-5` (`WIKI_JUDGE_MODEL` overrides
+it). Kept posts are written to `work/judged-<date>.json` and reach the vault only through
+`wiki-inbox --urls`. The judge reads only what a search term returned, so a post no term
+finds stays missed: on 2026-10-20 neither held-out thread was returned by a sweep term.
 
 ## Layout
 
@@ -112,7 +235,7 @@ research/<slug>/wiki/
   questions/             # one page per open question the reading has surfaced
   signals/               # dated signal reports: what the market said, and what moved
   raw/                   # user drops (immutable); raw/inbox/ approval queue; raw/assets/
-  work/                  # gitignored staging (scripts own this)
+  work/                  # gitignored staging (scripts own this); lens.json is tracked
 ```
 
 ## Naming and frontmatter
@@ -162,9 +285,9 @@ tags: [category-relevant, lowercase]
   inline wikilink: `Mavenir claims 40% lower TCO [[2026-05-12-mavenir-mvno-launch]]`.
 - The origin URL and evidence tier live on the source page, once, not scattered across
   every citing page.
-- **Gated documents never cite the wiki.** When a wiki-derived claim enters the spec,
-  strategy, a draft or a briefing: take the original URL from the source page, append it
-  to the spec's Source Ledger first, then cite `[S#]` there. Same coupling rule as
+- **Gated documents never cite the wiki.** When a wiki-derived claim enters `company.md`,
+  a plan, a draft or a report: `gtm.py ledger-add <source page>` adds the original URL to
+  the Source Ledger (or prints the row already there), then cite that `[S#]`. Same coupling rule as
   everywhere else in the repo.
 - Tier D sources (SEO mills, listicles) are rejected at inbox review, not cited later.
 - When a newer source supersedes an older claim, edit the citing page and note the
@@ -188,6 +311,7 @@ created: 2026-07-26
 updated: 2026-07-26
 url: https://origin.example/article
 retrieved: 2026-07-26
+raw: raw/<file in raw/ this page was filed from>
 tier: B
 tags: [voice, fraud]
 ---
@@ -203,7 +327,8 @@ short verbatim quote where the wording itself matters.
 
 ## Why it matters to us
 One short paragraph judged against the interest lens. Skip the source if you cannot
-write this sentence honestly; say so in the log instead of filing a page.
+write this sentence honestly; say so in the log instead of filing a page. Say where the
+source can be used; never add a bar to citing it beyond `evidence-rules.md`.
 
 ## Entities
 - People: [[person-slug]] (role in this source)
@@ -240,6 +365,10 @@ Cite claims inline: [[2026-05-12-some-source]].
 ## Follow-worthiness
 Where they talk (blog, X, LinkedIn, conference circuit, standards body), how often,
 and whether the signal justifies the attention. This section feeds watchlist.md.
+Facts only: whether a company is a rival, a benchmark or adjacent to us is a placement against
+the strategy, and lives in `research/<slug>/intel/market-map.md`, which `intel` re-places
+when the company or `company.md` moves. Name the fact that would matter ("ships change history"),
+not the verdict it would earn.
 
 ## Source trail
 - [[source-page]]: what this source added to the picture (one line), newest first.
@@ -347,7 +476,7 @@ of what the wiki once needed to know.
 The one output the whole vault exists to produce, and the only page a reader outside the
 vault is expected to open. The dated file under `signals/` is the archive; `gtm.py
 wiki-signals --promote` copies the newest one to `signal-report.md` at the vault root,
-which is what `cmo`, `strategy` and `company-spec` read.
+which is what `campaigns` and `company` read.
 
 Both flows end here: the manual one and the expert one write the same page to the same
 template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
@@ -355,7 +484,7 @@ template. Build it from the `gtm.py wiki-signals` bundle, never from memory.
 **This page is `verify`-gated**, unlike every other page in the vault. It carries its own
 `## Source Ledger`, and the last step of either flow is
 `uv run $G verify --file research/<slug>/wiki/signal-report.md`. That gate is what lets a
-claim lift straight into `strategy.md` or the spec without being re-sourced: the report is
+claim lift straight into `company.md` or a ledger without being re-sourced: the report is
 the bridge between the ungated vault and the gated documents.
 
 ```markdown
@@ -411,10 +540,12 @@ evidence bar. An expert run always writes this section, even if the answer is "n
 A manual run writes it when something was borderline.
 
 ## What this means for us
-Implications for `strategy.md` §1/§3 and the spec's Assumption Ledger, phrased as proposed
-changes with the ledger IDs they touch. This report proposes. `strategy` and
-`company-spec` dispose, in their own sessions, argued with the user. Nothing here edits
-either document.
+Implications for `company.md`'s Positioning and Messaging sections and the Assumption Ledger,
+phrased as proposed
+changes with the ledger IDs they touch. A company that moved is named as "<company> changed: <the
+fact>", never as a placement ("move X to direct"): the market map's next re-test re-places it.
+This report proposes. `company` and the market map's owner dispose, under their own rules, argued with the user, in the session that reads
+the report if the user says go. Nothing under the wiki's rules edits either document.
 
 ## Source Ledger
 
@@ -426,9 +557,9 @@ either document.
 Original URLs, never wiki pages. Take them from the source pages the claims came from.
 Four columns in that order, because that is the row shape `verify` parses: a ledger with a
 tier column between Source and URL parses as empty, the document silently falls back to the
-spec's ledger, and every `[S#]` in it then resolves to a different source with the same
+Source Ledger, and every `[S#]` in it then resolves to a different source with the same
 name. Put the tier inside the Source cell. Number from S1 within the report; these IDs are
-local to it and unrelated to the spec's.
+local to it and unrelated to the Source Ledger's.
 
 ### index.md — the catalog, read first on every query
 
@@ -512,8 +643,8 @@ and the drop is logged.
 
 ## Interest lens
 What this wiki exists to track: the category, the ICP's questions, the competitive set,
-the themes that matter. Derived from company_specification.md and strategy.md;
-regenerated when the spec moves. This section is the human twin of work/lens.json.
+the themes that matter. Derived from company.md;
+regenerated when `company.md` moves. This section is the human twin of work/lens.json.
 
 ## The picture so far
 The evolving synthesis across everything ingested. Rewritten (not appended) whenever an
@@ -554,7 +685,8 @@ frontmatter conventions above are Dataview-ready either way.
 4. A claim that contradicts an existing page never silently overwrites it: edit the page
    AND record the disagreement on both the old and new source pages' Corrections sections.
 5. Skip bad sources honestly: if a source has no lens relevance, do not file a page. Note
-   the skip in the log (`## [date] ingest | SKIPPED: <name> | reason`) and move on.
+   the skip in the log (`## [date] ingest | SKIPPED: <name> (raw/<file>) | reason`) and move
+   on. The raw path in the line is what takes the file off the ingest queue.
 6. A source that raises a question the vault cannot answer from its own pages gets a
    `questions/` page (status: open), linked from the raising source's page. Never guess at
    an answer inside an entity or theme page. When a later source or a filed analysis

@@ -1,5 +1,5 @@
 <!--
-TEMPLATE. Copy to research/<slug>/brand-kit/brand-kit.md and fill it in.
+TEMPLATE. Copy to research/<slug>/brand-contract.md and fill it in.
 
 Three conventions hold throughout:
 
@@ -9,214 +9,120 @@ Three conventions hold throughout:
                    section. A comment left behind means an unfinished section, which is the only
                    completeness check this document has.
 
-Every contrast ratio in §3 comes from contrast.py. Never write one from memory.
+The section numbers are 2 and 5, not 1 and 2, and that is deliberate: they are the numbers the
+pre-2026-09-14 brand kit used for Voice and Visual direction, kept so that the provenance comments
+in a site's globals.css and components keep resolving.
+
+What is NOT in this document, and must not be added to it:
+
+  Colour, type, spacing, radius values   website/src/app/globals.css IS the contract. Write the
+                                         values there. A value written only here is a value
+                                         nothing enforces, and design-check reads the CSS.
+  Positioning, category, pillars         company.md decides those. Point at it, never restate it.
+  Routes, sections, headings, copy       the site decides those, and website-builder changes them
+                                         at the user's request (.clinerules/02-website.md rule 2).
 -->
 ---
-document: brand-kit
+document: brand-contract
 company: <Company Name>
 slug: <slug>
 version: 0.1
 last_reviewed: <YYYY-MM-DD>
-source_mode: <init | import-git | import-url | extract>
-strategy_ref: strategy.md <YYYY-MM-DD>
-spec_ref: company_specification.md <YYYY-MM-DD>
+status: <draft | specified>
+source_mode: <init | import-git | import-url>
+derived_from: company.md @ <short sha> (v<company.md version>)
 ---
 
-# <Company> Brand Kit
+# <Company> brand contract
 
-Working reference. Draft, v0.1.
+What the site cannot hold in code: how <Company> sounds, and what the page is trying to look like.
 
-**<Company>** — <one sentence, from company_specification.md>.
-Beachhead: <who, from the ICP section>.
-Personality: <three to five words that a competitor would genuinely reject>.
+Everything a build can express is already expressed. Colour, type, spacing, radius, borders and the
+component vocabulary live in `website/src/app/globals.css`, which is the token contract itself
+rather than a transcription of one, and `uv run .cline/shared/scripts/gtm.py design-check --site
+website` fails a build that reaches past it. Positioning, the category and the messaging pillars are
+`company.md`'s decisions and are read there. This document adds the two things neither can carry.
 
-**What changed in this version:** <one paragraph. On v0.1, say what this document decided for the
-first time and what it deliberately left open.>
-
----
-
-## How to use this document
-
-Sections marked **[SELECT ONE]** contain alternatives listed one after another. Pick the one you
-want and delete the rest. Everything not marked is a settled recommendation.
-
-Sections marked **[OPEN DECISION]** are unresolved choices with a recommendation attached and a
-stated cost either way.
-
-This document decides colour, type, voice, and messaging. Its companion `site-design.md` decides
-structure, layout and build. Where they disagree, this document wins. Where this document disagrees
-with `strategy.md`, `strategy.md` wins and this one gets corrected.
-
----
-
-# 1. Positioning and messaging
-
-<!-- Distilled from strategy.md §3, never invented here. If you find yourself writing a position
-     the strategy does not hold, stop: either the strategy is wrong and gets argued in a strategy
-     session, or this section is. -->
-
-## 1.1 Positioning statement
-
-<For [buyer], where [situation], [Company] is the [category] that [does what]. Unlike
-[alternative], [Company] [difference].>
-
-**Internal one-liner (hiring, decks, investor updates):**
-
-> <one sentence>
-
-**Strategic opposition to own:** <the argument this brand is on one side of>.
-
-Named competitors: <list>.
-
-## 1.2 Homepage headline
-
-<!-- Three candidates, then the pick. The test each must survive: could a competitor put their logo
-     on this headline and have it still be true? If yes it is a category description. -->
-
-**[SELECT ONE]**
-
-1. <headline> — <what it claims, and who it excludes>
-2. <headline> — <same>
-3. <headline> — <same>
-
-Subheadline for the pick: <one or two sentences>.
-
-## 1.3 Messaging pillars
-
-| # | Pillar | What it claims | Evidence behind it | Page |
-|---|---|---|---|---|
-| 1 | <name> | <claim> | <artifact, or "none — proof gap"> | <route> |
-
-<!-- A pillar with no artifact behind it is a proof gap, not a pillar. Record it in
-     research/<slug>/website/proof-points.md and say so here rather than quietly dropping it. -->
-
-## 1.4 Launch mechanics
-
-<What has to be true before this messaging goes public: a customer quote cleared, a certification
-awarded, a number that survives a technical buyer reading it closely.>
+**The site is the truth** (`.clinerules/02-website.md` rule 2). Where a page and this document
+disagree, the page is right and this document gets corrected, in the session that finds it, without
+an approval cycle. What survives here is a standing preference, not a page blueprint.
 
 ---
 
 # 2. Voice
 
-<Two or three sentences on how this company sounds, written so someone could tell a violation from
-a compliant sentence.>
+<!-- Three or four descriptors, each one a word a reader could disagree with. "Professional" and
+     "modern" are not descriptors; they are the absence of one. Then prove each with a sentence
+     this company would write and a sentence it would not. -->
 
-The prose rules in `.clinerules/03-writing.md` apply to every word of public copy and are not
-optional. This section adds what is specific to this company.
+<descriptor>, <descriptor>, <descriptor>.
 
 ## 2.1 Do
 
-- <specific, checkable instruction>
+<!-- One row per rule, each with a real sentence beside it. A rule with no example is a rule
+     nobody can apply. -->
+
+| Rule | A sentence that obeys it |
+|---|---|
+| <the rule, stated as an instruction> | <the sentence> |
 
 ## 2.2 Don't
 
-<!-- Draw these from real competitor copy in the harvest cache, so each ban points at something
-     that exists rather than at an abstraction. -->
-
-- <banned move> — <a real example of someone doing it>
-
----
-
-# 3. Colour system
-
-<!-- Every number in this section is output from:
-       uv run .cline/skills/brand-kit/contrast.py --palette palette.json --strict
-     Keep palette.json beside this document. It is the input, this section is the report. -->
-
-## 3.1 Organizing logic
-
-| Layer | Question it answers | Colours |
+| Rule | The sentence it rules out | What to write instead |
 |---|---|---|
-| Surface | What am I standing on? | <list> |
-| Ink | What am I reading? | <list> |
-| Action | What can I click? | <one colour> |
-| <Semantic/measurement> | What state is this in? | <list, or "none — the product has no states worth colouring"> |
+| <the rule> | <the sentence> | <the replacement> |
 
-<One paragraph on why the palette is organised this way, and what it refuses to do. State the hue
-count against the five-hue cap in v0-method.md §6: if it is over, every extra hue names the role
-it owns that no other hue owns.>
+## 2.3 Lexicon
 
-## 3.2 Surfaces
+<!-- 2.1 and 2.2 decide how this company sounds. This decides which words it uses, and it is the
+     one part of the voice section a script can check. Colour has a token contract and type has
+     eight named roles; before this table, language was the only axis with nothing behind the
+     prose. -->
 
-| Token | Hex | Use |
-|---|---|---|
+**The owned terms are carried down from `company.md`'s Messaging section "Terms we own", never invented here.** A
+term is a positioning decision, argued against evidence in a `company` session and recorded there.
+If a term seems to be missing, the fix is a `company` session, not a row added here. Copy the term,
+the meaning and the variants verbatim; this section adds only the last column, which is about copy
+rather than position.
 
-## 3.3 Ink
-
-| Token | Hex | on <surface> | on <surface> | on <dark surface> |
-|---|---|---|---|---|
-
-<!-- Paste the contrast.py table. Then write the trap paragraph: the ink token that lands between
-     3.0 and 4.5 on the main canvas, what it is legal for, and what to substitute for body copy.
-     Every palette has one and it is always the colour that makes a page feel calm. -->
-
-## 3.4 The action layer: <Action colour>
-
-| Token | Hex | on <surface> | white on it | on <dark surface> |
-|---|---|---|---|---|
-
-**Roles this colour owns:** <numbered list>. Count them. Adding a role means removing one.
-
-## 3.5 Semantic and measurement colours
-
-| State | Hex | on <dark surface> | Light-mode variant | on <light surface> |
-|---|---|---|---|---|
-
-<!-- Colours that fail 3:1 on a light canvas are dark-surface only. Say that as a rule rather than
-     minting muddy light variants that lose the signal. -->
-
-## 3.6 Colour-blind safety
-
-<No state distinguished by hue alone. For each state, name the second cue: a shape, a label, a
-position, a mark.>
-
-## 3.7 Usage notes
-
-<Borders, focus rings, charts, disabled states. Any border that is the sole indicator of a control
-needs 3:1 and most hairline tokens fail that.>
-
-## 3.8 Hard rules
-
-<!-- Numbered, checkable against a build. These are what a reviewer reads with the site open. -->
-
-1. <rule>
-
----
-
-# 4. Type system
-
-## 4.1 Family
-
-| Role | Family | Source | Weights |
+| Term | What it means | Never say instead | Where it does the most work |
 |---|---|---|---|
-| Display | <name> | <next/font or self-hosted> | <list> |
-| Body | <name> | <same> | <list> |
-| Mono | <name, or "none"> | <same> | <list> |
+| <the canonical string, exactly as it should appear> | <one sentence> | <the near-synonyms that must not stand in for it> | <the page, the section, the first-viewport claim> |
 
-Licensing: <checked, and what the licence permits>.
+**Refused terms are decided here.** Until 2026-09-14 they were carried down from the strategy's
+"What we stopped saying" table; `company.md` now records only what we say, so the retired vocabulary
+belongs to this document, filtered to the rows that are terms rather than claims:
 
-### Ruled out
-
-<What was considered and rejected, and why. A type section with no rejected option was not a
-decision.>
-
-## 4.2 Scale
-
-| Step | Size / line height | Weight | Tracking | Used for |
+| Refused | Why | Say instead | Scope | Exempt |
 |---|---|---|---|---|
+| <the string> | <a competitor holds it / it is unproven / it argues for them> | <what replaces it, or "nothing, cut the sentence"> | <`all`, or `external` where the term is legitimate internally> | <a competitor's product name that contains the string, matched case-sensitively; usually empty> |
 
-## 4.3 Rules
+<!-- Scope `external` exists for material that is honest in a battlecard or an investor
+     conversation and wrong on a public page. Marking such a row `all` bans it from the documents
+     that are supposed to hold it, and the register stops being trusted.
 
-<Minimum sizes, what is never set in the display face, measure limits, body line height between
-1.4 and 1.6.>
+     Exempt exists for one recurring case: a frame we refuse is often also somebody's registered
+     product name, and naming a competitor's product is not adopting their frame. The list is
+     matched case-sensitively, which is what separates the two uses. Keep it to proper nouns.
+     Anything else belongs in a quote, and quoted spans are already exempt everywhere. -->
 
-## 4.4 Implementation
+## 2.4 The reader's nouns
 
-```css
-/* The variables site-design.md and the build both reference. Tailwind 4 keeps these in
-   app/globals.css under @theme; there is no config file. */
-```
+<!-- 2.3 is our vocabulary. This is theirs, and it is the half that gets skipped, because it is the
+     half that costs the company something: it means writing the buyer's word for a thing rather
+     than the word invented in the positioning session. -->
+
+The words the buyer already uses for the problem, taken from real evidence rather than from what we
+imagine they say: `gtm.py voices` output, the harvest cache, sales calls, support threads, the
+research wiki. Each row states where it was heard, because a noun nobody has been recorded saying
+is a guess and belongs in the interview instead.
+
+| Their noun | Our equivalent | Heard where | Which one goes in public copy |
+|---|---|---|---|
+| <the buyer's word> | <the internal word, if there is one> | <the source> | <usually theirs; name the exception and why> |
+
+An empty table here means the company is writing to itself. That is worth saying out loud in the
+closing report rather than leaving as a blank.
 
 ---
 
@@ -224,141 +130,53 @@ decision.>
 
 ## 5.1 Governing idea
 
-<One sentence. Every visual decision below answers to it.>
+<!-- One sentence naming what the design is trying to make a reader feel or understand before they
+     read a word. Everything below has to serve it or it comes out. -->
 
 ## 5.2 Aesthetic
 
-<Stated as a position between two opposites, so it excludes something. "Instrument-grade, not
-austere" excludes; "clean and modern" does not.>
+<!-- The named reference points, and what each contributes. Then the deny-list delta: the twenty-
+     five reflexes in design-floor.md §8 are already refused for every company, so this section
+     collects only what is refused HERE and why. -->
 
 ## 5.3 Depth and geometry
 
-<Radius scale, elevation values or the decision to have none, border treatment.>
+<!-- Flat, layered, or something specific. Corner treatment, border weight, how a surface separates
+     from the one behind it. Each answer states the value it landed on in globals.css. -->
 
 ## 5.4 Photography and illustration
 
-<What is allowed and what is banned.>
-
-**The rule that does not bend:** no invented product output. No fabricated screenshot, no
-dashboard that does not exist, no customer logo without written permission, no synthesised
-evidence of a result. A section that depends on one of those does not get built until the real
-artifact exists. See `v0-method.md` §8.
+<!-- What kind, what never. A company that will not have photography for a year says so here
+     rather than describing an imaginary library. -->
 
 ## 5.5 The signature
 
-<The one thing on this site nobody else has. Describe it precisely enough to build: what it shows,
-what it does, how long it runs, when it stops, and what it does with reduced motion.>
+<!-- The one thing a reader would recognise across two pages with the logo removed. Every brand
+     that has one decided it; the ones without one accumulated a style instead. -->
 
 ## 5.6 Motion
 
-<Philosophy in two sentences, then the budget.>
+<!-- The budget, in whole numbers: how many animated elements per page, what each may do, what
+     duration and easing. design-check does not enforce this, so it is a standing agreement
+     rather than a gate, and it is what stops a page acquiring a fourth parallax. -->
 
-**Budget: <2-4> animated components on the whole site.**
+## 5.7 The board, and the one ruled out
 
-| Component | Section | Why it belongs there |
-|---|---|---|
+<!-- The direction chosen and at least one direction seriously considered and rejected, with what
+     it would have cost. A board with one option on it was not a choice. -->
 
-Everything else uses the standard motion in `site-design.md`.
+## 5.8 Texture
 
-## 5.7 Mood boards
-
-<Two or three descriptions, as prose a designer could work from.>
-
----
-
-# 6. Component styles
-
-<!-- The section the build reads most often. Exact values, both surfaces, no adjectives. -->
-
-## 6.1 Buttons
-
-| Variant | Fill [dark] | Text [dark] | Border [dark] | Height | Radius |
-|---|---|---|---|---|---|
-
-## 6.2 Cards and panels
-
-## 6.3 Inputs
-
-## 6.4 Tables and data
-
-## 6.5 Status chips
-
-## 6.6 Code and identifiers
-
-## 6.7 Charts and telemetry
-
-## 6.8 Section rhythm
-
-<Vertical padding per surface type, and how two adjacent sections avoid doubling it.>
-
-## 6.9 Credibility band
-
-<The row directly beneath the hero. What goes in it, and the rule that it carries only claims that
-are true and cleared.>
+<!-- Grain, noise, paper, nothing. If it is nothing, say so: a blank section reads as unfinished
+     and gets filled in by whoever builds the next page. -->
 
 ---
 
-# 7. Logo directions
+# Open decisions
 
-<!-- Descriptions only. Four to six directions: wordmark, symbol plus wordmark, monogram. -->
-
-## <Direction name> (<type>)
-
-<Description detailed enough for a designer to draw from.>
-
-**Not final assets.** Anything generated needs human design work and a trademark search before
-public use.
-
----
-
-# 8. Decision log
-
-<!-- One row per argued decision, including the ones where the recommendation lost. A log with no
-     losses means the interview was too soft. -->
-
-| Date | Decision | Recommended | Chosen | Reason |
+| # | Question | Options and what each costs | Recommendation | Blocks a build? |
 |---|---|---|---|---|
+| 1 | <the question> | <option A: cost. option B: cost> | <the recommendation> | <yes / no> |
 
-## Open decisions
-
-| ID | Question | Recommendation | Cost of each option | Blocking? |
-|---|---|---|---|---|
-
----
-
-# 9. Evidence appendix
-
-<!-- What was extracted mechanically rather than decided: the output of extract_brand.py and, for
-     an import, what the source site or repo actually contained. Kept because it is provenance:
-     it says which values were observed and which were chosen. -->
-
-**Extracted <YYYY-MM-DD> from <URL or repo>, method: <extract_brand.py | site-audit | both>.**
-
-## Observed palette
-
-| Hex | Where it appeared | Frequency |
-|---|---|---|
-
-## Observed typography
-
-## Logo assets
-
-<Paths under research/<slug>/brand-kit/assets/, with source URLs.>
-
-## What could not be extracted
-
-<Report the emptiness as a finding. A channel that returned nothing is data, not a gap to fill
-with an invention.>
-
----
-
-# 10. Change log
-
-## v0.1 (<date>)
-
-<What this version decided.>
-
-### What did not change
-
-<On later versions, the list that matters most: it tells a reader which parts of the build are
-still valid.>
+An empty table is a legitimate state and worth saying so explicitly. A table nobody has read in
+three months is not.

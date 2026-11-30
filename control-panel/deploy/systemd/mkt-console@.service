@@ -1,0 +1,24 @@
+# The console's Next.js app for one company. It never loads /srv/%i/.env: no API key reaches
+# this process (control-panel invariant 4). db:setup is the same migrate + seed `npm run start`
+# runs as its prestart hook, made explicit so `next start` takes the port exactly once.
+# It reads CONSOLE_HOST from the company's conf: set, the Team page takes who is speaking only
+# from the X-Panel-User header Caddy adds, and answers 401 without it.
+[Unit]
+Description=mkt-agents console app (%i)
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/%i/control-panel
+EnvironmentFile=/etc/mkt-agents/%i.env
+Environment=NODE_ENV=production
+ExecStartPre=/usr/bin/npm run --silent db:setup
+ExecStart=/srv/%i/control-panel/node_modules/.bin/next start -H 127.0.0.1 -p ${CONSOLE_PORT}
+Restart=on-failure
+# next exits 143 on SIGTERM; a stop is not a failure.
+SuccessExitStatus=143
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

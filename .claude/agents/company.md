@@ -1,0 +1,1 @@
+../../.cline/agents/company.md

@@ -8,6 +8,7 @@ import { latestMetrics, recordMetric } from "../state/metrics";
 interface CitationRow {
   timestamp: string;
   model_used?: string;
+  query_kind?: string;
   citation_success?: boolean;
   brand_mentioned?: boolean;
 }
@@ -24,7 +25,7 @@ const TRAILING_RUNS = 3;
 // formula change alone would leave the stale all-time value in the projection
 // until the next real sweep. Gating on both means a formula change self-heals
 // on the very next sync with no manual data/control.db deletion required.
-const FORMULA_VERSION = 2;
+const FORMULA_VERSION = 3;
 
 function runDate(ts: string): string {
   return ts.slice(0, 10);
@@ -76,7 +77,9 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
   };
   const keys: string[] = [];
   const allRows = JSON.parse(fs.readFileSync(paths.citationReport, "utf8")) as CitationRow[];
-  const rows = trailingWindowRows(allRows);
+  // A branded "entity" query always names the brand, so it is kept out of every rate
+  // (geo-audit SKILL.md Phase 2), the same as run_audit.py --summarize.
+  const rows = trailingWindowRows(allRows.filter((r) => r.query_kind !== "entity"));
   const byEngine = new Map<string, { rows: number; cited: number; brand: number; brandRows: number }>();
 
   for (const r of rows) {
@@ -127,51 +130,167 @@ export function importGeoAuditArtifacts(): { keys: string[]; skipped: boolean } 
   return { keys, skipped: false };
 }
 
-// Spec decay sidecar: gtm.py validate (day-1000 plan step 4/8) writes a fresh
-// research/<slug>/work/spec-health.json every run. Same file-signature gate and
-// same "latest per key" time-series pattern as the geo-audit importer above.
-interface SpecHealthJson {
-  word_count: number;
-  word_budget: number;
-  dangling_source_citations: number;
-  dangling_assumption_citations: number;
-  stale_ledger_rows: number;
-  assumptions_due_renewal: number;
-  review_history_rows: number;
-  review_history_window: number;
-  last_reviewed_days: number | null;
-  last_reviewed_budget_days: number;
+// The outbound loop's counts, written by `gtm.py pipeline-pull`. The file holds no
+// person, by construction on the Python side; the panel records only the totals as
+// metrics and reads the breakdowns straight from the file for the Outbound page's Pipeline tab (/campaigns/outbound).
+export interface PipelineJson {
+  generated: string;
+  crm: string;
+  contract_current: string;
+  accounts: {
+    segment: string;
+    contract_version: string;
+    source_signal: string;
+    channel: string;
+    block?: string;
+    stage?: string;
+    count: number;
+  }[];
+  deals: {
+    segment: string;
+    contract_version: string;
+    source_signal: string;
+    channel: string;
+    block?: string;
+    stage: string;
+    count: number;
+    value: number;
+  }[];
+  replies: {
+    category: string;
+    segment?: string;
+    contract_version?: string;
+    source_signal?: string;
+    channel?: string;
+    block?: string;
+    count: number;
+  }[];
+  totals: {
+    accounts_attributed: number;
+    accounts_contacted?: number;
+    accounts_unattributed: number;
+    deals: number;
+    deals_unattributed: number;
+    pipeline_value: number;
+    replies: number;
+  };
 }
 
-function alreadyImportedSpecHealth(sig: { mtimeMs: number; size: number }): boolean {
-  const latest = latestMetrics("spec.").find((m) => m.key === "spec.word_count");
+function alreadyImportedPipeline(sig: { mtimeMs: number; size: number }): boolean {
+  const latest = latestMetrics("pipeline.").find((m) => m.key === "pipeline.deals");
   const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
   return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
 }
 
-export function importSpecHealthArtifacts(): { keys: string[]; skipped: boolean } {
-  const none = { keys: [] as string[], skipped: false };
-  if (!fs.existsSync(paths.specHealth)) return none;
+export function importPipelineArtifacts(): { keys: string[]; skipped: boolean } {
+  if (!fs.existsSync(paths.pipeline)) return { keys: [], skipped: true };
 
-  const sig = signature(paths.specHealth);
-  if (alreadyImportedSpecHealth(sig)) return { keys: [], skipped: true };
+  const sig = signature(paths.pipeline);
+  if (alreadyImportedPipeline(sig)) return { keys: [], skipped: true };
 
-  const source = path.relative(REPO_ROOT, paths.specHealth);
-  const metaBase = { source, sourceMtimeMs: sig.mtimeMs, sourceSize: sig.size };
-  const h = JSON.parse(fs.readFileSync(paths.specHealth, "utf8")) as SpecHealthJson;
+  const source = path.relative(REPO_ROOT, paths.pipeline);
+  const p = JSON.parse(fs.readFileSync(paths.pipeline, "utf8")) as PipelineJson;
+  const metaBase = {
+    source,
+    sourceMtimeMs: sig.mtimeMs,
+    sourceSize: sig.size,
+    contractVersion: p.contract_current,
+  };
   const keys: string[] = [];
-
   const put = (key: string, value: number, unit?: string) => {
     recordMetric(key, value, unit, metaBase);
     keys.push(key);
   };
 
-  put("spec.word_count", h.word_count, "words");
-  put("spec.dangling_citations", h.dangling_source_citations + h.dangling_assumption_citations, "count");
-  put("spec.stale_ledger_rows", h.stale_ledger_rows, "count");
-  put("spec.assumptions_due_renewal", h.assumptions_due_renewal, "count");
-  put("spec.review_history_rows", h.review_history_rows, "count");
-  if (h.last_reviewed_days !== null) put("spec.last_reviewed_days", h.last_reviewed_days, "days");
+  put("pipeline.accounts_attributed", p.totals.accounts_attributed, "count");
+  put("pipeline.accounts_contacted", p.totals.accounts_contacted ?? 0, "count");
+  put("pipeline.deals_unattributed", p.totals.deals_unattributed, "count");
+  put("pipeline.value", p.totals.pipeline_value, "currency");
+  put("pipeline.replies", p.totals.replies, "count");
+  // Last, because the signature gate reads this key's meta.
+  put("pipeline.deals", p.totals.deals, "count");
 
+  return { keys, skipped: false };
+}
+
+// The audience figures of the newest full week in reports/growth.json (`gtm.py growth --write`),
+// recorded so the shared targets can flag them (`flagFor`, Home's Off target). Only the newest
+// full week is recorded, because a metric row is stamped with the import time, not the week: the
+// Growth page charts the weeks from the file itself. A figure the week does not have (a LinkedIn
+// count with no export, say) is not recorded, and every row carries its week in meta, so a reader
+// can tell last week's number from this week's (`isCurrentAudience`).
+interface GrowthWeekRow {
+  week: string;
+  partial: boolean;
+  channels: Record<
+    string,
+    { followers: number | null; new_followers: number | null; impressions: number | null; engagements: number | null; posts: number }
+  >;
+  newsletter: {
+    subscribers?: number | null;
+    new_7d?: number | null;
+    target_share?: number | null;
+    target_share_new_7d?: number | null;
+    by_persona_new_7d?: Record<string, number> | null;
+  } | null;
+}
+
+const AUDIENCE_GATE = "audience.imported";
+
+function alreadyImportedGrowth(sig: { mtimeMs: number; size: number }): boolean {
+  const latest = latestMetrics("audience.").find((m) => m.key === AUDIENCE_GATE);
+  const meta = (latest?.meta ?? {}) as { sourceMtimeMs?: number; sourceSize?: number };
+  return meta.sourceMtimeMs === sig.mtimeMs && meta.sourceSize === sig.size;
+}
+
+export function importGrowthArtifacts(): { keys: string[]; skipped: boolean } {
+  if (!fs.existsSync(paths.growth)) return { keys: [], skipped: true };
+  const sig = signature(paths.growth);
+  if (alreadyImportedGrowth(sig)) return { keys: [], skipped: true };
+
+  let doc: { weeks?: GrowthWeekRow[] };
+  try {
+    doc = JSON.parse(fs.readFileSync(paths.growth, "utf8"));
+  } catch {
+    return { keys: [], skipped: true };
+  }
+  const weeks = doc.weeks ?? [];
+  const row = [...weeks].reverse().find((w) => !w.partial) ?? weeks.at(-1);
+  const metaBase = {
+    source: path.relative(REPO_ROOT, paths.growth),
+    sourceMtimeMs: sig.mtimeMs,
+    sourceSize: sig.size,
+    week: row?.week ?? null,
+  };
+  const keys: string[] = [];
+  const put = (key: string, value: unknown, unit?: string) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return;
+    recordMetric(key, value, unit, metaBase);
+    keys.push(key);
+  };
+  const safe = (k: string) => k.replace(/[^a-z0-9_-]+/gi, ".");
+  if (row) {
+    for (const [k, c] of Object.entries(row.channels ?? {})) {
+      const ch = `audience.${safe(k)}`;
+      put(`${ch}.followers`, c.followers, "followers");
+      put(`${ch}.new`, c.new_followers, "followers");
+      put(`${ch}.impressions`, c.impressions, "impressions");
+      put(`${ch}.engagements`, c.engagements, "engagements");
+      put(`${ch}.posts`, c.posts, "posts");
+    }
+    const nl = row.newsletter;
+    if (nl) {
+      put("audience.newsletter.subscribers", nl.subscribers, "subscribers");
+      put("audience.newsletter.new_per_week", nl.new_7d, "subscribers");
+      put("audience.newsletter.target_share", nl.target_share, "ratio");
+      put("audience.newsletter.target_share_new", nl.target_share_new_7d, "ratio");
+      for (const [slug, n] of Object.entries(nl.by_persona_new_7d ?? {})) {
+        put(`audience.persona.${safe(slug)}.new`, n, "subscribers");
+      }
+    }
+  }
+  // Last, because the signature gate reads this key's meta.
+  recordMetric(AUDIENCE_GATE, keys.length, "count", metaBase);
+  keys.push(AUDIENCE_GATE);
   return { keys, skipped: false };
 }

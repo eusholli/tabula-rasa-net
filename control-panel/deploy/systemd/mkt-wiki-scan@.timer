@@ -1,0 +1,10 @@
+[Unit]
+Description=Scan the wiki's raw/ drops daily (%i)
+
+[Timer]
+OnCalendar=*-*-* 07:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

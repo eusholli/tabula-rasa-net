@@ -1,0 +1,14 @@
+# Hourly refresh of the ignored raw/last-companies.json the /outbound page reads. Commits nothing.
+[Unit]
+Description=mkt-agents outbound raw refresh (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/srv/%i
+EnvironmentFile=/etc/mkt-agents/%i.env
+EnvironmentFile=/srv/%i/.env
+ExecStart=/usr/bin/git fetch --quiet origin
+ExecStart=/usr/local/bin/uv run .cline/shared/scripts/gtm.py pipeline-pull --raw-only

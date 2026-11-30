@@ -1,0 +1,324 @@
+# Design floor — the craft rules that hold on every page
+
+Carried on every website session. It decides **craft**, never **values**: what a good arrangement
+looks like, and what a bad one looks like even when every token is correct. It is company-agnostic
+and permanent.
+
+The values live elsewhere and always win over this file. `website/src/app/globals.css` is the token
+contract: palette, type scale, spacing scale, containers. `research/<slug>/brand-kit/brand-contract.md`
+decides voice and visual direction. `.cline/shared/references/design-system.md` holds the primitive
+API those values reach the build through, and `gtm.py design-check` enforces it mechanically. This
+file is a floor under all of them, and a brief does not waive it: a brief can say "no charts on this
+page", which is a value; it cannot say "put the header alignment somewhere other than over its own
+numbers", which is a defect.
+
+Framing the reader's job and choosing the composition are `design-system.md` §7 and §8, read only
+when a page is being created or restructured. This file's numbering starts at 2 and skips 3 for
+the same reason: those two passes once sat here.
+
+---
+
+# 2. Two reading speeds
+
+Every page is read twice by different people, and often twice by the same person.
+
+**The scan path** is four seconds. It is the H1, the sentence under it, the section headings, the
+decisive numbers, the captions, the calls to action. A reader on the scan path must be able to
+reconstruct the argument from those alone. If the headings are labels ("Overview", "Features",
+"How it works") rather than claims, the scan path carries nothing and the page fails for the
+majority of the people who open it.
+
+**The depth path** is the reader who has decided the page might be worth their afternoon. It is
+the tables, the specifications, the method notes, the objection answers, the caveats. It must
+exist, it must be findable from the scan path, and it must not be summarised into vagueness to
+protect the scan path.
+
+Both paths are served by the same page. The scan path is not a summary block bolted on top; it is
+what the headings and the numeric anchors say when read in sequence.
+
+This is the same idea as the GEO answer-nugget rule in `website-builder`'s verification steps,
+arrived at from the reader's side rather than the retrieval engine's. A page whose scan path
+reconstructs the argument is also the page a model can quote correctly, and the two requirements
+have never once pulled in opposite directions.
+
+**Test it.** Read only the H1, the headings, the numbers and the captions, in order. If that
+sequence is not an argument, fix the headings before touching anything visual.
+
+---
+
+---
+
+# 4. Geometry before components
+
+Choose the shape from what the data means, then find a component that draws that shape. Choosing a
+component first and pouring the data in is how a ranking becomes a pie chart.
+
+| What the reader must see | Geometry |
+|---|---|
+| Magnitude, compared | Position or length on one common scale, shared baseline at zero |
+| Change over time | Horizontal order, time on the x axis, no exception |
+| Composition of a whole | Proportion, and only when the parts sum to something real |
+| Distance from a threshold | The boundary drawn, and distance from it read directly |
+| Process or dependency | Connection and sequence, direction shown once and consistently |
+| Two variables related | Position in two dimensions |
+| Lookup of an exact value | A table. Not a chart |
+
+Three defaults follow.
+
+**A table is the right answer more often than a chart.** If the reader needs the value, they need
+the value. A chart that must be labelled with every number it plots was a table.
+
+**Prose is the right answer when there is one conclusion.** A single number in a sentence beats a
+chart with one bar. A "stat band" of four round numbers nobody sourced is decoration.
+
+**A chart earns its place only when the relationship is genuinely faster seen than read.** Six
+vendors on one axis, a trend across twelve months, a distribution with a tail. Those are faster
+seen. Three values are not.
+
+---
+
+# 5. Rhythm and gap ownership
+
+## 5.1 Every gap has exactly one owner
+
+A gap between two elements is set by one rule, in one place. Not by a margin on the first plus a
+padding on the second plus a `gap` on their parent. Compounded spacing is why a page has eleven
+distinct vertical gaps that were meant to be three, and it is invisible in review because each
+individual value looks reasonable.
+
+In practice: containers own the gaps between their children through `gap`. Children own nothing
+above or below themselves. `design-system.md`'s `Stack` and `Grid` exist to make this structural
+rather than a thing to remember.
+
+`design-check`'s `gap-owner` rule reads this as a shape in the tree rather than a string in a class
+list: a margin on a **direct child** of a gap-owning parent, on the axis that gap controls. That
+narrowness matters. A `gap` and a `margin` on the same element are two different spaces with one
+owner each, which is ordinary and correct, and a checker that flags it teaches writers to ignore it.
+When the rule does fire, the fix is almost always to move the space onto the parent, which usually
+means splitting one `gap` into `gap-x` and `gap-y` so the two axes can differ.
+
+## 5.2 Three bands, expressed in the company's own scale
+
+Space is relational. What matters is the ratio between the bands, not the absolute values, so
+these are stated as positions on whatever spacing scale `globals.css` sets rather than as
+pixels.
+
+| Band | Means | Typical |
+|---|---|---|
+| Within a group | Elements that are one thought: a heading and its paragraph, a label and its value | The two or three smallest steps on the scale |
+| Between groups | Peer items in a list or grid | Two steps up from within-group |
+| A section turn | The argument moves on | The scale's large end |
+| A chapter break | The page changes register entirely | The largest step, and rarely |
+
+The bands must be visibly different. If between-group and section-turn look the same, the page has
+no structure, only a rhythm.
+
+**A heading sits close to what it introduces.** The commonest spacing defect in generated pages is
+a heading floating equidistant between the section above and the paragraph below, so it appears to
+belong to neither.
+
+## 5.3 Peers look like peers
+
+Items in one group share role, size, weight, leading and numeric treatment. None of them is
+resized because its string is longer or its number is bigger. Where the content varies, the
+container absorbs the variance and the type does not.
+
+This is the rule that a card grid breaks first: one card has four lines of body copy and the rest
+have two, so the grid resolves to unequal heights and someone shrinks the long one.
+
+The fix is structural. The parent grid owns the rows; each card spans the rows it has (title, body,
+footer) and takes them from the parent with subgrid (`grid-rows-subgrid` plus `row-span-N`), so
+every title, body and footer lines up across the row however long its string is. A fixed height, a
+`min-h` guess or trimmed copy treats the symptom. It is the §6.2 lanes rule applied to cards.
+
+## 5.4 Judge the transition, not the token
+
+Do not evaluate a spacing value in isolation. Look at what sits above and below it. A generous
+value is wrong immediately after another generous value; a tight value is wrong where the argument
+turns. The unit of judgment is the whole transition from one block to the next.
+
+## 5.5 Reading measure
+
+Continuous prose is capped at a comfortable measure. `globals.css` sets the value in `--container-reading`; the primitive
+enforces it. Wide prose is not a stylistic preference, it is a line the eye loses.
+
+The cap applies to prose. It does not apply to tables, which take the evidence width they need
+(§6.1).
+
+The measure caps the line, not the row. A section intro capped at the measure and left-aligned in a
+page-width container, above content that runs the full page, leaves its spare width as a gap on one
+side, and the page reads lopsided. `SectionIntro` shares the row instead: the heading takes five
+columns and the lede seven, stacking on a narrow screen. Its `stacked` layout keeps one measured
+column, for a section whose content below is measured too. A closing line or ruled callout under
+full-width content makes the same row: run it the full width at a heading size, or give it a column
+beside the heading it answers. `design-check` warns (`intro-one-sided`) on a reading-width block
+with a heading or a left rule in it and no grid column.
+
+---
+
+# 6. Evidence discipline
+
+This section is the one that generalises furthest. Most of what separates a page that reads as
+authoritative from one that reads as marketing is here.
+
+## 6.1 Tables
+
+A table is evidence. It is not a layout device and it is not decoration.
+
+- **Use a semantic `<table>`.** A grid of divs is not a table to a screen reader, to a model
+  reading the page, or to anyone trying to copy a column. `thead`, `tbody`, `th scope="col"`,
+  `th scope="row"`.
+- **A table takes the full evidence width by default.** Not the prose measure. A table squeezed
+  into a prose rail so it aligns with the paragraph above it is the single most common table
+  defect, and it makes the evidence look like an aside.
+- **Each column header's alignment matches its own cells.** A right-aligned numeric column gets a
+  right-aligned header. A header centred over right-aligned numbers reads as a different column.
+- **Numerals are tabular and right-aligned; text is left-aligned.** Decimal places are consistent
+  down a column, including the trailing zeros.
+- **Body cells align to the baseline**, so a wrapped label does not push its row's numbers down.
+- **The row-label column is wide enough for ordinary labels** without wrapping. Widen it before
+  widening anything else.
+- **No column repeats a category.** If every row says "2026", that is a caption, not a column.
+- **Reorder columns before shrinking them.** If a table does not fit, the fix is fewer columns or a
+  different order, never eight columns compressed until every header wraps to three lines.
+- **Every table has a caption** stating what it shows and where the numbers came from.
+- **Zebra striping is a last resort.** Row separation is a spacing problem first.
+
+## 6.2 Charts
+
+- **Length encodings start at zero.** No exceptions, and no truncated axis with a note.
+- **Peer bars share one scale.** Six bars drawn against six independent scales is not a comparison,
+  it is six unrelated pictures. The scale is stated.
+- **Repeated rows are one layout, not many.** A set of labelled bars has three lanes: label, plot,
+  value. Those lanes are set once by the parent and every row inherits them. Sizing each row's
+  columns from its own content is why bar charts come out ragged.
+- **Label directly.** A legend makes the reader hold a colour in memory and look it up. Put the
+  label on the thing.
+- **Give a chart a table alternative** where the exact values matter.
+- **Colour carries meaning or it is not used.** Six categorical colours because there are six bars
+  is decoration. If the bars are one series, they are one colour.
+
+## 6.3 Statistics
+
+A number on a page is a claim. It carries, near it and not in a footnote three sections away:
+its unit, its period, the population it describes, and what it is being compared against. "40%
+faster" is not a statistic; it is a shape that resembles one.
+
+Numbers in the body of a page follow the same evidence rules as the rest of the repo:
+`evidence-rules.md` decides what may be claimed, and this file only decides how it is presented.
+
+---
+
+# 7. Restraint
+
+**One continuous canvas.** The page has a surface. A second surface is a decision, and it means
+"this is a different kind of thing", not "this is the next section". Where a company's design
+permits a contrasting region, `brand-contract.md` §5 states how many are allowed per page and that
+ceiling is real.
+
+**Borders and fills are earned.** A bordered card says "this is a discrete object, and a container
+of things". Prose is not a discrete object. A page where every block is boxed is a wireframe in a
+better palette, and it is the failure mode a page reaches by giving each idea equal packaging
+rather than by anyone deciding to add a border.
+
+**Diagnose quantity separately from intensity.** When a page feels heavy, the reflex is to soften:
+lighter type, lower contrast, more transparency. Usually the problem is that there are eleven
+things where three would do. Softening eleven things produces eleven quiet things and a page that
+now also reads as timid.
+
+**Colour adds meaning, paired with a second cue.** A status is never colour alone: it carries a
+label, a shape or a position too. Roles for an accent colour are enumerated in the brand kit and
+counted before a new one is added.
+
+**Stillness is the default.** Motion is a budget in `brand-contract.md` §5.6 and the budget is small.
+Something that moves without being asked is a cost paid on every visit.
+
+**A clickable object is one real link.** When a whole card navigates, it holds one `<a>` and that
+link's `::after` stretches over the card; any second control in the card sits above it. An `onClick`
+on a `div` is invisible to a keyboard and to a crawler, and an `<a>` wrapped round the card makes a
+screen reader read every word as the link name. A tab-like control that changes state is a
+`<button>`, not a link. Every target a finger presses reaches 44px, through padding or a
+pseudo-element, without growing what the eye sees.
+
+The subgrid rule in §5.3 and the single-link rule here adapt good-css.com (techniques 9, 27, 28).
+
+---
+
+# 8. Named reflexes to reject
+
+The consolidated deny-list. An interview starts from this list rather than reinventing it, and
+`brand-contract.md` §2.2 and §5 add the company-specific entries on top.
+
+Each of these is a default a generative build reaches for unprompted.
+
+**Palette and surface**
+
+1. Purple-to-blue gradient mesh, or any gradient on a primary element.
+2. Glassmorphic panels: blur, translucency and a light border standing in for hierarchy.
+3. Decorative blobs, gradient circles, blurred squares as filler behind a section.
+4. A dark hero on an otherwise light page, used for drama rather than meaning.
+5. Grey neutral ramps borrowed from the framework default instead of the brand's own.
+
+**Layout**
+
+6. Three-column grid of icon, title, one sentence. The universal "features" reflex.
+7. Everything centred. Centred H1, centred paragraph, centred buttons, all the way down.
+8. Wall of cards: four or more consecutive sections whose shape is the same card grid.
+9. Symmetric two-column split where the material is not symmetric, and its mirror: a
+   reading-width intro left-aligned above full-width content, its spare width a one-sided gap (§5.5).
+10. A hero that states the category, then explains the category.
+11. Filling the viewport because it is there, rather than because the content reaches.
+
+**Type**
+
+12. A display size chosen by eye per block rather than from the scale.
+13. Headings written as labels ("Overview", "How it works") instead of claims.
+14. Text over an image or a gradient at a contrast nobody measured.
+15. All-caps tracked eyebrows above every single section, until they stop meaning anything.
+
+**Evidence**
+
+16. A stat band of four round numbers with no source and no unit.
+17. A chart where a sentence would do, and a pie chart of things that do not sum.
+18. A comparison table where the company wins every row. A rep, or a reader, laughs at this.
+19. Tables built from divs, or squeezed into the prose measure.
+20. Logo strips presented as proof, where the logos are of companies that evaluated and declined.
+
+**Ornament**
+
+21. Emoji as icons.
+22. Icons that repeat their own label ("Speed" beside a stopwatch).
+23. Scroll-triggered animation on every section.
+24. Testimonial carousels that auto-advance.
+25. A "trusted by" band above the thing being trusted.
+
+The counter-warning matters as much as the list. Refusing all twenty-five and adding nothing
+produces a page that is clean, safe, and characterless. A sterile page is a failure of the same
+size as a slop page, and it is the one this list makes easy. The brand kit exists to say what this
+company puts in the space these refusals clear.
+
+---
+
+# 9. Inspect and revise
+
+Rendering the page is the beginning of the design pass, not the end of it.
+
+**The squint test.** Blur the page until the words are unreadable. What is left is the structure a
+reader perceives before reading. The hierarchy should still be legible: one dominant element, clear
+groups, visible section turns. If everything is an even grey field, nothing is dominant. If a
+minor element is the darkest mass on the page, it is over-weighted.
+
+**The text-mask test.** Cover the text and look at the boxes. Are the groups the ones the argument
+has? Do the gaps say what the structure says? Is anything boxed that is not an object?
+
+**The loop.** Render, find the single highest-impact **systemic** defect, fix it at its source,
+render again. Systemic means it recurs: a spacing band that is wrong in nine places, a type role
+applied inconsistently, a card treatment used where prose belongs. One systemic fix is worth
+twenty local adjustments, and local adjustments are how a page accumulates the eleven distinct gaps
+from §5.1.
+
+**Keep the loop private.** The deliverable is the built page, not a critique of it. Do not narrate
+each defect found and fixed. Report what shipped and what remains genuinely open.
+
+---
+

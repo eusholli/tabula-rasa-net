@@ -9,19 +9,45 @@
 # secrets
 .env
 
-# gtm.py intermediates — always regenerable from company_specification.md, never worth versioning
+# the team's sandbox uv cache (control-panel/team/sandbox.ts), kept outside the console's build root
+/.cache/
+
+# gtm.py intermediates — always regenerable from company.md, never worth versioning
 research/.cache/
 research/*/work/
+# site-ops and social-ops keep their run logs and resume state (URL Inspection progress, which
+# feed entries and posts are done) in a work/ one level deeper; the dated data/ pulls beside it
+# are the record.
+research/*/site-ops/*/work/
+research/*/social-ops/*/work/
+# lifecycle keeps the same in work/, and out/ holds HTML render regenerates from the sources.
+research/*/lifecycle/work/
+research/*/lifecycle/out/
+# paid-media keeps verify probes in work/ and the platform reports a person drops in raw/;
+# out/ holds the upload files and stays tracked.
+research/*/paid-media/work/
+research/*/paid-media/raw/
 # wiki staging (extraction, queues, sweep candidates, launchd log) — regenerable;
-# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked
-research/*/wiki/work/
+# the vault itself (index/log/pages + raw/ sources) IS the research asset and stays tracked.
+# lens.json is the exception inside work/: its pinned terms and press block are the user's
+# curation and no command derives them again. The /* form is what lets the ! re-include it.
+# recall-set.json is the second: the held-out posts wiki-recall scores the lens against.
+research/*/wiki/work/*
+!research/*/wiki/work/lens.json
+!research/*/wiki/work/recall-set.json
+# outbound: raw CRM pulls and batch review sheets name people. Only counts are tracked
+# (research/*/gtm-os/pipeline.json); see .cline/shared/references/gtm-os.md
+research/*/gtm-os/raw/
 # geo-audit raw provider payloads (sidecar of citation-report.json) — bulky, regenerable by re-running
 research/*/geo-audit/raw/
+# deep-research raw agent payloads (sidecar of findings.json) — bulky, and deliberately
+# kept out of every context: findings.md is the record, the payload is the receipt
+research/*/deep-research/*/raw/
 # Obsidian local UI state (open tabs, panes) — churns every session, not project content
 research/*/wiki/.obsidian/workspace.json
 
-# website-builder regenerable/local-only state — website/content/ stays tracked, it IS the CMS data
-# NOTE: website/.env.example must stay tracked — it documents the Keystatic keys
+# website-builder regenerable/local-only state. The site's copy is its own source: it lives in
+# website/src/ and is tracked, so there is no CMS directory and no CMS key file to except.
 website/node_modules/
 website/.next/
 website/.env
@@ -45,3 +71,9 @@ control-panel/.env.*.local
 # deliberate. Do not "clean this up" by untracking them — a clone would then see no skills at all.
 .agents/
 .claude/
+
+# generated reader copies (gtm.py render-refs): [S#] tags turned into named links.
+# Regenerated from the source file on demand, never edited, never gated. A PDF printed from a
+# reader copy is the same kind of file, so it is ignored with it.
+*.reader.md
+*.reader.pdf

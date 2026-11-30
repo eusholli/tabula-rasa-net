@@ -200,3 +200,317 @@ h6 {
   border-color: var(--brand-neutral-300);
   color: var(--brand-neutral-600);
 }
+
+/*
+ * The header's spending badge (components/SpendBadge.tsx). Two lines: a label and figure, then a
+ * bar or a status line. It takes the .flag-* looks: neutral while all is well, amber outline when
+ * running low or on backup billing, solid amber when extra spending has stopped.
+ */
+.spend-wrap {
+  position: relative;
+  order: 3;
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .spend-wrap {
+    order: 0;
+    width: auto;
+    margin-left: auto;
+  }
+}
+
+.spend-badge {
+  display: flex;
+  width: 100%;
+  min-width: 15rem;
+  flex-direction: column;
+  gap: 0.3rem;
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  padding: 0.4rem 0.7rem;
+  text-align: left;
+  color: var(--brand-ink);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+/* The viewer's own budget for today, beside the spending badge (components/BudgetChip.tsx). */
+.budget-chip {
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  padding: 0.25rem 0.6rem;
+  font-size: var(--text-micro);
+  color: var(--brand-ink);
+  white-space: nowrap;
+}
+
+.budget-chip-near {
+  border-color: var(--brand-neutral-400);
+  font-weight: 600;
+}
+
+.budget-chip-over {
+  border-color: var(--brand-secondary);
+  font-weight: 600;
+}
+
+.spend-badge:hover {
+  border-color: var(--brand-neutral-400);
+}
+
+.spend-badge:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.spend-line1 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--text-small);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.spend-label {
+  font-weight: 600;
+}
+
+.spend-amount {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend-chevron {
+  margin-left: auto;
+  align-self: center;
+  color: var(--brand-neutral-600);
+  transition: transform 150ms ease;
+}
+
+.spend-badge[aria-expanded="true"] .spend-chevron {
+  transform: rotate(180deg);
+}
+
+.spend-line2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--brand-neutral-600);
+  white-space: nowrap;
+}
+
+.spend-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  min-width: 5rem;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--brand-neutral-300);
+}
+
+.spend-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--brand-primary);
+  transition: width 400ms ease;
+}
+
+.spend-bar-watch > span,
+.spend-bar-alert > span {
+  background: var(--brand-secondary);
+}
+
+.spend-inuse {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand-primary);
+}
+
+.spend-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  animation: spend-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes spend-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spend-dot { animation: none; }
+  .spend-bar > span, .spend-chevron { transition: none; }
+}
+
+.spend-watch {
+  border-color: var(--brand-secondary);
+}
+
+.spend-watch .spend-label {
+  color: var(--brand-secondary);
+}
+
+.spend-alert {
+  border-color: var(--brand-secondary);
+  background: var(--brand-secondary);
+  color: var(--brand-panel);
+}
+
+.spend-alert:hover {
+  border-color: var(--brand-secondary);
+}
+
+.spend-alert .spend-line2,
+.spend-alert .spend-chevron {
+  color: var(--brand-panel);
+}
+
+.spend-none {
+  color: var(--brand-neutral-600);
+}
+
+.spend-skeleton {
+  cursor: default;
+  height: 3.15rem;
+}
+
+.spend-skeleton > span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 2px;
+  background: var(--brand-neutral-100);
+}
+
+.spend-skeleton > span:first-child { width: 70%; }
+.spend-skeleton > span:last-child { width: 45%; }
+
+.spend-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  right: 0;
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  padding: 1rem;
+  box-shadow: 0 12px 32px -12px rgb(11 14 20 / 0.25);
+  font-size: var(--text-small);
+  color: var(--brand-ink);
+}
+
+@media (min-width: 768px) {
+  .spend-menu {
+    left: auto;
+    width: 22rem;
+  }
+}
+
+/* The Strands model picker (components/ModelPicker.tsx): the same card as the spend menu, with
+   the search fixed at the top and the list scrolling under it. */
+.model-picker {
+  position: relative;
+  max-width: 100%;
+}
+
+.model-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  width: min(40rem, calc(100vw - 2rem));
+  border: 2px solid var(--brand-neutral-300);
+  border-radius: var(--brand-radius);
+  background: var(--brand-panel);
+  box-shadow: 0 12px 32px -12px rgb(11 14 20 / 0.25);
+  color: var(--brand-ink);
+}
+
+.model-menu-list {
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0.25rem 0;
+}
+
+.spend-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.9rem;
+  line-height: 1.45;
+}
+
+.spend-now .spend-dot {
+  transform: translateY(-0.05rem);
+}
+
+.spend-rows {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  border-top: 2px solid var(--brand-neutral-100);
+  padding-top: 0.9rem;
+}
+
+.spend-row {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.spend-row dt {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-neutral-600);
+  padding-top: 0.15rem;
+}
+
+.spend-row dd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.spend-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.spend-sub {
+  color: var(--brand-neutral-600);
+}
+
+.spend-updated {
+  margin: 0.9rem 0 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-micro);
+  color: var(--brand-neutral-600);
+}
+
+.spend-row dd .spend-bar {
+  flex: none;
+  width: 100%;
+}

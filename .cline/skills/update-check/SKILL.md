@@ -1,6 +1,6 @@
 ---
 name: update-check
-description: Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules (pinned GitHub commit), the Cline memory-bank docs snippet mirrored in .clinerules/05-custom-instructions.md, npm packages (Next.js, React, Tailwind, Vercel Speed Insights, Keystatic once installed), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass.
+description: "Check every external dependency of this repo's engine and skills for upstream drift — the vendored no-ai-slop writing rules and HyperFrames video references (pinned GitHub commits), npm packages (Next.js, React, Tailwind, Vercel Speed Insights), Python PEP 723 floors (httpx, trafilatura, selectolax, pyyaml, Pillow), the provider model IDs web-measure's Answers mode pins, and the template upstream git remote — then print a digest table and propose follow-up actions, never auto-upgrading. Use when the user asks to check for updates, refresh dependencies, pull updated writing rules, or run the periodic (weekly) update pass. DO NOT USE FOR: applying the upgrades (this skill only reports), or reviewing uncommitted work (review)."
 compatibility: "Requires curl, git, and outbound network access (GitHub, npm, and PyPI APIs)."
 metadata:
   author: eusholli
@@ -36,10 +36,13 @@ web fetch tool) and record only name, current, latest, drift yes/no.
 - **pypi:** `curl -s https://pypi.org/pypi/<package>/json`, read `info.version`.
 - **git remote:** `git fetch upstream && git log --oneline HEAD..upstream/main`
   (read-only; never merge here).
+- **provider-models:** for each provider whose key is set in `.env`, list what the API
+  offers and confirm the id `run_audit.py`'s `ENGINES` table pins still resolves. A
+  provider with no key is "not installed", not drift. This one is easy to skip and
+  expensive to skip: a retired id makes that engine fail at run time while the others
+  still answer, so a `web-measure` Answers run looks partial rather than broken.
 - **doc-page:** fetch the recorded `url` with a web fetch tool, extract the block named in
   the entry's `check` field, and diff it against the upstream section of `local_copy`.
-  Anything under a "Local additions" heading in the local copy is ours and excluded from
-  the diff.
 
 A network failure marks the row "unreachable" and the run continues — a failed check is
 not drift.
@@ -63,18 +66,36 @@ own unit of work:
   newly catches), bump `pinned_sha` in both `PIN.json` and `dependencies.json`. One
   atomic commit. These files are generic, so the change is a cherry-pick candidate for
   the template upstream per the README lifecycle.
+- **Vendored references (hyperframes):** follow the manifest row's `on_drift`. A newer CLI
+  is reported, never adopted into a film: each film keeps its own pin until the user moves it.
 - **npm bumps:** go through a full website build (and lint) before reporting success.
   Next.js major-line changes require reading `website/node_modules/next/dist/docs/`
   migration material first (`.clinerules/02-website.md`) and are their own planned
   website-builder run, never a drive-by in this skill.
 - **Python floors:** report only unless a security fix or breaking API change forces a
   floor bump in the script's PEP 723 header.
+- **provider models:** report only. On approval, bump the id in `run_audit.py`'s
+  `ENGINES` table and its dated comment, then `geo-audit --plan-only` to confirm every
+  keyed engine resolves. Note the change in the citation report: a model swap breaks
+  trend comparability, and a trend line nobody flagged is worse than a gap.
 - **template-upstream:** merge per the README lifecycle, outside this skill unless the
   user asks.
-- **doc-page (cline-memory-bank-snippet):** adopt the upstream text into
-  `.clinerules/05-custom-instructions.md`, keep the Local additions section intact (re-apply
-  it, never silently drop it), bump `synced_date` in the manifest. One commit; instances
-  receive the result via the normal upstream merge.
 
-Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date and note
-the run (and its outcome) in `memory-bank/activeContext.md`.
+Finally set `last_checked` in `.cline/shared/dependencies.json` to today's date.
+
+Then run the memory gate: `uv run .cline/shared/scripts/gtm.py memory-check`. It exits non-zero
+when `memory/` has drifted from what reads it, and warns when a memory stores something a command
+answers. Report its findings in the digest like any other line item. The gate replaced the memory
+bank's byte budgets on 2026-09-27: there is nothing to prune or roll to an archive any more, because
+the admission test in `.cline/shared/references/memory-contract.md` keeps derivable state out in the
+first place rather than shuffling it between files once it is in.
+
+This skill also owns the always-on instruction-file budget `AGENTS.md` states under
+"The always-on budget": run `wc -c AGENTS.md` and report the count against its
+28,000-byte budget in the digest. That ceiling is Codex's `project_doc_max_bytes`, 32 KiB
+by default, which truncates in silence, so an overage is a rule quietly going missing. Raising
+`project_doc_max_bytes` in `~/.codex/config.toml` is per-machine and does not travel with a clone, so
+it is the fallback, not the fix. Report-only, same as every other
+line item here — an overage is a proposal for a later session to extract the offending
+section to a `.cline/shared/references/<name>.md` file, never an automatic edit by this
+skill.

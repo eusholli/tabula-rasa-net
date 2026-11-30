@@ -1,0 +1,173 @@
+# The team roster: instance settings for one company. Copy to
+# research/<slug>/team/roster.yaml and fill in the Slack channel ids. It is
+# company data: commit it in the company repo and never send it upstream. It
+# holds Slack IDs, never a token (those live in .env). The cards in .cline/agents/
+# say what each agent may do; this file says which are on and when they run.
+# npm run slack-setup (from control-panel/team/) does the copy and the ids.
+
+# Approved work lands here first. Only the runtime writes this branch. Keep it
+# checked out nowhere.
+approved_branch: team-approved
+
+# What happens next. none: it waits on approved_branch and you merge it into main
+# when you choose (the Mac). main: it is pushed to main on GitHub the moment you
+# approve, and a clash with main is pushed as team-conflict/<run-id> for you to
+# merge on the Mac. Leave the line out and the place decides: a server sets
+# TEAM_PUBLISH=main, a Mac sets nothing, so one roster serves both. Write the
+# line, commit and push to hold a server's work on approved_branch.
+# publish: none
+
+# With publish: main, an approved website/ change reaches main like any other, so
+# a site that deploys from main goes live. branch: push it as team-review/<run-id>
+# instead, and merge it yourself when you have looked.
+# publish_website: main
+
+# Runs start from this branch. Leave it at main. To try an engine branch before
+# merging it, set base_branch to that branch AND approved_branch to a throwaway
+# name (the runtime refuses team-approved here), then delete that branch after.
+# base_branch: engine/my-change
+# approved_branch: team-approved-test
+
+slack:
+  # Who may press Approve or Reject, save by agreement and use the approver-only controls:
+  # each entry an email (the Slack and panel address), e.g. [ceo@example.com], or a Slack
+  # member id (profile, More, Copy member ID) for a member whose email Slack hides. The
+  # runtime resolves each email to its member at start. An email Slack cannot find approves
+  # nothing in Slack, and the team log says so. Leave empty and anyone can decide a card.
+  approvers: []
+  # A card nobody decides within this many hours is rejected, and #team-log
+  # says so. The usage-limit card is cancelled instead.
+  card_expiry_hours: 72
+  # Channel ids (right-click a channel, Copy link, take the C... part).
+  # npm run slack-setup creates the channels, joins the bot and fills these in. Run it again
+  # after enabling another agent, so its card's channel exists. The company card keeps the
+  # retired strategist's channel, #strategist; performance has no channel of its own and is
+  # reached by name in #hq ("Performance: ...").
+  # By hand, invite the app to each channel with /invite @Marketing Team.
+  channels:
+    hq: C00000000
+    approvals: C00000000
+    team-log: C00000000
+    intel: C00000000
+    content: C00000000
+    ops: C00000000
+
+# The names the user sees for each agent, in Slack and on the panel. Every agent
+# has a default (campaigns is "Campaigns", intel "Market Intel");
+# set one here only to change it. The user may also write these names to address
+# an agent: "Market Intel: ...".
+# display:
+#   company: Company
+
+# Every agent card in .cline/agents/, one line each, so the list of what can be
+# enabled is always here. Start with the vertical slice, uncomment more once it
+# runs cleanly, and give each agent you ask directly its channel under slack.channels.
+enabled:
+  - company
+  - intel
+  - campaigns
+  - content
+  - performance
+  - ops
+#  - brand
+#  - web
+# Parked: kept on disk, its work goes to campaigns. Listing it keeps an old thread or job reaching
+# campaigns. The cards retired in the 2026-11 areas refactor (strategist, search, comms, social,
+# demand, head-of-marketing) are gone; an old roster that still lists one hands its work on
+# (RETIRED in roster.ts).
+#  - enablement
+
+caps:
+  api_per_run_usd: 2      # a task on a paid key stops when it reaches this. Spending over time is held by
+  #                         # each key's own limit at its provider: OpenRouter's key limit, and the Anthropic
+  #                         # workspace's spend limit in the Anthropic Console
+  max_turns: 80
+
+concurrency: 2
+
+# The company's timezone (an IANA name). Each person's daily budget, and the team's own budget for
+# scheduled jobs, reset at its midnight. The amounts are set on the Admin page, not here.
+timezone: America/Los_Angeles
+
+# when: "daily HH:MM", "weekdays HH:MM", "mon HH:MM" (any day), "monthly D HH:MM".
+# Local time. A Mac asleep at the hour runs the job when it wakes.
+# class: A runs and logs a line, B runs and posts a summary, C waits for a card.
+# A run's closing message is posted in #hq, headed by the agent and the job.
+# post_to: another channel to post it in instead. Rarely needed.
+# title: the job's name as the user reads it in Slack and on the panel.
+schedule:
+  - id: radar-daily
+    agent: intel
+    when: weekdays 07:00
+    class: B
+    skill: content-radar
+    task: Run today's content radar and write the findings. Name the agent that should act on each one as a next step; the user decides what runs.
+
+  - id: hygiene-weekly
+    agent: ops
+    when: mon 07:30
+    class: A
+    skill: update-check
+    task: Run the weekly engine hygiene check and report what drifted. Change nothing that needs a decision.
+
+  - id: review-weekly
+    title: The week in numbers
+    agent: performance
+    when: fri 16:00
+    class: B
+    skill: performance
+    task: "performance review-week: read this week's site, search and post results against what we are testing now, write the dated report with its audience, newsletter, what's-working and next-week sections and its actions file, and post one plain summary: what moved, what did not, how the audience grew, and any kill criterion within reach. Close the report with how the team itself ran this week, from these numbers: which runs stopped and why, any card type seen more than five times, and what the week cost. Change no target.\n{week_stats}"
+
+  # The daily brief on the console's Home page. Off by default: until it runs, Home shows the
+  # week's read instead. Uncomment it once the site, search and post pulls are wired, because the
+  # brief only says what the last pulls left.
+  # - id: brief-daily
+  #   title: Today's summary
+  #   agent: performance
+  #   when: weekdays 07:30
+  #   class: B
+  #   skill: performance
+  #   task: "performance brief: write today's brief for the console's Home page from what the last pulls left, in plain words, and close with its headline sentence. Change no target."
+
+  # Listening at midday, scripts only, so it costs no paid search. Draft replies
+  # are for you to post; no agent posts in public.
+  # - id: radar-midday
+  #   agent: intel
+  #   when: weekdays 12:30
+  #   class: B
+  #   skill: content-radar
+  #   task: "Midday pass, scripts only: run gtm.py voices and gtm.py wiki-scan, nothing paid. Find conversations from the last day where a buyer asks something we can answer well, add each to today's findings under Live threads with a draft reply for me to post, and list them in your closing message. If nothing is worth answering, say so in one line."
+
+  # Search and answer-engine reporting, once web is enabled and the site is live.
+  # It runs the same on a site built here and on one in its own repository.
+  # - id: site-ops-weekly
+  #   agent: web
+  #   when: mon 07:15
+  #   class: B
+  #   skill: web-measure
+  #   task: Operate mode: write this week's site-ops report and its ranked improvement plan from the latest pull.
+  #
+  # - id: site-audit-monthly
+  #   agent: web
+  #   when: monthly 1 07:45
+  #   class: B
+  #   skill: web-measure
+  #   task: Audit mode: run gtm.py site-audit, write the audit report and its fix list, and hand off each item the way the skill says.
+  #
+  # The spine calls paid search APIs, so it waits for a card.
+  # - id: geo-spine-monthly
+  #   agent: web
+  #   when: monthly 2 08:00
+  #   class: C
+  #   skill: web-measure
+  #   task: Answers mode: run the monthly geo-audit spine sweep and summarise the trend against last month.
+  #
+  # Once the wiki has sources in it:
+  # - id: signal-weekly
+  #   title: Weekly market signals
+  #   agent: intel
+  #   when: thu 09:00
+  #   class: B
+  #   skill: wiki
+  #   task: Write this week's signal report (wiki skill, Phase 6) from gtm.py wiki-signals. If the vault is too thin to say anything new, say so in one line and name the sources that would fill it.
+  #

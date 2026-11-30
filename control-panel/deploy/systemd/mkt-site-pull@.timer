@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull site measurement daily (%i)
+
+[Timer]
+OnCalendar=*-*-* 06:45
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

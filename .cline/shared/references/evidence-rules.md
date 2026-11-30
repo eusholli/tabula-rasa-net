@@ -4,7 +4,7 @@ This is the file that decides whether the output is a strategy document or an
 expensive-looking hallucination. `gtm.py verify` enforces much of it mechanically
 and **exits non-zero** on failure. Do not route around the gate.
 
-## The three tags. Every claim carries exactly one.
+## The four tags. Every claim carries exactly one.
 
 | Tag | Means | Requirement |
 |---|---|---|
@@ -16,13 +16,32 @@ An untagged sentence containing a statistic **fails the build**. That is deliber
 unsourced numbers are the single most common way these reports mislead.
 
 An assumption worth revisiting on a cadence, rather than restated once and forgotten,
-gets an ID instead of a bare `[Assumption]`: add a row to the spec's `## Assumption
-Ledger` and cite it as `[A1]`, `[A2]`, etc. (day-1000 retention policy, step 5).
+gets an ID instead of a bare `[Assumption]`: add a row to the Assumption Ledger
+(`research/<slug>/company/assumption-ledger.md`, with `gtm.py ledger-add --assumption`) and cite it as `[A1]`, `[A2]`, and so on. (day-1000 retention policy, step 5).
 `verify` treats `[A#]` exactly like `[S#]`: it must resolve to a ledger row or the
 build fails. Use the bare `[Assumption]` tag for a one-off claim that doesn't need
 tracking; use `[A#]` for anything you expect to check again later — an ICP hypothesis,
 a market-growth guess, a buyer-language claim. Renew a row's `Renewed` date when you
 re-confirm it still holds instead of adding a duplicate row for the same claim.
+
+## Tags are the machine form; readers get named links
+
+`[S#]` and `[A#]` exist so `verify` can resolve a claim to a ledger row. The reader cannot see
+the ledger, so a bare tag tells them nothing. Every ledger row therefore carries a trailing
+`Short` cell, two to four words a reader recognises (`HN post`, `crt repo`, `Product Mindset`):
+`| ID | Source | URL | Retrieved | Short |`. It is last on purpose: `extract_ledger` reads the
+first four cells by position, and an older ledger without it still parses. A row without one
+falls back to a trimmed title, which reads badly, so write it when you append the row.
+
+`gtm.py render-refs <file>` writes `<name>.reader.md` with each `[S#]` as `[Short](url)`, a run
+like `[S1][S2]` as `([Short1](u1), [Short2](u2))`, and each `[A#]` as "unvalidated assumption:
+<claim>". `[Inferred]` and
+`[Assumption]` describe themselves and pass through. The copy is
+generated, untracked (`*.reader.md` is gitignored) and skipped by `verify`; the source file stays
+canonical. Because the copy never travels through git, a pull that brings a newer source (a remote
+team run, say) leaves it behind: `render-refs --stale` re-renders every copy whose source is newer,
+and `.githooks/post-merge` runs it after each pull once `git config core.hooksPath .githooks` is
+set. An `audience: external` document is refused: it keeps its numbered References table.
 
 ## Hard bans
 
@@ -61,6 +80,12 @@ as an attributed claim ("ACME's CEO states…"), exactly like a vendor site; jou
 analysts and independent experts grade B; anonymous or unverified accounts are context
 only and are never cited. A post is also never the sole source for a load-bearing number:
 corroborate against the primary it links, if any, before citing it at all.
+
+**Secondary reports of a study.** A Tier A or B public report of a study, survey or dataset is
+citable on its own: it is public record, and we take the publisher at its word. Attribute the
+figure to the reporter and the study together ("Ars Technica reports a Harvard study of 700
+firms found…"). The primary paper is an upgrade when someone finds it, never a gate before
+citing, and no skill or wiki page adds a stricter bar than this file sets.
 
 ## Confidence, stated plainly
 

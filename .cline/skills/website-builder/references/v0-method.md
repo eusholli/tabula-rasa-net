@@ -17,9 +17,10 @@ re-verification checklist is at the end, and `update-check` watches the sources.
 
 Three layers, and they do not compete:
 
-1. **The design brief wins on design.** `research/<slug>/brand-kit/brand-kit.md` and
-   `site-design.md` decide colour, type, motion, structure and what is banned. Where the brief
-   speaks, it is the answer, and v0's generic defaults are irrelevant.
+1. **The brand contract wins on design.** `research/<slug>/brand-kit/brand-contract.md` decides
+   voice, colour direction, type, motion and what is banned, and `website/src/app/globals.css` holds
+   the values it decided. Where either speaks, it is the answer, and v0's generic defaults are
+   irrelevant.
 2. **The floors in §5 and §6 always apply.** Mobile-first, the Tailwind spacing scale, semantic
    tokens, semantic HTML, alt text, split components. These are quality floors, not taste. A brief
    cannot waive them, and their absence is a defect.
@@ -108,60 +109,32 @@ Constraints:
 - layout assumptions
 ```
 
-Filled from: the site design spec's section list for the surface, the spec's ICP for who and the
-moment, `strategy.md` §4 for the outcome, and the brand kit spec for tone and constraints. Vercel
+Filled from: the site design spec's section list for the surface, `company.md`'s ICP segments and triggers for who and the
+moment, the buyer from its Buyers section the page serves and the active website decision records for the outcome, and the brand kit spec for tone and constraints. Vercel
 reports that specificity here cut generation time and output size measurably; the mechanism is that
 an unspecified surface gets invented rather than left out.
 
 ## 6. Design floors
 
-Quoted from the mirrored system prompt `[C]`, condensed. These hold unless the brief overrules a
-specific line, and §8 lists the ones the brief routinely does overrule.
+Moved. The craft floors live in `.cline/shared/references/design-floor.md`, one home shared by
+`brand-kit` and `website-builder`, and its §8 carries the named reflex list this section used to
+hold in prose. Composing a new page is `design-system.md` §7 and §8; the token contract and the primitive
+vocabulary are `design-system.md`; the file layout is `site-architecture.md`. §1's precedence is
+unchanged, except that `design-floor.md` is now what layer 2 means.
 
-**Colour**
+Four rules stay here, because they are v0-specific rather than craft, and `design-check` enforces
+each one:
 
-- "ALWAYS use exactly 3-5 colors total": one primary brand colour, two or three neutrals, one or two
-  accents. Never exceed five without explicit permission.
-- "NEVER use purple or violet prominently, unless explicitly asked for." The generic AI palette is
-  purple-to-blue gradient mesh, and using it concedes the category.
-- Override a background colour and you must override its text colour in the same edit.
-- "Avoid gradients entirely unless explicitly asked for. Use solid colors." If one is unavoidable:
-  analogous hues only, two or three stops, never opposing temperatures, never on a primary element.
+- **Semantic tokens only.** `bg-surface-canvas`, `text-ink-body` and their siblings, never
+  `text-white`, `bg-black`, `bg-slate-50`, and never a raw hex in component code. The background
+  token goes on `<html>` in the root layout, not on a wrapper div.
+- **The scale, not arbitrary values.** `p-4` and `py-6`, never `p-[16px]`. A value the scale has no
+  name for is a specification decision, not a bracket.
+- **`gap-*` owns spacing between siblings.** Never mix margin or padding with gap on the same
+  element, and never use the `space-*` utilities.
+- **Families through `font-sans` / `font-serif` / `font-mono`**, never a raw family name in a class.
 
-**Typography**
-
-- Two font families maximum, one for headings and one for body. Multiple weights of one family are
-  free; a third family is not.
-- Body line-height between 1.4 and 1.6.
-- No decorative faces for body text, and nothing below 14px.
-
-**Layout and Tailwind**
-
-- Mobile-first, then enhance upward.
-- Flexbox first, CSS Grid only for genuine two-dimensional layouts, floats and absolute positioning
-  only when there is no alternative.
-- Use the Tailwind spacing scale, not arbitrary values: `p-4` and `py-6`, never `p-[16px]`.
-- Space with `gap-*`. Never mix margin or padding with gap on the same element, and never use the
-  `space-*` utilities.
-- Wrap headlines and other important copy in `text-balance` or `text-pretty`.
-- Apply fonts through `font-sans` / `font-serif` / `font-mono`, never a raw family name in a class.
-
-**Tokens**
-
-- Define every colour as a semantic token in `globals.css` and use `bg-background`,
-  `text-foreground` and their siblings. "DO NOT use direct colors like text-white, bg-white,
-  bg-black" anywhere in component code.
-- Put the background token on the `<html>` element in the root layout, not on a wrapper div.
-- Adding new tokens is allowed and expected when the brief calls for them.
-
-**Visual elements and icons**
-
-- Never generate "abstract shapes like gradient circles, blurry squares, or decorative blobs as
-  filler".
-- Never hand-roll SVG for complex illustration or for maps; use a real library for cartographic data.
-- Never use emoji as icons. Use the project's icon set at 16, 20 or 24px.
-
-**The closing rule**, quoted because the balance is the whole point: "Ship something interesting
+And the closing rule, quoted because the balance is the whole point: "Ship something interesting
 rather than boring, but never ugly."
 
 ## 7. Code conventions
@@ -199,7 +172,9 @@ inventing evidence, and a fabricated product screenshot, customer logo or dashbo
 evidence in the most damaging possible form. Generated imagery is permitted only where the brief
 explicitly allows decorative or abstract art, and never as a depiction of the product, a customer, a
 person or a result. Where the brief calls for product output and none exists, the section does not
-ship. This subsumes v0's own ban on decorative filler shapes.
+ship. This subsumes v0's own ban on decorative filler shapes, and it is the floor `SKILL.md` states
+beside the claim doctrine: the site asserts what the company decided, and the third party and the
+measurement are the two things it never invents while doing so.
 
 **Backend integrations.** Covered in §3. No database, no auth, no Supabase.
 

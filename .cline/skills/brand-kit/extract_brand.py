@@ -1,14 +1,14 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["httpx>=0.27", "selectolax>=0.3.21", "Pillow>=10.0"]
+# dependencies = ["httpx>=0.27", "selectolax>=0.3.21,<1.0", "Pillow>=10.0"]
 # ///
 """brand-kit visual extraction engine — fetches a site's homepage, finds and downloads its logo,
 extracts a brand color palette (declared CSS + sampled from the logo image) and font families, and
 writes brand-kit.json + downloaded assets to disk.
 
 Bulk I/O (HTML/CSS fetches, image bytes, pixel sampling) stays entirely inside this script, per
-the project rules' "bulk I/O never in the model's context" invariant (.clinerules/01-project.md) —
+the project rules' "bulk I/O never in the model's context" invariant (AGENTS.md) —
 only a bounded digest is printed to
 stdout. Self-contained, no import of gtm.py (matches geo-audit/run_audit.py's own convention of
 never cross-importing the shared engine) — its domain (image/CSS parsing) is orthogonal to gtm.py's
@@ -16,7 +16,7 @@ text-harvest model.
 
 Every capability (logo / declared colors / sampled colors / fonts) degrades independently: a
 failure in one never aborts the others, and an empty result is reported as a warning, never
-papered over with an invented placeholder (company_specification.md's evidence-rules.md doctrine:
+papered over with an invented placeholder (the evidence-rules.md doctrine:
 "silence is data" applied here to color and logo, not just prose statistics).
 
 Usage:
@@ -433,8 +433,7 @@ def extract_fonts(css_texts: list[str]) -> list[str]:
 # Only runs with --structure. The palette/logo/font passes above answer "what does it look like";
 # this one answers "what is on it": every route, and per route the heading outline, the exact
 # strings in headings and calls to action, and the landmark shape. `brand-kit import <website-url>`
-# needs that to write site-design.md's sitemap, section lists and copy tables without a model ever
-# reading a page of HTML. Same bulk-I/O discipline as the rest of this script: full manifest to
+# needs that to scaffold a site's routes and sections without a model ever reading a page of HTML. Same bulk-I/O discipline as the rest of this script: full manifest to
 # disk, bounded digest to stdout.
 
 SKIP_ROUTE_EXT = {".pdf", ".zip", ".xml", ".json", ".jpg", ".jpeg", ".png", ".svg", ".webp",
@@ -822,6 +821,21 @@ def main() -> int:
             "pages_analyzed": [],
             "descriptors": {},
             "verbatim_samples": [],
+            # The lexicon is `gtm.py verify`'s per-company vocabulary hook, filled from
+            # brand-contract.md 2.3/2.4 in the model phase. Emitted here as an empty, correctly
+            # shaped stub rather than omitted, so a consumer can tell "no lexicon decided
+            # yet" from "this projection predates the field" -- the second is a silently
+            # disabled gate. `own` rows warn when a variant stands in for the term; `refuse`
+            # rows fail. scope is "all" or "external".
+            "lexicon": {
+                "status": "pending-model-phase",
+                # own:    {term, means, decided_in, variants[]}
+                # refuse: {term, why, instead, scope: all|external, exempt[]}
+                # readers_nouns: {theirs, ours, heard, public}
+                "own": [],
+                "refuse": [],
+                "readers_nouns": [],
+            },
             "warnings": [],
         },
         "verbal_identity": {

@@ -8211,8 +8211,11 @@ RECALL_SKIP_DIRS = {
     # `website/` is TSX with its own reader, `site-read`. `work/` and `chatter/` are gitignored
     # intermediates. `memory/` is how to work with the user and already loads every session;
     # `memory-archive/` is frozen and the rule says do not read it again.
-    ".cline", "website", "control-panel", "work", "chatter", "memory", "memory-archive",
+    ".cline", "work", "chatter",
 }
+# Skipped only at the repo root: `research/<slug>/website/` holds the site's decision records,
+# which `website-builder` says recall finds, and a name match anywhere would hide them.
+RECALL_SKIP_ROOT_DIRS = {"website", "control-panel", "memory", "memory-archive"}
 RECALL_SKIP_NAMES = {"AGENTS.md", "CLAUDE.md", "README.md", "MEMORY.md", "model-selection.md"}
 
 
@@ -8221,7 +8224,9 @@ def recall_files(root: Path) -> Iterable[Path]:
     directory is never descended into: `rglob("*.md")` walks all 2,888 files in this repo,
     most of them inside `website/node_modules`, and then throws them away one at a time."""
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in RECALL_SKIP_DIRS)
+        at_root = Path(dirpath) == Path(root)
+        dirnames[:] = sorted(d for d in dirnames if d not in RECALL_SKIP_DIRS
+                             and not (at_root and d in RECALL_SKIP_ROOT_DIRS))
         for fn in sorted(filenames):
             if fn.endswith(".md") and fn not in RECALL_SKIP_NAMES and not fn.endswith(".reader.md"):
                 yield Path(dirpath) / fn

@@ -9059,6 +9059,27 @@ def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
                                      f"the source can tell a brand decision from a framework "
                                      f"default, and default-ramp cannot either. Name the ramp "
                                      f"for the brand."))
+    # The fourth collision is in the class merger, not in CSS. Stock tailwind-merge knows only
+    # Tailwind's default type scale, so it reads text-display as a colour and deletes it beside
+    # text-ink-primary: every Heading renders at body size and the build is clean.
+    roles = [r for r in DC_TYPE_ROLES if f"--text-{r}" in defined]
+    for rel in ("src/lib/utils.ts", "lib/utils.ts"):
+        cn = site / rel
+        if not cn.is_file() or not roles:
+            continue
+        src_cn = _sa_read(cn)
+        if "twMerge" not in src_cn and "extendTailwindMerge" not in src_cn:
+            break
+        named = set(re.findall(r"""["']([a-z][\w-]*)["']""", src_cn)) \
+            if "extendTailwindMerge" in src_cn else set()
+        lost = [r for r in roles if r not in named]
+        if lost:
+            out.append(DCFinding("FAIL", "role-merged-away", rel, 0,
+                                 f"cn's tailwind-merge does not know the type role(s) "
+                                 f"{', '.join(lost)}, so it deletes text-{lost[0]} beside a "
+                                 f"text-ink-* class and the element renders at body size. "
+                                 f"Register them: primitives/README.md, Prerequisites 2."))
+        break
     if "--container-prose" in defined:
         out.append(DCFinding("FAIL", "reserved-name", "app/globals.css", 0,
                              "--container-prose is ignored: max-w-prose is a static Tailwind "
@@ -9443,6 +9464,10 @@ SC_TAG_RE = re.compile(r"<[^>]+>")
 SC_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.S | re.I)
 SC_STYLE_RE = re.compile(r"<style\b[^>]*>.*?</style>", re.S | re.I)
 SC_H1_RE = re.compile(r"<h1[\s>]", re.I)
+SC_H1_CLASS_RE = re.compile(r"<h1\b[^>]*\bclass=\"([^\"]*)\"", re.I)
+SC_SIZE_CLASS_RE = re.compile(
+    r"(?<![\w-])text-(?:xs|sm|base|lg|[2-9]?xl|\[[^\]]+\]|"
+    + "|".join(re.escape(r) for r in DC_TYPE_ROLES) + r")(?![\w-])")
 SC_HEADING_END_RE = re.compile(r"</h1>", re.I)
 SC_PARA_RE = re.compile(r"<p[\s>][^>]*>(.*?)</p>", re.S | re.I)
 SC_JSONLD_RE = re.compile(r'type=["\']application/ld\+json["\']', re.I)
@@ -10029,6 +10054,15 @@ def _sc_run_serve(base: str, routes: list[dict], out: list[SCFinding]) -> dict:
 def _sc_scan_served(route: dict, url: str, html_text: str, out: list[SCFinding]) -> None:
     _sc_scan_phrases(_sc_visible_text(html_text), url, out)
     heads = SC_H1_RE.findall(html_text)
+    # The h1 is the one element every page has and the one a lost size shows on worst. A class
+    # merger that does not know the contract's type roles deletes text-display beside
+    # text-ink-primary, and the build, lint and design-check stay clean (2026-11).
+    h1 = SC_H1_CLASS_RE.search(html_text)
+    if h1 is not None and "text-" in h1.group(1) and not SC_SIZE_CLASS_RE.search(h1.group(1)):
+        out.append(SCFinding("WARN", "h1-unsized", url, 0,
+                             f"{route['path']}: the rendered h1 has text classes and no size "
+                             f"among them. A class merger probably deleted it, and the headline "
+                             f"shows at body size"))
     if len(heads) != 1:
         out.append(SCFinding("FAIL", "h1-count", "", 0,
                              f"{route['path']} renders {len(heads)} h1 elements; a page answers "

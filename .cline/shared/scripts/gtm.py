@@ -10909,7 +10909,7 @@ SR_STR_ARRAY_RE = re.compile(
     r"""=\s*\[((?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`$]*`)\s*,?)+\s*)\]""")
 SR_STR_LIT_RE = re.compile(r""""((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`""")
 SR_FN_RE = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s", re.M)
-SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
+SR_BASE_RE = re.compile(r"""(?:=|\?\?|\|\|)\s*["'](https?://[^"'/\s]+)["']""")
 
 
 def _sr_base_url(site: Path) -> str:
@@ -10919,7 +10919,7 @@ def _sr_base_url(site: Path) -> str:
     any of them declares is the answer. A site that declares none gets an empty prefix and relative paths,
     which is wrong in llms.txt but is at least not another company's domain.
     """
-    for rel in ("src/lib/site.ts", "lib/site.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
+    for rel in ("src/lib/site.ts", "lib/site.ts", "src/lib/seo.ts", "lib/seo.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
         p = site / rel
         if not p.is_file():
             continue

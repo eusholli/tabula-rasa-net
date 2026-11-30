@@ -134,7 +134,8 @@ approval card before anything is saved, spent, sent or published.
 ### What each agent owns, runs, and asks you first.
 
 The agents share one company document and one memory, so a finding from Intelligence reaches
-Content, Campaigns and Web without you passing it along.
+Content, Campaigns and Web without you passing it along. A new team starts with six; Brand and
+Web switch on once there is a brand and a site for them to look after.
 
 ### The default schedule. You change the hours, the jobs and the budget.
 
@@ -194,10 +195,11 @@ reverse it
 research/tabula-rasa/brand-kit/brand-contract.md. The voice, the visual direction, and the
 contrast ratios behind every colour
 
-website/. This site, built by the Web agent and checked by the design and search gates
+website/. This site, built with the website-builder skill and checked by the design and search
+gates
 
-Each file below is one the agent team keeps for us. A design partner gets the same files for
-their own company, in their own repository.
+Each file below was written with the engine’s skills and passes its gates. A design partner
+gets the same files for their own company, in their own repository.
 
 [ Open the repository on GitHub ]
 

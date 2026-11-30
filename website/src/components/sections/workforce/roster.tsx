@@ -9,7 +9,7 @@ export function WorkforceRoster() {
           <SectionIntro
             eyebrow="The roster"
             heading="What each agent owns, runs, and asks you first."
-            lede="The agents share one company document and one memory, so a finding from Intelligence reaches Content, Campaigns and Web without you passing it along."
+            lede="The agents share one company document and one memory, so a finding from Intelligence reaches Content, Campaigns and Web without you passing it along. A new team starts with six; Brand and Web switch on once there is a brand and a site for them to look after."
           />
           <Grid cols={2}>
             {agents.map((agent) => (

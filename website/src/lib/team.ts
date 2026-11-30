@@ -36,7 +36,7 @@ export const agents: Agent[] = [
     tag: 'WEB',
     name: 'Web',
     owns: 'The marketing site, and how it shows up in search and in AI answers.',
-    runs: 'Weekly search reports and a monthly site audit, once the site is live.',
+    runs: 'On request: a search report or a site audit, once your site is live.',
     asks: 'Before any change lands on the site.',
   },
   {

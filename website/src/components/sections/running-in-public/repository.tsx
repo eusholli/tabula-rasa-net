@@ -7,7 +7,7 @@ const rows = [
   { file: 'research/tabula-rasa/company/source-ledger.md', what: 'Every source a claim cites, with its tier and the date it was read' },
   { file: 'research/tabula-rasa/company/decision-log.md', what: 'Every decision, why we made it, and what would reverse it' },
   { file: 'research/tabula-rasa/brand-kit/brand-contract.md', what: 'The voice, the visual direction, and the contrast ratios behind every colour' },
-  { file: 'website/', what: 'This site, built by the Web agent and checked by the design and search gates' },
+  { file: 'website/', what: 'This site, built with the website-builder skill and checked by the design and search gates' },
 ];
 
 export function PublicRepository() {
@@ -18,7 +18,7 @@ export function PublicRepository() {
           <SectionIntro
             eyebrow="The repository"
             heading="Read the work, not a case study about it."
-            lede="Each file below is one the agent team keeps for us. A design partner gets the same files for their own company, in their own repository."
+            lede="Each file below was written with the engine’s skills and passes its gates. A design partner gets the same files for their own company, in their own repository."
           >
             <div>
               <ButtonLink href={PUBLIC_REPO} variant="quiet">

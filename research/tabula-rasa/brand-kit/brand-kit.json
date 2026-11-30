@@ -1,9 +1,9 @@
 {
   "company": "Tabula Rasa",
   "slug": "tabula-rasa",
-  "generated": "2026-08-10",
-  "source_mode": "designed-from-scratch",
-  "source_mode_note": "No live site exists (tabula-rasa.net does not resolve; spec S1, strategy.md fix-first list). brand-kit's normal Phase 1-2 scripted scrape was skipped entirely per explicit user instruction; nothing below was extracted from a URL. Every field is an original design decision made with the user against a stated design brief, not a measurement.",
+  "generated": "2026-11-30",
+  "source_mode": "init",
+  "source_mode_note": "Projection of research/tabula-rasa/brand-kit/brand-contract.md (v1.0, 2026-11-30), which transposed the 2026-08-10 designed-from-scratch kit unchanged. Token values are in website/src/app/globals.css.",
   "logo": {
     "type": "wordmark",
     "status": "designed",
@@ -31,7 +31,9 @@
         "hex": "#FFFFFF",
         "name": "Panel White",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Bright, clean, structured base. Swedish-design / Apple-style generous white ground so the accent reads as instrumentation, not decoration."
       },
       {
@@ -39,7 +41,9 @@
         "hex": "#0B0E14",
         "name": "Deep Graphite",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Near-black rather than true black for body text and headings — softer on bright white, still reads precise and controlled."
       },
       {
@@ -47,7 +51,9 @@
         "hex": "#2F5CFF",
         "name": "Telemetry Blue",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "One saturated, exciting signal color used with scarcity, per website-builder's accent-scarcity discipline. Cobalt/electric blue reads as data readout, status indicator, precision instrument — not a generic SaaS 'brand blue'. Used for links, active states, primary CTAs, key stat callouts."
       },
       {
@@ -55,7 +61,9 @@
         "hex": "#FF5A1F",
         "name": "Ignition Amber",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Rare, high-alert accent evoking countdown/telemetry displays (the SpaceX reference). Reserved for singular emphasis: the one conversion ask per page, a live/status marker. Never used as a background fill or paired with primary-accent in the same component."
       },
       {
@@ -63,7 +71,9 @@
         "hex": "#F5F6F8",
         "name": "Panel Gray",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Section-background gray for alternating panel rhythm, keeps the page from being a flat white wall."
       },
       {
@@ -71,7 +81,9 @@
         "hex": "#E4E7EC",
         "name": "Instrument Line",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Hairline borders, table rules, card dividers — evokes panel-line grids on instrumentation displays."
       },
       {
@@ -79,7 +91,9 @@
         "hex": "#5B6472",
         "name": "Readout Gray",
         "confidence": "designed",
-        "sources": ["design-brief"],
+        "sources": [
+          "design-brief"
+        ],
         "rationale": "Secondary text, captions, metadata labels (dates, source tags)."
       }
     ],
@@ -113,15 +127,60 @@
       "status": "designed",
       "note": "Established 2026-08-11, after the original designed-from-scratch session (2026-08-10), during a whitespace/layout/typography overhaul pass. Implemented in website/src/app/globals.css's @theme inline block as paired --text-<role>/--text-<role>--line-height custom properties.",
       "scale": [
-        { "role": "display", "size": "3.5rem", "line_height": 1.05, "weight": 500 },
-        { "role": "h1", "size": "2.25rem", "line_height": 1.15, "weight": 500 },
-        { "role": "h2", "size": "1.75rem", "line_height": 1.2, "weight": 500 },
-        { "role": "h3", "size": "1.375rem", "line_height": 1.3, "weight": 500 },
-        { "role": "h4", "size": "1.125rem", "line_height": 1.4, "weight": 500 },
-        { "role": "body-lg", "size": "1.125rem", "line_height": 1.6, "weight": 400 },
-        { "role": "body", "size": "1rem", "line_height": 1.65, "weight": 400 },
-        { "role": "small", "size": "0.875rem", "line_height": 1.55, "weight": 400 },
-        { "role": "micro", "size": "0.75rem", "line_height": 1.4, "weight": 400 }
+        {
+          "role": "display",
+          "size": "3.5rem",
+          "line_height": 1.05,
+          "weight": 500
+        },
+        {
+          "role": "h1",
+          "size": "2.25rem",
+          "line_height": 1.15,
+          "weight": 500
+        },
+        {
+          "role": "h2",
+          "size": "1.75rem",
+          "line_height": 1.2,
+          "weight": 500
+        },
+        {
+          "role": "h3",
+          "size": "1.375rem",
+          "line_height": 1.3,
+          "weight": 500
+        },
+        {
+          "role": "h4",
+          "size": "1.125rem",
+          "line_height": 1.4,
+          "weight": 500
+        },
+        {
+          "role": "body-lg",
+          "size": "1.125rem",
+          "line_height": 1.6,
+          "weight": 400
+        },
+        {
+          "role": "body",
+          "size": "1rem",
+          "line_height": 1.65,
+          "weight": 400
+        },
+        {
+          "role": "small",
+          "size": "0.875rem",
+          "line_height": 1.55,
+          "weight": 400
+        },
+        {
+          "role": "micro",
+          "size": "0.75rem",
+          "line_height": 1.4,
+          "weight": 400
+        }
       ]
     },
     "warnings": [
@@ -143,44 +202,119 @@
     }
   },
   "voice": {
-    "status": "derived-from-strategy-message-house",
-    "source": "strategy.md §3 Message House (Roof, Pillars, Per-persona renders, What we stopped saying)",
-    "source_note": "brand-kit's normal Phase 3 mines a gtm.py harvest cache of the company's own live site for verbatim quotes. No such cache exists (no site). Substituted per explicit user instruction: strategy.md §3 is the company's own authored, committed language and is a stronger voice source for a pre-launch company than scraped placeholder copy would be.",
+    "status": "projected-from-brand-contract",
+    "source": "brand-contract.md section 2",
     "descriptors": [
       {
         "descriptor": "Declarative and short-sentenced. States the claim, then stops.",
-        "quote": "One accountable human. A forward-deployed workforce of twelve named marketing roles. One shared memory.",
-        "source": "strategy.md §3, Roof"
+        "quote": "One accountable human. A team of eight marketing agents. One shared memory.",
+        "source": "brand-contract.md 2.1"
       },
       {
-        "descriptor": "Names the actor doing the work, never an abstract subject (matches this repo's house writing rule 10).",
-        "quote": "The AI labs hire humans to forward-deploy their models; we forward-deploy the marketers, and the marketers are software.",
-        "source": "strategy.md §1, Category POV"
+        "descriptor": "Names the actor doing the work.",
+        "quote": "We forward-deploy the marketers, and the marketers are software.",
+        "source": "brand-contract.md 2.1"
       },
       {
-        "descriptor": "Concedes competitor strength by name before restating the claim, never a strawman.",
-        "quote": "Concede: on any single task a specialist wins today; Jasper sells self-serve content at $59-69 per month, and 11x brings a 400M+ contact database to outbound. We do not win task-for-task. We win the org chart.",
-        "source": "strategy.md §3, Pillar 1"
+        "descriptor": "Concedes competitor strength by name before the claim.",
+        "quote": "On any single task a specialist wins today. We win the org chart, not the task.",
+        "source": "brand-contract.md 2.1"
       },
       {
-        "descriptor": "Draws a hard operating boundary in one clause, no hedging.",
-        "quote": "nothing runs unattended, ever",
-        "source": "strategy.md §3, Pillar 2"
+        "descriptor": "Draws the operating boundary in one clause.",
+        "quote": "Nothing is saved, spent, sent or published until you approve it.",
+        "source": "brand-contract.md 2.1"
       },
       {
-        "descriptor": "Rejects buyers it will not serve, explicitly.",
-        "quote": "a buyer who wants zero involvement should hire an agency. We refuse them.",
-        "source": "strategy.md §3, Pillar 2"
-      },
-      {
-        "descriptor": "Bans specific phrases outright rather than describing a tone to avoid.",
-        "quote": "Never \"autonomous marketing\" or \"set and forget\" (nothing runs unattended). Never \"replaces your marketing team\" ... Never the word \"tool\" for ourselves.",
-        "source": "strategy.md §3, What we stopped saying"
+        "descriptor": "Refuses buyers explicitly.",
+        "quote": "A buyer who wants zero involvement should hire an agency. We refuse them.",
+        "source": "brand-contract.md 2.1"
       }
     ],
     "warnings": [
       "No verbatim on-site quotes exist because no site has ever been published. All descriptors above are backed by strategy.md quotes, not scraped web copy."
-    ]
+    ],
+    "lexicon": {
+      "status": "specified",
+      "decided_in": "brand-contract.md 2.3",
+      "own": [
+        {
+          "term": "Marketing Department of One",
+          "variants": [
+            "marketing team of one",
+            "one-person marketing team"
+          ],
+          "decided_in": "company.md 2"
+        },
+        {
+          "term": "M-FDE",
+          "variants": [
+            "AI marketer",
+            "marketing bot"
+          ],
+          "decided_in": "company.md 2"
+        },
+        {
+          "term": "agent team",
+          "variants": [
+            "twelve named roles",
+            "AI tool suite"
+          ],
+          "decided_in": "company.md 2"
+        },
+        {
+          "term": "approval card",
+          "variants": [],
+          "decided_in": "company.md 2"
+        },
+        {
+          "term": "design partnership",
+          "variants": [
+            "seat licence"
+          ],
+          "decided_in": "company.md 2"
+        },
+        {
+          "term": "market discovery",
+          "variants": [
+            "marketing automation"
+          ],
+          "decided_in": "company.md 2"
+        }
+      ],
+      "refuse": [
+        {
+          "term": "autonomous marketing",
+          "instead": "the team works; you approve what lands",
+          "scope": "all",
+          "exempt": []
+        },
+        {
+          "term": "set and forget",
+          "instead": "approval card",
+          "scope": "all",
+          "exempt": []
+        },
+        {
+          "term": "autopilot",
+          "instead": "approval card",
+          "scope": "all",
+          "exempt": []
+        },
+        {
+          "term": "replaces your marketing team",
+          "instead": "before you would otherwise hire",
+          "scope": "all",
+          "exempt": []
+        },
+        {
+          "term": "AI does your positioning",
+          "instead": "your judgment, our workforce",
+          "scope": "all",
+          "exempt": []
+        }
+      ]
+    }
   },
   "verbal_identity": {
     "status": "pointer-only",
@@ -193,9 +327,16 @@
     ],
     "pointer": {
       "spec_file": "company_specification.md",
-      "spec_sections": ["§2 Core Purpose & Differentiation", "§6 Positioning & Messaging"],
+      "spec_sections": [
+        "§2 Core Purpose & Differentiation",
+        "§6 Positioning & Messaging"
+      ],
       "strategy_file": "strategy.md",
-      "strategy_sections": ["§1 Market Category", "§2 Positioning", "§3 Message House"]
+      "strategy_sections": [
+        "§1 Market Category",
+        "§2 Positioning",
+        "§3 Message House"
+      ]
     },
     "note": "See company_specification.md §2/§6 and strategy.md §1-§3 for the full, current text — do not copy this section elsewhere. This is a pointer, not a cached copy."
   },

@@ -1,0 +1,18 @@
+{
+  "surfaces": { "Panel White": "#FFFFFF", "Panel Gray": "#F5F6F8", "Deep Graphite": "#0B0E14", "Graphite Raised": "#161B24" },
+  "ink": { "Deep Graphite Ink": "#0B0E14", "Readout Gray": "#5B6472", "Instrument Line": "#E4E7EC", "Rule Gray": "#B7BEC9" },
+  "action": { "Telemetry Blue": "#2F5CFF", "Telemetry Blue Hover": "#1F45D6", "Ignition Amber": "#FF5A1F" },
+  "on_contrast": { "On Graphite": "#FFFFFF", "On Graphite Muted": "#B7BEC9", "Telemetry Blue Light": "#7D9BFF" },
+  "pairing": { "on_contrast": ["Deep Graphite", "Graphite Raised"], "ink": ["Panel White", "Panel Gray"], "action": ["Panel White", "Panel Gray"] },
+  "required": [
+    { "fg": "Deep Graphite Ink", "bg": "Panel White", "level": "aaa", "note": "headings" },
+    { "fg": "Readout Gray", "bg": "Panel White", "level": "aa", "note": "body copy" },
+    { "fg": "Readout Gray", "bg": "Panel Gray", "level": "aa", "note": "body copy on sunken" },
+    { "fg": "Telemetry Blue", "bg": "Panel White", "level": "aa", "note": "links" },
+    { "fg": "On Graphite", "bg": "Telemetry Blue", "level": "aa", "note": "primary button label" },
+    { "fg": "On Graphite", "bg": "Deep Graphite", "level": "aa", "note": "body on contrast" },
+    { "fg": "On Graphite Muted", "bg": "Deep Graphite", "level": "graphical", "note": "secondary on contrast" },
+    { "fg": "Telemetry Blue Light", "bg": "Deep Graphite", "level": "aa", "note": "links on contrast" },
+    { "fg": "Readout Gray", "bg": "Panel White", "level": "graphical", "note": "control borders (border-strong)" }
+  ]
+}

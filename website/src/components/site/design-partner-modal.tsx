@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { buttonBase, buttonClass } from '@/components/site/button';
 
 type Status = 'idle' | 'pending' | 'success' | 'error';
 
 const inputClass =
-  'mt-1 w-full rounded-md border-2 border-neutral-400 bg-panel px-3 py-2 text-body text-ink outline-none transition-colors focus:border-primary';
+  'w-full rounded-control border border-border-strong bg-surface-canvas px-3 py-2 text-body text-ink-primary transition-colors duration-150 focus-visible:border-border-focus';
 
 export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<Status>('idle');
@@ -59,7 +61,7 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 px-4 py-8"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-surface-contrast/60 px-4 py-8"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -69,21 +71,21 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="design-partner-modal-heading"
-        className="max-h-full w-full max-w-lg overflow-y-auto rounded-md border-2 border-ink bg-panel p-8"
+        className="max-h-full w-full max-w-narrow overflow-y-auto rounded-panel border border-border-strong bg-surface-canvas p-8"
       >
         {status === 'success' ? (
           <div>
-            <h2 id="design-partner-modal-heading" className="text-h3 font-medium text-ink">
+            <h2 id="design-partner-modal-heading" className="text-heading text-ink-primary">
               Request received.
             </h2>
-            <p className="mt-3 text-body text-neutral-600">
+            <p className="mt-within text-body text-ink-body">
               We sent a confirmation to your inbox with what you submitted. The founder
               will follow up directly.
             </p>
             <button
               type="button"
               onClick={onClose}
-              className="mt-8 inline-block rounded-md bg-ink px-6 py-2 text-sm font-semibold text-panel transition-colors hover:bg-primary"
+              className={cn(buttonBase, buttonClass.primary, 'mt-between')}
             >
               Close
             </button>
@@ -92,70 +94,39 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
           <>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="design-partner-modal-heading" className="text-h3 font-medium text-ink">
+                <h2 id="design-partner-modal-heading" className="text-heading text-ink-primary">
                   Get early access
                 </h2>
-                <p className="mt-2 text-small text-neutral-600">
-                  Tell us where marketing is slowing you down. We reply directly, no form
-                  routing.
+                <p className="mt-within text-caption text-ink-body">
+                  Tell us where marketing is slowing you down. The founder replies
+                  directly.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="text-2xl leading-none text-neutral-600 transition-colors hover:text-ink"
+                className="text-title leading-none text-ink-muted transition-colors duration-150 hover:text-ink-primary"
               >
                 &times;
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              <div>
-                <label htmlFor="name" className="text-small font-medium text-ink">
-                  Name
-                </label>
-                <input id="name" name="name" type="text" required className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="email" className="text-small font-medium text-ink">
-                  Work email
-                </label>
-                <input id="email" name="email" type="email" required className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="company" className="text-small font-medium text-ink">
-                  Company
-                </label>
-                <input id="company" name="company" type="text" required className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="companyUrl" className="text-small font-medium text-ink">
-                  Company URL
-                </label>
-                <input id="companyUrl" name="companyUrl" type="text" className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="message" className="text-small font-medium text-ink">
-                  Where is marketing slowing you down?
-                </label>
-                <textarea
-                  id="message"
-                  name="message"
-                  required
-                  rows={4}
-                  className={inputClass}
-                />
-              </div>
+            <form onSubmit={handleSubmit} className="mt-between flex flex-col gap-between">
+              <Field id="name" label="Name" required />
+              <Field id="email" label="Work email" type="email" required />
+              <Field id="company" label="Company" required />
+              <Field id="companyUrl" label="Company URL" />
+              <Field id="message" label="Where is marketing slowing you down?" required multiline />
 
               {status === 'error' ? (
-                <p className="text-small text-secondary">{error}</p>
+                <p role="alert" className="border-l-2 border-status-warn pl-within text-caption text-ink-primary">{error}</p>
               ) : null}
 
               <button
                 type="submit"
                 disabled={status === 'pending'}
-                className="mt-2 inline-block rounded-md bg-ink px-6 py-2 text-sm font-semibold text-panel transition-colors hover:bg-primary disabled:opacity-60"
+                className={cn(buttonBase, buttonClass.primary, 'self-start disabled:opacity-60')}
               >
                 {status === 'pending' ? 'Sending…' : 'Get early access'}
               </button>
@@ -163,6 +134,33 @@ export function DesignPartnerModal({ onClose }: { onClose: () => void }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function Field({
+  id,
+  label,
+  type = 'text',
+  required = false,
+  multiline = false,
+}: {
+  id: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  multiline?: boolean;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-caption font-medium text-ink-primary">
+        {label}
+      </label>
+      {multiline ? (
+        <textarea id={id} name={id} required={required} rows={4} className={inputClass} />
+      ) : (
+        <input id={id} name={id} type={type} required={required} className={inputClass} />
+      )}
     </div>
   );
 }

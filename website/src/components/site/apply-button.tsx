@@ -1,31 +1,29 @@
 'use client';
 
-import { useState } from 'react';
-import { DesignPartnerModal } from '@/components/DesignPartnerModal';
+import { useState, type ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { buttonBase, buttonClass, type ButtonVariant } from '@/components/site/button';
+import { DesignPartnerModal } from '@/components/site/design-partner-modal';
 
-export function CtaTrigger({
-  href,
-  label,
+/** Opens the early-access application, which posts to /api/apply. */
+export function ApplyButton({
+  variant = 'primary',
   className,
+  children = 'Get early access',
 }: {
-  href: string;
-  label: string;
-  className: string;
+  variant?: ButtonVariant;
+  className?: string;
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-
-  if (!href.startsWith('mailto:')) {
-    return (
-      <a href={href} className={className}>
-        {label}
-      </a>
-    );
-  }
-
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={className}>
-        {label}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(buttonBase, buttonClass[variant], className)}
+      >
+        {children}
       </button>
       {open ? <DesignPartnerModal onClose={() => setOpen(false)} /> : null}
     </>

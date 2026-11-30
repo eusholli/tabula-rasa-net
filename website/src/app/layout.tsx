@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import { Space_Grotesk, Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
-import { getSiteSettings } from '@/lib/keystatic';
-import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/seo';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/site';
+import { Header } from '@/components/site/header';
+import { Footer, PUBLIC_REPO } from '@/components/site/footer';
+import { JsonLd } from '@/components/site/json-ld';
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
@@ -32,35 +32,33 @@ export const metadata: Metadata = {
     template: `%s: ${SITE_NAME}`,
   },
   description:
-    'Tabula Rasa runs market discovery for one accountable human: a forward-deployed workforce of twelve named agent roles over one shared memory, moving at the speed your product ships.',
+    'Tabula Rasa is the Marketing Department of One: one accountable human and a team of eight marketing agents that works in your Slack and asks before it acts.',
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const settings = await getSiteSettings();
+const organizationJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: SITE_NAME,
+  legalName: SITE_NAME,
+  url: SITE_URL,
+  foundingDate: '2026',
+  sameAs: [PUBLIC_REPO],
+  logo: absoluteUrl('/opengraph-image'),
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   const plausibleScriptUrl = process.env.NEXT_PUBLIC_PLAUSIBLE_SCRIPT_URL;
 
-  const organizationJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: settings.organization.legalName,
-    url: settings.organization.url,
-    foundingDate: settings.organization.foundingDate,
-    sameAs: settings.organization.sameAs.filter(Boolean),
-    logo: absoluteUrl('/opengraph-image'),
-  };
-
   return (
-    <html lang="en">
-      <body
-        className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
-      >
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
-        />
-        <Header settings={settings} />
+    <html
+      lang="en"
+      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="antialiased">
+        <JsonLd data={organizationJsonLd} />
+        <Header />
         <main>{children}</main>
-        <Footer settings={settings} />
+        <Footer />
         {process.env.NODE_ENV === 'production' && plausibleScriptUrl && (
           <>
             <Script id="plausible-init" strategy="beforeInteractive">

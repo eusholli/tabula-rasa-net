@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { ogColors } from '@/lib/og-colors';
 
 export const alt = 'Tabula Rasa';
 export const size = { width: 1200, height: 630 };
@@ -15,8 +16,8 @@ export default async function Image() {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#0B0E14',
-          color: '#FFFFFF',
+          backgroundColor: ogColors.surface,
+          color: ogColors.ink,
         }}
       >
         <div
@@ -29,8 +30,8 @@ export default async function Image() {
         >
           Tabula Rasa
         </div>
-        <div style={{ marginTop: 24, fontSize: 28, color: '#2F5CFF' }}>
-          The marketing department of one
+        <div style={{ marginTop: 24, fontSize: 28, color: ogColors.signal }}>
+          Own your market. At machine speed.
         </div>
       </div>
     ),

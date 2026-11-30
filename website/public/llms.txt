@@ -1,12 +1,22 @@
 # Tabula Rasa
 
-One accountable human. A forward-deployed workforce of twelve named marketing roles, over one shared memory.
+One accountable human. A team of eight marketing agents that works in your Slack and asks before it saves, spends, sends or publishes. One company document every agent reads.
 
 ## Pages
 
-- [Alternatives](https://tabula-rasa.net/alternatives): An honest comparison of Tabula Rasa's whole-department model against point-tool AI marketing stacks, conceding where a single tool wins.
-- [Early Access](https://tabula-rasa.net/engagement): How Tabula Rasa's early access works: a human forward-deployed advisory partnership plus a deployed agent workforce, priced against the organization it replaces, open to a small first group of companies and marketers.
-- [Home](https://tabula-rasa.net/): A forward-deployed workforce of twelve named AI marketing agents, run by one accountable human over one shared memory. Market discovery that moves as fast as your product ships.
-- [The Manifesto](https://tabula-rasa.net/manifesto): Tabula Rasa's founding argument: marketing splits into platformed execution, run by a software first CMO and a workforce of Marketing FDEs, and the artisanal human work of positioning, category and earned media that stays with the founder.
-- [Running in Public](https://tabula-rasa.net/running-in-public): The read-only status board behind Tabula Rasa's own marketing: GEO citation flags, artifact freshness and the latest CMO briefing, pulled straight from the repo.
-- [The Workforce](https://tabula-rasa.net/workforce): How Tabula Rasa's twelve marketing roles share one memory, run under one quality gate, and why that makes the department claim credible instead of decorative.
+- [Home](https://tabula-rasa.net/): Your judgment. Their work. One approval in between., Eight
+  agents. Seven areas. One company story., Three things a stack of tools cannot give you., We
+  run our own marketing on it, where you can read it.
+- [Manifesto](https://tabula-rasa.net/manifesto): What is a Marketing Forward Deployed Engineer
+  (M-FDE)?, The problem is not unproductive marketers, Who does what in a Marketing Department
+  of One., Not autonomous. Not a replacement for your judgment.
+- [The team](https://tabula-rasa.net/workforce): What each agent owns, runs, and asks you
+  first., The default schedule. You change the hours, the jobs and the budget., Four
+  guardrails, built into the engine rather than asked of the model.
+- [Running in public](https://tabula-rasa.net/running-in-public): Read the work, not a case
+  study about it.
+- [Alternatives](https://tabula-rasa.net/alternatives): Four ways to run marketing at a young
+  B2B company., Where we concede, What is the difference between an AI marketing tool and an AI
+  marketing department?.
+- [Early access](https://tabula-rasa.net/engagement): What you bring, what we run, what we
+  decide together., What partners ask before they apply.

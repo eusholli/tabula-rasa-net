@@ -1,21 +1,24 @@
 'use client';
 
+// One canvas animation (brand-contract.md 5.6): the geometry, the draw loop and the reduced-motion
+// fallback share state, so the file stays whole rather than split across modules.
+
 import { useEffect, useRef } from 'react';
 
-// Six of strategy.md's twelve named agent roles (message house source of truth).
-// A subset keeps the panel legible at hero size; wording matches strategy.md verbatim.
-const AGENT_TAGS = ['STRAT', 'POS', 'MKT', 'WRITE', 'BRAND', 'WEB'];
+// The eight live agents of the agent team (company.md §2, D13), one node each.
+const AGENT_TAGS = ['CO', 'INTEL', 'BRAND', 'WEB', 'CAMP', 'CONTENT', 'PERF', 'OPS'];
 
-// One rich, cool-toned hue per agent node so the network reads as alive and
-// distinct, while staying in the brand's blue family. Ignition Amber stays
-// reserved for the hub's single pulse, per brand rule.
+// Flat fills from the brand's blue-and-graphite family; Ignition Amber stays reserved for the
+// hub's single pulse (brand-contract.md 5.5).
 const AGENT_COLORS: [number, number, number][] = [
-  [79, 70, 229], // indigo
-  [37, 99, 235], // blue
-  [2, 132, 199], // sky
-  [8, 145, 178], // cyan
-  [13, 148, 136], // teal
-  [124, 58, 237], // violet
+  [47, 92, 255], // Telemetry Blue
+  [31, 69, 214], // Telemetry Blue Hover
+  [11, 14, 20], // Deep Graphite
+  [91, 100, 114], // Readout Gray
+  [47, 92, 255],
+  [31, 69, 214],
+  [11, 14, 20],
+  [91, 100, 114],
 ];
 
 const IGNITION_AMBER: [number, number, number] = [255, 90, 31];
@@ -30,24 +33,28 @@ type Pt = { x: number; y: number };
 // Normalized (0-1) node positions. Index 0 is the human in both structures:
 // the box at the top of the pyramid becomes the hub of the network.
 const ORG_POS: Pt[] = [
-  { x: 0.5, y: 0.34 }, // YOU (head of the pyramid)
-  { x: 0.3, y: 0.58 },
-  { x: 0.7, y: 0.58 },
-  { x: 0.14, y: 0.88 },
-  { x: 0.38, y: 0.88 },
-  { x: 0.62, y: 0.88 },
-  { x: 0.86, y: 0.88 },
+  { x: 0.5, y: 0.32 }, // YOU (head of the pyramid)
+  { x: 0.28, y: 0.56 },
+  { x: 0.72, y: 0.56 },
+  { x: 0.1, y: 0.84 },
+  { x: 0.26, y: 0.84 },
+  { x: 0.42, y: 0.84 },
+  { x: 0.58, y: 0.84 },
+  { x: 0.74, y: 0.84 },
+  { x: 0.9, y: 0.84 },
 ];
 
-const ORG_LABELS = ['YOU', 'MGR', 'MGR', 'IC', 'IC', 'IC', 'IC'];
+const ORG_LABELS = ['YOU', 'MGR', 'MGR', 'IC', 'IC', 'IC', 'IC', 'IC', 'IC'];
 
 const ORG_EDGES: [number, number][] = [
   [0, 1],
   [0, 2],
   [1, 3],
   [1, 4],
-  [2, 5],
+  [1, 5],
   [2, 6],
+  [2, 7],
+  [2, 8],
 ];
 
 function networkPositions(): Pt[] {
@@ -143,18 +150,6 @@ export function OrgChartToAgentsPanel() {
       ctx!.stroke();
     }
 
-    function drawHalo(center: Pt, strength: number) {
-      if (strength <= 0) return;
-      const pc = point(center);
-      const radius = Math.min(width, height) * 0.5;
-      const grad = ctx!.createRadialGradient(pc.x, pc.y, radius * 0.1, pc.x, pc.y, radius);
-      grad.addColorStop(0, rgba(AGENT_COLORS[1], 0.16 * strength));
-      grad.addColorStop(0.6, rgba(AGENT_COLORS[5], 0.08 * strength));
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx!.fillStyle = grad;
-      ctx!.fillRect(0, 0, width, height);
-    }
-
     function drawNode(
       p: Pt,
       label: string,
@@ -163,7 +158,7 @@ export function OrgChartToAgentsPanel() {
       glow: number,
     ) {
       const pp = point(p);
-      const r = isHub ? 23 : 18;
+      const r = isHub ? 24 : 21;
 
       if (glow > 0) {
         ctx!.beginPath();
@@ -173,29 +168,10 @@ export function OrgChartToAgentsPanel() {
         ctx!.stroke();
       }
 
-      ctx!.save();
-      ctx!.shadowColor = 'rgba(11, 14, 20, 0.22)';
-      ctx!.shadowBlur = 10;
-      ctx!.shadowOffsetY = 3;
-
-      const grad = ctx!.createRadialGradient(
-        pp.x - r * 0.35,
-        pp.y - r * 0.4,
-        r * 0.15,
-        pp.x,
-        pp.y,
-        r,
-      );
-      const [cr, cg, cb] = color;
-      grad.addColorStop(0, `rgb(${Math.min(255, cr + 90)}, ${Math.min(255, cg + 90)}, ${Math.min(255, cb + 90)})`);
-      grad.addColorStop(0.55, `rgb(${cr}, ${cg}, ${cb})`);
-      grad.addColorStop(1, `rgb(${Math.max(0, cr - 30)}, ${Math.max(0, cg - 30)}, ${Math.max(0, cb - 30)})`);
-
       ctx!.beginPath();
       ctx!.arc(pp.x, pp.y, r, 0, Math.PI * 2);
-      ctx!.fillStyle = grad;
+      ctx!.fillStyle = rgba(color, 1);
       ctx!.fill();
-      ctx!.restore();
 
       ctx!.beginPath();
       ctx!.arc(pp.x, pp.y, r, 0, Math.PI * 2);
@@ -203,7 +179,7 @@ export function OrgChartToAgentsPanel() {
       ctx!.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx!.stroke();
 
-      ctx!.font = `700 ${isHub ? 10 : 9}px var(--font-mono), ui-monospace, monospace`;
+      ctx!.font = `700 ${isHub ? 10 : 8}px var(--font-mono), ui-monospace, monospace`;
       ctx!.textAlign = 'center';
       ctx!.textBaseline = 'middle';
       ctx!.fillStyle = 'rgba(255, 255, 255, 0.95)';
@@ -216,16 +192,11 @@ export function OrgChartToAgentsPanel() {
       ctx!.clearRect(0, 0, width, height);
 
       const netStrength = 1 - orgT;
-      const hubPos = {
-        x: lerp(NET_POS[0].x, ORG_POS[0].x, orgT),
-        y: lerp(NET_POS[0].y, ORG_POS[0].y, orgT),
-      };
-      drawHalo(hubPos, netStrength * 0.9);
 
       ORG_EDGES.forEach(([a, b]) => drawEdge(ORG_POS[a], ORG_POS[b], READOUT_GRAY, orgT * 0.45, 1.5));
-      NET_MESH.forEach(([a, b]) => drawEdge(NET_POS[a], NET_POS[b], AGENT_COLORS[3], netStrength * 0.16, 1));
+      NET_MESH.forEach(([a, b]) => drawEdge(NET_POS[a], NET_POS[b], READOUT_GRAY, netStrength * 0.18, 1));
       NET_SPOKES.forEach(([a, b]) =>
-        drawEdge(NET_POS[a], NET_POS[b], AGENT_COLORS[1], netStrength * 0.6, 1.5),
+        drawEdge(NET_POS[a], NET_POS[b], AGENT_COLORS[0], netStrength * 0.6, 1.5),
       );
 
       for (let i = 0; i < ORG_POS.length; i += 1) {
@@ -235,7 +206,7 @@ export function OrgChartToAgentsPanel() {
         };
         const label = orgT > 0.5 ? ORG_LABELS[i] : NET_LABELS[i];
         const netColor: [number, number, number] = i === 0 ? IGNITION_AMBER : AGENT_COLORS[i - 1];
-        const orgColor: [number, number, number] = i === 0 ? [124, 132, 148] : READOUT_GRAY;
+        const orgColor: [number, number, number] = READOUT_GRAY;
         const color: [number, number, number] = [
           lerp(netColor[0], orgColor[0], orgT),
           lerp(netColor[1], orgColor[1], orgT),
@@ -319,19 +290,19 @@ export function OrgChartToAgentsPanel() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="relative aspect-[5/6] w-full overflow-hidden rounded-md border-2 border-ink bg-gradient-to-b from-neutral-100 to-panel sm:aspect-[4/3]"
+      className="relative aspect-5/6 w-full overflow-hidden rounded-panel border border-border-subtle bg-surface-sunken sm:aspect-4/3"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-panel/85 via-panel/40 to-transparent px-5 pt-5 pb-3 text-center">
-        <div ref={traditionalTitleRef} className="absolute inset-x-5 top-5 transition-opacity">
-          <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-neutral-600">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-5 pt-5 text-center">
+        <div ref={traditionalTitleRef} className="absolute inset-x-5 top-5">
+          <p className="font-mono text-micro uppercase tracking-eyebrow text-ink-body">
             Traditional marketing
           </p>
         </div>
-        <div ref={agentTitleRef} className="absolute inset-x-5 top-5 transition-opacity">
-          <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-primary">
-            Agent marketing
+        <div ref={agentTitleRef} className="absolute inset-x-5 top-5">
+          <p className="font-mono text-micro uppercase tracking-eyebrow text-action-primary">
+            The agent team
           </p>
-          <p className="mt-1 text-xs text-neutral-600">
+          <p className="mt-1 text-micro text-ink-body">
             One shared memory. Every role moves at the same speed you do.
           </p>
         </div>

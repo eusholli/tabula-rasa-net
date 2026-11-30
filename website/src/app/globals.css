@@ -1,226 +1,175 @@
 @import "tailwindcss";
 
-:root {
-  --brand-panel: #ffffff;
-  --brand-ink: #0b0e14;
-  --brand-primary: #2f5cff;
-  --brand-secondary: #ff5a1f;
-  --brand-neutral-100: #f5f6f8;
-  --brand-neutral-300: #e4e7ec;
-  --brand-neutral-400: #b7bec9;
-  --brand-neutral-600: #5b6472;
+/*
+ * The token contract. Values come from research/tabula-rasa/brand-kit/brand-contract.md (§5 and
+ * "Colour and contrast"), which transposed the 2026-08-10 brand kit unchanged; every ratio quoted
+ * there is contrast.py output over palette.json. Change a value here and every page follows.
+ */
+
+/* The brand's own tokens, named as the brand kit names them. */
+@theme {
+  --color-panel-white: #ffffff;
+  --color-panel-gray: #f5f6f8;
+  --color-instrument-line: #e4e7ec;
+  --color-rule-gray: #b7bec9; /* decorative hairline only: 1.87:1 on white */
+  --color-readout-gray: #5b6472;
+  --color-deep-graphite: #0b0e14;
+  --color-graphite-raised: #161b24;
+  --color-graphite-line: #2a303b;
+  --color-telemetry: #2f5cff;
+  --color-telemetry-hover: #1f45d6;
+  --color-telemetry-light: #7d9bff;
+  --color-telemetry-wash: #eef2ff;
+  --color-ignition: #ff5a1f; /* once per page at most, graphite type on it, never white */
 }
 
-@theme inline {
-  --color-panel: var(--brand-panel);
-  --color-ink: var(--brand-ink);
-  --color-primary: var(--brand-primary);
-  --color-secondary: var(--brand-secondary);
-  --color-neutral-100: var(--brand-neutral-100);
-  --color-neutral-300: var(--brand-neutral-300);
-  --color-neutral-400: var(--brand-neutral-400);
-  --color-neutral-600: var(--brand-neutral-600);
-  --font-display: var(--font-space-grotesk);
-  --font-body: var(--font-inter);
-  --font-mono: var(--font-jetbrains-mono);
+/*
+ * The contract, aliased on top. Plain @theme, not @theme inline: Section re-points these names for
+ * a contrast subtree at runtime, and `inline` would compile the alias target into every utility.
+ */
+@theme {
+  /* 5.3: flat surfaces, one inverted region per page at most. */
+  --color-surface-canvas: var(--color-panel-white);
+  --color-surface-raised: var(--color-panel-white);
+  --color-surface-sunken: var(--color-panel-gray);
+  --color-surface-accent: var(--color-telemetry-wash);
+  --color-surface-contrast: var(--color-deep-graphite);
+  --color-surface-contrast-raised: var(--color-graphite-raised);
 
-  /* Layout rhythm: one canonical container, one narrow variant for text-heavy
-     blocks, one reading-measure cap for prose, one gutter, one 3-tier section
-     rhythm scale. Every block/component consumes these via Container/Section
-     rather than picking its own px-N/max-w-Ng/py-N ad hoc. */
+  --color-ink-primary: var(--color-deep-graphite); /* 19.32:1 */
+  --color-ink-body: var(--color-readout-gray); /* 5.98:1 on white, 5.53:1 on Panel Gray */
+  --color-ink-muted: var(--color-readout-gray); /* the brand has no lighter text gray that passes */
+  --color-ink-on-contrast: var(--color-panel-white);
+  --color-ink-on-contrast-muted: var(--color-rule-gray); /* 10.32:1 on graphite */
+
+  --color-border-subtle: var(--color-instrument-line);
+  --color-border-strong: var(--color-readout-gray); /* 5.98:1, the control border */
+  --color-border-on-contrast: var(--color-graphite-line);
+  --color-border-focus: var(--color-telemetry);
+
+  --color-action-primary: var(--color-telemetry); /* 5.13:1 as a link on white */
+  --color-action-primary-hover: var(--color-telemetry-hover);
+  --color-action-primary-ink: var(--color-panel-white); /* 5.13:1 on Telemetry Blue */
+  --color-action-primary-tint: var(--color-telemetry-wash);
+  --color-action-secondary-ink: var(--color-deep-graphite);
+  --color-action-on-contrast: var(--color-telemetry-light); /* 7.36:1 on graphite */
+
+  --color-data-1: var(--color-telemetry);
+  --color-data-2: var(--color-ignition);
+  --color-data-3: var(--color-deep-graphite);
+  --color-data-4: var(--color-readout-gray);
+  --color-data-5: var(--color-telemetry-light);
+  --color-data-6: var(--color-rule-gray);
+
+  /* No green and no red: status-ok and status-risk are declined (brand-contract.md, Open decisions 2). */
+  --color-status-warn: var(--color-ignition);
+  --color-status-info: var(--color-telemetry);
+  --color-status-neutral: var(--color-readout-gray);
+}
+
+@theme {
+  /* Layout, from the 2026-08-11 decisions: container 72rem, narrow 48rem, prose 65ch. */
+  --container-page: 72rem;
+  --container-reading: 65ch;
+  --container-narrow: 48rem;
+
+  --spacing-within: 0.75rem;
+  --spacing-between: 1.5rem;
+  --spacing-turn: 3rem;
+  --spacing-chapter: 5rem;
   --spacing-gutter: 1.5rem;
-  --container-max: 72rem;
-  --container-max-narrow: 48rem;
-  --container-max-prose: 65ch;
-  --spacing-section-sm: 2.5rem;
-  --spacing-section-md: 4rem;
-  --spacing-section-lg: 5rem;
+  --spacing-section-compact: 3rem;
+  --spacing-section-standard: clamp(3.5rem, 8vw, 5rem);
+  --spacing-section-hero: clamp(4rem, 10vw, 6rem);
 
-  /* Type scale. Tailwind v4 auto-generates a text-{name} utility, with paired
-     line-height, from each --text-name and --text-name--line-height pair below. */
-  --text-display: 3.5rem;
+  /* Type, from the 2026-08-11 scale. Display and title clamp to the next step down on a phone. */
+  --text-display: clamp(2.25rem, 6vw, 3.5rem);
   --text-display--line-height: 1.05;
-  --text-h1: 2.25rem;
-  --text-h1--line-height: 1.15;
-  --text-h2: 1.75rem;
-  --text-h2--line-height: 1.2;
-  --text-h3: 1.375rem;
-  --text-h3--line-height: 1.3;
-  --text-h4: 1.125rem;
-  --text-h4--line-height: 1.4;
-  --text-body-lg: 1.125rem;
-  --text-body-lg--line-height: 1.6;
+  --text-display--font-weight: 500;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: clamp(1.75rem, 4vw, 2.25rem);
+  --text-title--line-height: 1.15;
+  --text-title--font-weight: 500;
+  --text-title--letter-spacing: -0.015em;
+  --text-heading: 1.375rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--font-weight: 500;
+  --text-heading--letter-spacing: -0.01em;
+  --text-lede: 1.125rem;
+  --text-lede--line-height: 1.6;
+  --text-lede--font-weight: 400;
+  --text-lede--letter-spacing: 0em;
   --text-body: 1rem;
   --text-body--line-height: 1.65;
-  --text-small: 0.875rem;
-  --text-small--line-height: 1.55;
+  --text-body--font-weight: 400;
+  --text-body--letter-spacing: 0em;
+  --text-caption: 0.875rem;
+  --text-caption--line-height: 1.55;
+  --text-caption--font-weight: 400;
+  --text-caption--letter-spacing: 0em;
+  --text-eyebrow: 0.75rem;
+  --text-eyebrow--line-height: 1.4;
+  --text-eyebrow--font-weight: 500;
+  --text-eyebrow--letter-spacing: 0.12em;
   --text-micro: 0.75rem;
   --text-micro--line-height: 1.4;
+  --text-micro--font-weight: 400;
+  --text-micro--letter-spacing: 0em;
+  --text-metric: 2.25rem;
+  --text-metric--line-height: 1.1;
+  --text-metric--font-weight: 500;
+  --text-metric--letter-spacing: -0.01em;
+  --text-metric-compact: 1.375rem;
+  --text-metric-compact--line-height: 1.2;
+  --text-metric-compact--font-weight: 500;
+  --text-metric-compact--letter-spacing: 0em;
+
+  /* 5.5: wordmark 0.08em, the M-FDE tag and readouts 0.12em. */
+  --tracking-eyebrow: 0.12em;
+  --tracking-label: 0.08em;
+
+  /* next/font sets these three variables on <html> (layout.tsx), so :root resolves them. */
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  /* Readouts are JetBrains Mono (5.5), so both role families are the mono face. */
+  --font-eyebrow: var(--font-mono);
+  --font-metric: var(--font-mono);
+
+  /* 5.3: small corners, no shadows. */
+  --radius-panel: 6px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+  --radius-flush: 0px;
+  --shadow-panel: none;
+  --shadow-hero: none;
+  --shadow-panel-hover: none;
 }
 
 body {
-  background-color: var(--brand-panel);
-  color: var(--brand-ink);
-  font-family: var(--font-body), system-ui, sans-serif;
+  background-color: var(--color-surface-canvas);
+  color: var(--color-ink-body);
+  font-family: var(--font-sans);
 }
 
 h1,
 h2,
 h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-display), system-ui, sans-serif;
+h4 {
+  font-family: var(--font-display);
 }
 
-/*
- * Every element type the Keystatic DocumentRenderer emits for raw markdown
- * (h1-h6, p, ul/ol, blockquote, table) gets its horizontal gutter and
- * container width from this one rule, instead of each element type deciding
- * independently whether it carries padding. That per-element-type decision
- * is what caused the original bug: h2/h3 had padding, h1/p/ul/ol didn't.
- * Custom component blocks (hero, pillars, ...) render as <section> elements
- * and manage their own Container/Section, so a direct-child selector naming
- * only markdown tags here cannot double-pad them.
- */
-.prose-content > h1,
-.prose-content > h2,
-.prose-content > h3,
-.prose-content > h4,
-.prose-content > h5,
-.prose-content > h6,
-.prose-content > p,
-.prose-content > ul,
-.prose-content > ol,
-.prose-content > blockquote,
-.prose-content > table {
-  padding-inline: var(--spacing-gutter);
-  max-width: var(--container-max);
-  margin-inline: auto;
+:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
 }
 
-.prose-content > h1 {
-  margin-top: 2.5rem;
-  margin-bottom: 1rem;
-  font-size: var(--text-h1);
-  line-height: var(--text-h1--line-height);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: var(--brand-ink);
-}
-
-.prose-content > h2 {
-  margin-top: 3rem;
-  margin-bottom: 1rem;
-  font-size: var(--text-h2);
-  line-height: var(--text-h2--line-height);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--brand-ink);
-  text-align: center;
-}
-
-.prose-content > h3 {
-  margin-top: 2rem;
-  margin-bottom: 0.75rem;
-  font-size: var(--text-h3);
-  line-height: var(--text-h3--line-height);
-  font-weight: 500;
-  color: var(--brand-ink);
-}
-
-.prose-content > h4 {
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  font-size: var(--text-h4);
-  line-height: var(--text-h4--line-height);
-  font-weight: 500;
-  color: var(--brand-ink);
-}
-
-.prose-content > h1:first-child,
-.prose-content > h2:first-child,
-.prose-content > h3:first-child {
-  margin-top: 0;
-}
-
-.prose-content p {
-  margin-bottom: 1rem;
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  color: var(--brand-neutral-600);
-  max-width: var(--container-max-prose);
-}
-
-.prose-content ul,
-.prose-content ol {
-  margin: 1rem 0 1.5rem 1.5rem;
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  color: var(--brand-neutral-600);
-  max-width: var(--container-max-prose);
-}
-
-.prose-content blockquote {
-  margin: 1.5rem auto;
-  padding-left: 1.5rem;
-  border-left: 2px solid var(--brand-secondary);
-  max-width: var(--container-max-prose);
-  color: var(--brand-ink);
-  font-size: var(--text-body-lg);
-  line-height: var(--text-body-lg--line-height);
-}
-
-.prose-content ul {
-  list-style: disc;
-}
-
-.prose-content ol {
-  list-style: decimal;
-}
-
-/*
- * Scoped to inline links inside actual prose text (a word linked mid-paragraph
- * or mid-list-item), not to every <a> anywhere under .prose-content. Component
- * blocks (buttons, cards) render as <section> siblings of the raw markdown
- * elements, so an unscoped ".prose-content a" rule also matches button links
- * and silently overrides their own color/underline utility classes — this
- * shipped once as an invisible blue-on-blue button, then again as a blue
- * underlined button on an orange background. Scoping to direct-child text
- * elements only removes the conflict at its source instead of requiring every
- * future button to know about and out-specificity this rule.
- */
-.prose-content > p a,
-.prose-content > ul a,
-.prose-content > ol a,
-.prose-content > blockquote a,
-.prose-content > h1 a,
-.prose-content > h2 a,
-.prose-content > h3 a,
-.prose-content > h4 a {
-  color: var(--brand-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.cta-link {
-  color: var(--brand-panel);
-  text-decoration: none;
-}
-
-.font-mono-data {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
-}
-
-.wordmark {
-  font-family: var(--font-display), system-ui, sans-serif;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.tag-lockup {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* 5.6: no motion beyond control transitions for readers who ask for none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

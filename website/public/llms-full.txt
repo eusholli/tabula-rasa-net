@@ -1,40 +1,288 @@
 # Tabula Rasa
 
-One accountable human. A forward-deployed workforce of twelve named marketing roles, over one shared memory.
+One accountable human. A team of eight marketing agents that works in your Slack and asks before it saves, spends, sends or publishes. One company document every agent reads.
 
-## Alternatives
+## Home (https://tabula-rasa.net/)
 
-URL: https://tabula-rasa.net/alternatives
+### Own your market. At machine speed.
 
-Where we concede On any single task, a specialist wins today. A content tool writes copy for a fraction of our engagement cost. An outbound tool brings a contact database we do not have. If your only problem is one task, buy the tool built for that task. Where the comparison changes The comparison changes when the question is not "which tool is best at X" but "who runs the whole function while I am busy building the company." A stack of best-of-breed tools still needs someone to decide what to say, when, and to whom. That is the job we take.
+A marketing department, not another tool
 
-## Early Access
+Tabula Rasa gives a founder a team of eight marketing agents that works in your Slack. They
+research, write, build and measure; you make the calls. Nothing is saved, spent, sent or
+published until you approve it, and every agent reads the same company story.
 
-URL: https://tabula-rasa.net/engagement
+[ Meet the team ]
 
-What you keep, what we run Why early access, and what it gets you Tabula Rasa is still early. Joining now means working directly with the founder while the approach is being built, not after it has hardened into a fixed product. Your feedback changes what ships next, and you keep the pricing set for this first cohort even as it grows.
+### Your judgment. Their work. One approval in between.
 
-## Home
+You ask in Slack. Write to the team the way you would write to a colleague. The right agent
+picks it up and says what it will do.
 
-URL: https://tabula-rasa.net/
+schedule. Set jobs run on time. A radar on weekday mornings, an engine check on Mondays, the
+week in numbers on Fridays. You choose the hours and the budget.
 
+You approve what lands. Before an agent saves, spends, sends or publishes, it raises an
+approval card. Approve it, change it or turn it down.
 
+panel. You see the whole department. A control panel shows what ran, what it cost, how the
+numbers moved, and what is waiting on you.
 
-## The Manifesto
+The team lives where you already work. You keep positioning, category and earned media; the
+agents do the rest and stop at every point where something would change.
 
-URL: https://tabula-rasa.net/manifesto
+### Eight agents. Seven areas. One company story.
 
-The problem is not unproductive marketers A new company does not fail at marketing because the founder writes bad copy at night. It fails because a marketing organization cannot be hired at the speed the company moves. The first marketing hire takes months to find, longer to ramp, and leaves with the playbook in their head when they go. Every AI marketing vendor sells tools for a team, and their pricing depends on the team existing: seats, hubs, licenses. None of them can say the team itself is the cost problem, because the team is their revenue. Two jobs, not one Marketing splits into two kinds of work. One kind can be written down, run by software, and improved every time it runs: research, content, brand execution, the website, AI-search measurement. The other kind stays artisanal: positioning, category creation, and the endorsement of others, the press coverage and word of mouth no software can manufacture. Codify the first kind into a framework of skills, and the improvements stop living in one person's head and start living in the platform. Every gain compounds and ships to every deployment. The software first CMO runs that platform: the Marketing FDEs, and the quality gate that keeps them honest. The second kind stays the founder's job, or a growth CMO's: decide what category to win, hold the position, earn the coverage no agent can ask for on your behalf. OpenAI and Anthropic forward-deploy engineers to make their models work inside customer companies. Palantir did the same with human engineers before them. Tabula Rasa runs the pattern in reverse: we forward-deploy the marketers, and the marketers are software. What we are not saying Not autonomous marketing. Not set and forget. Not a replacement for your judgment, only for the organization you would otherwise have to hire to execute it.
+Each agent owns an area of the department and reads the same company document, so research,
+brand, site and campaigns all say one thing.
 
-## Running in Public
+[ What each agent does, and what it asks you first → ]
 
-URL: https://tabula-rasa.net/running-in-public
+### Three things a stack of tools cannot give you.
 
-What you are looking at The dashboard has no chat, no run queue and no approval flow. Every decision still happens in a session with a human. The board only shows what the workforce already wrote to disk, re-read on every visit.
+The whole department, not another tool. Research, the company story, brand, the website and
+AI-search measurement, campaigns, content and reporting, on one engine and one memory. You do
+not assemble, integrate or manage a stack. On any single task a specialist wins today. We win
+the org chart, not the task.
 
-## The Workforce
+Your judgment, our workforce. Positioning, category and earned media stay with you. The
+approval gate sits in the runtime: every save, spend, send and publish waits for your card, and
+every decision lands in a log with what would reverse it. If you want zero involvement, hire an
+agency. We are the wrong fit.
 
-URL: https://tabula-rasa.net/workforce
+A playbook that compounds, and that you can audit. Best practice lives in maintained skills,
+and every improvement ships to every deployment. Every claim is tagged to a source, and a
+quality gate fails any document that cannot show one. An agency carries lessons from dozens of
+clients. Our loop has to earn that.
 
-What keeps it a department, not a chatbot
+### We run our own marketing on it, where you can read it.
 
+This site, the company document behind it, the source ledger and every decision with what would
+reverse it sit in a public repository. The same engine and the same gates run them.
+
+[ Read the repository ]
+
+[ Apply for the design partnership ]
+## Manifesto (https://tabula-rasa.net/manifesto)
+
+### The Marketing Department of One
+
+One accountable human and a team of eight marketing agents, forward-deployed inside the company
+over one shared memory. Positioning, category and earned media stay with the human. The agents
+run the rest, and nothing is saved, spent, sent or published until the human approves it.
+
+### What is a Marketing Forward Deployed Engineer (M-FDE)?
+
+An M-FDE is an AI agent deployed inside a company to run part of its marketing, the way forward
+deployed engineers sit inside customers to make software work. Tabula Rasa deploys eight of
+them as one team in the company's Slack. They research, write, build and measure; one
+accountable human approves what lands.
+
+### The problem is not unproductive marketers
+
+The problem is not unproductive marketers A new company does not fail at marketing because the
+founder writes bad copy at night. It fails because a marketing organization cannot be hired at
+the speed the company now ships. AI collapsed the cost of building software, so every category
+fills with credible alternatives fast, and the buyer’s question changes from “which of these
+can do the job” to “which one do I remember”.
+
+The first marketing hire takes months to find, longer to ramp, and leaves with the playbook in
+their head. Every AI marketing vendor sells tools for a team, and their pricing depends on the
+team existing: seats, hubs, licences. None of them can say the team itself is the cost problem,
+because the team is their revenue.
+
+Marketing splits into two kinds of work. One kind can be written down, run by software and
+improved every time it runs: research, content, brand execution, the website, campaigns,
+AI-search measurement. The other stays human: positioning, category, and the endorsement of
+others, the coverage and word of mouth no software can manufacture.
+
+Codify the first kind as skills and the improvements stop living in one person’s head. They
+live in the platform, and every gain ships to every deployment. The second kind stays the
+founder’s job: decide what category to win, hold the position, earn the coverage no agent can
+ask for on your behalf.
+
+OpenAI and Anthropic forward-deploy engineers to make their models work inside customer
+companies. Palantir did the same with human engineers before them. We run the pattern in
+reverse: we forward-deploy the marketers, and the marketers are software.
+
+### Who does what in a Marketing Department of One.
+
+You keep. Positioning, category, earned media, and every call about what the company says and
+to whom.
+
+The team runs. Research and competitor watch, the company story’s upkeep, brand, the site and
+its search measurement, campaigns, content, and the weekly numbers.
+
+Nobody does. Save, spend, send or publish without your approval. Each of those waits on an
+approval card in Slack.
+
+### Not autonomous. Not a replacement for your judgment.
+
+The team runs set jobs on a schedule you choose, and anything that would change your company
+waits for you. It replaces the organization you would otherwise hire to execute your judgment,
+never the judgment itself.
+
+[ Apply for the design partnership ]
+## The team (https://tabula-rasa.net/workforce)
+
+### Eight marketing agents that ask before they act.
+
+Each agent owns one area of a marketing department and works in your Slack. Some jobs run on a
+schedule you set; the rest start when you ask. Whatever an agent finds or makes, it raises an
+approval card before anything is saved, spent, sent or published.
+
+### What each agent owns, runs, and asks you first.
+
+The agents share one company document and one memory, so a finding from Intelligence reaches
+Content, Campaigns and Web without you passing it along.
+
+### The default schedule. You change the hours, the jobs and the budget.
+
+Weekdays, 07:00. Intelligence. The radar: what competitors and buyers did, and which agent
+should act on each finding. A summary in Slack
+
+Mondays, 07:30. Operations. The engine check: what drifted, and what needs a decision. A line
+in the team log
+
+Fridays, 16:00. Performance. The week in numbers: site, search and posts against what you are
+testing. A summary in Slack
+
+When you ask. Any agent. Anything in its area, from a message in #hq. An approval card for each
+change
+
+Scheduled jobs report what they found. None of them changes your company on its own: a finding
+that would change something comes back to you as a card.
+
+### Four guardrails, built into the engine rather than asked of the model.
+
+Approval cards. Every save, spend, send and publish waits in #approvals until you answer it.
+The runtime holds the change itself until you answer.
+
+One company document. Positioning, messaging, buyers and the offer live in one file every agent
+reads. When you change the story, every agent changes with it.
+
+A quality gate. A check fails any document with an unsourced figure, a dangling citation or a
+banned phrase. It exits with an error, so it cannot be skipped quietly.
+
+Budgets you set. Runs bill your own Claude plan. You set a daily budget for each person and for
+scheduled jobs, and a cap on any single paid run.
+
+Every claim the team writes is tagged to a source, reasoned and labelled, or marked as an
+assumption to test. Anything less fails the gate before it reaches you.
+
+[ Apply for the design partnership ]
+## Running in public (https://tabula-rasa.net/running-in-public)
+
+### Our own marketing runs on the engine we sell.
+
+Tabula Rasa is marketed with the engine a design partner gets: the same skills, the same
+company document and the same quality gates. The company document, its sources, every decision
+and this site live in a public repository, so you can check how the work is done before you ask
+us to do it for you.
+
+### Read the work, not a case study about it.
+
+company.md. Positioning, messaging, the offer, buyers, who we refuse, and what we are testing,
+each test with the result that would stop it
+
+research/tabula-rasa/company/source-ledger.md. Every source a claim cites, with its tier and
+the date it was read
+
+research/tabula-rasa/company/decision-log.md. Every decision, why we made it, and what would
+reverse it
+
+research/tabula-rasa/brand-kit/brand-contract.md. The voice, the visual direction, and the
+contrast ratios behind every colour
+
+website/. This site, built by the Web agent and checked by the design and search gates
+
+Each file below is one the agent team keeps for us. A design partner gets the same files for
+their own company, in their own repository.
+
+[ Open the repository on GitHub ]
+
+[ Apply for the design partnership ]
+## Alternatives (https://tabula-rasa.net/alternatives)
+
+### AI marketing tools, a fractional CMO, a first hire, or the department
+
+A specialist tool beats us on any single task, and a good fractional CMO brings lessons from
+many clients. We are not built to win a feature comparison. We are built to give a founder the
+whole marketing function, run by an agent team that asks before it acts, before they would
+otherwise hire.
+
+### Four ways to run marketing at a young B2B company.
+
+What you get. Eight agents running the whole function, plus an advisor. One task per tool:
+content, outbound or CRM. A senior person’s time, a few days a month. One person, who builds
+the rest over months
+
+Who operates it. The team, under your approval cards. You, or the hire you make to run them.
+The CMO directs; someone still executes. The hire
+
+Where the playbook lives. In the company document, skills and decision log you keep. Spread
+across each tool’s settings. In the person, and it leaves with them. In the person, and it
+leaves with them
+
+Pricing shape. An engagement against the org it replaces; runs on your Claude plan. Per seat,
+per contact or per credit. A monthly retainer. Salary, plus the tools they buy
+
+Where it wins. Breadth, speed and a record you can audit. Depth on its one task. Experience
+across many companies. Relationships and earned media
+
+### Where we concede
+
+On any single task a specialist wins today. A content tool writes copy for a fraction of what
+our engagement costs, and an outbound tool brings a contact database we do not have. If your
+only problem is one task, buy the tool built for it.
+
+If you want marketing handled with no involvement from you, hire an agency. The approval cards
+need an owner on your side.
+
+The question changes from “which tool is best at this task” to “who runs the whole function
+while I build the company”. A stack of the best tools still needs someone to decide what to
+say, when and to whom, and to keep every channel telling one story. That is the job the agent
+team takes, with you approving what lands.
+
+### What is the difference between an AI marketing tool and an AI marketing department?
+
+An AI marketing tool does one task, such as writing content or running outbound, and assumes a
+team exists to direct it. An AI marketing department runs the whole function: research, the
+company story, brand, the website, campaigns, content and reporting, under one accountable
+human who approves what lands. Tabula Rasa is the second.
+
+[ Apply for the design partnership ]
+## Early access (https://tabula-rasa.net/engagement)
+
+### Help shape the approach, before it hardens.
+
+A design partnership puts the agent team in your own Slack and repository, with a Tabula Rasa
+advisor working positioning, category and messaging alongside you. You keep every judgment
+call. It is priced as an engagement against the organization it replaces, never per seat, and
+it starts with a conversation with the founder.
+
+### What you bring, what we run, what we decide together.
+
+### What partners ask before they apply.
+
+What does early access mean? You work directly with the founder while the approach is still
+being shaped, not through a support queue. What your marketing needs changes what the team does
+next, and first partners keep the terms they start on.
+
+Will the output sound like my company? The Brand agent builds a brand contract from your own
+material, or from a brief you set, and every agent writes against it. A change to that contract
+waits for your approval like everything else.
+
+Who fixes it when an agent is wrong? You see it before it lands: every save, spend, send and
+publish is an approval card you can change or turn down. The quality gate catches unsourced
+claims before a card reaches you, and our advisor works the judgment calls with you.
+
+What does it cost against one hire? We price the engagement against the marketing organization
+it replaces, never per seat. The team’s runs bill your own Claude plan, under daily budgets you
+set. Ask us for a number and we will work it through with you.
+
+Who is it not for? A team that already has marketers and wants tools, a buyer who wants
+marketing handled with no involvement, or an enterprise whose procurement a young vendor cannot
+pass. Each is better served elsewhere, and we will say who.
+
+[ Apply for the design partnership ]

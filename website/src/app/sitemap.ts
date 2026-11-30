@@ -1,13 +1,11 @@
 import type { MetadataRoute } from 'next';
-import { getAllPages } from '@/lib/keystatic';
-import { absoluteUrl } from '@/lib/seo';
+import { routes } from '@/lib/routes';
+import { absoluteUrl } from '@/lib/site';
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const pages = await getAllPages();
-  return pages.map((page) => ({
-    url: absoluteUrl(page.slug === 'home' ? '/' : `/${page.slug}`),
-    lastModified: new Date(),
+export default function sitemap(): MetadataRoute.Sitemap {
+  return routes.map((route) => ({
+    url: absoluteUrl(route.path),
     changeFrequency: 'weekly',
-    priority: page.slug === 'home' ? 1 : 0.7,
+    priority: route.path === '/' ? 1 : 0.7,
   }));
 }

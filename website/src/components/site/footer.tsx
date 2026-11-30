@@ -1,54 +1,52 @@
 import Link from 'next/link';
-import { getAllPages, getSiteSettings } from '@/lib/keystatic';
-import { Container } from '@/components/Container';
+import { Container, Section, Stack, Text } from '@/components/primitives';
+import { Wordmark } from '@/components/site/wordmark';
+import { navRoutes } from '@/lib/routes';
 
-type Settings = Awaited<ReturnType<typeof getSiteSettings>>;
+export const PUBLIC_REPO = 'https://github.com/eusholli/tabula-rasa-net';
 
-export default async function Footer({ settings }: { settings: Settings }) {
-  const pages = await getAllPages();
-  const navItems = pages
-    .filter((p) => p.entry.navLabel)
-    .map((p) => ({ label: p.entry.navLabel, href: p.slug === 'home' ? '/' : `/${p.slug}` }));
-
+export function Footer() {
   return (
-    <footer className="border-t-2 border-neutral-400 bg-ink text-neutral-100">
-      <Container className="py-12">
-        <div className="flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
-          <div>
-            <p className="wordmark text-panel">{settings.brand.wordmarkText}</p>
-            <p className="mt-3 max-w-sm text-sm text-neutral-300">{settings.footer.tagline}</p>
-          </div>
-          <nav className="flex flex-wrap gap-x-8 gap-y-2">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="text-sm text-neutral-300 transition-colors hover:text-primary"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="mt-10 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-neutral-600 md:flex-row md:items-center md:justify-between">
-          <p className="font-mono-data">{settings.footer.legalLine}</p>
-          {settings.organization.sameAs.filter(Boolean).length > 0 && (
-            <div className="flex gap-4">
-              {settings.organization.sameAs.filter(Boolean).map((url) => (
-                <a
-                  key={url}
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-primary"
-                >
-                  {new URL(url).hostname.replace(/^www\./, '')}
-                </a>
-              ))}
+    <footer className="border-t border-border-subtle">
+      <Section tone="sunken" rhythm="compact">
+        <Container>
+          <Stack gap="turn">
+            <div className="flex flex-col gap-between md:flex-row md:items-start md:justify-between">
+              <Stack gap="within" className="max-w-narrow">
+                <Wordmark withTag className="text-ink-primary" />
+                <Text role="caption">
+                  One accountable human. A team of eight marketing agents that works in your Slack
+                  and asks before it acts. One shared memory.
+                </Text>
+              </Stack>
+              <nav aria-label="Footer" className="flex flex-wrap gap-x-between gap-y-within">
+                {navRoutes.map((r) => (
+                  <Link
+                    key={r.path}
+                    href={r.path}
+                    className="text-caption text-ink-body transition-colors duration-150 hover:text-action-primary"
+                  >
+                    {r.label}
+                  </Link>
+                ))}
+              </nav>
             </div>
-          )}
-        </div>
-      </Container>
+            <div className="flex flex-col gap-within border-t border-border-subtle pt-between md:flex-row md:justify-between">
+              <Text role="caption" className="font-mono">
+                © 2026 Tabula Rasa. Every claim on this site traces to a source.
+              </Text>
+              <a
+                href={PUBLIC_REPO}
+                target="_blank"
+                rel="noreferrer"
+                className="text-caption font-mono text-ink-body transition-colors duration-150 hover:text-action-primary"
+              >
+                github.com/eusholli/tabula-rasa-net
+              </a>
+            </div>
+          </Stack>
+        </Container>
+      </Section>
     </footer>
   );
 }

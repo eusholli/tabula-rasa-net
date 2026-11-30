@@ -1,46 +1,30 @@
 import Link from 'next/link';
-import { getAllPages, getSiteSettings } from '@/lib/keystatic';
-import { Container } from '@/components/Container';
-import { MobileNav } from '@/components/MobileNav';
+import { Container } from '@/components/primitives';
+import { ApplyButton } from '@/components/site/apply-button';
+import { MobileNav } from '@/components/site/mobile-nav';
+import { Wordmark } from '@/components/site/wordmark';
+import { navRoutes } from '@/lib/routes';
 
-type Settings = Awaited<ReturnType<typeof getSiteSettings>>;
-
-export default async function Header({ settings }: { settings: Settings }) {
-  const pages = await getAllPages();
-  const navItems = pages
-    .filter((p) => p.entry.navLabel)
-    .map((p) => ({ label: p.entry.navLabel, href: p.slug === 'home' ? '/' : `/${p.slug}` }));
-
+export function Header() {
+  const items = navRoutes.map((r) => ({ label: r.label, href: r.path }));
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-neutral-400 bg-panel">
-      <Container className="relative flex items-center justify-between py-4">
-        <Link href="/" className="wordmark text-lg text-ink">
-          {settings.brand.wordmarkText}
-          {settings.brand.tagText ? (
-            <span className="tag-lockup ml-2 text-xs text-primary align-middle">
-              {settings.brand.tagText}
-            </span>
-          ) : null}
-        </Link>
-        <nav className="hidden items-center gap-8 lg:flex">
-          {navItems.map((item) => (
+    <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface-canvas">
+      <Container className="relative flex items-center justify-between gap-between py-within">
+        <Wordmark className="text-ink-primary" />
+        <nav aria-label="Primary" className="hidden items-center gap-between lg:flex">
+          {items.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-ink transition-colors hover:text-primary"
+              className="text-caption font-medium text-ink-primary transition-colors duration-150 hover:text-action-primary"
             >
               {item.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          <Link
-            href={settings.header.ctaHref}
-            className="rounded-md bg-ink px-5 py-2 text-sm font-semibold text-panel transition-colors hover:bg-primary"
-          >
-            {settings.header.ctaLabel}
-          </Link>
-          <MobileNav navItems={navItems} />
+        <div className="flex items-center gap-within">
+          <ApplyButton className="px-4 py-2" />
+          <MobileNav items={items} />
         </div>
       </Container>
     </header>

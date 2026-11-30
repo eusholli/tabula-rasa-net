@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { FiMenu, FiX } from 'react-icons/fi';
-import { Container } from '@/components/Container';
+import { Container } from '@/components/primitives';
 
-export function MobileNav({ navItems }: { navItems: { label: string; href: string }[] }) {
+export function MobileNav({ items }: { items: { label: string; href: string }[] }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -16,22 +16,22 @@ export function MobileNav({ navItems }: { navItems: { label: string; href: strin
         aria-expanded={isOpen}
         aria-controls="mobile-nav-panel"
         aria-label="Toggle navigation menu"
-        className="flex items-center justify-center rounded-md p-2 text-ink transition-colors hover:text-primary"
+        className="flex items-center justify-center rounded-control p-2 text-ink-primary transition-colors duration-150 hover:text-action-primary"
       >
         {isOpen ? <FiX size={24} /> : <FiMenu size={24} />}
       </button>
       {isOpen ? (
         <div
           id="mobile-nav-panel"
-          className="absolute inset-x-0 top-full z-40 border-b-2 border-neutral-400 bg-panel"
+          className="absolute inset-x-0 top-full z-40 border-b border-border-subtle bg-surface-canvas"
         >
-          <Container className="flex flex-col gap-1 py-4">
-            {navItems.map((item) => (
+          <Container as="nav" aria-label="Mobile" className="flex flex-col py-within">
+            {items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setIsOpen(false)}
-                className="rounded-md px-2 py-3 text-sm font-medium text-ink transition-colors hover:text-primary"
+                className="py-within text-caption font-medium text-ink-primary transition-colors duration-150 hover:text-action-primary"
               >
                 {item.label}
               </Link>

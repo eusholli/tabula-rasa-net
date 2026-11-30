@@ -10969,13 +10969,22 @@ def _sr_page_file(site: Path, route: str) -> "Path | None":
     return _sc_static_files(site, SC_PAGE_NAMES).get(_sc_norm(route))
 
 
-def _sr_section_files(page: Path, site: Path) -> list[Path]:
+# A section the page renders behind `cond ? <X /> : null`, `cond && <X />` or the else branch of
+# a ternary. Its copy is in the source and may never reach a visitor, so it stays out of llms.txt.
+SR_CONDITIONAL_RE = re.compile(r"(?:\?|&&|\)\s*:|/>\s*:|\bnull\s*:)\s*\(?\s*$")
+
+
+def _sr_section_files(page: Path, site: Path,
+                      conditional: "set[Path] | None" = None) -> list[Path]:
     """The section components the page composes, in the order it renders them.
 
     Usage order rather than import order, because a page file lists its sections in the order the
     reader meets them and that order is part of what the page says. A primitive is skipped: it is
-    a wrapper, and it holds no copy of its own.
+    a wrapper, and it holds no copy of its own. A section rendered only under a condition is added
+    to `conditional` when the caller passes a set.
     """
+    if conditional is None:
+        conditional = set()
     src = site / "src" if (site / "src").is_dir() else site
     text = _sa_read(page)
     imports: dict[str, Path] = {}
@@ -10995,6 +11004,8 @@ def _sr_section_files(page: Path, site: Path) -> list[Path]:
             continue
         seen.add(target)
         out.append(target)
+        if SR_CONDITIONAL_RE.search(text[max(0, m.start() - 80):m.start()]):
+            conditional.add(target)
         if len(out) >= SR_FOLLOW_CAP:
             break
     return out
@@ -11145,8 +11156,15 @@ def _sr_read_site(site: Path, root: Path) -> dict:
             warnings.append(f"{route['path']} is a route and has no page file")
             continue
         blocks = [_sr_component(page, site, is_page=True)]
-        blocks += [_sr_component(p, site, is_page=False)
-                   for p in _sr_section_files(page, site)]
+        conditional: set[Path] = set()
+        for p in _sr_section_files(page, site, conditional):
+            block = _sr_component(p, site, is_page=False)
+            if p in conditional:
+                block["conditional"] = True
+                warnings.append(f"{route['path']}: {_sa_rel(site, p)} renders only under a "
+                                f"condition, so its copy is left out of llms.txt. Remove the "
+                                f"section if it never shows, or render it unconditionally")
+            blocks.append(block)
         blocks = [b for b in blocks if b["heading"] or b["items"] or b["body"] or b["ctas"]]
         pages.append({"path": route["path"], "label": route["label"],
                       "metadata": _sr_metadata(page, site), "sections": blocks})
@@ -11177,7 +11195,8 @@ def _sr_digest(data: dict) -> str:
         out.append("")
         for sec in page["sections"]:
             if sec["heading"]:
-                out.append(f"### {sec['heading']}")
+                out.append(f"### {sec['heading']}"
+                           + ("  (only under a condition)" if sec.get("conditional") else ""))
             for item in sec["items"]:
                 out.append(f"- {item}")
             out.extend(sec["body"])
@@ -11221,7 +11240,8 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
 
     rows = []
     for page in data["pages"]:
-        heads = [s["heading"] for s in page["sections"] if s["heading"]]
+        heads = [s["heading"] for s in page["sections"]
+                 if s["heading"] and not s.get("conditional")]
         summary = ", ".join(heads[1:]) or page["metadata"]["description"]
         label = page["label"] or page["path"]
         rows.append(_sr_wrap(f"- [{label}]({base}{page['path']}): {summary.rstrip('.')}.",
@@ -11242,6 +11262,8 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
     for page in data["pages"]:
         body.append(f"## {page['label'] or page['path']} ({base}{page['path']})")
         for sec in page["sections"]:
+            if sec.get("conditional"):
+                continue
             if sec["heading"]:
                 body.append(f"\n### {_sr_wrap(sec['heading'])}")
             for para in [*sec["items"], *sec["body"]]:

@@ -8211,8 +8211,11 @@ RECALL_SKIP_DIRS = {
     # `website/` is TSX with its own reader, `site-read`. `work/` and `chatter/` are gitignored
     # intermediates. `memory/` is how to work with the user and already loads every session;
     # `memory-archive/` is frozen and the rule says do not read it again.
-    ".cline", "website", "control-panel", "work", "chatter", "memory", "memory-archive",
+    ".cline", "work", "chatter",
 }
+# Skipped only at the repo root: `research/<slug>/website/` holds the site's decision records,
+# which `website-builder` says recall finds, and a name match anywhere would hide them.
+RECALL_SKIP_ROOT_DIRS = {"website", "control-panel", "memory", "memory-archive"}
 RECALL_SKIP_NAMES = {"AGENTS.md", "CLAUDE.md", "README.md", "MEMORY.md", "model-selection.md"}
 
 
@@ -8221,7 +8224,9 @@ def recall_files(root: Path) -> Iterable[Path]:
     directory is never descended into: `rglob("*.md")` walks all 2,888 files in this repo,
     most of them inside `website/node_modules`, and then throws them away one at a time."""
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in RECALL_SKIP_DIRS)
+        at_root = Path(dirpath) == Path(root)
+        dirnames[:] = sorted(d for d in dirnames if d not in RECALL_SKIP_DIRS
+                             and not (at_root and d in RECALL_SKIP_ROOT_DIRS))
         for fn in sorted(filenames):
             if fn.endswith(".md") and fn not in RECALL_SKIP_NAMES and not fn.endswith(".reader.md"):
                 yield Path(dirpath) / fn
@@ -9054,6 +9059,27 @@ def _dc_run(site: Path, arbitrary_budget: int) -> tuple[list[DCFinding], dict]:
                                      f"the source can tell a brand decision from a framework "
                                      f"default, and default-ramp cannot either. Name the ramp "
                                      f"for the brand."))
+    # The fourth collision is in the class merger, not in CSS. Stock tailwind-merge knows only
+    # Tailwind's default type scale, so it reads text-display as a colour and deletes it beside
+    # text-ink-primary: every Heading renders at body size and the build is clean.
+    roles = [r for r in DC_TYPE_ROLES if f"--text-{r}" in defined]
+    for rel in ("src/lib/utils.ts", "lib/utils.ts"):
+        cn = site / rel
+        if not cn.is_file() or not roles:
+            continue
+        src_cn = _sa_read(cn)
+        if "twMerge" not in src_cn and "extendTailwindMerge" not in src_cn:
+            break
+        named = set(re.findall(r"""["']([a-z][\w-]*)["']""", src_cn)) \
+            if "extendTailwindMerge" in src_cn else set()
+        lost = [r for r in roles if r not in named]
+        if lost:
+            out.append(DCFinding("FAIL", "role-merged-away", rel, 0,
+                                 f"cn's tailwind-merge does not know the type role(s) "
+                                 f"{', '.join(lost)}, so it deletes text-{lost[0]} beside a "
+                                 f"text-ink-* class and the element renders at body size. "
+                                 f"Register them: primitives/README.md, Prerequisites 2."))
+        break
     if "--container-prose" in defined:
         out.append(DCFinding("FAIL", "reserved-name", "app/globals.css", 0,
                              "--container-prose is ignored: max-w-prose is a static Tailwind "
@@ -9438,6 +9464,10 @@ SC_TAG_RE = re.compile(r"<[^>]+>")
 SC_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.S | re.I)
 SC_STYLE_RE = re.compile(r"<style\b[^>]*>.*?</style>", re.S | re.I)
 SC_H1_RE = re.compile(r"<h1[\s>]", re.I)
+SC_H1_CLASS_RE = re.compile(r"<h1\b[^>]*\bclass=\"([^\"]*)\"", re.I)
+SC_SIZE_CLASS_RE = re.compile(
+    r"(?<![\w-])text-(?:xs|sm|base|lg|[2-9]?xl|\[[^\]]+\]|"
+    + "|".join(re.escape(r) for r in DC_TYPE_ROLES) + r")(?![\w-])")
 SC_HEADING_END_RE = re.compile(r"</h1>", re.I)
 SC_PARA_RE = re.compile(r"<p[\s>][^>]*>(.*?)</p>", re.S | re.I)
 SC_JSONLD_RE = re.compile(r'type=["\']application/ld\+json["\']', re.I)
@@ -10024,6 +10054,15 @@ def _sc_run_serve(base: str, routes: list[dict], out: list[SCFinding]) -> dict:
 def _sc_scan_served(route: dict, url: str, html_text: str, out: list[SCFinding]) -> None:
     _sc_scan_phrases(_sc_visible_text(html_text), url, out)
     heads = SC_H1_RE.findall(html_text)
+    # The h1 is the one element every page has and the one a lost size shows on worst. A class
+    # merger that does not know the contract's type roles deletes text-display beside
+    # text-ink-primary, and the build, lint and design-check stay clean (2026-11).
+    h1 = SC_H1_CLASS_RE.search(html_text)
+    if h1 is not None and "text-" in h1.group(1) and not SC_SIZE_CLASS_RE.search(h1.group(1)):
+        out.append(SCFinding("WARN", "h1-unsized", url, 0,
+                             f"{route['path']}: the rendered h1 has text classes and no size "
+                             f"among them. A class merger probably deleted it, and the headline "
+                             f"shows at body size"))
     if len(heads) != 1:
         out.append(SCFinding("FAIL", "h1-count", "", 0,
                              f"{route['path']} renders {len(heads)} h1 elements; a page answers "
@@ -10904,7 +10943,7 @@ SR_STR_ARRAY_RE = re.compile(
     r"""=\s*\[((?:\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`$]*`)\s*,?)+\s*)\]""")
 SR_STR_LIT_RE = re.compile(r""""((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`]*)`""")
 SR_FN_RE = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s", re.M)
-SR_BASE_RE = re.compile(r"""=\s*["'](https?://[^"'/\s]+)["']""")
+SR_BASE_RE = re.compile(r"""(?:=|\?\?|\|\|)\s*["'](https?://[^"'/\s]+)["']""")
 
 
 def _sr_base_url(site: Path) -> str:
@@ -10914,7 +10953,7 @@ def _sr_base_url(site: Path) -> str:
     any of them declares is the answer. A site that declares none gets an empty prefix and relative paths,
     which is wrong in llms.txt but is at least not another company's domain.
     """
-    for rel in ("src/lib/site.ts", "lib/site.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
+    for rel in ("src/lib/site.ts", "lib/site.ts", "src/lib/seo.ts", "lib/seo.ts", "src/app/layout.tsx", "app/layout.tsx", "src/app/sitemap.ts", "app/sitemap.ts"):
         p = site / rel
         if not p.is_file():
             continue
@@ -10930,13 +10969,22 @@ def _sr_page_file(site: Path, route: str) -> "Path | None":
     return _sc_static_files(site, SC_PAGE_NAMES).get(_sc_norm(route))
 
 
-def _sr_section_files(page: Path, site: Path) -> list[Path]:
+# A section the page renders behind `cond ? <X /> : null`, `cond && <X />` or the else branch of
+# a ternary. Its copy is in the source and may never reach a visitor, so it stays out of llms.txt.
+SR_CONDITIONAL_RE = re.compile(r"(?:\?|&&|\)\s*:|/>\s*:|\bnull\s*:)\s*\(?\s*$")
+
+
+def _sr_section_files(page: Path, site: Path,
+                      conditional: "set[Path] | None" = None) -> list[Path]:
     """The section components the page composes, in the order it renders them.
 
     Usage order rather than import order, because a page file lists its sections in the order the
     reader meets them and that order is part of what the page says. A primitive is skipped: it is
-    a wrapper, and it holds no copy of its own.
+    a wrapper, and it holds no copy of its own. A section rendered only under a condition is added
+    to `conditional` when the caller passes a set.
     """
+    if conditional is None:
+        conditional = set()
     src = site / "src" if (site / "src").is_dir() else site
     text = _sa_read(page)
     imports: dict[str, Path] = {}
@@ -10956,6 +11004,8 @@ def _sr_section_files(page: Path, site: Path) -> list[Path]:
             continue
         seen.add(target)
         out.append(target)
+        if SR_CONDITIONAL_RE.search(text[max(0, m.start() - 80):m.start()]):
+            conditional.add(target)
         if len(out) >= SR_FOLLOW_CAP:
             break
     return out
@@ -11106,8 +11156,15 @@ def _sr_read_site(site: Path, root: Path) -> dict:
             warnings.append(f"{route['path']} is a route and has no page file")
             continue
         blocks = [_sr_component(page, site, is_page=True)]
-        blocks += [_sr_component(p, site, is_page=False)
-                   for p in _sr_section_files(page, site)]
+        conditional: set[Path] = set()
+        for p in _sr_section_files(page, site, conditional):
+            block = _sr_component(p, site, is_page=False)
+            if p in conditional:
+                block["conditional"] = True
+                warnings.append(f"{route['path']}: {_sa_rel(site, p)} renders only under a "
+                                f"condition, so its copy is left out of llms.txt. Remove the "
+                                f"section if it never shows, or render it unconditionally")
+            blocks.append(block)
         blocks = [b for b in blocks if b["heading"] or b["items"] or b["body"] or b["ctas"]]
         pages.append({"path": route["path"], "label": route["label"],
                       "metadata": _sr_metadata(page, site), "sections": blocks})
@@ -11138,7 +11195,8 @@ def _sr_digest(data: dict) -> str:
         out.append("")
         for sec in page["sections"]:
             if sec["heading"]:
-                out.append(f"### {sec['heading']}")
+                out.append(f"### {sec['heading']}"
+                           + ("  (only under a condition)" if sec.get("conditional") else ""))
             for item in sec["items"]:
                 out.append(f"- {item}")
             out.extend(sec["body"])
@@ -11182,7 +11240,8 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
 
     rows = []
     for page in data["pages"]:
-        heads = [s["heading"] for s in page["sections"] if s["heading"]]
+        heads = [s["heading"] for s in page["sections"]
+                 if s["heading"] and not s.get("conditional")]
         summary = ", ".join(heads[1:]) or page["metadata"]["description"]
         label = page["label"] or page["path"]
         rows.append(_sr_wrap(f"- [{label}]({base}{page['path']}): {summary.rstrip('.')}.",
@@ -11203,6 +11262,8 @@ def _sr_llms(site: Path, data: dict) -> list[Path]:
     for page in data["pages"]:
         body.append(f"## {page['label'] or page['path']} ({base}{page['path']})")
         for sec in page["sections"]:
+            if sec.get("conditional"):
+                continue
             if sec["heading"]:
                 body.append(f"\n### {_sr_wrap(sec['heading'])}")
             for para in [*sec["items"], *sec["body"]]:

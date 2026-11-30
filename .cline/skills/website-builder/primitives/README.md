@@ -28,8 +28,18 @@ import { Container, EvidenceTable, Heading, Section } from '@/components/primiti
    contract token from `design-system.md` §1. Install them against a file that lacks the contract
    and the page renders unstyled, which is the intended failure: it is loud, immediate, and
    impossible to ship by accident.
-2. **`cn` exists at `@/lib/utils`.** The shadcn convention, `twMerge(clsx(...))`. Every site
-   scaffolded by `website-builder` has it.
+2. **`cn` exists at `@/lib/utils`, and its `tailwind-merge` knows the contract's type roles.** The
+   shadcn convention, `twMerge(clsx(...))`, is not enough on its own. Stock `tailwind-merge` knows
+   only Tailwind's default type scale, so it reads `text-display` as a text colour and deletes it
+   when `Heading` adds `text-ink-primary` beside it. Every heading then renders at body size, and
+   no gate fails. Register the roles as font sizes:
+
+   ```ts
+   const twMerge = extendTailwindMerge({
+     extend: { theme: { text: ['display', 'title', 'heading', 'lede', 'body', 'caption',
+                               'eyebrow', 'micro', 'metric', 'metric-compact'] } },
+   });
+   ```
 3. **React 19 and Tailwind 4.** These are server components: no `'use client'`, no hooks, no
    context. The contrast surface works by re-pointing CSS custom properties for the subtree
    (`section.tsx`), which is why it needs neither.
